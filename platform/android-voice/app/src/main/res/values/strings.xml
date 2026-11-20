@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Jumi</string>
+    <string name="always_ready_title">Always-Ready Voice</string>
+    <string name="always_ready_subtitle">Say “Hey Jumi” to start a hands-free session.</string>
+    <string name="state_off">Off</string>
+    <string name="state_setting_up">Setting up</string>
+    <string name="state_ready">Ready</string>
+    <string name="state_limited">Limited on this device</string>
+    <string name="state_listening">Listening</string>
+    <string name="state_processing">Processing</string>
+    <string name="state_needs_approval">Needs approval</string>
+    <string name="state_paused">Paused</string>
+    <string name="state_unavailable">Unavailable</string>
+    <string name="enable_always_ready">Enable Always-Ready Voice</string>
+    <string name="pause_microphone">Pause microphone</string>
+    <string name="resume_microphone">Resume microphone</string>
+    <string name="set_as_assistant">Set Jumi as the system assistant</string>
+    <string name="mic_notification_title">Jumi is listening</string>
+    <string name="mic_notification_text">Microphone active for “Hey Jumi”. Tap to pause.</string>
+    <string name="mic_notification_channel">Jumi microphone</string>
+    <string name="mic_notification_channel_desc">Shown while Jumi listens for the wake phrase.</string>
+    <string name="permission_rationale">Jumi needs microphone access to hear “Hey Jumi”. Audio is processed on-device and never uploaded.</string>
+    <string name="language_bangla">Language: Bangla</string>
+    <string name="language_english">Language: English</string>
+    <string name="language_switch_hint">Speech recognition runs fully offline. Bangla and English are the only languages with a verified model in this build.</string>
+</resources>
