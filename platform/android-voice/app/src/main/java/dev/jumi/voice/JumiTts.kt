@@ -12,7 +12,7 @@ import java.util.Locale
  * requested language, [isOfflineReady] returns false and the caller must report the
  * language as unavailable rather than silently using a network voice.
  */
-class JumiTts(context: Context) {
+class JumiTts(private val context: Context) {
 
     private var tts: TextToSpeech? = null
     private var ready = false

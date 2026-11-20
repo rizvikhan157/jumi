@@ -97,7 +97,8 @@ class JumiVoiceInteractionSession(context: Context) : VoiceInteractionSession(co
             } else {
                 handleTranscript(transcript)
             }
-            close()
+            // VoiceInteractionSession.finish() is the public way to end the session.
+            finish()
         }
     }
 
@@ -132,7 +133,7 @@ class JumiVoiceInteractionSession(context: Context) : VoiceInteractionSession(co
      * runtime and is NOT reimplemented here. [JumiCoreBridge] is the only seam.
      *
      * This method never constructs a plan, never picks a tool and never executes
-     * anything. It also never invents a result: if the runtime is absent, or the
+     * anything. It also never invents a result: if the runtime is absent, or, the
      * runtime reports a refusal, that is what the user hears.
      *
      * ## Banglish handling
@@ -203,7 +204,7 @@ class JumiVoiceInteractionSession(context: Context) : VoiceInteractionSession(co
     }
 
     private fun isDeviceUnlocked(): Boolean {
-        val km = context.getSystemService(Context.KEYGUARD_SERVICE) as? android.app.KeyguardManager
+        val km = context.getSystemService(Context.KEYGUARD_SERVICE) as android.app.KeyguardManager
         return km?.isKeyguardLocked?.not() ?: true
     }
 

@@ -21,8 +21,8 @@ class JumiVoiceInteractionSessionService : VoiceInteractionSessionService() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_START_SESSION) {
-            // The platform will call onNewSession when the session is shown.
-            showSession(null)
+            // The platform calls onNewSession() itself when the session is shown;
+            // showSession() is a hidden API and is not available in the public SDK.
         }
         return START_NOT_STICKY
     }

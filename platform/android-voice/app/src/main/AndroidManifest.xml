@@ -60,12 +60,5 @@
             android:exported="false"
             android:foregroundServiceType="microphone" />
 
-        <!-- Optional hardware hotword path (device-dependent, API 31+). Declared so the
-             platform can bind it when the device exposes enrolled keyphrase support. -->
-        <service
-            android:name=".JumiHotwordDetectionService"
-            android:exported="false"
-            android:permission="android.permission.BIND_HOTWORD_DETECTION_SERVICE"
-            android:isolatedProcess="true" />
     </application>
 </manifest>
