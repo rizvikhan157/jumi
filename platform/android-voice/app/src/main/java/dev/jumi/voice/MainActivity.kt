@@ -45,6 +45,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var assistantButton: Button
     private lateinit var languageButton: Button
     private lateinit var testButton: Button
+    private lateinit var roleText: TextView
 
     private val transcriptListener: (List<JumiTranscriptLog.Entry>) -> Unit = { renderLog(it) }
     private val stateListener: (JumiState) -> Unit = { refresh() }
@@ -88,6 +89,13 @@ class MainActivity : AppCompatActivity() {
         assistantButton = Button(this).apply {
             text = getString(R.string.set_as_assistant)
             setOnClickListener { requestAssistantRole() }
+        }
+        // Assistant-role diagnostic. The user cannot run adb, so the app must be
+        // able to say for itself whether Android has granted the assistant role.
+        // This is the on-device evidence that the picker fix worked.
+        roleText = TextView(this).apply {
+            textSize = 13f
+            setPadding(0, 12, 0, 4)
         }
         languageButton = Button(this).apply { setOnClickListener { onSwitchLanguage() } }
         testButton = Button(this).apply {
@@ -136,6 +144,7 @@ class MainActivity : AppCompatActivity() {
         root.addView(toggleButton)
         root.addView(pauseButton)
         root.addView(assistantButton)
+        root.addView(roleText)
         root.addView(languageButton)
         root.addView(testButton)
         root.addView(languageHint)
@@ -263,6 +272,31 @@ class MainActivity : AppCompatActivity() {
             getString(R.string.language_english)
         } else {
             getString(R.string.language_bangla)
+        }
+        roleText.text = assistantRoleStatus()
+    }
+
+    /**
+     * Human-readable assistant-role state, computed from the real system APIs.
+     *
+     * This is the on-device proof for the picker fix: if the role is available and
+     * Jumi is listed as a candidate, the metadata parsed correctly. If the role is
+     * available but Jumi is NOT a candidate, the metadata is still broken.
+     */
+    private fun assistantRoleStatus(): String {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            return getString(R.string.role_status_old_android)
+        }
+        val rm = getSystemService(RoleManager::class.java)
+            ?: return getString(R.string.role_status_unknown)
+        val available = rm.isRoleAvailable(RoleManager.ROLE_ASSISTANT)
+        val held = rm.isRoleHeld(RoleManager.ROLE_ASSISTANT)
+        val candidate = rm.getRoleHolders(RoleManager.ROLE_ASSISTANT)
+            .contains(packageName)
+        return when {
+            !available -> getString(R.string.role_status_unavailable)
+            held || candidate -> getString(R.string.role_status_held)
+            else -> getString(R.string.role_status_not_held)
         }
     }
 

@@ -68,6 +68,18 @@ jobs:
             -include-runtime -d /tmp/pipeline_test.jar
           java -jar /tmp/pipeline_test.jar
 
+      # M4 assistant-picker fix: Jumi was absent from Settings -> Apps -> Default
+      # apps -> Digital assistant app because res/xml/voice_interaction_service.xml
+      # declared no android:recognitionService, which AOSP VoiceInteractionServiceInfo
+      # treats as a hard parse failure. This asserts the contract against the real
+      # XML and manifest so the attribute cannot silently disappear again.
+      - name: Assistant picker contract
+        run: |
+          kotlinc \
+            app/src/test/java/dev/jumi/voice/AssistantContractTest.kt \
+            -include-runtime -d /tmp/assistant_contract.jar
+          java -jar /tmp/assistant_contract.jar
+
   build:
     name: Assemble debug APK
     runs-on: ubuntu-latest

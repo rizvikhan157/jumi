@@ -1,6 +1,32 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Declares Jumi as a voice-interaction (assistant) service. -->
+<!--
+  Declares Jumi as a voice-interaction (assistant) service.
+
+  ## M4 assistant-picker fix
+
+  `android:recognitionService` is MANDATORY. AOSP VoiceInteractionServiceInfo
+  fails the whole parse when it is absent:
+
+      if (mRecognitionService == null) {
+          mParseError = "No recognitionService specified";
+          return;
+      }
+
+  and VoiceInteractionManagerService then refuses to install the component as the
+  assistant, leaving Settings.Secure.ASSISTANT empty. That is why Jumi never
+  appeared in Settings -> Apps -> Default apps -> Digital assistant app.
+
+  An earlier fix removed this attribute because it pointed at the wrong class
+  (a VoiceInteractionService instead of a RecognitionService). Removing it was
+  the wrong correction: it must be present AND point at a real RecognitionService.
+  It now points at JumiRecognitionService, which is a genuine implementation.
+
+  `android:settingsActivity` makes the gear icon in the assistant picker open
+  Jumi's own settings screen instead of nothing.
+-->
 <voice-interaction-service xmlns:android="http://schemas.android.com/apk/res/android"
     android:sessionService="dev.jumi.voice.JumiVoiceInteractionSessionService"
+    android:recognitionService="dev.jumi.voice.JumiRecognitionService"
+    android:settingsActivity="dev.jumi.voice.MainActivity"
     android:supportsAssist="true"
     android:supportsLaunchVoiceAssistFromKeyguard="true" />

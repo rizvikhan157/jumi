@@ -34,7 +34,13 @@
         </activity>
 
         <!-- Always-Ready entry point. The system binds this when Jumi is the selected
-             digital assistant. It must stay lightweight: it only arms the detector. -->
+             digital assistant. It must stay lightweight: it only arms the detector.
+
+             M4 assistant-picker fix: the meta-data XML now declares
+             android:recognitionService. Without it AOSP VoiceInteractionServiceInfo
+             fails the parse ("No recognitionService specified") and
+             VoiceInteractionManagerService refuses to install the component as the
+             assistant, so Jumi never appeared in the Digital assistant picker. -->
         <service
             android:name=".JumiVoiceInteractionService"
             android:exported="true"
@@ -55,6 +61,20 @@
             android:name=".JumiVoiceInteractionSessionService"
             android:exported="true"
             android:permission="android.permission.BIND_VOICE_INTERACTION" />
+
+        <!-- M4 assistant-picker fix: the RecognitionService that
+             res/xml/voice_interaction_service.xml points at. AOSP requires this
+             attribute to be non-null or the assistant role cannot be granted.
+             Protected by BIND_SPEECH_RECOGNITION (signature-level), so only the
+             platform can bind it. -->
+        <service
+            android:name=".JumiRecognitionService"
+            android:exported="true"
+            android:permission="android.permission.BIND_SPEECH_RECOGNITION">
+            <intent-filter>
+                <action android:name="android.speech.RecognitionService" />
+            </intent-filter>
+        </service>
 
         <!-- Foreground microphone service: visible notification, user-controlled stop.
              Never started from the background; only from the assistant role or the UI. -->
