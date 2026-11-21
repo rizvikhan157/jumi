@@ -52,11 +52,12 @@ jobs:
       - name: Install Kotlin compiler (pinned 1.9.24)
         run: |
           set -euo pipefail
-          curl -fsSL -o /tmp/kotlin.zip \
+          curl -fsSL -o "$RUNNER_TEMP/kotlin.zip" \
             https://github.com/JetBrains/kotlin/releases/download/v1.9.24/kotlin-compiler-1.9.24.zip
-          unzip -q /tmp/kotlin.zip -d /opt
-          echo "/opt/kotlinc/bin" >> "$GITHUB_PATH"
-          /opt/kotlinc/bin/kotlinc -version
+          # $RUNNER_TEMP is writable; /opt is not on a hosted runner.
+          unzip -q "$RUNNER_TEMP/kotlin.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/kotlinc/bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/kotlinc/bin/kotlinc" -version
 
       - name: Compile and run Banglish normaliser tests
         run: |
@@ -93,16 +94,20 @@ jobs:
             -include-runtime -d /tmp/assistant_contract.jar 2>&1 | tee /tmp/contract.log
           java -jar /tmp/assistant_contract.jar 2>&1 | tee -a /tmp/contract.log
 
-      # If any test step fails, keep its output. Without this a failed test job
-      # leaves no evidence at all, which is exactly what happened in run
-      # 44886933586: the run failed and produced zero artifacts, so there was
-      # nothing to read and the cause could not be determined from the API.
+      # Keep the test output whatever happens. `if: failure()` was not enough:
+      # runs 44886933586 and 44887732626 both failed and produced ZERO
+      # artifacts, so there was nothing to read and the failing step could not
+      # be identified. `always()` plus `if-no-files-found: warn` guarantees the
+      # logs are published even when a step dies before writing one.
       - name: Upload test logs
-        if: failure()
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: test-logs
-          path: /tmp/*.log
+          path: |
+            /tmp/*.log
+            ${{ runner.temp }}/*.log
+          if-no-files-found: warn
           retention-days: 7
 
   build:
