@@ -280,8 +280,9 @@ class MainActivity : AppCompatActivity() {
      * Human-readable assistant-role state, computed from the real system APIs.
      *
      * This is the on-device proof for the picker fix: if the role is available and
-     * Jumi is listed as a candidate, the metadata parsed correctly. If the role is
-     * available but Jumi is NOT a candidate, the metadata is still broken.
+     * Jumi holds it, the metadata parsed correctly. If the role is available but
+     * Jumi does not hold it, the metadata is still broken or the user has not
+     * selected Jumi yet.
      */
     private fun assistantRoleStatus(): String {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
@@ -290,12 +291,14 @@ class MainActivity : AppCompatActivity() {
         val rm = getSystemService(RoleManager::class.java)
             ?: return getString(R.string.role_status_unknown)
         val available = rm.isRoleAvailable(RoleManager.ROLE_ASSISTANT)
+        // isRoleHeld() is the public API. getRoleHolders() does not exist on
+        // RoleManager — it is getRoleHoldersAsUser(), which is @SystemApi and not
+        // callable from an app. Using it was a compile error (CI run 44888871156:
+        // "Unresolved reference: getRoleHolders").
         val held = rm.isRoleHeld(RoleManager.ROLE_ASSISTANT)
-        val candidate = rm.getRoleHolders(RoleManager.ROLE_ASSISTANT)
-            .contains(packageName)
         return when {
             !available -> getString(R.string.role_status_unavailable)
-            held || candidate -> getString(R.string.role_status_held)
+            held -> getString(R.string.role_status_held)
             else -> getString(R.string.role_status_not_held)
         }
     }
