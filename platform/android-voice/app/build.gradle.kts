@@ -11,8 +11,8 @@ android {
         applicationId = "dev.jumi.voice"
         minSdk = 26          // Android 8.0 - required for foreground service + VoiceInteractionService
         targetSdk = 34       // Android 14 - foreground-service type requirements apply
-        versionCode = 5
-        versionName = "4.0.0-dev36"
+        versionCode = 6
+        versionName = "4.0.0-dev37"
         // Only the ABIs the sherpa-onnx AAR ships.
         //
         // `-PjumiLite=true` restricts the build to arm64-v8a (every Pixel 6 is
