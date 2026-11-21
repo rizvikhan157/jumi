@@ -11,10 +11,21 @@ android {
         applicationId = "dev.jumi.voice"
         minSdk = 26          // Android 8.0 — required for foreground service + VoiceInteractionService
         targetSdk = 34       // Android 14 — foreground-service type requirements apply
-        versionCode = 3
-        versionName = "4.0.0-dev33"
+        versionCode = 4
+        versionName = "4.0.0-dev34"
         // Only the ABIs the sherpa-onnx AAR ships.
-        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
+        //
+        // `-PjumiLite=true` restricts the build to arm64-v8a (every Pixel 6 is
+        // arm64) and is used by the lite artifact, which exists because the full
+        // APK is 481 MB and would not install on the user's device. See
+        // docs/M4_INSTALL_FAILURE_ANALYSIS.md.
+        val lite = (project.findProperty("jumiLite") as String?)?.toBoolean() ?: false
+        ndk {
+            abiFilters += if (lite) listOf("arm64-v8a") else listOf("arm64-v8a", "armeabi-v7a")
+        }
+        if (lite) {
+            versionNameSuffix = "-lite"
+        }
     }
 
     buildTypes {
