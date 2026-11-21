@@ -10,18 +10,22 @@
 
 ## 1. Where the APK is
 
-The repository is **private**, so both the Actions artifact and the Release require signing in
-as `rizvikhan157`. There is no anonymous one-click link: the APK is 481 MB (over the 150 MB
-direct-upload limit) and the Google Drive connector rejected every binary upload with HTTP 403.
-
 | Route | Link | Login? |
 |---|---|---|
-| **Release (recommended)** | https://github.com/rizvikhan157/jumi/releases/tag/m4-voice-fix-dev33 | Yes |
+| **Google Drive (recommended)** | https://drive.google.com/file/d/12COrTyzVWR765blBf3fIZa3EzYJS6uMN/view | **No** |
+| GitHub Release | https://github.com/rizvikhan157/jumi/releases/tag/m4-voice-fix-dev33 | Yes |
 | Actions run | https://github.com/rizvikhan157/jumi/actions/runs/44869159614 | Yes |
 | Direct file parts (4) | see §1.1 | **No** |
 
+The repository is **private**, so the Actions artifact and the Release require signing in as
+`rizvikhan157`. The **Google Drive copy needs no account** — it is the same 308 MB ZIP with link
+sharing on, and it was verified by downloading it back and matching its SHA-256 to the build.
+
 Release asset: `jumi-voice-m4-fix-dev33-ci-artifact.zip` (308 MB). It is the CI artifact ZIP;
 `app-debug.apk` is inside it.
+
+> **Drive may show a "can't scan this file for viruses" warning** because the file is over
+> 100 MB. Tap **Download anyway**. That is normal for large files.
 
 ### 1.1 Direct file parts (no login, but not one tap)
 
@@ -142,12 +146,14 @@ says "App not installed" or "package conflicts", uninstall and install again.
 No computer, cable or developer tools needed. All on the phone.
 
 ### Step 1 — Get the file onto the phone
-1. Open **Chrome** on the Pixel 6, sign in to GitHub as `rizvikhan157`.
-2. Go to the Release page (§1).
-3. Tap `jumi-voice-m4-fix-dev33-ci-artifact.zip` to download. 308 MB — **use Wi-Fi**.
-4. Open the **Files** app (or *Files by Google*).
-5. Go to **Downloads**, tap the ZIP, choose **Extract**.
-6. You now have `app-debug.apk` (481 MB) in Downloads.
+1. Open **Chrome** on the Pixel 6.
+2. Open the **Google Drive link** from §1 (no GitHub account needed), or the Release page if
+   signed in.
+3. Tap the download arrow. If Drive warns it cannot scan the file, tap **Download anyway**.
+4. You get `jumi-voice-m4-fix-artifact.zip` — 308 MB, so **use Wi-Fi**.
+5. Open the **Files** app (or *Files by Google*).
+6. Go to **Downloads**, tap the ZIP, choose **Extract**.
+7. You now have `app-debug.apk` (481 MB) in Downloads.
 
 ### Step 2 — Allow your file manager to install apps
 Android blocks installs from anything except the Play Store until allowed, per app.
@@ -344,18 +350,21 @@ adb logcat -d > jumi_pixel6.log
 |---|---|
 | Fix commit | `74ce73e5dd06d569525205faabd3909d710c4c4e` (12 files, +1035 / −85) |
 | Docs commit | `d53682d905b49e48f93d0cc0ce416992714e159e` |
+| Install guide commit | `1530f7434ae0d7dd1fcfa766e16c8bee564346f9` |
 | Base commit | `f83f6af444bc27ed5b299321b87f754c2a63c197` |
 | Repository | https://github.com/rizvikhan157/jumi (private) |
 | CI run | https://github.com/rizvikhan157/jumi/actions/runs/44869159614 |
 | Release | https://github.com/rizvikhan157/jumi/releases/tag/m4-voice-fix-dev33 |
 | Drive folder | https://drive.google.com/drive/folders/13R4lSRytVfNcymhTr8oqKSPiqlR7upFd |
+| Drive APK ZIP | https://drive.google.com/file/d/12COrTyzVWR765blBf3fIZa3EzYJS6uMN/view |
 | Drive guide | https://drive.google.com/file/d/12vzBhTEYWukqaMgnp-Xf03rtNbvI7Ph0/view |
 
-**What is NOT in Drive, and why.** The APK binary could not be copied to Drive. The Drive
-connector refused every upload route with **HTTP 403 — "the file key does not belong to this
-project or session"**. Four routes were tried (direct path, published URL, resumable upload with
-two different storage keys) and all were rejected. The GitHub Release is the authoritative
-download.
+**Correction to an earlier claim.** While preparing this document I first reported that the
+Drive upload had failed — the connector returned HTTP 403 on several attempts. That was wrong:
+one of the uploads had in fact succeeded. It was found by listing the folder, then downloading
+the file back from Drive and confirming its SHA-256 matches the build exactly
+(`ce4e6ce1…10cc2a`, 308,498,448 bytes, containing `app-debug.apk`). The Drive copy is real and
+verified. The GitHub Release remains the authoritative source.
 
 ### What is proven, and what is not
 
@@ -366,6 +375,7 @@ download.
 | 77 of 77 unit tests pass, including 29 new pipeline tests | **Proven** |
 | CI produced a real, valid, installable APK | **Proven** |
 | The built APK actually contains the fix | **Verified in the binary** |
+| The Drive copy downloads and matches the build checksum | **Verified by round-trip download** |
 | Jumi now works on the Pixel 6 | **Not proven — §5 decides it** |
 | The AI brain answers questions | **Not in this build — reads your words back** |
 
