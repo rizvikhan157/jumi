@@ -140,15 +140,17 @@ jobs:
 
       - name: Install SDK packages
         run: |
+          set -euo pipefail
           sdkmanager --install \
             "platforms;android-34" \
-            "build-tools;34.0.0"
+            "build-tools;34.0.0" 2>&1 | tee /tmp/sdk.log
 
       - name: Ensure Gradle wrapper
         run: |
+          set -euo pipefail
           if [ ! -f gradle/wrapper/gradle-wrapper.jar ]; then
             echo "wrapper jar absent; regenerating for Gradle 8.7"
-            gradle wrapper --gradle-version 8.7
+            gradle wrapper --gradle-version 8.7 2>&1 | tee /tmp/wrapper.log
           fi
           chmod +x gradlew
 
@@ -163,9 +165,10 @@ jobs:
           set -euo pipefail
           ./gradlew :app:assembleDebug --no-daemon --stacktrace 2>&1 | tee /tmp/gradle.log
 
-      # The build job failed in runs 44886933586 / 44887732626 / 44888061536
-      # while the test job passed, and there was no way to read why. Capture the
-      # Gradle output so the next failure is diagnosable.
+      # The build job failed in runs 44886933586 / 44887732626 / 44888061536 /
+      # 44888456060 while the test job passed. In 44888456060 both fetch.log and
+      # gradle.log came back EMPTY, which proves the failure happened before the
+      # fetch step — in the SDK/toolchain setup. Capture every step's output.
       - name: Upload build logs
         if: always()
         uses: actions/upload-artifact@v4
@@ -174,6 +177,8 @@ jobs:
           path: |
             /tmp/gradle.log
             /tmp/fetch.log
+            /tmp/sdk.log
+            /tmp/wrapper.log
           if-no-files-found: warn
           retention-days: 7
 
