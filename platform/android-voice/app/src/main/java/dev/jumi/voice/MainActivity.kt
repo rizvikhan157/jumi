@@ -9,6 +9,7 @@ import android.os.Bundle
 import android.provider.Settings
 import android.widget.Button
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
@@ -21,15 +22,32 @@ import androidx.core.content.ContextCompat
  * Shows exactly one of the mandated states and offers: enable/disable, microphone
  * pause/resume, and "set Jumi as the system assistant". The microphone permission is
  * requested only when the user enables the feature.
+ *
+ * ## M4 fix — the missing transcript area
+ *
+ * The reported bug included "there is no visible transcript area in the current UI".
+ * The session computed a transcript but the Activity never saw it. This screen now
+ * renders [JumiTranscriptLog]: the last thing Jumi heard, the last thing it said,
+ * the last error, and a scrolling pipeline event list. That makes the whole
+ * Microphone -> ASR -> Brain -> Response -> TTS chain observable on the device
+ * without needing a logcat session.
  */
 class MainActivity : AppCompatActivity() {
 
     private lateinit var prefs: JumiPrefs
     private lateinit var stateText: TextView
+    private lateinit var heardText: TextView
+    private lateinit var saidText: TextView
+    private lateinit var errorText: TextView
+    private lateinit var eventsText: TextView
     private lateinit var toggleButton: Button
     private lateinit var pauseButton: Button
     private lateinit var assistantButton: Button
     private lateinit var languageButton: Button
+    private lateinit var testButton: Button
+
+    private val transcriptListener: (List<JumiTranscriptLog.Entry>) -> Unit = { renderLog(it) }
+    private val stateListener: (JumiState) -> Unit = { refresh() }
 
     private val micPermission =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -43,6 +61,9 @@ class MainActivity : AppCompatActivity() {
             }
             refresh()
         }
+
+    private val notificationPermission =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { /* optional */ }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -69,11 +90,46 @@ class MainActivity : AppCompatActivity() {
             setOnClickListener { requestAssistantRole() }
         }
         languageButton = Button(this).apply { setOnClickListener { onSwitchLanguage() } }
+        testButton = Button(this).apply {
+            text = getString(R.string.test_voice)
+            setOnClickListener { onTestVoice() }
+        }
+
+        // --- transcript area (new) -------------------------------------------
+        val transcriptHeader = TextView(this).apply {
+            text = getString(R.string.transcript_header)
+            textSize = 16f
+            setPadding(0, 32, 0, 8)
+        }
+        heardText = TextView(this).apply {
+            textSize = 14f
+            setPadding(0, 4, 0, 4)
+        }
+        saidText = TextView(this).apply {
+            textSize = 14f
+            setPadding(0, 4, 0, 4)
+        }
+        errorText = TextView(this).apply {
+            textSize = 14f
+            setPadding(0, 4, 0, 4)
+        }
+        eventsText = TextView(this).apply {
+            textSize = 12f
+            setPadding(0, 8, 0, 0)
+        }
+        val eventsScroll = ScrollView(this).apply {
+            addView(eventsText)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 600
+            )
+        }
+
         val languageHint = TextView(this).apply {
             text = getString(R.string.language_switch_hint)
             textSize = 12f
             setPadding(0, 16, 0, 0)
         }
+
         root.addView(title)
         root.addView(subtitle)
         root.addView(stateText)
@@ -81,11 +137,34 @@ class MainActivity : AppCompatActivity() {
         root.addView(pauseButton)
         root.addView(assistantButton)
         root.addView(languageButton)
+        root.addView(testButton)
         root.addView(languageHint)
-        setContentView(root)
+        root.addView(transcriptHeader)
+        root.addView(heardText)
+        root.addView(saidText)
+        root.addView(errorText)
+        root.addView(eventsScroll)
 
-        JumiStateHolder.observe { refresh() }
+        setContentView(ScrollView(this).apply { addView(root) })
+
+        JumiStateHolder.observe(stateListener)
+        JumiTranscriptLog.observe(transcriptListener)
         refresh()
+
+        maybeRequestNotificationPermission()
+
+        if (intent?.getBooleanExtra(EXTRA_START_SESSION, false) == true) {
+            onTestVoice()
+        }
+    }
+
+    private fun maybeRequestNotificationPermission() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
     }
 
     private fun onToggle() {
@@ -116,6 +195,25 @@ class MainActivity : AppCompatActivity() {
             startService(i)
         }
         refresh()
+    }
+
+    /**
+     * Starts a voice session directly, so the pipeline can be tested without the
+     * wake word. Requires Jumi to be the active assistant; otherwise the user is
+     * told exactly that instead of nothing happening.
+     */
+    private fun onTestVoice() {
+        if (!hasMicPermission()) {
+            micPermission.launch(Manifest.permission.RECORD_AUDIO)
+            return
+        }
+        if (JumiVoiceInteractionService.requestSession()) {
+            JumiTranscriptLog.record("ui", "test session requested")
+            return
+        }
+        val msg = getString(R.string.assistant_not_active)
+        JumiTranscriptLog.error(msg)
+        Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
     }
 
     /**
@@ -168,8 +266,35 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun renderLog(entries: List<JumiTranscriptLog.Entry>) {
+        heardText.text = getString(
+            R.string.transcript_heard,
+            JumiTranscriptLog.lastTranscript ?: "—",
+        )
+        saidText.text = getString(
+            R.string.transcript_said,
+            JumiTranscriptLog.lastResponse ?: "—",
+        )
+        val err = JumiTranscriptLog.lastError
+        errorText.text = if (err == null) {
+            getString(R.string.transcript_no_error)
+        } else {
+            getString(R.string.transcript_error, err)
+        }
+        eventsText.text = entries.joinToString("\n") { e ->
+            val t = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US)
+                .format(java.util.Date(e.atMillis))
+            "$t  [${e.stage}] ${e.detail}"
+        }
+    }
+
     override fun onDestroy() {
-        JumiStateHolder.remove { refresh() }
+        JumiStateHolder.remove(stateListener)
+        JumiTranscriptLog.remove(transcriptListener)
         super.onDestroy()
+    }
+
+    companion object {
+        const val EXTRA_START_SESSION = "dev.jumi.voice.EXTRA_START_SESSION"
     }
 }

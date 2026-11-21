@@ -2,6 +2,5 @@
 <!-- Declares Jumi as a voice-interaction (assistant) service. -->
 <voice-interaction-service xmlns:android="http://schemas.android.com/apk/res/android"
     android:sessionService="dev.jumi.voice.JumiVoiceInteractionSessionService"
-    android:recognitionService="dev.jumi.voice.JumiVoiceInteractionService"
     android:supportsAssist="true"
     android:supportsLaunchVoiceAssistFromKeyguard="true" />

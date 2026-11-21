@@ -24,4 +24,11 @@
     <string name="language_bangla">Language: Bangla</string>
     <string name="language_english">Language: English</string>
     <string name="language_switch_hint">Speech recognition runs fully offline. Bangla and English are the only languages with a verified model in this build.</string>
+    <string name="test_voice">Test voice now</string>
+    <string name="assistant_not_active">Jumi is not the active assistant yet. Tap “Set Jumi as the system assistant” first.</string>
+    <string name="transcript_header">Voice pipeline</string>
+    <string name="transcript_heard">Heard: %1$s</string>
+    <string name="transcript_said">Said: %1$s</string>
+    <string name="transcript_error">Last error: %1$s</string>
+    <string name="transcript_no_error">Last error: none</string>
 </resources>

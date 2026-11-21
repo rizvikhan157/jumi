@@ -8,6 +8,7 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.pm.ServiceInfo
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
@@ -15,6 +16,7 @@ import android.os.Build
 import android.os.IBinder
 import android.util.Log
 import androidx.core.app.NotificationCompat
+import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import kotlin.concurrent.thread
 
@@ -30,6 +32,25 @@ import kotlin.concurrent.thread
  * It performs NO model reasoning, NO network access and retains NO audio.
  * It is only started from the assistant role or from the user-facing UI — never
  * from the background.
+ *
+ * ## M4 fixes
+ *
+ *  1. **Android 14 foreground-service crash.** `startForeground()` was called
+ *     *after* `kws.load()`, which loads a ~3 MB ONNX model from assets. On a cold
+ *     start that can exceed the platform's few-second window after
+ *     `startForegroundService()`, and the process is killed with
+ *     `ForegroundServiceDidNotStartInTimeException`. The service is now promoted
+ *     to foreground *first*, before any model work, and the microphone type is
+ *     passed explicitly (required when targeting Android 14).
+ *
+ *  2. **The wake event went nowhere.** `onWakeDetected()` started the session
+ *     service with an intent that its `onStartCommand` ignored. It now asks the
+ *     assistant service to show a session, and falls back to opening the app if
+ *     Jumi is not the active assistant.
+ *
+ *  3. **Paused start could crash.** The `ACTION_PAUSE` path returned without ever
+ *     calling `startForeground()`, which is fatal for a service started with
+ *     `startForegroundService()`. Every path now promotes first.
  */
 class JumiMicForegroundService : Service() {
 
@@ -47,11 +68,17 @@ class JumiMicForegroundService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        // Promote to foreground before ANY other work. Android 14 kills a service
+        // that does not call startForeground() within a few seconds of
+        // startForegroundService(), and loading the KWS model can take longer.
+        promoteToForeground()
+
         when (intent?.action) {
             ACTION_PAUSE -> {
                 prefs.microphonePaused = true
                 stopCapture()
                 JumiStateHolder.set(JumiState.PAUSED)
+                JumiTranscriptLog.record("always_ready", "paused")
                 updateNotification()
                 return START_STICKY
             }
@@ -69,6 +96,7 @@ class JumiMicForegroundService : Service() {
         // Default: arm the detector.
         if (!hasMicPermission()) {
             JumiStateHolder.set(JumiState.UNAVAILABLE)
+            JumiTranscriptLog.error("mic_permission_missing")
             stopSelf()
             return START_NOT_STICKY
         }
@@ -80,12 +108,28 @@ class JumiMicForegroundService : Service() {
         return START_STICKY
     }
 
+    private fun promoteToForeground() {
+        try {
+            val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+            } else {
+                0
+            }
+            ServiceCompat.startForeground(this, NOTIF_ID, buildNotification(), type)
+        } catch (t: Throwable) {
+            Log.e(TAG, "startForeground failed", t)
+            JumiTranscriptLog.error("startForeground_failed: ${t.javaClass.simpleName}")
+        }
+    }
+
     private fun startCapture() {
         if (running) return
         JumiStateHolder.set(JumiState.SETTING_UP)
         if (!kws.load()) {
             // Model missing/corrupt: report truthfully, do not claim Ready.
             JumiStateHolder.set(JumiState.UNAVAILABLE)
+            JumiTranscriptLog.error("kws_model_unavailable")
+            Log.e(TAG, "KWS model unavailable; Always-Ready cannot arm")
             return
         }
         val minBuf = AudioRecord.getMinBufferSize(
@@ -103,17 +147,19 @@ class JumiMicForegroundService : Service() {
         } catch (t: Throwable) {
             Log.e(TAG, "AudioRecord init failed", t)
             JumiStateHolder.set(JumiState.UNAVAILABLE)
+            JumiTranscriptLog.error("audio_record_init_failed")
             return
         }
         if (rec.state != AudioRecord.STATE_INITIALIZED) {
             JumiStateHolder.set(JumiState.UNAVAILABLE)
+            JumiTranscriptLog.error("audio_record_not_initialized")
             rec.release()
             return
         }
         record = rec
         running = true
-        startForeground(NOTIF_ID, buildNotification())
         JumiStateHolder.set(JumiState.READY)
+        JumiTranscriptLog.record("always_ready", "armed")
 
         captureThread = thread(name = "jumi-kws-capture") {
             rec.startRecording()
@@ -140,14 +186,25 @@ class JumiMicForegroundService : Service() {
     private fun onWakeDetected() {
         stopCapture()
         JumiStateHolder.set(JumiState.LISTENING)
-        // Ask the platform to start a voice session. When Jumi is the selected
-        // assistant, the system routes this to JumiVoiceInteractionSessionService.
-        val sessionIntent = Intent(this, JumiVoiceInteractionSessionService::class.java)
-        sessionIntent.action = JumiVoiceInteractionSessionService.ACTION_START_SESSION
+        JumiTranscriptLog.record("always_ready", "wake phrase detected")
+
+        // The supported way for an assistant to start its own session.
+        if (JumiVoiceInteractionService.requestSession()) {
+            Log.i(TAG, "voice session requested via assistant service")
+            return
+        }
+
+        // Jumi is not the active assistant (or the service is not ready yet).
+        // Do not fail silently: open the app so the user can see why.
+        Log.w(TAG, "assistant service unavailable; falling back to app launch")
+        JumiTranscriptLog.error("assistant_unavailable_fallback")
+        val i = Intent(this, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            .putExtra(MainActivity.EXTRA_START_SESSION, true)
         try {
-            startService(sessionIntent)
+            startActivity(i)
         } catch (t: Throwable) {
-            Log.e(TAG, "Could not start voice session", t)
+            Log.e(TAG, "fallback launch failed", t)
         }
     }
 
@@ -231,9 +288,9 @@ class JumiMicForegroundService : Service() {
         }
 
         fun stop(context: Context) {
-            val i = Intent(context, JumiMicForegroundService::class.java)
-                .setAction(ACTION_STOP)
-            context.startService(i)
+            // stopService is allowed from the background and does not require the
+            // foreground-service start path, so this cannot throw on Android 12+.
+            context.stopService(Intent(context, JumiMicForegroundService::class.java))
         }
     }
 }

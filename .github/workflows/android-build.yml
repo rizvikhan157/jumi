@@ -56,6 +56,18 @@ jobs:
             -include-runtime -d /tmp/banglish_test.jar
           java -jar /tmp/banglish_test.jar
 
+      # M4 voice-pipeline fix: endpointing and the transcript log are pure Kotlin,
+      # so they are tested here without a device. A regression in end-of-speech
+      # detection or in the diagnostic log fails the build before an APK is made.
+      - name: Compile and run voice pipeline tests
+        run: |
+          kotlinc \
+            app/src/main/java/dev/jumi/voice/JumiEndpoint.kt \
+            app/src/main/java/dev/jumi/voice/JumiTranscriptLog.kt \
+            app/src/test/java/dev/jumi/voice/JumiPipelineTest.kt \
+            -include-runtime -d /tmp/pipeline_test.jar
+          java -jar /tmp/pipeline_test.jar
+
   build:
     name: Assemble debug APK
     runs-on: ubuntu-latest

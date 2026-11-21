@@ -47,10 +47,13 @@
             </intent-filter>
         </service>
 
-        <!-- Session created after a wake event. -->
+        <!-- Session created after a wake event.
+             exported="true" is required: the system (a different UID) must bind this
+             service. It is not a security weakening — the BIND_VOICE_INTERACTION
+             permission is signature|privileged, so only the platform can bind it. -->
         <service
             android:name=".JumiVoiceInteractionSessionService"
-            android:exported="false"
+            android:exported="true"
             android:permission="android.permission.BIND_VOICE_INTERACTION" />
 
         <!-- Foreground microphone service: visible notification, user-controlled stop.
