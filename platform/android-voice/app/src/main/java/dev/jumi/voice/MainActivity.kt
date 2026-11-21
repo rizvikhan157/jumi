@@ -109,9 +109,9 @@ class MainActivity : AppCompatActivity() {
         }
 
         // --- wake-word detector self-test (new) ------------------------------
-        // Runs the REAL model over a bundled recording of "Hey Jumi". This is
-        // the on-device proof that the detector works, independent of whether
-        // the microphone path or the assistant role is currently healthy.
+        // Listens to the REAL microphone and reports whether "Hey Jumi" was
+        // detected. This is the on-device proof that the capture path works,
+        // independent of whether the assistant role is currently healthy.
         kwsTestButton = Button(this).apply {
             text = getString(R.string.kws_selftest)
             setOnClickListener { onKwsSelfTest() }
@@ -214,23 +214,27 @@ class MainActivity : AppCompatActivity() {
     }
 
     /**
-     * Runs the real wake-word model over the bundled recording.
+     * Live wake-word self-test: listens to the real microphone for 6 seconds.
      *
-     * This is the on-device proof that the detector itself works. It exercises
-     * the same [KwsEngine.load] and [KwsEngine.accept] path as live capture; the
-     * only difference is that the samples come from a file instead of the mic.
+     * This is the on-device proof that the wake path works. It uses the same
+     * AudioRecord source, sample rate and frame size as the foreground service,
+     * so a PASS means the capture path and the model are both sound and any
+     * remaining failure is in the service lifecycle or the assistant role.
      *
-     * If this PASSES but live wake still fails, the fault is in the microphone
-     * path or the assistant role - not in the model. If it FAILS, the model or
-     * the assets are broken. Either way the user gets a definite answer.
+     * A bundled-recording test would only prove the model works, which was
+     * already established off-device. This proves the path that was broken.
      */
     private fun onKwsSelfTest() {
+        if (!hasMicPermission()) {
+            micPermission.launch(Manifest.permission.RECORD_AUDIO)
+            return
+        }
         kwsTestText.text = getString(R.string.kws_selftest_running)
         kwsTestButton.isEnabled = false
         Thread {
             val engine = KwsEngine(applicationContext)
             val hit = try {
-                engine.detectInWav(KwsEngine.SELFTEST_WAV)
+                engine.detectFromMicrophone(seconds = 6)
             } catch (t: Throwable) {
                 null
             } finally {

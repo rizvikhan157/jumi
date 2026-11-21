@@ -17,7 +17,7 @@ package dev.jumi.voice
  *  - the mic service must not self-join its capture thread;
  *  - the model must not be loaded on the main thread;
  *  - the wake detector must use MIC, not VOICE_RECOGNITION;
- *  - the self-test recording must be present and referenced.
+ *  - the live self-test must exist and use the microphone.
  *
  * Plain Kotlin main() (no JUnit), matching the other tests in this project.
  */
@@ -94,12 +94,13 @@ object WakeWordContractTest {
                 engineCode.contains("numTrailingBlanks = 2"),
             )
             check(
-                "exposes a self-test entry point",
-                engineCode.contains("fun detectInWav"),
+                "exposes a live microphone self-test",
+                engineCode.contains("fun detectFromMicrophone"),
+                "a file test would only prove the model, not the broken path",
             )
             check(
-                "self-test asset path is declared",
-                engineCode.contains("kws/selftest_hey_jumi.wav"),
+                "self-test uses AudioSource.MIC",
+                engineCode.contains("MediaRecorder.AudioSource.MIC"),
             )
         }
 
@@ -137,18 +138,15 @@ object WakeWordContractTest {
         // --- build inputs ---------------------------------------------------
         check("ASSET_SHA256SUMS.txt exists", sums != null)
         if (sums != null) {
-            check(
-                "self-test wav is checksummed",
-                sums.contains("kws/selftest_hey_jumi.wav"),
-            )
             check("kws encoder is checksummed", sums.contains("kws/encoder-"))
             check("kws keywords are checksummed", sums.contains("kws/keywords.txt"))
+            check("kws tokens are checksummed", sums.contains("kws/tokens.txt"))
         }
         check("fetch_deps.sh exists", fetch != null)
         if (fetch != null) {
             check(
-                "fetch_deps.sh installs the self-test wav",
-                fetch.contains("selftest_hey_jumi.wav"),
+                "fetch_deps.sh verifies assets against the manifest",
+                fetch.contains("ASSET_SHA256SUMS.txt"),
             )
         }
 
