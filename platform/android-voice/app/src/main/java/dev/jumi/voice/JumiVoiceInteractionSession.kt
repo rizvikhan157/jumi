@@ -94,7 +94,7 @@ class JumiVoiceInteractionSession(context: Context) : VoiceInteractionSession(co
         Log.i(TAG, "onShow flags=$showFlags")
         JumiTranscriptLog.record("session", "onShow flags=$showFlags")
         JumiStateHolder.set(JumiState.LISTENING)
-        showSessionUi("Listening\u2026")
+        showSessionUi("Listening...")
         captureCommand()
     }
 
@@ -211,7 +211,7 @@ class JumiVoiceInteractionSession(context: Context) : VoiceInteractionSession(co
                 }
 
                 JumiStateHolder.set(JumiState.PROCESSING)
-                updateSessionUi("Processing\u2026")
+                updateSessionUi("Processing...")
                 val samples = FloatArray(collected.size) { collected[it] }
                 collected.clear()
                 val transcript = transcribe(samples)
