@@ -74,11 +74,13 @@ class JumiVoiceInteractionSession(context: Context) : VoiceInteractionSession(co
     override fun onCreate() {
         super.onCreate()
         asr = JumiAsr(appContext)
-        tts = JumiTts(appContext)
+        // Defect I: one process-wide engine, not a new one per session. A per-session
+        // engine paid the full cold-start cost every time and raced the initialiser.
+        tts = JumiTts.get(appContext)
         prefs = JumiPrefs(appContext)
         coreBridge = JumiCoreBridge(appContext)
         coreBridge.attach(JumiRuntime.install(appContext))
-        tts.init { ready -> Log.i(TAG, "TTS ready=$ready") }
+        tts.initOnce { ready -> Log.i(TAG, "TTS ready=$ready") }
         JumiTranscriptLog.record("session", "created")
     }
 
@@ -383,7 +385,9 @@ class JumiVoiceInteractionSession(context: Context) : VoiceInteractionSession(co
     }
 
     override fun onDestroy() {
-        tts.shutdown()
+        // Deliberately NOT shutting the TTS engine down here. It is a process-wide
+        // singleton (Defect I); shutting it down per session made every session a
+        // cold start and discarded any utterance still queued.
         super.onDestroy()
     }
 
