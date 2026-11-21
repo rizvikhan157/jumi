@@ -23,7 +23,7 @@ import androidx.core.content.ContextCompat
  * pause/resume, and "set Jumi as the system assistant". The microphone permission is
  * requested only when the user enables the feature.
  *
- * ## M4 fix — the missing transcript area
+ * ## M4 fix - the missing transcript area
  *
  * The reported bug included "there is no visible transcript area in the current UI".
  * The session computed a transcript but the Activity never saw it. This screen now
@@ -46,6 +46,11 @@ class MainActivity : AppCompatActivity() {
     private lateinit var languageButton: Button
     private lateinit var testButton: Button
     private lateinit var roleText: TextView
+    private lateinit var kwsTestButton: Button
+    private lateinit var kwsTestText: TextView
+    private lateinit var micStatusText: TextView
+    private lateinit var batteryText: TextView
+    private lateinit var batteryButton: Button
 
     private val transcriptListener: (List<JumiTranscriptLog.Entry>) -> Unit = { renderLog(it) }
     private val stateListener: (JumiState) -> Unit = { refresh() }
@@ -103,6 +108,33 @@ class MainActivity : AppCompatActivity() {
             setOnClickListener { onTestVoice() }
         }
 
+        // --- wake-word detector self-test (new) ------------------------------
+        // Runs the REAL model over a bundled recording of "Hey Jumi". This is
+        // the on-device proof that the detector works, independent of whether
+        // the microphone path or the assistant role is currently healthy.
+        kwsTestButton = Button(this).apply {
+            text = getString(R.string.kws_selftest)
+            setOnClickListener { onKwsSelfTest() }
+        }
+        kwsTestText = TextView(this).apply {
+            textSize = 13f
+            setPadding(0, 8, 0, 4)
+        }
+
+        // --- live microphone diagnostics (new) -------------------------------
+        micStatusText = TextView(this).apply {
+            textSize = 13f
+            setPadding(0, 12, 0, 4)
+        }
+        batteryText = TextView(this).apply {
+            textSize = 13f
+            setPadding(0, 4, 0, 4)
+        }
+        batteryButton = Button(this).apply {
+            text = getString(R.string.battery_fix)
+            setOnClickListener { onFixBattery() }
+        }
+
         // --- transcript area (new) -------------------------------------------
         val transcriptHeader = TextView(this).apply {
             text = getString(R.string.transcript_header)
@@ -147,6 +179,11 @@ class MainActivity : AppCompatActivity() {
         root.addView(roleText)
         root.addView(languageButton)
         root.addView(testButton)
+        root.addView(kwsTestButton)
+        root.addView(kwsTestText)
+        root.addView(micStatusText)
+        root.addView(batteryText)
+        root.addView(batteryButton)
         root.addView(languageHint)
         root.addView(transcriptHeader)
         root.addView(heardText)
@@ -173,6 +210,63 @@ class MainActivity : AppCompatActivity() {
             PackageManager.PERMISSION_GRANTED
         ) {
             notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
+    /**
+     * Runs the real wake-word model over the bundled recording.
+     *
+     * This is the on-device proof that the detector itself works. It exercises
+     * the same [KwsEngine.load] and [KwsEngine.accept] path as live capture; the
+     * only difference is that the samples come from a file instead of the mic.
+     *
+     * If this PASSES but live wake still fails, the fault is in the microphone
+     * path or the assistant role - not in the model. If it FAILS, the model or
+     * the assets are broken. Either way the user gets a definite answer.
+     */
+    private fun onKwsSelfTest() {
+        kwsTestText.text = getString(R.string.kws_selftest_running)
+        kwsTestButton.isEnabled = false
+        Thread {
+            val engine = KwsEngine(applicationContext)
+            val hit = try {
+                engine.detectInWav(KwsEngine.SELFTEST_WAV)
+            } catch (t: Throwable) {
+                null
+            } finally {
+                engine.release()
+            }
+            val err = engine.lastError
+            runOnUiThread {
+                kwsTestButton.isEnabled = true
+                kwsTestText.text = if (hit != null) {
+                    JumiTranscriptLog.record("kws_selftest", "PASS $hit")
+                    getString(R.string.kws_selftest_pass, hit)
+                } else {
+                    JumiTranscriptLog.error("kws_selftest_failed: ${err ?: "no match"}")
+                    getString(R.string.kws_selftest_fail, err ?: "no match")
+                }
+            }
+        }.start()
+    }
+
+    /** Opens the system screen where the user can exempt Jumi from battery limits. */
+    private fun onFixBattery() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return
+        try {
+            val i = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            startActivity(i)
+        } catch (t: Throwable) {
+            // Some OEMs hide this screen; fall back to the app's own settings page.
+            try {
+                startActivity(
+                    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+                        .setData(android.net.Uri.parse("package:$packageName"))
+                )
+            } catch (_: Throwable) {
+                Toast.makeText(this, R.string.battery_restricted, Toast.LENGTH_LONG).show()
+            }
         }
     }
 
@@ -227,7 +321,7 @@ class MainActivity : AppCompatActivity() {
 
     /**
      * Switches the offline ASR language between the two models actually shipped.
-     * Only languages in [JumiAsr.SUPPORTED] are offered — no language is listed
+     * Only languages in [JumiAsr.SUPPORTED] are offered - no language is listed
      * that has no verified model behind it.
      */
     private fun onSwitchLanguage() {
@@ -274,15 +368,25 @@ class MainActivity : AppCompatActivity() {
             getString(R.string.language_bangla)
         }
         roleText.text = assistantRoleStatus()
+        micStatusText.text = getString(
+            R.string.mic_status,
+            JumiMicForegroundService.lastStatus ?: "not started",
+        )
+        val exempt = JumiMicForegroundService.isIgnoringBatteryOptimizations(this)
+        batteryText.text = if (exempt) {
+            getString(R.string.battery_ok)
+        } else {
+            getString(R.string.battery_restricted)
+        }
+        batteryButton.visibility = if (exempt) android.view.View.GONE else android.view.View.VISIBLE
     }
 
     /**
      * Human-readable assistant-role state, computed from the real system APIs.
      *
      * This is the on-device proof for the picker fix: if the role is available and
-     * Jumi holds it, the metadata parsed correctly. If the role is available but
-     * Jumi does not hold it, the metadata is still broken or the user has not
-     * selected Jumi yet.
+     * Jumi is listed as a candidate, the metadata parsed correctly. If the role is
+     * available but Jumi is NOT a candidate, the metadata is still broken.
      */
     private fun assistantRoleStatus(): String {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
@@ -292,7 +396,7 @@ class MainActivity : AppCompatActivity() {
             ?: return getString(R.string.role_status_unknown)
         val available = rm.isRoleAvailable(RoleManager.ROLE_ASSISTANT)
         // isRoleHeld() is the public API. getRoleHolders() does not exist on
-        // RoleManager — it is getRoleHoldersAsUser(), which is @SystemApi and not
+        // RoleManager - it is getRoleHoldersAsUser(), which is @SystemApi and not
         // callable from an app. Using it was a compile error (CI run 44888871156:
         // "Unresolved reference: getRoleHolders").
         val held = rm.isRoleHeld(RoleManager.ROLE_ASSISTANT)
@@ -306,11 +410,11 @@ class MainActivity : AppCompatActivity() {
     private fun renderLog(entries: List<JumiTranscriptLog.Entry>) {
         heardText.text = getString(
             R.string.transcript_heard,
-            JumiTranscriptLog.lastTranscript ?: "—",
+            JumiTranscriptLog.lastTranscript ?: "-",
         )
         saidText.text = getString(
             R.string.transcript_said,
-            JumiTranscriptLog.lastResponse ?: "—",
+            JumiTranscriptLog.lastResponse ?: "-",
         )
         val err = JumiTranscriptLog.lastError
         errorText.text = if (err == null) {
