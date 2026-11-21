@@ -154,11 +154,28 @@ jobs:
 
       - name: Fetch and verify build inputs
         run: |
+          set -euo pipefail
           chmod +x scripts/fetch_deps.sh
-          ./scripts/fetch_deps.sh
+          ./scripts/fetch_deps.sh 2>&1 | tee /tmp/fetch.log
 
       - name: Build debug APK
-        run: ./gradlew :app:assembleDebug --no-daemon --stacktrace
+        run: |
+          set -euo pipefail
+          ./gradlew :app:assembleDebug --no-daemon --stacktrace 2>&1 | tee /tmp/gradle.log
+
+      # The build job failed in runs 44886933586 / 44887732626 / 44888061536
+      # while the test job passed, and there was no way to read why. Capture the
+      # Gradle output so the next failure is diagnosable.
+      - name: Upload build logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-logs
+          path: |
+            /tmp/gradle.log
+            /tmp/fetch.log
+          if-no-files-found: warn
+          retention-days: 7
 
       - name: Report APK
         run: |
