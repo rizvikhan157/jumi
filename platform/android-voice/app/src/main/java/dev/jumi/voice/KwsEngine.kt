@@ -2,6 +2,9 @@ package dev.jumi.voice
 
 import android.content.Context
 import android.content.res.AssetManager
+import android.media.AudioFormat
+import android.media.AudioRecord
+import android.media.MediaRecorder
 import android.util.Log
 import com.k2fsa.sherpa.onnx.FeatureConfig
 import com.k2fsa.sherpa.onnx.KeywordSpotter
@@ -56,9 +59,9 @@ import java.io.InputStream
  *  4. **Failures were invisible.** `load()` returned false and the caller logged
  *     one line. [lastError] now carries the real reason so the UI can show it.
  *
- *  5. **No way to prove the detector works on the device.** [detectInWav] runs
- *     the engine over a bundled reference recording, so the user can verify the
- *     detector on their own phone without speaking.
+ *  5. **No way to prove the detector works on the device.** [detectFromMicrophone]
+ *     runs the engine over live microphone audio, so the user can verify the
+ *     whole capture path on their own phone.
  */
 class KwsEngine(private val context: Context) {
 
@@ -157,13 +160,8 @@ class KwsEngine(private val context: Context) {
      * Runs the detector over a 16-bit PCM WAV file in assets and returns the
      * first keyword it finds, or null.
      *
-     * This exists so the wake-word detector can be proven on the real device
-     * without the user having to speak. It uses the same model, the same
-     * keywords file and the same [accept] path as live capture - the only
-     * difference is where the samples come from.
-     *
-     * @return the keyword, or null if nothing matched. [lastError] is set when
-     *   the file could not be read.
+     * Kept for offline diagnostics. The user-facing self-test uses
+     * [detectFromMicrophone], which exercises the real capture path.
      */
     fun detectInWav(assetPath: String): String? {
         if (!load()) return null
@@ -187,6 +185,82 @@ class KwsEngine(private val context: Context) {
             i += n
         }
         reset()
+        return hit
+    }
+
+    /**
+     * Live microphone self-test: listens for [seconds] and reports whether the
+     * wake phrase was detected.
+     *
+     * **Blocking.** Call from a worker thread.
+     *
+     * This is deliberately a *microphone* test rather than a file test. The
+     * reported failure was "Hey Jumi does not wake the assistant", and the
+     * question that matters is whether the real capture path - AudioRecord at
+     * 16 kHz, the same source and buffer size the service uses - feeds the
+     * detector correctly. A bundled recording would prove only that the model
+     * works, which was already established off-device. This proves the path.
+     *
+     * It uses [MediaRecorder.AudioSource.MIC] and the same 100 ms frame size as
+     * [JumiMicForegroundService], so a PASS here means the service's capture
+     * loop is sound and any remaining failure is in the service lifecycle or the
+     * assistant role - not in audio or the model.
+     *
+     * @return the detected keyword, or null. [lastError] explains a failure.
+     */
+    fun detectFromMicrophone(seconds: Int = 6): String? {
+        if (!load()) return null
+        val minBuf = AudioRecord.getMinBufferSize(
+            SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT
+        )
+        if (minBuf <= 0) {
+            lastError = "device cannot record 16 kHz mono"
+            return null
+        }
+        val rec = try {
+            AudioRecord(
+                MediaRecorder.AudioSource.MIC,
+                SAMPLE_RATE,
+                AudioFormat.CHANNEL_IN_MONO,
+                AudioFormat.ENCODING_PCM_16BIT,
+                maxOf(minBuf * 2, SAMPLE_RATE),
+            )
+        } catch (t: Throwable) {
+            lastError = "AudioRecord: ${t.javaClass.simpleName}"
+            return null
+        }
+        if (rec.state != AudioRecord.STATE_INITIALIZED) {
+            lastError = "AudioRecord not initialised (state=${rec.state})"
+            rec.release()
+            return null
+        }
+        reset()
+        val shortBuf = ShortArray(FRAME_SAMPLES)
+        val floatBuf = FloatArray(FRAME_SAMPLES)
+        var hit: String? = null
+        try {
+            rec.startRecording()
+            if (rec.recordingState != AudioRecord.RECORDSTATE_RECORDING) {
+                lastError = "microphone busy (another app may hold it)"
+                return null
+            }
+            val deadline = System.currentTimeMillis() + seconds * 1000L
+            while (System.currentTimeMillis() < deadline && hit == null) {
+                val n = rec.read(shortBuf, 0, shortBuf.size)
+                if (n <= 0) continue
+                for (i in 0 until n) floatBuf[i] = shortBuf[i] / 32768.0f
+                hit = accept(if (n == floatBuf.size) floatBuf else floatBuf.copyOf(n))
+            }
+        } catch (t: Throwable) {
+            lastError = "capture: ${t.javaClass.simpleName}"
+        } finally {
+            try {
+                rec.stop()
+            } catch (_: Throwable) {
+            }
+            rec.release()
+            reset()
+        }
         return hit
     }
 
@@ -222,7 +296,13 @@ class KwsEngine(private val context: Context) {
         const val JOINER = "joiner-epoch-13-avg-2-chunk-16-left-64.int8.onnx"
         const val FRAME_SAMPLES = 1600 // 100 ms at 16 kHz
 
-        /** Bundled reference recording of "Hey Jumi, what is the time?". */
+        /**
+         * Optional bundled reference recording of "Hey Jumi, what is the time?".
+         *
+         * Used only by [detectInWav]. The live microphone test
+         * ([detectFromMicrophone]) does not need it, and the app works without
+         * it - the asset is a diagnostic convenience, not a runtime dependency.
+         */
         const val SELFTEST_WAV = "kws/selftest_hey_jumi.wav"
 
         /**
