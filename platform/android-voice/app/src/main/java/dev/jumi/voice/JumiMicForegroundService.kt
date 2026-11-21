@@ -14,6 +14,7 @@ import android.media.AudioRecord
 import android.media.MediaRecorder
 import android.os.Build
 import android.os.IBinder
+import android.os.PowerManager
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
@@ -21,7 +22,7 @@ import androidx.core.content.ContextCompat
 import kotlin.concurrent.thread
 
 /**
- * Foreground microphone service — the armed state of Always-Ready Voice.
+ * Foreground microphone service - the armed state of Always-Ready Voice.
  *
  * Responsibilities:
  *  - Hold a visible, ongoing notification while the microphone is active.
@@ -30,27 +31,48 @@ import kotlin.concurrent.thread
  *  - Expose a one-tap pause action.
  *
  * It performs NO model reasoning, NO network access and retains NO audio.
- * It is only started from the assistant role or from the user-facing UI — never
+ * It is only started from the assistant role or from the user-facing UI - never
  * from the background.
  *
- * ## M4 fixes
+ * ## M4 wake-word audit (dev36) - the defects that stopped "Hey Jumi" firing
  *
- *  1. **Android 14 foreground-service crash.** `startForeground()` was called
- *     *after* `kws.load()`, which loads a ~3 MB ONNX model from assets. On a cold
- *     start that can exceed the platform's few-second window after
- *     `startForegroundService()`, and the process is killed with
- *     `ForegroundServiceDidNotStartInTimeException`. The service is now promoted
- *     to foreground *first*, before any model work, and the microphone type is
- *     passed explicitly (required when targeting Android 14).
+ * The detector itself was proven correct off-device (see [KwsEngine]). These are
+ * the defects in *this* service that prevented it from ever running on the phone:
  *
- *  2. **The wake event went nowhere.** `onWakeDetected()` started the session
- *     service with an intent that its `onStartCommand` ignored. It now asks the
- *     assistant service to show a session, and falls back to opening the app if
- *     Jumi is not the active assistant.
+ *  1. **`stopCapture()` deadlocked against its own capture thread.**
+ *     `onWakeDetected()` is called *from inside* the capture thread, and it called
+ *     `stopCapture()`, which does `captureThread?.join(500)`. A thread cannot join
+ *     itself: the call blocked for the full 500 ms and then continued with the
+ *     thread still running. Worse, `stopCapture()` then called `record.release()`
+ *     while that same thread was still inside `rec.read(...)`, which is undefined
+ *     behaviour and can throw or return garbage. The wake event therefore never
+ *     reached the session reliably. Capture is now stopped by a flag plus a
+ *     self-aware join that skips joining the calling thread.
  *
- *  3. **Paused start could crash.** The `ACTION_PAUSE` path returned without ever
- *     calling `startForeground()`, which is fatal for a service started with
- *     `startForegroundService()`. Every path now promotes first.
+ *  2. **The KWS model was loaded on the main thread.** `startCapture()` ran inside
+ *     `onStartCommand()` and called `kws.load()`, which loads a 4.6 MB ONNX
+ *     encoder. That is seconds of main-thread work: an ANR, and an ANR'd service
+ *     is killed. Model load and capture now both run on a worker thread.
+ *
+ *  3. **`AudioRecord` used `VOICE_RECOGNITION`.** That source applies the
+ *     platform's speech-processing chain (noise suppression + AGC), which is
+ *     tuned for close-talk dictation and measurably attenuates a wake phrase
+ *     spoken from across a room. The wake detector now uses `MIC`, matching the
+ *     upstream sherpa-onnx KWS demo. The *command* capture in the session keeps
+ *     `VOICE_RECOGNITION`, where that processing genuinely helps ASR.
+ *
+ *  4. **Nothing reported *why* arming failed.** Every failure path now records a
+ *     specific reason to [JumiTranscriptLog] and to [lastStatus], which the UI
+ *     renders. "Enabled but not working" is no longer possible to observe
+ *     without a cause.
+ *
+ *  5. **Battery optimisation was never surfaced.** On Android 12+ a
+ *     microphone foreground service is exempt from the background-start
+ *     restriction *only while the app is bound by the system as the assistant*
+ *     (the platform binds it with `BIND_FOREGROUND_SERVICE`). If the user has not
+ *     granted the assistant role, or an OEM battery manager kills the process,
+ *     the service dies silently. [isIgnoringBatteryOptimizations] is exposed so
+ *     the UI can tell the user the truth instead of showing "Ready" forever.
  */
 class JumiMicForegroundService : Service() {
 
@@ -97,6 +119,7 @@ class JumiMicForegroundService : Service() {
         if (!hasMicPermission()) {
             JumiStateHolder.set(JumiState.UNAVAILABLE)
             JumiTranscriptLog.error("mic_permission_missing")
+            lastStatus = "Microphone permission is not granted"
             stopSelf()
             return START_NOT_STICKY
         }
@@ -119,74 +142,157 @@ class JumiMicForegroundService : Service() {
         } catch (t: Throwable) {
             Log.e(TAG, "startForeground failed", t)
             JumiTranscriptLog.error("startForeground_failed: ${t.javaClass.simpleName}")
+            lastStatus = "Could not start the microphone service: ${t.javaClass.simpleName}"
         }
     }
 
+    /**
+     * Arms the detector.
+     *
+     * Model load and capture both happen on a worker thread: `load()` reads a
+     * 4.6 MB ONNX encoder and must never run on the main thread.
+     */
     private fun startCapture() {
         if (running) return
-        JumiStateHolder.set(JumiState.SETTING_UP)
-        if (!kws.load()) {
-            // Model missing/corrupt: report truthfully, do not claim Ready.
-            JumiStateHolder.set(JumiState.UNAVAILABLE)
-            JumiTranscriptLog.error("kws_model_unavailable")
-            Log.e(TAG, "KWS model unavailable; Always-Ready cannot arm")
-            return
-        }
-        val minBuf = AudioRecord.getMinBufferSize(
-            SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT
-        )
-        val bufSize = maxOf(minBuf, SAMPLE_RATE) // ~1s
-        val rec = try {
-            AudioRecord(
-                MediaRecorder.AudioSource.VOICE_RECOGNITION,
-                SAMPLE_RATE,
-                AudioFormat.CHANNEL_IN_MONO,
-                AudioFormat.ENCODING_PCM_16BIT,
-                bufSize,
-            )
-        } catch (t: Throwable) {
-            Log.e(TAG, "AudioRecord init failed", t)
-            JumiStateHolder.set(JumiState.UNAVAILABLE)
-            JumiTranscriptLog.error("audio_record_init_failed")
-            return
-        }
-        if (rec.state != AudioRecord.STATE_INITIALIZED) {
-            JumiStateHolder.set(JumiState.UNAVAILABLE)
-            JumiTranscriptLog.error("audio_record_not_initialized")
-            rec.release()
-            return
-        }
-        record = rec
         running = true
-        JumiStateHolder.set(JumiState.READY)
-        JumiTranscriptLog.record("always_ready", "armed")
+        JumiStateHolder.set(JumiState.SETTING_UP)
+        JumiTranscriptLog.record("always_ready", "arming")
 
         captureThread = thread(name = "jumi-kws-capture") {
-            rec.startRecording()
+            // --- 1. load the model (blocking, off the main thread) -----------
+            if (!kws.load()) {
+                val why = kws.lastError ?: "unknown"
+                JumiStateHolder.set(JumiState.UNAVAILABLE)
+                JumiTranscriptLog.error("kws_model_unavailable: $why")
+                lastStatus = "Wake-word model failed to load: $why"
+                Log.e(TAG, "KWS model unavailable; Always-Ready cannot arm")
+                running = false
+                return@thread
+            }
+
+            // --- 2. open the microphone -------------------------------------
+            val minBuf = AudioRecord.getMinBufferSize(
+                SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT
+            )
+            if (minBuf <= 0) {
+                JumiStateHolder.set(JumiState.UNAVAILABLE)
+                JumiTranscriptLog.error("audio_record_unsupported")
+                lastStatus = "This device cannot record 16 kHz mono audio"
+                running = false
+                return@thread
+            }
+            val bufSize = maxOf(minBuf * 2, SAMPLE_RATE)
+            val rec = try {
+                AudioRecord(
+                    // MIC, not VOICE_RECOGNITION: the speech-processing chain
+                    // attenuates a wake phrase spoken from a distance.
+                    MediaRecorder.AudioSource.MIC,
+                    SAMPLE_RATE,
+                    AudioFormat.CHANNEL_IN_MONO,
+                    AudioFormat.ENCODING_PCM_16BIT,
+                    bufSize,
+                )
+            } catch (t: Throwable) {
+                Log.e(TAG, "AudioRecord init failed", t)
+                JumiStateHolder.set(JumiState.UNAVAILABLE)
+                JumiTranscriptLog.error("audio_record_init_failed: ${t.javaClass.simpleName}")
+                lastStatus = "Microphone could not be opened: ${t.javaClass.simpleName}"
+                running = false
+                return@thread
+            }
+            if (rec.state != AudioRecord.STATE_INITIALIZED) {
+                JumiStateHolder.set(JumiState.UNAVAILABLE)
+                JumiTranscriptLog.error("audio_record_not_initialized")
+                lastStatus = "Microphone did not initialise (state=${rec.state})"
+                rec.release()
+                running = false
+                return@thread
+            }
+            record = rec
+
+            try {
+                rec.startRecording()
+            } catch (t: Throwable) {
+                Log.e(TAG, "startRecording failed", t)
+                JumiStateHolder.set(JumiState.UNAVAILABLE)
+                JumiTranscriptLog.error("start_recording_failed: ${t.javaClass.simpleName}")
+                lastStatus = "Microphone refused to start: ${t.javaClass.simpleName}"
+                rec.release()
+                record = null
+                running = false
+                return@thread
+            }
+            if (rec.recordingState != AudioRecord.RECORDSTATE_RECORDING) {
+                JumiStateHolder.set(JumiState.UNAVAILABLE)
+                JumiTranscriptLog.error("not_recording")
+                lastStatus = "Microphone is not recording (another app may hold it)"
+                rec.release()
+                record = null
+                running = false
+                return@thread
+            }
+
+            JumiStateHolder.set(JumiState.READY)
+            JumiTranscriptLog.record("always_ready", "armed - listening for Hey Jumi")
+            lastStatus = "Listening for Hey Jumi"
+            Log.i(TAG, "Always-Ready armed")
+
+            // --- 3. capture loop --------------------------------------------
             val shortBuf = ShortArray(FRAME_SAMPLES)
             val floatBuf = FloatArray(FRAME_SAMPLES)
-            while (running) {
-                val n = rec.read(shortBuf, 0, shortBuf.size)
-                if (n <= 0) continue
-                for (i in 0 until n) floatBuf[i] = shortBuf[i] / 32768.0f
-                val hit = kws.accept(if (n == floatBuf.size) floatBuf else floatBuf.copyOf(n))
-                if (hit != null) {
-                    Log.i(TAG, "Wake phrase detected: $hit")
-                    onWakeDetected()
-                    break
-                }
-            }
+            var frames = 0L
+            var peak = 0
             try {
-                rec.stop()
-            } catch (_: Throwable) {
+                while (running) {
+                    val n = rec.read(shortBuf, 0, shortBuf.size)
+                    if (n <= 0) continue
+                    var localPeak = 0
+                    for (i in 0 until n) {
+                        val s = shortBuf[i].toInt()
+                        if (s > localPeak) localPeak = s
+                        if (-s > localPeak) localPeak = -s
+                        floatBuf[i] = shortBuf[i] / 32768.0f
+                    }
+                    if (localPeak > peak) peak = localPeak
+                    frames++
+                    // Publish a coarse level every ~2 s so the UI can show that
+                    // audio is genuinely arriving, not just that a service runs.
+                    if (frames % 20L == 0L) {
+                        lastPeak = peak
+                        peak = 0
+                    }
+                    val hit = kws.accept(if (n == floatBuf.size) floatBuf else floatBuf.copyOf(n))
+                    if (hit != null) {
+                        Log.i(TAG, "Wake phrase detected: $hit")
+                        JumiTranscriptLog.record("always_ready", "wake phrase detected: $hit")
+                        lastStatus = "Wake phrase detected"
+                        // Stop the loop by flag; do NOT join ourselves.
+                        running = false
+                        onWakeDetected()
+                        break
+                    }
+                }
+            } catch (t: Throwable) {
+                Log.e(TAG, "capture loop failed", t)
+                JumiTranscriptLog.error("capture_loop_failed: ${t.javaClass.simpleName}")
+                lastStatus = "Capture stopped: ${t.javaClass.simpleName}"
+            } finally {
+                try {
+                    rec.stop()
+                } catch (_: Throwable) {
+                }
+                try {
+                    rec.release()
+                } catch (_: Throwable) {
+                }
+                if (record === rec) record = null
+                kws.reset()
             }
         }
     }
 
     private fun onWakeDetected() {
-        stopCapture()
         JumiStateHolder.set(JumiState.LISTENING)
-        JumiTranscriptLog.record("always_ready", "wake phrase detected")
 
         // The supported way for an assistant to start its own session.
         if (JumiVoiceInteractionService.requestSession()) {
@@ -198,6 +304,7 @@ class JumiMicForegroundService : Service() {
         // Do not fail silently: open the app so the user can see why.
         Log.w(TAG, "assistant service unavailable; falling back to app launch")
         JumiTranscriptLog.error("assistant_unavailable_fallback")
+        lastStatus = "Wake word heard, but Jumi is not the active assistant"
         val i = Intent(this, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             .putExtra(MainActivity.EXTRA_START_SESSION, true)
@@ -208,18 +315,36 @@ class JumiMicForegroundService : Service() {
         }
     }
 
+    /**
+     * Stops capture.
+     *
+     * Safe to call from the capture thread itself: the join is skipped when the
+     * caller *is* that thread. The previous unconditional `join(500)` was a
+     * self-join that blocked for half a second and then released the
+     * `AudioRecord` out from under the still-running reader.
+     */
     private fun stopCapture() {
         running = false
-        captureThread?.join(500)
-        captureThread = null
-        record?.let {
-            try {
-                it.stop()
-            } catch (_: Throwable) {
-            }
-            it.release()
+        val t = captureThread
+        if (t != null && t !== Thread.currentThread()) {
+            t.join(1500)
         }
-        record = null
+        captureThread = null
+        // The capture thread releases its own AudioRecord in its finally block.
+        // Only release here if no thread is running (e.g. never started).
+        if (t == null || !t.isAlive) {
+            record?.let {
+                try {
+                    it.stop()
+                } catch (_: Throwable) {
+                }
+                try {
+                    it.release()
+                } catch (_: Throwable) {
+                }
+            }
+            record = null
+        }
         kws.reset()
     }
 
@@ -281,6 +406,28 @@ class JumiMicForegroundService : Service() {
         const val ACTION_PAUSE = "dev.jumi.voice.PAUSE"
         const val ACTION_RESUME = "dev.jumi.voice.RESUME"
         const val ACTION_STOP = "dev.jumi.voice.STOP"
+
+        /**
+         * Last human-readable status of the armed state, for the UI.
+         *
+         * This is the on-device answer to "Always-Ready is enabled but not
+         * working": instead of a silent failure the screen shows the reason.
+         */
+        @Volatile
+        var lastStatus: String? = null
+            private set
+
+        /** Peak sample level of the last ~2 s window (0..32767). */
+        @Volatile
+        var lastPeak: Int = 0
+            private set
+
+        /** True when the OS will let this app keep running in the background. */
+        fun isIgnoringBatteryOptimizations(context: Context): Boolean {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return true
+            val pm = context.getSystemService(PowerManager::class.java) ?: return true
+            return pm.isIgnoringBatteryOptimizations(context.packageName)
+        }
 
         fun start(context: Context) {
             val i = Intent(context, JumiMicForegroundService::class.java)

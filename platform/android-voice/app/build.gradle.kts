@@ -9,10 +9,10 @@ android {
 
     defaultConfig {
         applicationId = "dev.jumi.voice"
-        minSdk = 26          // Android 8.0 — required for foreground service + VoiceInteractionService
-        targetSdk = 34       // Android 14 — foreground-service type requirements apply
-        versionCode = 4
-        versionName = "4.0.0-dev34"
+        minSdk = 26          // Android 8.0 - required for foreground service + VoiceInteractionService
+        targetSdk = 34       // Android 14 - foreground-service type requirements apply
+        versionCode = 5
+        versionName = "4.0.0-dev36"
         // Only the ABIs the sherpa-onnx AAR ships.
         //
         // `-PjumiLite=true` restricts the build to arm64-v8a (every Pixel 6 is
@@ -26,6 +26,9 @@ android {
         if (lite) {
             versionNameSuffix = "-lite"
         }
+        // The wake-word self-test recording is a build input, not a download.
+        // It is copied into assets by scripts/fetch_deps.sh and checksummed in
+        // ASSET_SHA256SUMS.txt, so a corrupted copy fails the build.
     }
 
     buildTypes {

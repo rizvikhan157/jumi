@@ -10,3 +10,4 @@ bd9d5b3a02b0550fc09e55f222dce6ac72d38396b5c5087c462d67d0cb840fb4  asr/bn/joiner.
 190d4067b4cc20b72a42a1916e69d92052000fb7051a427ebb1bc72a69207dc1  kws/joiner-epoch-13-avg-2-chunk-16-left-64.int8.onnx
 da5b9b00bef065d3c38a64fcc65caf8490417cfdc0922cc50a127a8dcd5047e1  kws/keywords.txt
 2d3f32311f9b692b964da3c90e830258d3e78e013cb0c992dbfb15cd5a1a71b0  kws/tokens.txt
+2d2c02a16e19ac0fc8d4fbdaaed9cec433a86afb9fbfb5e0c9168fc175f377a4  kws/selftest_hey_jumi.wav
