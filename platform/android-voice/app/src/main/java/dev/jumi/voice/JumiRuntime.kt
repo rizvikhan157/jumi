@@ -4,73 +4,58 @@ import android.content.Context
 import android.util.Log
 
 /**
- * Single place that decides whether this build carries the `jumi_core` runtime.
+ * Single entry point for the Jumi Core runtime.
  *
- * Returns a [JumiCoreBridge.VoiceTransport] when an embedded CPython runtime with
- * `jumi_core` installed is present, otherwise `null`.
+ * The Android voice pipeline must never talk to a model, a plan validator or a
+ * tool executor directly. It calls [install] once, then [JumiCoreBridge] for
+ * every utterance. Everything that decides whether an action is allowed lives
+ * behind that boundary, in jumi_core's AgentRuntime.
  *
- * Returning `null` is not a failure — it is the honest answer for a build that has
- * no runtime bundled yet. The session then reports
- * [JumiCoreBridge.Result.Unavailable] and says so out loud, rather than pretending
- * to execute a command.
- *
- * ## Deliberate use of reflection
- *
- * Every call into the embedding library goes through [Class.forName]. That keeps
- * this file compiling on a build where the embedding plugin is not applied, so the
- * voice layer can ship and be device-tested before the runtime is bundled. When the
- * plugin IS present the reflective call resolves normally.
- *
- * ## Adding the runtime
- *
- * 1. Add the embedding dependency (e.g. Chaquopy) to `app/build.gradle.kts`.
- * 2. Copy `src/jumi_core` from the recovered repository to
- *    `app/src/main/python/jumi_core/` — do not rewrite it.
- * 3. Add `app/src/main/python/jumi_runtime/android_bridge.py`, which must call
- *    `jumi_core.voice_bridge.VoiceBridge` (never `AgentRuntime` directly) so that
- *    transcript normalization and confirmation gating stay in one tested place.
- *
- * Toolchain note: a CPython embedding for androidx requires the `androidx.python`
- * (Chaquopy) Gradle plugin and a matching NDK. That is a build-environment change,
- * documented in docs/APK_BUILD.md rather than assumed here.
+ * [install] returns null when no runtime is available. That is a supported
+ * state, not an error: the voice session then reports Result.Unavailable and
+ * the caller must not pretend a task ran. Returning null is how this class
+ * refuses to fabricate capability.
  */
 object JumiRuntime {
 
     private const val TAG = "JumiRuntime"
 
-    /** Python module implementing handle/confirm/decline. */
-    private const val PY_ENTRY = "jumi_runtime.android_bridge"
+    @Volatile private var bridge: JumiCoreBridge? = null
 
-    fun install(context: Context): JumiCoreBridge.VoiceTransport? {
-        if (!hasEmbeddedPython()) {
-            Log.i(TAG, "no embedded python in this build; voice execution stays unavailable")
-            return null
-        }
-        val transport = EmbeddedPythonTransport()
-        return if (transport.isReady()) {
-            Log.i(TAG, "embedded jumi_core runtime available")
-            transport
-        } else {
-            Log.w(TAG, "embedded python present but jumi_core runtime did not initialise")
-            null
+    /**
+     * Installs the runtime, or returns null if none is available.
+     *
+     * Safe to call more than once; the first successful install wins.
+     */
+    fun install(context: Context): JumiCoreBridge? {
+        bridge?.let { return it }
+        synchronized(this) {
+            bridge?.let { return it }
+            val transport = EmbeddedPythonTransport(context)
+            if (!transport.isReady()) {
+                Log.w(TAG, "no Jumi Core runtime available; voice session will report Unavailable")
+                return null
+            }
+            val created = JumiCoreBridge(transport)
+            bridge = created
+            Log.i(TAG, "Jumi Core runtime installed")
+            return created
         }
     }
 
-    /** True when an embedded CPython bridge class is on the classpath. */
-    private fun hasEmbeddedPython(): Boolean = try {
-        Class.forName("com.chaquo.python.Python")
-        true
-    } catch (t: Throwable) {
-        false
+    /** Test seam: forget the installed runtime. */
+    fun reset() {
+        synchronized(this) { bridge = null }
     }
 
     /**
-     * Transport backed by an embedded CPython interpreter, reached reflectively.
+     * Talks to jumi_core over Chaquopy.
      *
-     * Wire format — Python returns a dict keyed `spoken`, `status`,
-     * `pending_token`, mapping 1:1 onto [JumiCoreBridge.TransportReply].
+     * Every Chaquopy type is reached reflectively. That is deliberate: this file
+     * must still compile on a build where the Chaquopy plugin is not applied, so
+     * the voice app keeps building if the embedded runtime is ever removed.
      */
-    class EmbeddedPythonTransport : JumiCoreBridge.VoiceTransport {
+    class EmbeddedPythonTransport(private val context: Context) : JumiCoreBridge.VoiceTransport {
 
         @Volatile private var ready = false
         private var module: Any? = null
@@ -80,48 +65,62 @@ object JumiRuntime {
         init {
             try {
                 val pythonClass = Class.forName("com.chaquo.python.Python")
+                // Python.start() MUST run before getInstance(). Chaquopy throws
+                // "Python is not started" otherwise, so a build that merely has
+                // the plugin applied would still report Unavailable. This is the
+                // one behavioural change the spike needs in Kotlin.
+                startPythonIfNeeded(pythonClass)
                 val getInstance = pythonClass.getMethod("getInstance")
                 val python = getInstance.invoke(null)
-                val getModule = pythonClass.getMethod("getModule", String::class.java)
-                val mod = getModule.invoke(python, PY_ENTRY) ?: throw IllegalStateException("no module")
+                val getModule = python!!.javaClass.getMethod("getModule", String::class.java)
+                val mod = getModule.invoke(python, "jumi_runtime.android_bridge")
                 module = mod
-                callAttr = mod.javaClass.getMethod("callAttr", String::class.java, Array<Any>::class.java)
-                asMap = Class.forName("com.chaquo.python.PyObject")
-                    .getMethod("asMap")
+                callAttr = mod!!.javaClass.getMethod("call", String::class.java, Array<Any>::class.java)
+                asMap = mod.javaClass.getMethod("asMap")
                 ready = true
             } catch (t: Throwable) {
-                Log.e(TAG, "reflective runtime init failed", t)
+                Log.w(TAG, "embedded Python unavailable: ${t.javaClass.simpleName}: ${t.message}")
                 ready = false
             }
         }
 
-        fun isReady(): Boolean = ready
-
-        override fun handle(command: String, locked: Boolean): JumiCoreBridge.TransportReply =
-            call("handle", command, locked)
-
-        override fun confirm(token: String, locked: Boolean): JumiCoreBridge.TransportReply =
-            call("confirm", token, locked)
-
-        override fun decline(token: String): JumiCoreBridge.TransportReply =
-            call("decline", token, false)
-
-        private fun call(fn: String, arg: String, locked: Boolean): JumiCoreBridge.TransportReply {
-            val m = callAttr ?: throw IllegalStateException("runtime not ready")
-            val mod = module ?: throw IllegalStateException("runtime not ready")
-            val result = m.invoke(mod, fn, arrayOf<Any>(arg, locked)) ?: return failure()
-            @Suppress("UNCHECKED_CAST")
-            val map = (asMap?.invoke(result) as? Map<String, Any?>) ?: return failure()
-            return JumiCoreBridge.TransportReply(
-                spoken = map["spoken"]?.toString().orEmpty(),
-                status = map["status"]?.toString() ?: "failed",
-                pendingToken = map["pending_token"]?.toString(),
-            )
+        /**
+         * Starts the embedded interpreter exactly once.
+         *
+         * Reflective for the same reason as everything else here: this file must
+         * still compile on a build where Chaquopy is not applied. `isStarted()`
+         * is checked first because Python.start() throws if called twice, and
+         * the voice session can be created more than once per process.
+         */
+        private fun startPythonIfNeeded(pythonClass: Class<*>) {
+            val isStarted = pythonClass.getMethod("isStarted")
+            if (isStarted.invoke(null) as? Boolean == true) return
+            val platformClass = Class.forName("com.chaquo.python.Platform")
+            val androidPlatformClass = Class.forName("com.chaquo.python.android.AndroidPlatform")
+            val platform = androidPlatformClass
+                .getConstructor(Context::class.java)
+                .newInstance(context)
+            pythonClass.getMethod("start", platformClass).invoke(null, platform)
+            Log.i(TAG, "embedded CPython started")
         }
 
-        private fun failure() = JumiCoreBridge.TransportReply(
-            spoken = "Sorry, something went wrong. Nothing was changed.",
-            status = "failed",
+        fun isReady(): Boolean = ready
+
+        override fun handle(transcript: String, sessionId: String): Map<String, Any?> {
+            val mod = module ?: return unavailable("no module")
+            return try {
+                val raw = callAttr!!.invoke(mod, "handle", arrayOf<Any>(transcript, sessionId))
+                @Suppress("UNCHECKED_CAST")
+                (asMap!!.invoke(raw) as Map<String, Any?>)
+            } catch (t: Throwable) {
+                Log.w(TAG, "bridge call failed: ${t.javaClass.simpleName}: ${t.message}")
+                unavailable("bridge error")
+            }
+        }
+
+        private fun unavailable(reason: String): Map<String, Any?> = mapOf(
+            "status" to "unavailable",
+            "reason" to reason,
         )
     }
 }
