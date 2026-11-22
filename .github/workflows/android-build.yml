@@ -17,7 +17,7 @@ name: Android build
 
 on:
   push:
-    branches: [main, m4-laptop-free-voice-guardian]
+    branches: [main, m4-laptop-free-voice-guardian, p1/voice-latency-instrumentation]
     paths:
       - 'platform/android-voice/**'
       - '.github/workflows/android-build.yml'
