@@ -67,6 +67,15 @@ class JumiVoiceInteractionSession(context: Context) : VoiceInteractionSession(co
     private var sessionText: TextView? = null
 
     /**
+     * P1 latency instrumentation for this turn.
+     *
+     * Local-only and text-free by construction: [JumiLatencyTrace] accepts no
+     * String, so no transcript, reply, tool argument or secret can reach it.
+     * Nothing here changes a pipeline decision.
+     */
+    private val latency = JumiLatencyTrace()
+
+    /**
      * The most recent transcript, raw and normalised.
      *
      * Held only for the lifetime of the session so the UI can show what was heard
@@ -84,7 +93,18 @@ class JumiVoiceInteractionSession(context: Context) : VoiceInteractionSession(co
         tts = JumiTts.get(appContext)
         prefs = JumiPrefs(appContext)
         coreBridge = JumiCoreBridge(appContext)
-        coreBridge.attach(JumiRuntime.install(appContext))
+        // P1: time the embedded-runtime bring-up. When no runtime is bundled this
+        // is reported as NO_RUNTIME rather than as a fast startup.
+        latency.begin(JumiLatencyTrace.Stage.RUNTIME_STARTUP)
+        val transport = JumiRuntime.install(appContext)
+        latency.end(JumiLatencyTrace.Stage.RUNTIME_STARTUP)
+        if (transport == null) {
+            latency.markUnavailable(
+                JumiLatencyTrace.Stage.RUNTIME_STARTUP,
+                JumiLatencyTrace.Unavailable.NO_RUNTIME,
+            )
+        }
+        coreBridge.attach(transport)
         tts.initOnce { ready -> Log.i(TAG, "TTS ready=$ready") }
         JumiTranscriptLog.record("session", "created")
     }
@@ -142,6 +162,9 @@ class JumiVoiceInteractionSession(context: Context) : VoiceInteractionSession(co
                 MicGate.acquire(MicGate.OWNER_SESSION)
                 holdsGate = true
 
+                // P1: audio capture starts once the microphone is actually ours.
+                latency.begin(JumiLatencyTrace.Stage.AUDIO_CAPTURE)
+
                 val minBuf = AudioRecord.getMinBufferSize(SR, CHANNEL, ENCODING)
                 if (minBuf <= 0) {
                     fail("Microphone is not available on this device.")
@@ -185,6 +208,9 @@ class JumiVoiceInteractionSession(context: Context) : VoiceInteractionSession(co
                     decision = endpoint.accept(frame)
                 }
 
+                // P1: capture ends at the end-of-speech decision, before ASR.
+                latency.end(JumiLatencyTrace.Stage.AUDIO_CAPTURE)
+
                 Log.i(
                     TAG,
                     "capture ended reason=${endpoint.reason} speech=${endpoint.hasSpeech()} " +
@@ -214,7 +240,10 @@ class JumiVoiceInteractionSession(context: Context) : VoiceInteractionSession(co
                 updateSessionUi("Processing...")
                 val samples = FloatArray(collected.size) { collected[it] }
                 collected.clear()
+                // P1: ASR covers model load + decode, exactly as transcribe() does it.
+                latency.begin(JumiLatencyTrace.Stage.SPEECH_TO_TEXT)
                 val transcript = transcribe(samples)
+                latency.end(JumiLatencyTrace.Stage.SPEECH_TO_TEXT)
                 // Clear the audio buffer as soon as we have a transcript.
                 java.util.Arrays.fill(samples, 0f)
 
@@ -301,7 +330,26 @@ class JumiVoiceInteractionSession(context: Context) : VoiceInteractionSession(co
 
         val locked = !isDeviceUnlocked()
         // The RAW transcript is what the security contract sees.
+        //
+        // P1: brain response, planning and tool execution all happen inside this
+        // one opaque runtime call. They are NOT separately measurable from Kotlin,
+        // so they are marked unavailable rather than guessed at, and the combined
+        // call is timed on its own.
+        latency.markUnavailable(
+            JumiLatencyTrace.Stage.BRAIN_RESPONSE,
+            JumiLatencyTrace.Unavailable.OPAQUE_RUNTIME_CALL,
+        )
+        latency.markUnavailable(
+            JumiLatencyTrace.Stage.PLANNING,
+            JumiLatencyTrace.Unavailable.OPAQUE_RUNTIME_CALL,
+        )
+        latency.markUnavailable(
+            JumiLatencyTrace.Stage.TOOL_EXECUTION,
+            JumiLatencyTrace.Unavailable.OPAQUE_RUNTIME_CALL,
+        )
+        latency.beginRuntimeCall()
         val result = coreBridge.handle(t.raw, locked)
+        latency.endRuntimeCall()
         when (result) {
             is JumiCoreBridge.Result.Ok -> {
                 JumiStateHolder.set(JumiState.READY)
@@ -375,6 +423,9 @@ class JumiVoiceInteractionSession(context: Context) : VoiceInteractionSession(co
         JumiTranscriptLog.response(text)
         updateSessionUi(text)
         JumiStateHolder.set(JumiState.PROCESSING)
+        // P1: TTS covers synthesis + playback to completion, including the
+        // English fallback retry when the preferred locale has no voice.
+        latency.begin(JumiLatencyTrace.Stage.TEXT_TO_SPEECH)
         var ok = tts.speakBlocking(text, localeFor(prefs.responseLanguage), TTS_TIMEOUT_MS)
         if (!ok && prefs.responseLanguage != "en") {
             // No usable offline voice for the preferred language (common for bn-BD).
@@ -384,11 +435,14 @@ class JumiVoiceInteractionSession(context: Context) : VoiceInteractionSession(co
             JumiTranscriptLog.record("tts", "fallback_locale_en")
             ok = tts.speakBlocking(text, Locale.US, TTS_TIMEOUT_MS)
         }
+        latency.end(JumiLatencyTrace.Stage.TEXT_TO_SPEECH)
         if (!ok) {
             val err = tts.lastError() ?: "unknown"
             Log.e(TAG, "TTS did not speak the response: $err")
             JumiTranscriptLog.error("tts_failed: $err")
         }
+        // P1: publish the completed trace to the in-memory ring. Local only.
+        JumiLatencyLog.record(latency)
         JumiStateHolder.set(JumiState.READY)
         finish()
     }
