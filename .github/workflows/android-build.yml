@@ -154,6 +154,16 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      # Chaquopy needs a Python interpreter on the BUILD machine whose major.minor
+      # matches the app's Python version (3.11). ubuntu-latest ships 3.12, and
+      # Chaquopy's default lookup is python3.11 -> python3 -> python, so without
+      # this step it would either fail or silently use the wrong version.
+      # This is a build-time tool only; nothing is downloaded into the APK.
+      - name: Set up Python 3.11 (Chaquopy buildPython)
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
@@ -195,6 +205,20 @@ jobs:
         run: |
           set -euo pipefail
           ./gradlew :app:assembleDebug --no-daemon --stacktrace 2>&1 | tee /tmp/gradle.log
+
+      # D-A Phase 2 diagnostics. The sandbox that drives this work cannot
+      # download workflow artifacts (the API returns 401 without a token), so a
+      # failure that only exists inside build-logs.zip is unreadable. Echo the
+      # tail of the Gradle log into the job log itself, which is readable.
+      - name: Show Gradle failure (diagnostics)
+        if: failure()
+        run: |
+          echo "===== gradle.log tail ====="
+          tail -n 120 /tmp/gradle.log 2>/dev/null || echo "(no gradle.log)"
+          echo "===== fetch.log tail ====="
+          tail -n 40 /tmp/fetch.log 2>/dev/null || echo "(no fetch.log)"
+          echo "===== python ====="
+          python3 --version; python3.11 --version 2>/dev/null || echo "(no python3.11)"
 
       # The build job failed in runs 44886933586 / 44887732626 / 44888061536 /
       # 44888456060 while the test job passed. In 44888456060 both fetch.log and
@@ -254,6 +278,16 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+
+      # Chaquopy needs a Python interpreter on the BUILD machine whose major.minor
+      # matches the app's Python version (3.11). ubuntu-latest ships 3.12, and
+      # Chaquopy's default lookup is python3.11 -> python3 -> python, so without
+      # this step it would either fail or silently use the wrong version.
+      # This is a build-time tool only; nothing is downloaded into the APK.
+      - name: Set up Python 3.11 (Chaquopy buildPython)
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
