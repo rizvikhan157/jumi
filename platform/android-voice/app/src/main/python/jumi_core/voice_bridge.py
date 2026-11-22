@@ -144,7 +144,12 @@ class VoiceBridge:
     def _requires_confirmation(self, tool: str) -> bool:
         registry_tool = _REGISTRY_TOOL.get(tool, tool)
         definition = self.application.skill_registry.for_tool(registry_tool)
-        return bool(definition is not None and definition.requires_confirmation)
+        by_skill = bool(definition is not None and definition.requires_confirmation)
+        # The per-tool policy is the finer-grained source of truth. This gate is
+        # advisory only -- the runtime re-decides -- but it must not be *less*
+        # strict than the runtime, or the user would be asked after the fact.
+        by_policy = self.runtime.tool_policy.get(tool).decision == "confirm"
+        return by_skill or by_policy
 
     def _inspect(self, candidate: Any) -> _Inspection:
         """Classify one candidate plan. Advisory only; never authorizes."""

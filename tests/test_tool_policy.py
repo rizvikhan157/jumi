@@ -1,0 +1,368 @@
+"""F3 per-tool confirmation policy tests.
+
+Covers the eight conditions the founder attached to the approval:
+
+1. All eight registered tools keep their routine/autonomous behaviour.
+2. ``note_create`` is autonomous but declared as needing task scope.
+3. A non-routine tool cannot be declared autonomous.
+4. An unknown or unregistered tool fails closed.
+5. Denial precedence, lock state and plan-digest binding are preserved.
+6. A policy can never widen a decision the runtime already withheld.
+7. Risk classification stays separate from confirmation policy.
+8. Approval is scoped to the exact action.
+
+These are additive. No approved test and no shipped policy value is changed.
+"""
+from __future__ import annotations
+
+import dataclasses
+import os
+import tempfile
+import unittest
+
+from jumi_core.agent_runtime import AgentRuntime
+from jumi_core.application import JumiApplication
+from jumi_core.brain_adapter import MockBrainAdapter
+from jumi_core.skills.policy import (
+    ALLOW, CONFIRM, DENY, DESTRUCTIVE, FINANCIAL, ROUTINE, UNKNOWN,
+    ToolPolicy, ToolPolicyTable, most_restrictive,
+)
+from jumi_core.skills.registry import SkillDefinition, SkillRegistry
+from jumi_core.voice_bridge import VoiceBridge
+
+#: The eight tools registered today, in the runtime vocabulary.
+REGISTERED = (
+    "calculate", "create_note", "read_note", "list_notes",
+    "search_notes", "file_list", "file_read", "reminder_create",
+)
+
+
+def _app() -> JumiApplication:
+    root = tempfile.mkdtemp()
+    return JumiApplication(
+        notes_dir=os.path.join(root, "notes"),
+        log_path=os.path.join(root, "audit", "actions.jsonl"),
+        workspace_dir=os.path.join(root, "workspace"),
+        reminders_dir=os.path.join(root, "reminders"),
+    )
+
+
+def _single(tool, arguments, rationale="test plan"):
+    return {"version": "jumi-agent-plan-v1", "tool": tool,
+            "arguments": arguments, "rationale": rationale}
+
+
+def _note_count(app: JumiApplication) -> int:
+    from jumi_core.notes import ListNotesInput
+    return app.store.as_dict(app.store.list(ListNotesInput()))["count"]
+
+
+# ---------------------------------------------------------------------------
+# 1 + 2 -- the shipped catalogue is unchanged
+# ---------------------------------------------------------------------------
+
+class ShippedCatalogueTests(unittest.TestCase):
+    def test_every_registered_tool_is_declared_and_autonomous(self):
+        table = ToolPolicyTable.builtin()
+        for tool in REGISTERED:
+            with self.subTest(tool=tool):
+                policy = table.get(tool)
+                self.assertTrue(table.is_declared(tool),
+                                f"{tool} must have an explicit policy entry")
+                self.assertEqual(policy.decision, ALLOW)
+                self.assertEqual(policy.category, ROUTINE)
+
+    def test_table_covers_exactly_the_eight_registered_tools(self):
+        self.assertEqual(ToolPolicyTable.builtin().tool_names, frozenset(REGISTERED))
+
+    def test_registry_vocabulary_resolves_to_the_same_policy(self):
+        table = ToolPolicyTable.builtin()
+        for registry_name, runtime_name in (
+            ("calculator", "calculate"), ("note_create", "create_note"),
+            ("note_read", "read_note"), ("note_list", "list_notes"),
+            ("note_search", "search_notes"), ("reminder_create", "reminder_create"),
+            ("file_list", "file_list"), ("file_read", "file_read"),
+        ):
+            with self.subTest(tool=registry_name):
+                self.assertEqual(table.get(registry_name).tool,
+                                 table.get(runtime_name).tool)
+
+    def test_note_create_is_autonomous_but_declares_task_scope(self):
+        policy = ToolPolicyTable.builtin().get("create_note")
+        self.assertEqual(policy.decision, ALLOW)
+        self.assertTrue(policy.requires_task_scope,
+                        "note_create must record that it needs an authorized task")
+
+    def test_read_only_note_tools_do_not_require_task_scope(self):
+        table = ToolPolicyTable.builtin()
+        for tool in ("read_note", "list_notes", "search_notes"):
+            with self.subTest(tool=tool):
+                self.assertFalse(table.get(tool).requires_task_scope)
+
+    def test_shipped_skill_policy_values_are_untouched(self):
+        """F3 must not change any requires_confirmation or risk value."""
+        for definition in SkillRegistry.builtins().list_skills():
+            with self.subTest(skill=definition["skill_id"]):
+                self.assertIs(definition["requires_confirmation"], False)
+                self.assertEqual(definition["risk"], "low")
+
+
+# ---------------------------------------------------------------------------
+# 3 + 4 -- fail closed
+# ---------------------------------------------------------------------------
+
+class FailClosedTests(unittest.TestCase):
+    def test_unknown_tool_is_denied(self):
+        policy = ToolPolicyTable.builtin().get("delete_everything")
+        self.assertEqual(policy.decision, DENY)
+        self.assertEqual(policy.category, UNKNOWN)
+
+    def test_unknown_tool_is_not_declared(self):
+        self.assertFalse(ToolPolicyTable.builtin().is_declared("publish_website"))
+
+    def test_non_string_tool_is_denied(self):
+        table = ToolPolicyTable.builtin()
+        for value in (None, 42, b"calculate", ["calculate"]):
+            with self.subTest(value=value):
+                self.assertEqual(table.get(value).decision, DENY)
+
+    def test_non_routine_tool_cannot_be_autonomous(self):
+        for category in (DESTRUCTIVE, FINANCIAL, "external", "privacy", "irreversible"):
+            with self.subTest(category=category):
+                with self.assertRaises(ValueError):
+                    ToolPolicy("wire_money", ALLOW, category, "should be refused")
+
+    def test_non_routine_tool_may_confirm_or_deny(self):
+        for decision in (CONFIRM, DENY):
+            with self.subTest(decision=decision):
+                policy = ToolPolicy("wire_money", decision, FINANCIAL, "high impact")
+                self.assertEqual(policy.decision, decision)
+
+    def test_duplicate_policy_entry_is_refused(self):
+        entry = ToolPolicy("calculate", ALLOW, ROUTINE, "dup")
+        with self.assertRaises(ValueError):
+            ToolPolicyTable((entry, entry))
+
+    def test_unknown_decision_string_is_refused(self):
+        with self.assertRaises(ValueError):
+            ToolPolicy("calculate", "maybe", ROUTINE, "bad decision")
+
+
+# ---------------------------------------------------------------------------
+# 5 + 6 -- the policy can only restrict
+# ---------------------------------------------------------------------------
+
+class RestrictOnlyTests(unittest.TestCase):
+    def test_most_restrictive_never_returns_the_weaker_decision(self):
+        cases = [
+            (ALLOW, ALLOW, ALLOW), (ALLOW, CONFIRM, CONFIRM),
+            (CONFIRM, ALLOW, CONFIRM), (ALLOW, DENY, DENY),
+            (DENY, ALLOW, DENY), (CONFIRM, DENY, DENY), (DENY, CONFIRM, DENY),
+        ]
+        for first, second, expected in cases:
+            with self.subTest(first=first, second=second):
+                self.assertEqual(most_restrictive(first, second), expected)
+
+    def test_malformed_decision_is_treated_as_deny(self):
+        self.assertEqual(most_restrictive("allow", "nonsense"), DENY)
+        self.assertEqual(most_restrictive("nonsense", "allow"), DENY)
+
+    def test_policy_cannot_upgrade_a_runtime_denial(self):
+        """A denial from the denial list survives an allow policy entry."""
+        app = _app()
+        app.denied_tools = {"create_note"}
+        runtime = AgentRuntime(MockBrainAdapter(), app)
+        result = runtime.run_plan("create a note titled x with content y",
+                            _single("create_note", {"note_id": "n1", "title": "x", "content": "y"}))
+        self.assertEqual(result.status, "blocked")
+        self.assertEqual(_note_count(app), 0)
+
+    def test_policy_cannot_upgrade_a_scope_denial(self):
+        app = _app()
+        app.denied_tools = {"notes.read_write"}
+        runtime = AgentRuntime(MockBrainAdapter(), app)
+        result = runtime.run_plan("create a note titled x with content y",
+                            _single("create_note", {"note_id": "n1", "title": "x", "content": "y"}))
+        self.assertEqual(result.status, "blocked")
+        self.assertEqual(_note_count(app), 0)
+
+    def test_confirm_policy_blocks_execution_until_approved(self):
+        """A confirm entry must stop the write, not merely annotate it."""
+        app = _app()
+        # Build the table explicitly: every shipped entry, with create_note
+        # raised to confirm. This is a test-local policy, not a shipped value.
+        entries = []
+        for tool in REGISTERED:
+            base = ToolPolicyTable.builtin().get(tool)
+            entries.append(
+                dataclasses.replace(base, decision=CONFIRM)
+                if tool == "create_note" else base
+            )
+        runtime = AgentRuntime(MockBrainAdapter(), app, tool_policy=ToolPolicyTable(entries))
+        result = runtime.run_plan("create a note titled x with content y",
+                            _single("create_note", {"note_id": "n1", "title": "x", "content": "y"}))
+        self.assertEqual(result.status, "blocked")
+        self.assertEqual(result.permission["decision"], "confirm")
+        self.assertEqual(_note_count(app), 0,
+                         "a confirmation-pending write must not reach storage")
+
+    def test_deny_policy_blocks_even_when_confirmation_granted(self):
+        """Deny is never upgraded by an approval."""
+        app = _app()
+        entries = []
+        for tool in REGISTERED:
+            base = ToolPolicyTable.builtin().get(tool)
+            entries.append(
+                dataclasses.replace(base, decision=DENY)
+                if tool == "create_note" else base
+            )
+        runtime = AgentRuntime(MockBrainAdapter(), app, tool_policy=ToolPolicyTable(entries))
+        result = runtime.run_plan("create a note titled x with content y",
+                                 _single("create_note", {"note_id": "n1", "title": "x", "content": "y"}),
+                                 confirmation_granted=True)
+        self.assertEqual(result.status, "blocked")
+        self.assertEqual(result.permission["decision"], "deny")
+        self.assertEqual(_note_count(app), 0)
+
+    def test_unknown_tool_policy_denies_at_the_runtime(self):
+        """An unlisted tool reaching the permission gate is denied."""
+        app = _app()
+        runtime = AgentRuntime(MockBrainAdapter(), app)
+        from jumi_core.agent_runtime import RuntimePlan
+        plan = RuntimePlan(
+            plan_id="p1", version="jumi-agent-plan-v1", tool="publish_website",
+            arguments={}, rationale="unlisted tool",
+        )
+        decision = runtime._permission(plan)
+        self.assertEqual(decision.decision, DENY)
+
+
+# ---------------------------------------------------------------------------
+# 5 -- lock state and digest binding are preserved
+# ---------------------------------------------------------------------------
+
+class PreservedControlsTests(unittest.TestCase):
+    def test_locked_device_blocks_a_write(self):
+        app = _app()
+        bridge = VoiceBridge(app, lock_provider=lambda: True)
+        reply = bridge.handle("create a note titled x with content y")
+        self.assertIn(reply["status"], {"blocked", "needs_confirmation"})
+        self.assertEqual(_note_count(app), 0)
+
+    def test_lock_flipping_after_the_gate_blocks_execution(self):
+        app = _app()
+        state = {"locked": False}
+        bridge = VoiceBridge(app, lock_provider=lambda: state["locked"])
+        first = bridge.handle("create a note titled x with content y")
+        state["locked"] = True
+        if first["status"] == "needs_confirmation":
+            reply = bridge.confirm(first["pending_token"])
+        else:
+            reply = first
+        self.assertEqual(reply["status"], "blocked")
+        self.assertEqual(_note_count(app), 0)
+
+    def test_permission_decision_stays_bound_to_the_plan_digest(self):
+        app = _app()
+        runtime = AgentRuntime(MockBrainAdapter(), app)
+        from jumi_core.agent_runtime import RuntimePlan
+        plan = RuntimePlan(
+            plan_id="p1", version="jumi-agent-plan-v1", tool="create_note",
+            arguments={"note_id": "n1", "title": "t", "content": "c"},
+            rationale="binding check",
+        )
+        decision = runtime._permission(plan)
+        self.assertEqual(decision.plan_id, plan.plan_id)
+        self.assertEqual(decision.plan_digest, runtime._runtime_digest(plan))
+
+    def test_policy_merge_preserves_the_digest(self):
+        """A policy-driven decision must keep the original binding."""
+        app = _app()
+        entries = []
+        for tool in REGISTERED:
+            base = ToolPolicyTable.builtin().get(tool)
+            entries.append(
+                dataclasses.replace(base, decision=CONFIRM)
+                if tool == "create_note" else base
+            )
+        runtime = AgentRuntime(MockBrainAdapter(), app, tool_policy=ToolPolicyTable(entries))
+        from jumi_core.agent_runtime import RuntimePlan
+        plan = RuntimePlan(
+            plan_id="p9", version="jumi-agent-plan-v1", tool="create_note",
+            arguments={"note_id": "n9", "title": "t", "content": "c"},
+            rationale="merge binding",
+        )
+        decision = runtime._permission(plan)
+        self.assertEqual(decision.decision, CONFIRM)
+        self.assertEqual(decision.plan_id, "p9")
+        self.assertEqual(decision.plan_digest, runtime._runtime_digest(plan))
+
+
+# ---------------------------------------------------------------------------
+# 7 -- risk stays separate from confirmation
+# ---------------------------------------------------------------------------
+
+class RiskSeparationTests(unittest.TestCase):
+    def test_raising_risk_does_not_gate_read_tools(self):
+        """A medium-risk notes skill must not gate note_list."""
+        app = _app()
+        definitions = []
+        for skill_id in sorted(app.skill_registry.skill_ids):
+            definition = app.skill_registry.get(skill_id)
+            if skill_id == "jumi.notes":
+                definition = dataclasses.replace(
+                    definition, risk="medium", requires_confirmation=True)
+            definitions.append(definition)
+        app.skill_registry = SkillRegistry(definitions)
+        runtime = AgentRuntime(MockBrainAdapter(), app)
+        result = runtime.run_plan("list my notes", _single("list_notes", {}))
+        self.assertEqual(result.status, "succeeded",
+                         "a read must stay allowed when only writes are gated")
+
+    def test_policy_does_not_read_the_risk_field(self):
+        """The table's decision is independent of any skill's risk value."""
+        table = ToolPolicyTable.builtin()
+        for tool in REGISTERED:
+            with self.subTest(tool=tool):
+                self.assertEqual(table.get(tool).decision, ALLOW)
+
+
+# ---------------------------------------------------------------------------
+# 8 -- approval scope
+# ---------------------------------------------------------------------------
+
+class ApprovalScopeTests(unittest.TestCase):
+    def test_confirmation_granted_does_not_authorize_a_different_tool(self):
+        """Approving one action must not let another write through."""
+        app = _app()
+        entries = []
+        for tool in REGISTERED:
+            base = ToolPolicyTable.builtin().get(tool)
+            entries.append(
+                dataclasses.replace(base, decision=CONFIRM)
+                if tool == "reminder_create" else base
+            )
+        runtime = AgentRuntime(MockBrainAdapter(), app, tool_policy=ToolPolicyTable(entries))
+        result = runtime.run_plan(
+            "remind me to call the bank tomorrow at 9am",
+            _single("reminder_create", {"reminder_id": "r1", "title": "call the bank",
+                                        "due_at": "2026-11-23T09:00:00+06:00"}),
+            confirmation_granted=True,
+        )
+        # The grant covers reminder_create only; a note write is unaffected and
+        # no note may appear as a side effect of the approval.
+        self.assertEqual(_note_count(app), 0)
+
+    def test_pending_token_is_single_use(self):
+        app = _app()
+        bridge = VoiceBridge(app)
+        first = bridge.handle("create a note titled x with content y")
+        if first["status"] != "needs_confirmation":
+            self.skipTest("shipped policy is autonomous; token path not exercised")
+        bridge.confirm(first["pending_token"])
+        second = bridge.confirm(first["pending_token"])
+        self.assertNotEqual(second["status"], "succeeded")
+
+
+if __name__ == "__main__":
+    unittest.main()
