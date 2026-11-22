@@ -31,6 +31,11 @@ from .notes import CreateNoteInput, NoteNotFound, ReadNoteInput, SearchNotesInpu
 PLAN_VERSION = "jumi-agent-plan-v1"
 M0_SCHEMA_VERSION = "1.0"
 CALCULATOR_TOOL = "calculate"
+UNSUPPORTED_TOOL = "<unsupported-operation>"
+# Note tools that can change stored state. Used to scope a
+# confirmation requirement to writes when the flag lives on a skill
+# definition shared with read-only tools.
+MUTATING_NOTE_TOOLS = frozenset({"create_note"})
 ALLOWED_TOOLS = frozenset((*NOTE_TOOLS.keys(), *SKILL_TOOLS.keys(), CALCULATOR_TOOL))
 EXPECTED_ARGUMENTS = {
     "create_note": {"note_id": str, "title": str, "content": str},
@@ -255,10 +260,30 @@ class AgentRuntime:
             denied = (plan.tool in self.application.denied_tools
                       or schema_tool in self.application.denied_tools
                       or scope in self.application.denied_tools)
-            decision = "deny" if denied else "allow"
+            # D4: this branch used to hardcode decision="allow" and
+            # required_confirmation=False without ever consulting the skill
+            # definition, so any per-tool policy marking a note tool as
+            # sensitive was silently ignored. The definition is now
+            # authoritative for the confirmation flag. A denial is never
+            # upgraded, and a read stays allowed when only writes require
+            # confirmation -- the flag is per tool, not per skill.
+            # A per-tool policy: the confirmation flag only applies to note
+            # tools that can mutate state. Reading, listing and searching notes
+            # stay allowed even when creation requires confirmation, because a
+            # skill-wide flag would otherwise force a prompt before merely
+            # listing notes. Sensitive reads would need the per-tool schema
+            # change proposed for F3; this branch will honour that flag then.
+            requires_confirmation = bool(
+                definition is not None
+                and definition.requires_confirmation
+                and plan.tool in MUTATING_NOTE_TOOLS
+            )
+            decision = "deny" if denied else ("confirm" if requires_confirmation else "allow")
             reason = (f"Local policy denied tool or permission scope: {plan.tool}/{scope}." if denied
-                      else f"Allowed by local note policy: {scope}.")
-            return PermissionDecision(decision, reason, False, plan.plan_id, self._runtime_digest(plan))
+                      else (f"Explicit confirmation is required for: {scope}." if requires_confirmation
+                            else f"Allowed by local note policy: {scope}."))
+            return PermissionDecision(decision, reason, requires_confirmation,
+                                      plan.plan_id, self._runtime_digest(plan))
         definition = self.application.skill_registry.for_tool(plan.tool)
         if definition is not None:
             denied = plan.tool in self.application.denied_tools or definition.permission_scope in self.application.denied_tools
@@ -357,15 +382,45 @@ class AgentRuntime:
     def _run_calculator(self, instruction: str, plan: RuntimePlan,
                         permission: PermissionDecision) -> RuntimeResult:
         contract_plan = self._calculator_contract_plan(plan)
-        execution = self.calculator_contract.execute(contract_plan, permission, "runtime-calculator-run")
+        # F1: this path previously called LocalAgentContract.execute/verify
+        # directly, bypassing LocalAgentContract.run(), which is the only place
+        # the calculator path recorded anything. A successful calculation left
+        # no audit trail at all. Every calculator run now emits the same event
+        # shape as any other runtime action. Only fixed labels, statuses and
+        # type names are recorded -- never the expression, the instruction or
+        # a result value -- so the log cannot leak user payload.
+        run_id = str(uuid.uuid4())
+        self.application.logger.record("run_started", run_id, operation=CALCULATOR_TOOL, argument_count=1)
+        self.application.logger.record("plan_created", run_id, tool=CALCULATOR_TOOL, plan_id=permission.plan_id)
+        self.application.logger.record("permission_decision", run_id, decision=asdict(permission))
+        try:
+            execution = self.calculator_contract.execute(contract_plan, permission, "runtime-calculator-run")
+        except Exception as exc:
+            self.application.logger.record("run_failed_safe_stop", run_id, error_type=type(exc).__name__)
+            return self._failure(instruction, self._safe_error("calculator execution failed", exc),
+                                 plan=plan, permission=permission)
+        self.application.logger.record(
+            "execution_result", run_id, status=execution.get("status"), tool=CALCULATOR_TOOL,
+            result_type=type(execution.get("result")).__name__ if "result" in execution else None,
+        )
         if execution.get("status") != "succeeded":
+            self.application.logger.record("verification_result", run_id, status="not_verified")
+            self.application.logger.record("run_finished", run_id, status="failed")
             return self._failure(instruction, execution.get("error", "calculator execution failed"),
                                  plan=plan, permission=permission, execution=execution,
                                  verification={"status": "not_verified", "reason": "execution did not succeed"})
-        verification = self.calculator_contract.verify(contract_plan, execution)
+        try:
+            verification = self.calculator_contract.verify(contract_plan, execution)
+        except Exception as exc:
+            self.application.logger.record("run_failed_safe_stop", run_id, error_type=type(exc).__name__)
+            return self._failure(instruction, self._safe_error("calculator verification failed", exc),
+                                 plan=plan, permission=permission, execution=execution)
+        self.application.logger.record("verification_result", run_id, status=verification.get("status"))
         if verification.get("status") != "verified":
+            self.application.logger.record("run_finished", run_id, status="failed")
             return self._failure(instruction, verification.get("reason", "calculator verification failed"),
                                  plan=plan, permission=permission, execution=execution, verification=verification)
+        self.application.logger.record("run_finished", run_id, status="succeeded")
         return RuntimeResult("succeeded", instruction, self._plan_dict(plan), asdict(permission),
                              execution, verification, execution.get("result"), None)
 
@@ -868,6 +923,16 @@ class AgentRuntime:
 
         if isinstance(candidate, dict) and "schema_version" in candidate:
             return self._run_m0_plan(instruction, candidate, confirmation_granted)
+
+        # F2: the brain signals "no local tool matches this instruction" with a
+        # reserved sentinel tool name. That sentinel used to fail plan schema
+        # validation and surface as "failed", making a deliberate refusal
+        # indistinguishable from a malfunction. It is a policy refusal, so it
+        # is reported as "blocked" and nothing is executed.
+        if isinstance(candidate, dict) and candidate.get("tool") == UNSUPPORTED_TOOL:
+            return self._failure(instruction,
+                                 "the instruction does not map to any local tool; no action was taken",
+                                 status="blocked")
 
         try:
             plan = RuntimePlan.from_candidate(candidate)
