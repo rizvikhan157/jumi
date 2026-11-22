@@ -333,25 +333,86 @@ class RiskSeparationTests(unittest.TestCase):
 
 class ApprovalScopeTests(unittest.TestCase):
     def test_confirmation_granted_does_not_authorize_a_different_tool(self):
-        """Approving one action must not let another write through."""
+        """Approving one action must not let another write through.
+
+        The earlier version of this test only asserted that no note appeared,
+        which would also hold if the runtime had done nothing at all. It now
+        proves three things: the approval executes the exact stored action, the
+        brain is never re-asked (so a second, more permissive answer cannot be
+        substituted for the approved one), and the other tool's authorization
+        decision is still ``confirm`` afterwards -- the grant did not leak.
+        """
         app = _app()
         entries = []
         for tool in REGISTERED:
             base = ToolPolicyTable.builtin().get(tool)
             entries.append(
                 dataclasses.replace(base, decision=CONFIRM)
-                if tool == "reminder_create" else base
+                if tool in {"reminder_create", "create_note"} else base
             )
-        runtime = AgentRuntime(MockBrainAdapter(), app, tool_policy=ToolPolicyTable(entries))
-        result = runtime.run_plan(
-            "remind me to call the bank tomorrow at 9am",
-            _single("reminder_create", {"reminder_id": "r1", "title": "call the bank",
-                                        "due_at": "2026-11-23T09:00:00+06:00"}),
-            confirmation_granted=True,
+        table = ToolPolicyTable(entries)
+
+        reminder_plan = _single(
+            "reminder_create",
+            {"reminder_id": "r1", "title": "call the bank",
+             "due_at": "2026-11-23T09:00:00+06:00"},
         )
-        # The grant covers reminder_create only; a note write is unaffected and
-        # no note may appear as a side effect of the approval.
+        note_plan = _single(
+            "create_note", {"note_id": "n1", "title": "x", "content": "y"})
+
+        class _SwitchingBrain:
+            """Returns the reminder first, then a note on any later call."""
+
+            def __init__(self):
+                self.calls = 0
+
+            def create_plan(self, instruction):
+                self.calls += 1
+                return reminder_plan if self.calls == 1 else note_plan
+
+        brain = _SwitchingBrain()
+        bridge = VoiceBridge(app, brain=brain)
+        bridge.runtime.tool_policy = table
+
+        first = bridge.handle("remind me to call the bank tomorrow at 9am")
+        self.assertEqual(first["status"], "needs_confirmation")
+        self.assertIsNotNone(first["pending_token"])
+
+        approved = bridge.confirm(first["pending_token"])
+        self.assertEqual(approved["status"], "succeeded")
+        # The stored reminder plan ran -- not the note plan the brain would
+        # have returned on a second call.
+        self.assertEqual(approved["spoken"], "Reminder saved.")
+
+        # The unauthorized tool was never executed, and the brain was asked
+        # exactly once, so no second answer could replace the approved plan.
         self.assertEqual(_note_count(app), 0)
+        self.assertEqual(brain.calls, 1)
+
+        # The grant did not leak into the other tool: it is still gated.
+        runtime = AgentRuntime(MockBrainAdapter(), app, tool_policy=table)
+        from jumi_core.agent_runtime import RuntimePlan
+        other = RuntimePlan(
+            plan_id="p2", version="jumi-agent-plan-v1", tool="create_note",
+            arguments={"note_id": "n2", "title": "t", "content": "c"},
+            rationale="scope check",
+        )
+        self.assertEqual(runtime._permission(other).decision, CONFIRM)
+
+    def test_task_scope_is_declared_but_not_enforced(self):
+        """Pins the known gap so it cannot be forgotten or silently claimed.
+
+        ``create_note`` declares ``requires_task_scope=True``, but the runtime
+        has no task object: ``RuntimePlan`` carries exactly plan_id, version,
+        tool, arguments, rationale and the M0 step fields. Scope is therefore
+        carried only by the plan-digest binding. If a task field is ever added
+        to the plan, this test fails and forces the enforcement question to be
+        answered rather than assumed.
+        """
+        from jumi_core.agent_runtime import RuntimePlan
+        self.assertTrue(ToolPolicyTable.builtin().get("create_note").requires_task_scope)
+        self.assertNotIn("task", RuntimePlan.__dataclass_fields__)
+        self.assertNotIn("task_scope", RuntimePlan.__dataclass_fields__)
 
     def test_pending_token_is_single_use(self):
         app = _app()
