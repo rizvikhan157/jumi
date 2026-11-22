@@ -25,6 +25,7 @@ from .execution_contract import (
     plan_digest,
 )
 from .application import JumiApplication, NOTE_TOOLS, SKILL_TOOLS
+from .skills.policy import ToolPolicyTable, most_restrictive
 from .skills.reminders import ReminderCreateInput
 from .notes import CreateNoteInput, NoteNotFound, ReadNoteInput, SearchNotesInput
 
@@ -178,10 +179,14 @@ class AgentRuntime:
     MAX_M0_STEPS = 12
 
     def __init__(self, brain: BrainAdapter, application: JumiApplication,
-                 calculator_contract: LocalAgentContract | None = None):
+                 calculator_contract: LocalAgentContract | None = None,
+                 tool_policy: ToolPolicyTable | None = None):
         self.brain = brain
         self.application = application
         self.calculator_contract = calculator_contract or LocalAgentContract(application.logger.path)
+        # Per-tool confirmation policy. Defaults to the built-in table, which
+        # declares every shipped tool routine; an unlisted tool fails closed.
+        self.tool_policy = tool_policy or ToolPolicyTable.builtin()
 
     @staticmethod
     def _safe_error(prefix: str, exc: Exception) -> str:
@@ -247,6 +252,28 @@ class AgentRuntime:
         )
 
     def _permission(self, plan: RuntimePlan) -> PermissionDecision:
+        """Decide permission, then apply the per-tool policy as a floor.
+
+        The per-tool table can only make a decision *more* restrictive. It is
+        merged with "most restrictive wins" so a policy entry can never grant
+        something the denial list, the lock state or the calculator contract
+        withheld. Every built-in tool is declared ``allow``, so for the current
+        catalogue this merge is a no-op; its purpose is to make an unlisted
+        tool fail closed and a future sensitive tool impossible to register
+        without an explicit, reviewable decision.
+        """
+        decision = self._permission_base(plan)
+        policy = self.tool_policy.get(plan.tool)
+        merged = most_restrictive(decision.decision, policy.decision)
+        if merged == decision.decision:
+            return decision
+        reason = (policy.reason if merged == "deny"
+                  else f"Per-tool policy requires confirmation: {policy.reason}")
+        return PermissionDecision(
+            merged, reason, True, decision.plan_id, decision.plan_digest,
+        )
+
+    def _permission_base(self, plan: RuntimePlan) -> PermissionDecision:
         if plan.tool in NOTE_TOOLS:
             definition = self.application.skill_registry.for_tool({
                 "create_note": "note_create", "read_note": "note_read",
