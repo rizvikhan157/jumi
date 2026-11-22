@@ -1,0 +1,11 @@
+5a75ff5695a1650621eca721708490d5ffc9434c14cd2f6ebe5502351fbfa7cf  jumi-m0-clean-foundation-v0.2.0.zip
+fea9007411203733ffc079bf80e5d6b5f34b3e5adfb0aab004a2eae676e14d31  jumi-m0-local-baseline.bundle
+43b74d259f341793f1ee3a775bf3770798c33f0cb6dd7ad8c8ec44c46291ce4b  jumi-m0-release.sha256
+559b92639c1b906e509a9e14db9b8a8720c9d1d2d5964e4460ddc2805a73dc72  jumi-m1-local-core-v1.0.0.zip
+5248fb7582905bfa7aec645fd1bd3b9cd84a2d5b0f382c2a5295820cdcccfd0a  jumi-m1-local-baseline.bundle
+4fefd7f091e1563dc70a1a52e5ed41125745e84eefe5f3c55bc8c9782126f61e  jumi-m1-release.sha256
+9341967177c44f5dfc9f76e059fdfdcfe1e0cb9c060bec9a363ae7d5898540f6  jumi-m2-brain-integration-v2.0.1.zip
+b9ae1a4dc5e1e68c224495af3d332f3b35b89e0dc6d78d6ae797265cc652b9e7  jumi-m2-v2.0.1.sha256
+096c17209cd9d0842850d89d983e86159d43b08913d1226742c0bd061467f438  jumi-m3-skills-foundation-v3.0.0-approved.zip
+1012c83153eea6dd8eda3ad05ad827293cba47f646b5f753947a206cc761f935  jumi-m3-skills-foundation-v3.0.0-approved.bundle
+5d447bf0a2a43e20993fd643e86fe1c2a95d6049673148991abf1d819c8f23fc  jumi-m3-v3.0.0-approved.sha256
