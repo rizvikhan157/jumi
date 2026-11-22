@@ -1,6 +1,9 @@
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
+    // D-A Chaquopy feasibility spike: embeds CPython so jumi_core can run
+    // in-process. Applied ONLY on this spike branch; main is untouched.
+    id("com.chaquo.python")
 }
 
 android {
@@ -55,6 +58,28 @@ android {
         // The hotword service is API 31+; it is declared unconditionally and is
         // simply never bound on older devices. That is intentional, not a defect.
         abortOnError = false
+    }
+}
+
+// ---------------------------------------------------------------------------
+// D-A Chaquopy feasibility spike
+//
+// Python source lives in the Chaquopy default location, app/src/main/python,
+// so no srcDir override is needed. jumi_core v3.0.0 is copied there verbatim
+// from the verified M3 approved release; it is not rewritten.
+//
+// Python 3.11 is pinned because:
+//   * it is the version the M3 baseline was verified against (192 tests + 70
+//     subtests), and
+//   * Chaquopy 17.2 supports armeabi-v7a only for Python 3.11 and older, which
+//     the non-lite build still ships.
+//
+// No `pip` block: jumi_core declares no third-party dependencies. Every import
+// is CPython stdlib, so nothing is downloaded at build time.
+// ---------------------------------------------------------------------------
+chaquopy {
+    defaultConfig {
+        version = "3.11"
     }
 }
 
