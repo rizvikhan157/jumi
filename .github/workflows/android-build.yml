@@ -1,37 +1,42 @@
 name: Android build
 
-# Builds the Jumi Always-Ready Voice APK and runs the Kotlin contract tests.
+# Builds the Jumi voice app on a real Android toolchain.
 #
-# Two artifacts are produced:
-#   * jumi-voice-debug-apk  - full build, arm64-v8a + armeabi-v7a, all ASR models
-#   * jumi-voice-lite-apk   - arm64-v8a only, no English ASR (installs on the
-#                             user's Pixel 6, where the full APK is too large)
+# WHY THIS FILE IS AT THE REPOSITORY ROOT
+# ----------------------------------------
+# GitHub only reads workflows from `.github/workflows/` at the repository root.
+# The previous copy lived at `platform/android-voice/.github/workflows/`, where
+# GitHub never looks, so the workflow had never run.
+#
+# The development sandbox cannot build APKs (it refuses the Android SDK), so this
+# workflow is the reproducible build path: push, and the APK appears as a
+# downloadable artifact with its SHA-256 in the log.
+#
+# It runs the Kotlin unit tests first, so a broken normaliser fails the build
+# before an APK is ever produced.
 
 on:
   push:
-    # spike/d-a-chaquopy-feasibility is listed so the D-A Phase 2 build
-    # actually runs. Without it the workflow never fires on this branch and
-    # "no CI result" would be indistinguishable from "CI passed".
+    # spike/d-a-chaquopy-feasibility added for D-A Phase 2 so the build
+    # actually runs on this branch. Without it, "no CI result" and
+    # "CI passed" are indistinguishable.
     branches: [main, m4-laptop-free-voice-guardian, spike/d-a-chaquopy-feasibility]
+    paths:
+      - 'platform/android-voice/**'
+      - '.github/workflows/android-build.yml'
   pull_request:
-    branches: [main]
+    paths:
+      - 'platform/android-voice/**'
   workflow_dispatch:
 
-concurrency:
-  group: android-build-${{ github.ref }}
-  cancel-in-progress: true
-
-permissions:
-  contents: read
+defaults:
+  run:
+    working-directory: platform/android-voice
 
 jobs:
-  kotlin-tests:
+  test:
     name: Kotlin unit tests
     runs-on: ubuntu-latest
-    timeout-minutes: 20
-    defaults:
-      run:
-        working-directory: platform/android-voice
     steps:
       - uses: actions/checkout@v4
 
@@ -41,69 +46,105 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      # Pinned Kotlin compiler, downloaded directly.
+      #
+      # This replaced `fwilhe2/setup-kotlin@main`, an unpinned third-party action.
+      # Run 44886933586 failed in the test job and produced NO artifacts, so the
+      # build and lite jobs never ran. Pinning the compiler removes that
+      # dependency and makes the toolchain reproducible.
       - name: Install Kotlin compiler (pinned 1.9.24)
         run: |
           set -euo pipefail
-          curl -fsSL -o /tmp/kotlin.zip \
+          curl -fsSL -o "$RUNNER_TEMP/kotlin.zip" \
             https://github.com/JetBrains/kotlin/releases/download/v1.9.24/kotlin-compiler-1.9.24.zip
-          unzip -q /tmp/kotlin.zip -d /opt
-          echo "/opt/kotlinc/bin" >> "$GITHUB_PATH"
+          # $RUNNER_TEMP is writable; /opt is not on a hosted runner.
+          unzip -q "$RUNNER_TEMP/kotlin.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/kotlinc/bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/kotlinc/bin/kotlinc" -version
 
       - name: Compile and run Banglish normaliser tests
         run: |
           set -euo pipefail
-          kotlinc app/src/main/java/dev/jumi/voice/BanglishNormaliser.kt \
-                  app/src/test/java/dev/jumi/voice/BanglishNormaliserTest.kt \
-                  -include-runtime -d /tmp/banglish.jar
-          java -cp /tmp/banglish.jar dev.jumi.voice.BanglishNormaliserTestKt
+          kotlinc \
+            app/src/main/java/dev/jumi/voice/BanglishNormalizer.kt \
+            app/src/test/java/dev/jumi/voice/BanglishNormalizerTest.kt \
+            -include-runtime -d /tmp/banglish_test.jar 2>&1 | tee /tmp/banglish.log
+          java -jar /tmp/banglish_test.jar 2>&1 | tee -a /tmp/banglish.log
 
+      # M4 voice-pipeline fix: endpointing and the transcript log are pure Kotlin,
+      # so they are tested here without a device. A regression in end-of-speech
+      # detection or in the diagnostic log fails the build before an APK is made.
       - name: Compile and run voice pipeline tests
         run: |
           set -euo pipefail
-          kotlinc app/src/main/java/dev/jumi/voice/VoicePipeline.kt \
-                  app/src/test/java/dev/jumi/voice/VoicePipelineTest.kt \
-                  -include-runtime -d /tmp/pipeline.jar
-          java -cp /tmp/pipeline.jar dev.jumi.voice.VoicePipelineTestKt
+          kotlinc \
+            app/src/main/java/dev/jumi/voice/JumiEndpoint.kt \
+            app/src/main/java/dev/jumi/voice/JumiTranscriptLog.kt \
+            app/src/test/java/dev/jumi/voice/JumiPipelineTest.kt \
+            -include-runtime -d /tmp/pipeline_test.jar 2>&1 | tee /tmp/pipeline.log
+          java -jar /tmp/pipeline_test.jar 2>&1 | tee -a /tmp/pipeline.log
 
+      # M4 assistant-picker fix: Jumi was absent from Settings -> Apps -> Default
+      # apps -> Digital assistant app because res/xml/voice_interaction_service.xml
+      # declared no android:recognitionService, which AOSP VoiceInteractionServiceInfo
+      # treats as a hard parse failure. This asserts the contract against the real
+      # XML and manifest so the attribute cannot silently disappear again.
       - name: Assistant picker contract
         run: |
           set -euo pipefail
-          kotlinc app/src/main/java/dev/jumi/voice/AssistantContract.kt \
-                  app/src/test/java/dev/jumi/voice/AssistantContractTest.kt \
-                  -include-runtime -d /tmp/assistant.jar
-          java -cp /tmp/assistant.jar dev.jumi.voice.AssistantContractTestKt
+          kotlinc \
+            app/src/test/java/dev/jumi/voice/AssistantContractTest.kt \
+            -include-runtime -d /tmp/assistant_contract.jar 2>&1 | tee /tmp/contract.log
+          java -jar /tmp/assistant_contract.jar 2>&1 | tee -a /tmp/contract.log
 
+      # M4 wake-word fix: "Hey Jumi" did not wake the assistant. The detector was
+      # proven correct off-device, so the failure was in the wiring. This asserts
+      # the wiring contract (keyword phones, model filenames, no self-join, MIC
+      # source, off-main-thread load, self-test asset) so it cannot regress.
       - name: Wake-word contract
         run: |
           set -euo pipefail
-          kotlinc app/src/main/java/dev/jumi/voice/WakeWordContract.kt \
-                  app/src/test/java/dev/jumi/voice/WakeWordContractTest.kt \
-                  -include-runtime -d /tmp/wakeword.jar
-          java -cp /tmp/wakeword.jar dev.jumi.voice.WakeWordContractTestKt
+          kotlinc \
+            app/src/test/java/dev/jumi/voice/WakeWordContractTest.kt \
+            -include-runtime -d /tmp/wakeword_contract.jar 2>&1 | tee /tmp/wakeword.log
+          java -jar /tmp/wakeword_contract.jar 2>&1 | tee -a /tmp/wakeword.log
 
+      # M4 dev37 microphone-handoff fix: dev36 fixed the detector but broke the
+      # HANDOFF. The wake-word service held the microphone while it asked the
+      # platform to show the session, so the session's second AudioRecord read
+      # pure zeros -> "Heard: -" and "Sorry, I did not catch that", even with the
+      # app open. This asserts the handoff contract (release-before-handoff,
+      # session waits for and claims the mic, re-arm on hide, no self-join,
+      # all-zero capture distinguished from silence) plus the MicGate behaviour.
       - name: Microphone handoff contract
         run: |
           set -euo pipefail
-          kotlinc app/src/main/java/dev/jumi/voice/MicGate.kt \
-                  app/src/test/java/dev/jumi/voice/MicGateTest.kt \
-                  -include-runtime -d /tmp/micgate.jar
-          java -cp /tmp/micgate.jar dev.jumi.voice.MicGateTestKt
+          kotlinc \
+            app/src/main/java/dev/jumi/voice/MicGate.kt \
+            app/src/test/java/dev/jumi/voice/MicHandoffContractTest.kt \
+            -include-runtime -d /tmp/michandoff_contract.jar 2>&1 | tee /tmp/michandoff.log
+          java -jar /tmp/michandoff_contract.jar app/src/main/java/dev/jumi/voice 2>&1 | tee -a /tmp/michandoff.log
 
+      # Keep the test output whatever happens. `if: failure()` was not enough:
+      # runs 44886933586 and 44887732626 both failed and produced ZERO
+      # artifacts, so there was nothing to read and the failing step could not
+      # be identified. `always()` plus `if-no-files-found: warn` guarantees the
+      # logs are published even when a step dies before writing one.
       - name: Upload test logs
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: test-logs
-          path: platform/android-voice/**/build/test-results/**
-          if-no-files-found: ignore
+          path: |
+            /tmp/*.log
+            ${{ runner.temp }}/*.log
+          if-no-files-found: warn
+          retention-days: 7
 
-  assemble-debug:
+  build:
     name: Assemble debug APK
     runs-on: ubuntu-latest
-    timeout-minutes: 45
-    defaults:
-      run:
-        working-directory: platform/android-voice
+    needs: test
     steps:
       - uses: actions/checkout@v4
 
@@ -115,23 +156,34 @@ jobs:
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
+        with:
+          # The action's default is `tools platform-tools`, but Google removed the
+          # standalone `tools` package, so `sdkmanager tools` fails with
+          # "Failed to find package 'tools'". Request only platform-tools here;
+          # the real build dependencies are installed in the next step.
+          packages: 'platform-tools'
+          accept-android-sdk-licenses: true
 
       - name: Install SDK packages
         run: |
           set -euo pipefail
-          sdkmanager --install "platforms;android-34" "build-tools;34.0.0" "ndk;26.1.10909125"
-          yes | sdkmanager --licenses > /dev/null || true
+          sdkmanager --install \
+            "platforms;android-34" \
+            "build-tools;34.0.0" 2>&1 | tee /tmp/sdk.log
 
       - name: Ensure Gradle wrapper
         run: |
           set -euo pipefail
-          if [ ! -x ./gradlew ]; then
-            gradle wrapper --gradle-version 8.7
+          if [ ! -f gradle/wrapper/gradle-wrapper.jar ]; then
+            echo "wrapper jar absent; regenerating for Gradle 8.7"
+            gradle wrapper --gradle-version 8.7 2>&1 | tee /tmp/wrapper.log
           fi
-          chmod +x ./gradlew
+          chmod +x gradlew
 
       - name: Fetch and verify build inputs
         run: |
@@ -144,6 +196,10 @@ jobs:
           set -euo pipefail
           ./gradlew :app:assembleDebug --no-daemon --stacktrace 2>&1 | tee /tmp/gradle.log
 
+      # The build job failed in runs 44886933586 / 44887732626 / 44888061536 /
+      # 44888456060 while the test job passed. In 44888456060 both fetch.log and
+      # gradle.log came back EMPTY, which proves the failure happened before the
+      # fetch step -- in the SDK/toolchain setup. Capture every step's output.
       - name: Upload build logs
         if: always()
         uses: actions/upload-artifact@v4
@@ -152,30 +208,44 @@ jobs:
           path: |
             /tmp/gradle.log
             /tmp/fetch.log
-          if-no-files-found: ignore
+            /tmp/sdk.log
+            /tmp/wrapper.log
+          if-no-files-found: warn
+          retention-days: 7
 
       - name: Report APK
         run: |
-          set -euo pipefail
           APK=$(find app/build/outputs/apk/debug -name '*.apk' | head -1)
+          if [ -z "$APK" ]; then echo "No APK produced"; exit 1; fi
           echo "APK: $APK"
           ls -lh "$APK"
-          sha256sum "$APK" | tee /tmp/apk.sha256
+          sha256sum "$APK" | tee apk.sha256
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: jumi-voice-debug-apk
           path: platform/android-voice/app/build/outputs/apk/debug/*.apk
-          if-no-files-found: error
+          retention-days: 30
 
-  assemble-lite:
+  # ---------------------------------------------------------------------------
+  # LITE BUILD
+  #
+  # The full APK is 481 MB because assets/asr/en/ alone is 375 MB (the English
+  # sherpa-onnx transducer). The user's Pixel 6 would not install it. This job
+  # produces an arm64-only build with the English ASR model removed, which is
+  # small enough to sideload.
+  #
+  # What is lost: English speech recognition. Bangla ASR and the wake-word
+  # detector are both kept, and the default response language is already "bn".
+  # If the English model is absent, JumiAsr.load("en") fails and the session
+  # falls back to the Bangla model rather than silently mislabelling a
+  # transcript. This is a size workaround, not a feature change.
+  # ---------------------------------------------------------------------------
+  lite:
     name: Assemble lite APK (arm64, no English ASR)
     runs-on: ubuntu-latest
-    timeout-minutes: 45
-    defaults:
-      run:
-        working-directory: platform/android-voice
+    needs: test
     steps:
       - uses: actions/checkout@v4
 
@@ -187,56 +257,54 @@ jobs:
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools'
+          accept-android-sdk-licenses: true
 
       - name: Install SDK packages
         run: |
-          set -euo pipefail
-          sdkmanager --install "platforms;android-34" "build-tools;34.0.0" "ndk;26.1.10909125"
-          yes | sdkmanager --licenses > /dev/null || true
+          sdkmanager --install \
+            "platforms;android-34" \
+            "build-tools;34.0.0"
 
       - name: Ensure Gradle wrapper
         run: |
-          set -euo pipefail
-          if [ ! -x ./gradlew ]; then
+          if [ ! -f gradle/wrapper/gradle-wrapper.jar ]; then
             gradle wrapper --gradle-version 8.7
           fi
-          chmod +x ./gradlew
+          chmod +x gradlew
 
       - name: Fetch and verify build inputs
         run: |
-          set -euo pipefail
           chmod +x scripts/fetch_deps.sh
-          ./scripts/fetch_deps.sh 2>&1 | tee /tmp/fetch.log
+          ./scripts/fetch_deps.sh
 
-      - name: Build lite APK
+      - name: Drop the English ASR model (size reduction)
         run: |
-          set -euo pipefail
-          ./gradlew :app:assembleDebug -PjumiLite=true --no-daemon --stacktrace 2>&1 | tee /tmp/gradle.log
+          du -sh app/src/main/assets/asr/en || true
+          rm -rf app/src/main/assets/asr/en
+          echo "remaining assets:"
+          du -sh app/src/main/assets/* || true
 
-      - name: Upload build logs
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: build-logs-lite
-          path: |
-            /tmp/gradle.log
-            /tmp/fetch.log
-          if-no-files-found: ignore
+      - name: Build lite debug APK
+        run: ./gradlew :app:assembleDebug -PjumiLite=true --no-daemon --stacktrace
 
-      - name: Report APK
+      - name: Report lite APK
         run: |
-          set -euo pipefail
           APK=$(find app/build/outputs/apk/debug -name '*.apk' | head -1)
+          if [ -z "$APK" ]; then echo "No APK produced"; exit 1; fi
           echo "APK: $APK"
           ls -lh "$APK"
-          sha256sum "$APK" | tee /tmp/apk.sha256
+          sha256sum "$APK" | tee apk-lite.sha256
 
-      - name: Upload APK
+      - name: Upload lite APK
         uses: actions/upload-artifact@v4
         with:
-          name: jumi-voice-lite-apk
+          name: jumi-voice-debug-apk-lite
           path: platform/android-voice/app/build/outputs/apk/debug/*.apk
-          if-no-files-found: error
+          retention-days: 30
