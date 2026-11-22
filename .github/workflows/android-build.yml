@@ -81,6 +81,20 @@ jobs:
             -include-runtime -d /tmp/pipeline_test.jar 2>&1 | tee /tmp/pipeline.log
           java -jar /tmp/pipeline_test.jar 2>&1 | tee -a /tmp/pipeline.log
 
+      # P1 voice latency instrumentation: the trace and its bounded ring are pure
+      # Kotlin with an injectable clock, so every duration assertion is exact and
+      # deterministic. This also asserts by reflection that the trace API carries
+      # no String and no file/network handle, so a transcript, reply, tool
+      # argument or secret cannot structurally reach it.
+      - name: Compile and run voice latency instrumentation tests
+        run: |
+          set -euo pipefail
+          kotlinc \
+            app/src/main/java/dev/jumi/voice/JumiLatencyTrace.kt \
+            app/src/test/java/dev/jumi/voice/JumiLatencyTraceTest.kt \
+            -include-runtime -d /tmp/latency_test.jar 2>&1 | tee /tmp/latency.log
+          java -jar /tmp/latency_test.jar 2>&1 | tee -a /tmp/latency.log
+
       # M4 assistant-picker fix: Jumi was absent from Settings -> Apps -> Default
       # apps -> Digital assistant app because res/xml/voice_interaction_service.xml
       # declared no android:recognitionService, which AOSP VoiceInteractionServiceInfo
