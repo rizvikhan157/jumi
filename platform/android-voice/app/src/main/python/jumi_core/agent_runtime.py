@@ -61,6 +61,7 @@ M0_STEP_FIELDS = frozenset({
     "step_id", "tool", "arguments", "risk", "expected_postcondition",
 })
 _STEP_ID = re.compile(r"^[A-Za-z0-9_-]{1,40}$")
+_TASK_SCOPE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 _NOTE_ID = re.compile(r"^[A-Za-z0-9_-]{1,80}$")
 _SAFE_RELATIVE_PATH = re.compile(r"^(?!/)(?!.*(?:^|/)\.{1,2}(?:/|$))(?!.*//)[A-Za-z0-9._/-]{1,240}(?<!/)$")
 
@@ -83,6 +84,10 @@ class RuntimePlan:
     step_id: str | None = None
     source_plan_digest: str | None = None
     expected_postcondition: str | None = None
+    # F3: the task this plan belongs to. Runtime-only -- never serialized into
+    # the M0 JSON envelope, plan.schema.json or _plan_dict, and never accepted
+    # from a model candidate. Only trusted runtime/voice-bridge code mints it.
+    task_scope: str | None = None
 
     @classmethod
     def from_candidate(
@@ -92,6 +97,7 @@ class RuntimePlan:
         step_id: str | None = None,
         source_plan_digest: str | None = None,
         expected_postcondition: str | None = None,
+        task_scope: str | None = None,
     ) -> "RuntimePlan":
         if not isinstance(candidate, dict):
             raise PlanValidationError("brain plan must be an object")
@@ -142,10 +148,17 @@ class RuntimePlan:
             or len(expected_postcondition) > 500
         ):
             raise PlanValidationError("expected postcondition is invalid")
+        # F3: a task scope is minted by trusted runtime/voice-bridge code and
+        # passed in as a keyword. It is never read from ``candidate``, which is
+        # model-supplied and validated above to contain exactly four keys.
+        if task_scope is not None and (
+            not isinstance(task_scope, str) or not _TASK_SCOPE.fullmatch(task_scope)
+        ):
+            raise PlanValidationError("task scope is invalid")
         snapshot = copy.deepcopy(arguments)
         return cls(
             str(uuid.uuid4()), version, tool, MappingProxyType(snapshot), rationale.strip(),
-            step_id, source_plan_digest, expected_postcondition,
+            step_id, source_plan_digest, expected_postcondition, task_scope,
         )
 
 
@@ -231,6 +244,10 @@ class AgentRuntime:
             "source_plan_digest": plan.source_plan_digest,
             "expected_postcondition": plan.expected_postcondition,
         }
+        # F3: bind the task scope into the digest only when one exists, so every
+        # unscoped plan keeps the exact digest it had before this change.
+        if plan.task_scope is not None:
+            payload["task_scope"] = plan.task_scope
         raw = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=True).encode("ascii")
         return hashlib.sha256(raw).hexdigest()
 
@@ -265,12 +282,25 @@ class AgentRuntime:
         decision = self._permission_base(plan)
         policy = self.tool_policy.get(plan.tool)
         merged = most_restrictive(decision.decision, policy.decision)
-        if merged == decision.decision:
+        reason: str | None = None
+        if merged != decision.decision:
+            reason = (policy.reason if merged == "deny"
+                      else f"Per-tool policy requires confirmation: {policy.reason}")
+        # F3: a tool that declares ``requires_task_scope`` may never be allowed
+        # without a scope minted by trusted code. This is a floor applied after
+        # the per-tool merge, so it can only tighten a decision -- never widen
+        # one. A denial stays a denial; an allow becomes a deferral.
+        if policy.requires_task_scope and plan.task_scope is None:
+            scoped = most_restrictive(merged, "confirm")
+            if scoped != merged:
+                merged = scoped
+                reason = (f"Tool {plan.tool} requires an authorized task scope; "
+                          "this plan carries none.")
+        if merged == decision.decision and reason is None:
             return decision
-        reason = (policy.reason if merged == "deny"
-                  else f"Per-tool policy requires confirmation: {policy.reason}")
         return PermissionDecision(
-            merged, reason, True, decision.plan_id, decision.plan_digest,
+            merged, reason if reason is not None else decision.reason, True,
+            decision.plan_id, decision.plan_digest,
         )
 
     def _permission_base(self, plan: RuntimePlan) -> PermissionDecision:
@@ -695,7 +725,8 @@ class AgentRuntime:
         return status, steps, digest, copy.deepcopy(candidate)
 
     def _run_m0_plan(self, instruction: str, candidate: Any,
-                     confirmation_granted: bool = False) -> RuntimeResult:
+                     confirmation_granted: bool = False,
+                     task_scope: str | None = None) -> RuntimeResult:
         try:
             # Detach the brain's mutable object and require strict JSON data
             # before validation, hashing, permission checks, or any side effect.
@@ -710,6 +741,14 @@ class AgentRuntime:
         except Exception as exc:
             return RuntimeResult("failed", instruction, None, None, {"status": "not_executed"},
                                  {"status": "not_verified"}, None, self._safe_error("M0 plan validation failed", exc))
+
+        # F3: an M0 plan is itself a trusted, fully validated, digest-bound task.
+        # The runtime mints its scope from that digest -- never from the model's
+        # text -- so a scoped tool stays executable on this path while a replay
+        # of the exact same plan derives the exact same scope and stays
+        # idempotent. A caller-supplied scope is never trusted over this one.
+        if task_scope is None:
+            task_scope = f"m0-{source_digest[:32]}"
 
         if status == "clarify":
             return RuntimeResult("clarify", instruction, snapshot, None,
@@ -743,6 +782,7 @@ class AgentRuntime:
                     step_id=step.step_id,
                     source_plan_digest=source_digest,
                     expected_postcondition=step.expected_postcondition,
+                    task_scope=task_scope,
                 )
                 permission = self._permission(plan)
                 if permission.decision == "confirm" and confirmation_granted:
@@ -930,10 +970,15 @@ class AgentRuntime:
             candidate = self.brain.create_plan(instruction)
         except Exception as exc:
             return self._failure(instruction, self._safe_error("brain adapter failed", exc))
-        return self.run_plan(instruction, candidate)
+        # F3: one instruction is one independent task, so the trusted runtime
+        # mints a fresh scope for it here. The scope is never taken from the
+        # model's candidate, and a new call always gets a new scope, so a grant
+        # for one task can never authorize the next.
+        return self.run_plan(instruction, candidate, task_scope=str(uuid.uuid4()))
 
     def run_plan(self, instruction: Any, candidate: Any,
-                 confirmation_granted: bool = False) -> RuntimeResult:
+                 confirmation_granted: bool = False,
+                 task_scope: str | None = None) -> RuntimeResult:
         """Execute an already-obtained plan candidate.
 
         This is the single execution entry point. A caller that inspected a
@@ -949,7 +994,7 @@ class AgentRuntime:
             return self._failure(instruction[:100], "instruction exceeds the runtime length limit")
 
         if isinstance(candidate, dict) and "schema_version" in candidate:
-            return self._run_m0_plan(instruction, candidate, confirmation_granted)
+            return self._run_m0_plan(instruction, candidate, confirmation_granted, task_scope)
 
         # F2: the brain signals "no local tool matches this instruction" with a
         # reserved sentinel tool name. That sentinel used to fail plan schema
@@ -962,7 +1007,7 @@ class AgentRuntime:
                                  status="blocked")
 
         try:
-            plan = RuntimePlan.from_candidate(candidate)
+            plan = RuntimePlan.from_candidate(candidate, task_scope=task_scope)
         except Exception as exc:
             return self._failure(instruction, self._safe_error("plan validation failed", exc))
         return self._execute_runtime_plan(instruction, plan, confirmation_granted)

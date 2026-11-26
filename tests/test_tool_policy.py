@@ -16,6 +16,7 @@ These are additive. No approved test and no shipped policy value is changed.
 from __future__ import annotations
 
 import dataclasses
+import json
 import os
 import tempfile
 import unittest
@@ -399,20 +400,146 @@ class ApprovalScopeTests(unittest.TestCase):
         )
         self.assertEqual(runtime._permission(other).decision, CONFIRM)
 
-    def test_task_scope_is_declared_but_not_enforced(self):
-        """Pins the known gap so it cannot be forgotten or silently claimed.
+    # ------------------------------------------------------------------ F3
+    # ``create_note`` declares ``requires_task_scope=True``. These tests prove
+    # the declaration is now enforced end-to-end rather than merely recorded.
 
-        ``create_note`` declares ``requires_task_scope=True``, but the runtime
-        has no task object: ``RuntimePlan`` carries exactly plan_id, version,
-        tool, arguments, rationale and the M0 step fields. Scope is therefore
-        carried only by the plan-digest binding. If a task field is ever added
-        to the plan, this test fails and forces the enforcement question to be
-        answered rather than assumed.
-        """
+    def test_task_scope_is_enforced(self):
+        """A scoped tool with no task scope can never be allowed or executed."""
         from jumi_core.agent_runtime import RuntimePlan
         self.assertTrue(ToolPolicyTable.builtin().get("create_note").requires_task_scope)
-        self.assertNotIn("task", RuntimePlan.__dataclass_fields__)
-        self.assertNotIn("task_scope", RuntimePlan.__dataclass_fields__)
+
+        app = _app()
+        runtime = AgentRuntime(MockBrainAdapter(), app)
+        unscoped = RuntimePlan(
+            plan_id="p-unscoped", version="jumi-agent-plan-v1", tool="create_note",
+            arguments={"note_id": "n1", "title": "t", "content": "c"},
+            rationale="no scope",
+        )
+        # The permission floor turns the allow into a deferral, never an allow.
+        self.assertEqual(runtime._permission(unscoped).decision, CONFIRM)
+
+        result = runtime.run_plan("create a note", _single(
+            "create_note", {"note_id": "n1", "title": "t", "content": "c"}))
+        self.assertEqual(result.status, "blocked")
+        self.assertEqual(result.execution["status"], "not_executed")
+        self.assertEqual(_note_count(app), 0)
+
+    def test_scoped_tool_with_scope_is_allowed(self):
+        """The same tool with a trusted scope is allowed and executes."""
+        from jumi_core.agent_runtime import RuntimePlan
+        app = _app()
+        runtime = AgentRuntime(MockBrainAdapter(), app)
+        scoped = RuntimePlan(
+            plan_id="p-scoped", version="jumi-agent-plan-v1", tool="create_note",
+            arguments={"note_id": "n1", "title": "t", "content": "c"},
+            rationale="scoped", task_scope="task-a",
+        )
+        self.assertEqual(runtime._permission(scoped).decision, ALLOW)
+
+    def test_permission_for_one_task_cannot_authorize_another(self):
+        """Same tool, same arguments, different task scope -> binding rejected.
+
+        This is the core negative test: the plan-digest binding must include the
+        task scope, so a permission minted for task A cannot validate against an
+        otherwise identical plan belonging to task B.
+        """
+        from jumi_core.agent_runtime import RuntimePlan
+        app = _app()
+        runtime = AgentRuntime(MockBrainAdapter(), app)
+        args = {"note_id": "n1", "title": "t", "content": "c"}
+        plan_a = RuntimePlan("p", "jumi-agent-plan-v1", "create_note", args, "r",
+                             task_scope="task-a")
+        plan_b = RuntimePlan("p", "jumi-agent-plan-v1", "create_note", args, "r",
+                             task_scope="task-b")
+        permission_a = runtime._permission(plan_a)
+        self.assertEqual(permission_a.decision, ALLOW)
+        self.assertTrue(runtime._binding_valid(plan_a, permission_a))
+        self.assertFalse(runtime._binding_valid(plan_b, permission_a))
+
+    def test_scope_is_never_read_from_the_model_candidate(self):
+        """A model cannot mint its own scope by adding a key to its plan."""
+        from jumi_core.agent_runtime import PlanValidationError, RuntimePlan
+        with self.assertRaises(PlanValidationError):
+            RuntimePlan.from_candidate({
+                "version": "jumi-agent-plan-v1", "tool": "create_note",
+                "arguments": {"note_id": "n1", "title": "t", "content": "c"},
+                "rationale": "r", "task_scope": "task-a",
+            })
+
+    def test_scope_never_appears_in_the_plan_dict(self):
+        """The serialized plan (and therefore the M0 envelope) omits the scope."""
+        from jumi_core.agent_runtime import AgentRuntime, RuntimePlan
+        plan = RuntimePlan("p", "jumi-agent-plan-v1", "create_note",
+                           {"note_id": "n1", "title": "t", "content": "c"}, "r",
+                           task_scope="task-a")
+        rendered = AgentRuntime._plan_dict(plan)
+        self.assertNotIn("task_scope", rendered)
+        self.assertNotIn("task_scope", json.dumps(rendered))
+
+    def test_unscoped_plan_digest_is_unchanged(self):
+        """An unscoped plan keeps the exact digest it had before F3.
+
+        The expected values were computed on the pre-F3 runtime; if the digest
+        payload ever starts including a scope unconditionally, this fails.
+        """
+        from jumi_core.agent_runtime import AgentRuntime, RuntimePlan
+        note = RuntimePlan("fixed-plan-id", "jumi-agent-plan-v1", "create_note",
+                           {"note_id": "n1", "title": "t", "content": "c"}, "r")
+        calc = RuntimePlan("fixed-plan-id", "jumi-agent-plan-v1", "calculate",
+                           {"expression": "1+1"}, "r")
+        self.assertEqual(
+            AgentRuntime._runtime_digest(note),
+            "e4733b45b2217bf65f8a481fd0b6462740248ef001925abad63036c40fef8eb4")
+        self.assertEqual(
+            AgentRuntime._runtime_digest(calc),
+            "218f12ff31b370a01f4006be14b33a06cdb834a75694c6da0c35da5d1338b676")
+
+    def test_tools_without_requires_task_scope_are_unaffected(self):
+        """Every other shipped tool keeps its autonomous behaviour."""
+        app = _app()
+        runtime = AgentRuntime(MockBrainAdapter(), app)
+        for tool in REGISTERED:
+            if tool == "create_note":
+                continue
+            self.assertFalse(ToolPolicyTable.builtin().get(tool).requires_task_scope)
+        result = runtime.run_plan("calculate 2 + 2", _single("calculate", {"expression": "2 + 2"}))
+        self.assertEqual(result.status, "succeeded")
+
+    def test_m0_plan_mints_its_own_scope_and_stays_idempotent(self):
+        """An M0 plan is a trusted task: it executes, and a replay is idempotent."""
+        app = _app()
+        runtime = AgentRuntime(MockBrainAdapter(), app)
+        plan = {
+            "schema_version": "1.0", "status": "ready",
+            "steps": [{
+                "step_id": "note-1", "tool": "note_create",
+                "arguments": {"title": "t", "content": "c"},
+                "risk": "low", "expected_postcondition": "note exists",
+            }],
+        }
+        first = runtime.run_plan("m0", plan)
+        self.assertEqual(first.status, "succeeded")
+        self.assertEqual(_note_count(app), 1)
+        replay = runtime.run_plan("m0", plan)
+        self.assertEqual(replay.status, "succeeded")
+        self.assertEqual(_note_count(app), 1)
+
+    def test_m0_envelope_rejects_an_injected_scope(self):
+        """The M0 schema stays strict: a scope key in the JSON is rejected."""
+        app = _app()
+        runtime = AgentRuntime(MockBrainAdapter(), app)
+        plan = {
+            "schema_version": "1.0", "status": "ready", "task_scope": "task-a",
+            "steps": [{
+                "step_id": "note-1", "tool": "note_create",
+                "arguments": {"title": "t", "content": "c"},
+                "risk": "low", "expected_postcondition": "note exists",
+            }],
+        }
+        result = runtime.run_plan("m0", plan)
+        self.assertEqual(result.status, "failed")
+        self.assertEqual(_note_count(app), 0)
 
     def test_pending_token_is_single_use(self):
         app = _app()
