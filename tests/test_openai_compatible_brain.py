@@ -189,7 +189,13 @@ class OpenAICompatibleBrainAdapterTests(unittest.TestCase):
             app = JumiApplication(root / "notes", root / "audit.jsonl", workspace_dir=root / "workspace",
                                   reminders_dir=root / "reminders")
             adapter = self.adapter(transport=FakeTransport(body=provider_envelope(candidate)))
-            result = AgentRuntime(adapter, app).run("remind me to study tomorrow")
+            # reminder_create is approval-gated by the approved permission
+            # policy. The candidate is obtained from the provider adapter
+            # first, so the full provider -> brain -> runtime path is still
+            # exercised; only the user's approval is supplied explicitly.
+            planned = adapter.create_plan("remind me to study tomorrow")
+            result = AgentRuntime(adapter, app).run_plan(
+                "remind me to study tomorrow", planned, confirmation_granted=True)
             self.assertEqual(result.status, "succeeded")
             self.assertEqual(result.result[0]["notification_status"], "not_scheduled")
             app.close()
