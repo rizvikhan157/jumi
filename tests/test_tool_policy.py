@@ -203,7 +203,7 @@ class RestrictOnlyTests(unittest.TestCase):
         self.assertEqual(_note_count(app), 0)
 
     def test_confirm_policy_blocks_execution_until_approved(self):
-        """Aconfirm entry must stop the write, not merely annotate it."""
+        """A confirm entry must stop the write, not merely annotate it."""
         app = _app()
         # Build the table explicitly: every shipped entry, with create_note
         # raised to confirm. This is a test-local policy, not a shipped value.
@@ -346,7 +346,7 @@ class RiskSeparationTests(unittest.TestCase):
         table = ToolPolicyTable.builtin()
         for tool in REGISTERED:
             with self.subTest(tool=tool):
-                # reminder_create is gated while still ``routine`g/low-risk,
+                # reminder_create is gated while still ``routine``/low-risk,
                 # which is itself the proof that risk did not drive the gate.
                 expected = CONFIRM if tool == "reminder_create" else ALLOW
                 self.assertEqual(table.get(tool).decision, expected)
