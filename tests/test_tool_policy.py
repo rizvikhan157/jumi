@@ -63,15 +63,30 @@ def _note_count(app: JumiApplication) -> int:
 # ---------------------------------------------------------------------------
 
 class ShippedCatalogueTests(unittest.TestCase):
-    def test_every_registered_tool_is_declared_and_autonomous(self):
+    def test_every_registered_tool_is_declared_and_safely_classified(self):
+        """Every tool is declared, and is either autonomous or approval-gated.
+
+        The approved policy is: ordinary note creation runs directly; a
+        sensitive write requires explicit confirmation; nothing is silently
+        unrestricted. So the invariant is no longer "all eight are allow" --
+        it is "all eight are declared, each is allow or confirm, and the two
+        write tools are exactly the ones that are not autonomous".
+        """
         table = ToolPolicyTable.builtin()
+        gated = set()
         for tool in REGISTERED:
             with self.subTest(tool=tool):
                 policy = table.get(tool)
                 self.assertTrue(table.is_declared(tool),
                                 f"{tool} must have an explicit policy entry")
-                self.assertEqual(policy.decision, ALLOW)
+                self.assertIn(policy.decision, (ALLOW, CONFIRM),
+                              "a shipped tool may never be denied outright")
                 self.assertEqual(policy.category, ROUTINE)
+                if policy.decision != ALLOW:
+                    gated.add(tool)
+        self.assertEqual(gated, {"reminder_create"},
+                         "reminder_create is the only shipped write that is not "
+                         "ordinary note creation, so it is the only gated tool")
 
     def test_table_covers_exactly_the_eight_registered_tools(self):
         self.assertEqual(ToolPolicyTable.builtin().tool_names, frozenset(REGISTERED))
@@ -188,7 +203,7 @@ class RestrictOnlyTests(unittest.TestCase):
         self.assertEqual(_note_count(app), 0)
 
     def test_confirm_policy_blocks_execution_until_approved(self):
-        """A confirm entry must stop the write, not merely annotate it."""
+        """Aconfirm entry must stop the write, not merely annotate it."""
         app = _app()
         # Build the table explicitly: every shipped entry, with create_note
         # raised to confirm. This is a test-local policy, not a shipped value.
@@ -320,12 +335,21 @@ class RiskSeparationTests(unittest.TestCase):
         self.assertEqual(result.status, "succeeded",
                          "a read must stay allowed when only writes are gated")
 
+    def test_ordinary_note_creation_stays_direct(self):
+        """create_note must execute without a confirmation prompt."""
+        policy = ToolPolicyTable.builtin().get("create_note")
+        self.assertEqual(policy.decision, ALLOW,
+                         "ordinary note creation must stay autonomous")
+
     def test_policy_does_not_read_the_risk_field(self):
         """The table's decision is independent of any skill's risk value."""
         table = ToolPolicyTable.builtin()
         for tool in REGISTERED:
             with self.subTest(tool=tool):
-                self.assertEqual(table.get(tool).decision, ALLOW)
+                # reminder_create is gated while still ``routine`g/low-risk,
+                # which is itself the proof that risk did not drive the gate.
+                expected = CONFIRM if tool == "reminder_create" else ALLOW
+                self.assertEqual(table.get(tool).decision, expected)
 
 
 # ---------------------------------------------------------------------------
