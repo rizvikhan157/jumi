@@ -1,14 +1,18 @@
 """Per-tool confirmation policy (F3).
 
 The confirmation requirement used to live on the *skill* definition. A skill
-such as ``jumi.notes`` exposes four tools, three of which are read-only, so a
+such as ``Jumi.notes`` exposes four tools, three of which are read-only, so a
 skill-wide flag could only ever be used in two ways: gate every note tool
 (including ``note_list``) or gate none. This module moves the decision down to
 the individual tool.
 
 Design constraints, all founder-approved:
 
-* Every tool registered today stays routine and autonomous.
+* Ordinary note creation stays routine and autonomous: it executes directly,
+  with no extra confirmation.
+* A sensitive or risky write must require explicit confirmation. Today that is
+  ``reminder_create`` -- the one shipped write that is not ordinary note
+  creation. Read-only tools keep their existing behaviour.
 * Anything not explicitly listed here fails **closed** as ``deny``. A future
   destructive, financial, externally visible, privacy-sensitive or irreversible
   tool therefore cannot inherit autonomous permission by being added to a
@@ -22,9 +26,9 @@ Design constraints, all founder-approved:
   "most restrictive wins", so this module cannot grant a permission that the
   runtime, the denial list or the lock state withheld.
 
-Nothing here changes an existing policy value: the eight registered tools are
-all ``allow``, which is exactly the behaviour they had before this module
-existed.
+The seven read/calculate tools remain ``allow``, exactly as before. Only
+``reminder_create`` is raised to ``confirm``, which is the single behavioural
+change this module makes to the shipped catalogue.
 """
 from __future__ import annotations
 
@@ -78,10 +82,10 @@ class ToolPolicy:
     category: str
     reason: str
     # True when the tool may act autonomously only inside a task the user
-    # explicitly authorized. Declared, not yet enforced by the runtime: the
-    # runtime has no task object, so scope is carried by the existing
-    # plan-digest binding. Recorded here so the intent stays testable and a
-    # future task object can enforce it without redesigning the table.
+    # explicitly authorized. Enforced by the runtime: a plan carrying no
+    # trusted task scope is floored to ``confirm`` and can never be allowed.
+    # The scope is minted by trusted runtime/voice-bridge code, never read from
+    # a model candidate, and is bound into the plan digest.
     requires_task_scope: bool = False
 
     def __post_init__(self) -> None:
@@ -109,8 +113,14 @@ _BUILTIN_POLICIES = (
     ToolPolicy("search_notes", ALLOW, ROUTINE, "Searches the local store; no state change."),
     ToolPolicy("file_list", ALLOW, ROUTINE, "Lists one bounded local workspace directory."),
     ToolPolicy("file_read", ALLOW, ROUTINE, "Reads one bounded local text file; no writes."),
-    ToolPolicy("reminder_create", ALLOW, ROUTINE,
-               "Stores one reminder record locally; this version schedules no notification."),
+    # Founder-approved policy: ordinary note creation is direct, but a reminder
+    # is a durable commitment the user expects to be asked about. It is the one
+    # shipped write that is not "ordinary note creation", so it is the one that
+    # requires explicit confirmation. Category stays ``routine`` because the
+    # module deliberately keeps risk classification separate from confirmation
+    # policy: a reminder is low-risk, yet still a write the user should approve.
+    ToolPolicy("reminder_create", CONFIRM, ROUTINE,
+               "Stores one durable reminder record locally; the user must approve it."),
 )
 
 #: Fail-closed default. Absence from the table is a denial, never an allowance.

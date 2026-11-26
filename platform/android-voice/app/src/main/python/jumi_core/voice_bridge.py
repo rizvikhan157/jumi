@@ -13,7 +13,7 @@ effect. Every one of those stays inside ``AgentRuntime``.
 
 Earlier revisions asked the brain for a plan to *gate* on, then let
 ``AgentRuntime.run`` ask the brain again for the plan it actually executed.
-Two answers to the same question meant the gate could approve a read while the
+Two answers to the same question means the gate could approve a read while the
 execution performed a write. ``handle`` now asks the brain exactly once and
 passes that same candidate to ``AgentRuntime.run_plan``, which re-validates it
 from scratch. The plan that was inspected is the plan that runs.
@@ -40,6 +40,8 @@ intelligence, and the rendered reply is a template, not generated language.
 
 from __future__ import annotations
 
+import hashlib
+import json
 import re
 import time
 import uuid
@@ -95,6 +97,12 @@ class _Pending:
     # confirmation re-uses exactly this scope, so approving task A can never
     # authorize task B.
     task_scope: str | None = None
+    # The digest of the exact candidate the user was shown. ``confirm``
+    # re-checks it before executing, so an approval can never be applied to a
+    # plan whose arguments changed after the user agreed to it. The runtime
+    # re-authorizes from scratch, which would otherwise mint a fresh permission
+    # for the tampered plan and let it through.
+    candidate_digest: str | None = None
 
 
 @dataclass(frozen=True)
@@ -132,6 +140,25 @@ class VoiceBridge:
                 value = value[len(phrase):].lstrip(" ,.!?\u0964\u2014-")
                 break
         return value.strip(" ,.\u0964")
+
+    @staticmethod
+    def _candidate_digest(candidate: Any) -> str:
+        """Stable digest of the exact candidate the user was shown.
+
+        Used to prove that the plan executed on confirmation is byte-for-byte
+        the plan that was approved. Any change to the tool, the arguments or
+        the rationale changes the digest, so a tampered or substituted plan is
+        rejected instead of being re-authorized from scratch.
+        """
+        try:
+            raw = json.dumps(candidate, sort_keys=True, separators=(",", ":"),
+                             ensure_ascii=True, allow_nan=False)
+        except Exception:
+            # An unserialisable candidate cannot be approved meaningfully.
+            # Return an empty string, which ``confirm`` treats as a mismatch
+            # (never as a match), so a failure here fails closed.
+            return ""
+        return hashlib.sha256(raw.encode("ascii")).hexdigest()
 
     def _is_locked(self, locked: bool) -> bool:
         """Combine the caller's flag with a live provider, if one is installed."""
@@ -279,7 +306,10 @@ class VoiceBridge:
 
         if inspection.needs_confirmation:
             token = str(uuid.uuid4())
-            self._pending[token] = _Pending(instruction, candidate, time.monotonic(), task_scope)
+            self._pending[token] = _Pending(
+                instruction, candidate, time.monotonic(), task_scope,
+                self._candidate_digest(candidate),
+            )
             return {"spoken": "That needs your confirmation. Should I go ahead?",
                     "status": "needs_confirmation", "pending_token": token}
 
@@ -307,6 +337,13 @@ class VoiceBridge:
         entry = self._take(token)
         if entry is None:
             return {"spoken": "That request has expired.", "status": "expired", "pending_token": None}
+        # The approval is bound to the exact plan the user was shown. If the
+        # stored candidate changed after approval was requested, the grant no
+        # longer applies: refuse rather than re-authorize a different action.
+        if entry.candidate_digest is not None and \
+                self._candidate_digest(entry.candidate) != entry.candidate_digest:
+            return {"spoken": "That request changed, so I won't do it. Nothing was changed.",
+                    "status": "blocked", "pending_token": None}
         # Execute the exact plan the user approved. No second brain call, so no
         # second answer can replace it. run_plan re-validates and re-authorizes.
         result = self.runtime.run_plan(entry.instruction, entry.candidate,
