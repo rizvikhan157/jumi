@@ -13,7 +13,7 @@ effect. Every one of those stays inside ``AgentRuntime``.
 
 Earlier revisions asked the brain for a plan to *gate* on, then let
 ``AgentRuntime.run`` ask the brain again for the plan it actually executed.
-Two answers to the same question means the gate could approve a read while the
+Two answers to the same question meant the gate could approve a read while the
 execution performed a write. ``handle`` now asks the brain exactly once and
 passes that same candidate to ``AgentRuntime.run_plan``, which re-validates it
 from scratch. The plan that was inspected is the plan that runs.
