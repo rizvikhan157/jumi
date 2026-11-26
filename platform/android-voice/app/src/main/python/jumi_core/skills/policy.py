@@ -1,7 +1,7 @@
 """Per-tool confirmation policy (F3).
 
 The confirmation requirement used to live on the *skill* definition. A skill
-such as ``Jumi.notes`` exposes four tools, three of which are read-only, so a
+such as ``jumi.notes`` exposes four tools, three of which are read-only, so a
 skill-wide flag could only ever be used in two ways: gate every note tool
 (including ``note_list``) or gate none. This module moves the decision down to
 the individual tool.
