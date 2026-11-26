@@ -181,5 +181,142 @@ class EndToEndGateTests(unittest.TestCase):
         self.assertEqual(_note_count(app), 0)
 
 
+# ---------------------------------------------------------------------------
+# The SHIPPED policy, driven end-to-end through VoiceBridge
+#
+# Earlier tests install a synthetic policy table to exercise the gate. These
+# use ``ToolPolicyTable.builtin()`` unchanged, so they prove the behaviour the
+# user actually gets: ordinary notes run directly, reminders require approval.
+# ---------------------------------------------------------------------------
+
+REMINDER_INSTRUCTION = "remind me to call the bank"
+REMINDER_PLAN = {
+    "version": "jumi-agent-plan-v1",
+    "tool": "reminder_create",
+    "arguments": {"reminder_id": "rem-1", "title": "call the bank",
+                  "due_at": "2026-11-27T09:00:00+06:00"},
+    "rationale": "Deterministic plan for the shipped-policy test.",
+}
+
+
+def _shipped_bridge(app, **kwargs) -> VoiceBridge:
+    """A bridge with the real built-in policy table and both plans wired."""
+    kwargs.setdefault("brain", MockBrainAdapter(
+        {NOTE_INSTRUCTION: NOTE_PLAN, REMINDER_INSTRUCTION: REMINDER_PLAN}))
+    return VoiceBridge(app, **kwargs)
+
+
+def _reminder_count(app: JumiApplication) -> int:
+    return app.reminders._count()
+
+
+class ShippedConfirmationPolicyTests(unittest.TestCase):
+    def test_ordinary_note_executes_directly_with_no_confirmation(self):
+        """Founder rule 1: ordinary note creation must not prompt."""
+        app = _app()
+        bridge = _shipped_bridge(app)
+        reply = bridge.handle(NOTE_INSTRUCTION)
+        self.assertEqual(reply["status"], "succeeded")
+        self.assertIsNone(reply["pending_token"])
+        self.assertEqual(_note_count(app), 1)
+
+    def test_sensitive_write_requires_explicit_confirmation(self):
+        """Founder rule 2: a risky write must be approved before it runs."""
+        app = _app()
+        bridge = _shipped_bridge(app)
+        reply = bridge.handle(REMINDER_INSTRUCTION)
+        self.assertEqual(reply["status"], "needs_confirmation")
+        self.assertTrue(reply["pending_token"])
+        # Nothing was executed while the user had not yet answered.
+        self.assertEqual(_reminder_count(app), 0)
+
+    def test_explicit_approval_executes_exactly_once(self):
+        app = _app()
+        bridge = _shipped_bridge(app)
+        token = bridge.handle(REMINDER_INSTRUCTION)["pending_token"]
+        reply = bridge.confirm(token)
+        self.assertEqual(reply["status"], "succeeded")
+        self.assertEqual(_reminder_count(app), 1)
+        # Founder rule 3: a replayed token must never execute again.
+        self.assertEqual(bridge.confirm(token)["status"], "expired")
+        self.assertEqual(_reminder_count(app), 1)
+
+    def test_denial_never_executes_the_protected_action(self):
+        """Founder rule 3: denial must not execute."""
+        app = _app()
+        bridge = _shipped_bridge(app)
+        token = bridge.handle(REMINDER_INSTRUCTION)["pending_token"]
+        self.assertEqual(bridge.decline(token)["status"], "cancelled")
+        self.assertEqual(_reminder_count(app), 0)
+        # The token is gone; approving it afterwards cannot resurrect it.
+        self.assertEqual(bridge.confirm(token)["status"], "expired")
+        self.assertEqual(_reminder_count(app), 0)
+
+    def test_expired_confirmation_never_executes(self):
+        app = _app()
+        bridge = _shipped_bridge(app)
+        token = bridge.handle(REMINDER_INSTRUCTION)["pending_token"]
+        entry = bridge._pending[token]
+        entry.created_at -= 10_000
+        self.assertEqual(bridge.confirm(token)["status"], "expired")
+        self.assertEqual(_reminder_count(app), 0)
+
+    def test_locked_state_rejection_preserves_the_users_approval(self):
+        """A locked screen must not execute, and must not destroy the grant."""
+        app = _app()
+        bridge = _shipped_bridge(app)
+        token = bridge.handle(REMINDER_INSTRUCTION)["pending_token"]
+        self.assertEqual(bridge.confirm(token, locked=True)["status"], "locked")
+        self.assertEqual(_reminder_count(app), 0)
+        # The approval survives, so the user does not have to ask again.
+        self.assertEqual(bridge.pending_count(), 1)
+        self.assertEqual(bridge.confirm(token)["status"], "succeeded")
+        self.assertEqual(_reminder_count(app), 1)
+
+    def test_locked_device_refuses_the_write_before_confirmation(self):
+        app = _app()
+        bridge = _shipped_bridge(app)
+        reply = bridge.handle(REMINDER_INSTRUCTION, locked=True)
+        self.assertEqual(reply["status"], "locked")
+        self.assertIsNone(reply["pending_token"])
+        self.assertEqual(_reminder_count(app), 0)
+
+    def test_unknown_or_unclassified_write_fails_closed(self):
+        """Founder rule 4: nothing becomes safe by avoiding classification."""
+        table = ToolPolicyTable.builtin()
+        policy = table.get("delete_everything_forever")
+        self.assertEqual(policy.decision, DENY)
+        self.assertFalse(table.is_declared("delete_everything_forever"))
+
+    def test_confirmation_does_not_leak_to_a_second_task(self):
+        """Approving task A must not authorize task B."""
+        app = _app()
+        bridge = _shipped_bridge(app)
+        token = bridge.handle(REMINDER_INSTRUCTION)["pending_token"]
+        self.assertEqual(bridge.confirm(token)["status"], "succeeded")
+        # A brand-new independent task is asked about again.
+        second = bridge.handle(REMINDER_INSTRUCTION)
+        self.assertEqual(second["status"], "needs_confirmation")
+        self.assertNotEqual(second["pending_token"], token)
+        self.assertEqual(_reminder_count(app), 1)
+
+    def test_mismatched_arguments_cannot_reuse_an_approval(self):
+        """The approval is bound to the exact plan, not to the tool."""
+        app = _app()
+        bridge = _shipped_bridge(app)
+        token = bridge.handle(REMINDER_INSTRUCTION)["pending_token"]
+        entry = bridge._pending[token]
+        # Tamper with the stored plan after approval was requested, as a
+        # compromised or buggy producer would.
+        entry.candidate = {
+            **entry.candidate,
+            "arguments": {**entry.candidate["arguments"], "title": "wire the money"},
+        }
+        reply = bridge.confirm(token)
+        # The digest binding must reject the swapped arguments.
+        self.assertNotEqual(reply["status"], "succeeded")
+        self.assertEqual(_reminder_count(app), 0)
+
+
 if __name__ == "__main__":
     unittest.main()
