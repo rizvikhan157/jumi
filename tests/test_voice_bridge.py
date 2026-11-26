@@ -5,11 +5,16 @@ properties the founder's brief requires: AgentRuntime is never bypassed,
 permission checks still bind, locked devices cannot write, and the audit log
 still records every run.
 
-Two tests are marked ``xfail(strict=True)`` because they document **pre-existing
-gaps in M3 v3.0.0 itself**, not in this bridge. They are deliberately kept
-failing so the gap cannot be forgotten; see FEASIBILITY_REPORT.md findings F1
-and F2. Fixing them is out of scope for a feasibility spike and would mean
-editing the approved M3 release.
+Two tests were originally marked ``xfail(strict=True)`` because they documented
+**pre-existing gaps in M3 v3.0.0 itself**, not in this bridge; see
+FEASIBILITY_REPORT.md findings F1 and F2. Both gaps have since been fixed in
+``AgentRuntime``, so the markers were removed and the tests now assert the
+corrected behaviour directly:
+
+* F1 -- ``_run_calculator`` now emits the full audit chain
+  (``run_started`` -> ``plan_created`` -> ``permission_decision`` ->
+  ``execution_result`` -> ``verification_result`` -> ``run_finished``).
+* F2 -- an unsupported intent now reports ``blocked`` rather than ``failed``.
 """
 
 from __future__ import annotations
@@ -87,15 +92,15 @@ def test_note_run_writes_full_audit_chain(bridge, app):
         assert required in events, f"missing audit event {required}"
 
 
-@pytest.mark.xfail(strict=True, reason="F1: M3 AgentRuntime._run_calculator never logs")
 def test_calculator_run_is_audited(bridge, app):
-    """F1 — calculator executions produce NO audit entries in M3 v3.0.0.
+    """F1 (fixed) — calculator executions emit the full audit chain.
 
-    ``AgentRuntime._run_calculator`` calls ``LocalAgentContract.execute``
-    directly and returns without touching ``ActionLogger``, so a successful
-    calculation leaves the audit log empty. This violates the stated
+    ``AgentRuntime._run_calculator`` previously called
+    ``LocalAgentContract.execute`` directly and returned without touching
+    ``ActionLogger``, so a successful calculation left the audit log empty.
+    It now records the same contract chain as every other tool, so the stated
     architecture (instruction -> plan -> permission -> execute -> verify ->
-    JSONL audit) for the calculator tool specifically.
+    JSONL audit) holds for the calculator too.
     """
     bridge.handle("Hey Jumi calculate 2+2")
     events = [e["event"] for e in _log_lines(app)]
@@ -109,15 +114,14 @@ def test_audit_log_never_contains_user_payload(bridge, app):
     assert "987654321" not in raw, "user expression leaked into the audit log"
 
 
-@pytest.mark.xfail(strict=True, reason="F2: unsupported intent reports 'failed', not 'blocked'")
 def test_unsupported_instruction_is_blocked_not_faked(bridge):
-    """F2 — an unsupported intent returns status 'failed', not 'blocked'.
+    """F2 (fixed) — an unsupported intent returns status 'blocked'.
 
     ``MockBrainAdapter`` returns tool ``<unsupported-operation>``, which fails
-    ``RuntimePlan.from_candidate`` before any permission decision exists, so
-    ``_failure`` has no permission object and defaults to ``failed``. The reply
-    is still honest ("Nothing was changed") and nothing executes, but the status
-    vocabulary conflates "refused by policy" with "broke".
+    ``RuntimePlan.from_candidate`` before any permission decision exists. That
+    path previously defaulted to ``failed``, conflating "refused by policy"
+    with "broke". It now reports ``blocked``, so the status vocabulary is
+    honest about a refusal that never reached execution.
     """
     reply = bridge.handle("Hey Jumi book me a flight to Tokyo")
     assert reply["status"] == "blocked"
@@ -190,7 +194,7 @@ def test_locked_device_allows_read(bridge):
     assert reply["status"] == "succeeded"
 
 
-# ------------------------------------------------------------ confirmation gate
+# ------------------------------------------------------ confirmation gate
 
 def test_no_builtin_skill_requires_confirmation(app):
     """F3 — the confirmation gate is currently unreachable.
