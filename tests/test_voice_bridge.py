@@ -252,6 +252,106 @@ def test_token_is_single_use(app, monkeypatch):
     assert bridge.confirm(token, locked=False)["status"] == "expired"
 
 
+# ------------------------------------------- confirmation lifecycle (M4 hardening)
+
+
+def test_locked_confirmation_preserves_the_pending_approval(app, monkeypatch):
+    """A locked screen must not consume the user's approval.
+
+    Regression: ``confirm()`` took the pending entry before checking the lock
+    state, so approving while locked silently destroyed the grant. The retry
+    after unlocking reported "expired", and the action the user had explicitly
+    approved was never executed and could not be retried.
+    """
+    bridge = VoiceBridge(app, brain=_WriteBrain())
+    monkeypatch.setattr(bridge, "_requires_confirmation", lambda tool: True)
+    token = bridge.handle("Hey Jumi save a note")["pending_token"]
+    assert bridge.pending_count() == 1
+
+    assert bridge.confirm(token, locked=True)["status"] == "locked"
+    # The grant survives the lock...
+    assert bridge.pending_count() == 1
+
+    # ...and the same token still executes once unlocked.
+    approved = bridge.confirm(token, locked=False)
+    assert approved["status"] == "succeeded"
+    assert bridge.pending_count() == 0
+
+
+def test_locked_confirmation_executes_nothing(app, monkeypatch):
+    """A locked confirmation never performs the protected action."""
+    from jumi_core.notes import ListNotesInput
+
+    bridge = VoiceBridge(app, brain=_WriteBrain())
+    monkeypatch.setattr(bridge, "_requires_confirmation", lambda tool: True)
+    token = bridge.handle("Hey Jumi save a note")["pending_token"]
+    assert bridge.confirm(token, locked=True)["status"] == "locked"
+    assert app.store.as_dict(app.store.list(ListNotesInput()))["count"] == 0
+    # The approval is still pending, so nothing was silently discarded either.
+    assert bridge.pending_count() == 1
+
+
+def test_confirm_rejects_a_stale_token_without_executing(app, monkeypatch):
+    """An expired approval is refused and writes nothing."""
+    import jumi_core.voice_bridge as vb
+
+    bridge = VoiceBridge(app, brain=_WriteBrain())
+    monkeypatch.setattr(bridge, "_requires_confirmation", lambda tool: True)
+    token = bridge.handle("Hey Jumi save a note")["pending_token"]
+
+    monkeypatch.setattr(vb, "CONFIRMATION_TTL_SECONDS", -1)
+    stale = bridge.confirm(token, locked=False)
+    assert stale["status"] == "expired"
+    assert bridge.pending_count() == 0
+    from jumi_core.notes import ListNotesInput
+    assert app.store.as_dict(app.store.list(ListNotesInput()))["count"] == 0
+
+
+def test_confirmed_task_retains_its_own_scope(app, monkeypatch):
+    """The confirmation replays the exact scope minted for that task."""
+    from jumi_core.notes import ListNotesInput
+
+    bridge = VoiceBridge(app, brain=_WriteBrain())
+    monkeypatch.setattr(bridge, "_requires_confirmation", lambda tool: True)
+    token = bridge.handle("Hey Jumi save a note")["pending_token"]
+    scope = bridge._pending[token].task_scope
+    assert scope is not None
+
+    approved = bridge.confirm(token, locked=False)
+    assert approved["status"] == "succeeded"
+    assert app.store.as_dict(app.store.list(ListNotesInput()))["count"] == 1
+    # The entry is gone, so the scope cannot be replayed for another task.
+    assert bridge.confirm(token, locked=False)["status"] == "expired"
+
+
+def test_a_new_task_cannot_reuse_the_previous_task_scope(app, monkeypatch):
+    """Two independent requests get two distinct task scopes."""
+    bridge = VoiceBridge(app, brain=_WriteBrain())
+    monkeypatch.setattr(bridge, "_requires_confirmation", lambda tool: True)
+
+    first = bridge.handle("Hey Jumi save a note")["pending_token"]
+    first_scope = bridge._pending[first].task_scope
+    bridge.decline(first)
+
+    second = bridge.handle("Hey Jumi save a note")["pending_token"]
+    second_scope = bridge._pending[second].task_scope
+    assert first_scope != second_scope
+
+
+def test_declining_never_executes_and_leaves_no_token(app, monkeypatch):
+    """Cancellation performs nothing and cannot later be confirmed."""
+    from jumi_core.notes import ListNotesInput
+
+    bridge = VoiceBridge(app, brain=_WriteBrain())
+    monkeypatch.setattr(bridge, "_requires_confirmation", lambda tool: True)
+    token = bridge.handle("Hey Jumi save a note")["pending_token"]
+
+    assert bridge.decline(token)["status"] == "cancelled"
+    assert bridge.pending_count() == 0
+    assert bridge.confirm(token, locked=False)["status"] == "expired"
+    assert app.store.as_dict(app.store.list(ListNotesInput()))["count"] == 0
+
+
 # ------------------------------------------------------------- multi-step plans
 
 class _MultiStepBrain(MockBrainAdapter):

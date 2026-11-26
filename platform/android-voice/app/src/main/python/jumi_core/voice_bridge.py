@@ -292,12 +292,21 @@ class VoiceBridge:
         return {"spoken": self._render(result), "status": result.status, "pending_token": None}
 
     def confirm(self, token: Any, locked: bool = False) -> dict[str, Any]:
-        entry = self._take(token)
+        # Peek before consuming. A confirmation that fails for any reason must
+        # leave the pending approval intact: it was the user's explicit grant,
+        # and destroying it on a transient failure (a locked screen) silently
+        # throws that grant away -- the retry then reports "expired" even
+        # though nothing was ever executed and the user re-approved nothing.
+        # The entry is taken only once execution is actually about to happen.
+        entry = self._peek(token)
         if entry is None:
             return {"spoken": "That request has expired.", "status": "expired", "pending_token": None}
         if self._is_locked(locked):
             return {"spoken": "Your phone is locked, so I can't change anything.",
                     "status": "locked", "pending_token": None}
+        entry = self._take(token)
+        if entry is None:
+            return {"spoken": "That request has expired.", "status": "expired", "pending_token": None}
         # Execute the exact plan the user approved. No second brain call, so no
         # second answer can replace it. run_plan re-validates and re-authorizes.
         result = self.runtime.run_plan(entry.instruction, entry.candidate,
@@ -308,6 +317,19 @@ class VoiceBridge:
     def decline(self, token: Any) -> dict[str, Any]:
         self._take(token)
         return {"spoken": "Okay, I won't do that.", "status": "cancelled", "pending_token": None}
+
+    def _peek(self, token: Any) -> _Pending | None:
+        """Return a live pending entry without consuming it."""
+        if not isinstance(token, str):
+            return None
+        entry = self._pending.get(token)
+        if entry is None:
+            return None
+        if time.monotonic() - entry.created_at > CONFIRMATION_TTL_SECONDS:
+            # A stale entry is dead on arrival; drop it so it cannot linger.
+            self._pending.pop(token, None)
+            return None
+        return entry
 
     def _take(self, token: Any) -> _Pending | None:
         if not isinstance(token, str):
