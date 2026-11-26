@@ -479,8 +479,20 @@ class M3RuntimeIntegrationTests(unittest.TestCase):
         return {"step_id": step_id, "tool": tool, "arguments": arguments,
                 "risk": "low", "expected_postcondition": "tool-specific result is independently verified"}
 
-    def run_plan(self, candidate, instruction="M3 integration"):
-        return AgentRuntime(MockBrainAdapter({instruction: candidate}), self.app).run(instruction)
+    def run_plan(self, candidate, instruction="M3 integration", confirmed=False):
+        """Run a candidate.
+
+        ``confirmed`` states that the user approved this exact action. It is
+        required for any tool the per-tool policy gates with ``confirm``
+        (today ``reminder_create``), because the approved permission policy
+        says a sensitive write must not execute without explicit approval.
+        The default is ``False`` so an accidental call cannot silently act as
+        if approval had been given.
+        """
+        runtime = AgentRuntime(MockBrainAdapter({instruction: candidate}), self.app)
+        if not confirmed:
+            return runtime.run(instruction)
+        return runtime.run_plan(instruction, candidate, confirmation_granted=True)
 
     def plan(self, *steps):
         return {"schema_version": "1.0", "status": "ready", "steps": list(steps)}
@@ -501,8 +513,10 @@ class M3RuntimeIntegrationTests(unittest.TestCase):
         plan = self.plan(self.step("reminder", "reminder_create", {
             "title": "Revise chemistry", "due_at": "2026-11-17T19:00:00+06:00", "note": "chapters 1-2"
         }))
-        first = self.run_plan(plan)
-        second = self.run_plan(plan)
+        # reminder_create requires explicit approval under the approved
+        # permission policy, so each run states that the user approved it.
+        first = self.run_plan(plan, confirmed=True)
+        second = self.run_plan(plan, confirmed=True)
         self.assertEqual(first.status, "succeeded")
         self.assertEqual(second.status, "succeeded")
         self.assertTrue(second.execution["steps"][0]["execution"]["result"]["idempotent_replay"])
@@ -612,7 +626,7 @@ class M3RuntimeIntegrationTests(unittest.TestCase):
         plan = self.plan(self.step("reminder", "reminder_create", {
             "title": "PRIVATE_TITLE_TEXT", "due_at": "2026-11-17T19:00:00+06:00", "note": "PRIVATE_NOTE_TEXT"
         }))
-        result = self.run_plan(plan)
+        result = self.run_plan(plan, confirmed=True)
         self.assertEqual(result.status, "succeeded")
         raw = self.app.logger.path.read_text(encoding="utf-8")
         self.assertNotIn("PRIVATE_TITLE_TEXT", raw)
@@ -635,7 +649,7 @@ class M3RuntimeIntegrationTests(unittest.TestCase):
             "title": "Persisted", "due_at": "2026-11-17T19:00:00+06:00"
         }))
         with patch.object(self.app.logger, "record", side_effect=fail_on_execution):
-            result = self.run_plan(plan)
+            result = self.run_plan(plan, confirmed=True)
         self.assertEqual(result.status, "failed")
         self.assertTrue(result.execution["steps"][0]["execution"]["committed"])
         self.assertEqual(self.app.reminders._count(), 1)
