@@ -91,6 +91,10 @@ class _Pending:
     instruction: str
     candidate: Any
     created_at: float
+    # F3: the scope minted for this task when it was first handled. The
+    # confirmation re-uses exactly this scope, so approving task A can never
+    # authorize task B.
+    task_scope: str | None = None
 
 
 @dataclass(frozen=True)
@@ -268,9 +272,14 @@ class VoiceBridge:
             return {"spoken": "Your phone is locked, so I can't change anything.",
                     "status": "locked", "pending_token": None}
 
+        # F3: one fresh scope per independent task, minted here in trusted code.
+        # It is never derived from the model's candidate, so a plan cannot
+        # choose its own task identity.
+        task_scope = str(uuid.uuid4())
+
         if inspection.needs_confirmation:
             token = str(uuid.uuid4())
-            self._pending[token] = _Pending(instruction, candidate, time.monotonic())
+            self._pending[token] = _Pending(instruction, candidate, time.monotonic(), task_scope)
             return {"spoken": "That needs your confirmation. Should I go ahead?",
                     "status": "needs_confirmation", "pending_token": token}
 
@@ -279,7 +288,7 @@ class VoiceBridge:
             return {"spoken": "Your phone is locked, so I can't change anything.",
                     "status": "locked", "pending_token": None}
 
-        result = self.runtime.run_plan(instruction, candidate)
+        result = self.runtime.run_plan(instruction, candidate, task_scope=task_scope)
         return {"spoken": self._render(result), "status": result.status, "pending_token": None}
 
     def confirm(self, token: Any, locked: bool = False) -> dict[str, Any]:
@@ -292,7 +301,8 @@ class VoiceBridge:
         # Execute the exact plan the user approved. No second brain call, so no
         # second answer can replace it. run_plan re-validates and re-authorizes.
         result = self.runtime.run_plan(entry.instruction, entry.candidate,
-                                       confirmation_granted=True)
+                                       confirmation_granted=True,
+                                       task_scope=entry.task_scope)
         return {"spoken": self._render(result), "status": result.status, "pending_token": None}
 
     def decline(self, token: Any) -> dict[str, Any]:
