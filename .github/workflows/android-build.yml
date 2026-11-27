@@ -132,6 +132,7 @@ jobs:
       # logs are published even when a step dies before writing one.
       - name: Upload test logs
         if: always()
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: test-logs
@@ -226,6 +227,7 @@ jobs:
       # fetch step -- in the SDK/toolchain setup. Capture every step's output.
       - name: Upload build logs
         if: always()
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: build-logs
