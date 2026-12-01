@@ -14,6 +14,27 @@ name: Android build
 #
 # It runs the Kotlin unit tests first, so a broken normaliser fails the build
 # before an APK is ever produced.
+#
+# WHY THE APK IS NOW PUBLISHED AS A RELEASE ASSET
+# -----------------------------------------------
+# Run 46138233067 (2026-11-28) built BOTH APKs successfully -- "BUILD SUCCESSFUL
+# in 1m 58s", app-debug.apk 512 MB, sha256 36513245... -- and then failed at the
+# very last step with:
+#
+#   ##[error]Failed to CreateArtifact: Artifact storage quota has been hit.
+#   Unable to upload any new artifacts. Usage is recalculated every 6-12 hours.
+#
+# So the build was never the problem: the Actions *artifact* storage quota was
+# exhausted, and `actions/upload-artifact` is a hard failure when it cannot
+# store. That made a green build look red and left no downloadable APK.
+#
+# Two changes fix that without weakening anything:
+#   1. The APK is published to a GitHub *Release* (tag `ci-apk`). Release assets
+#      use a different storage budget from Actions artifacts, so they are not
+#      blocked by the artifact quota, and they give a stable download URL.
+#   2. Every `actions/upload-artifact` step is `continue-on-error: true`, so a
+#      quota error can never fail the job again. The APK is still delivered by
+#      the release step; the artifact upload is now a best-effort convenience.
 
 on:
   push:
@@ -28,6 +49,10 @@ on:
     paths:
       - 'platform/android-voice/**'
   workflow_dispatch:
+
+# Needed so the release-publishing steps can create/update the `ci-apk` release.
+permissions:
+  contents: write
 
 defaults:
   run:
@@ -130,6 +155,9 @@ jobs:
       # artifacts, so there was nothing to read and the failing step could not
       # be identified. `always()` plus `if-no-files-found: warn` guarantees the
       # logs are published even when a step dies before writing one.
+      #
+      # continue-on-error: the artifact storage quota can be exhausted (see the
+      # header note). A quota error here must not fail the test job.
       - name: Upload test logs
         if: always()
         continue-on-error: true
@@ -170,7 +198,7 @@ jobs:
         with:
           gradle-version: '8.7'
 
-      - name: Set up Android SDK
+      - name: Set Android SDK
         uses: android-actions/setup-android@v3
         with:
           # The action's default is `tools platform-tools`, but Google removed the
@@ -247,7 +275,31 @@ jobs:
           ls -lh "$APK"
           sha256sum "$APK" | tee apk.sha256
 
-      - name: Upload APK
+      # PRIMARY DELIVERY. Release assets are not counted against the Actions
+      # artifact storage quota, so this succeeds even when upload-artifact does
+      # not. The `ci-apk` tag is a rolling release: each run overwrites the
+      # previous APK, so the download URL is stable.
+      - name: Publish APK to GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          APK=$(find app/build/outputs/apk/debug -name '*.apk' | head -1)
+          if [ -z "$APK" ]; then echo "No APK produced"; exit 1; fi
+          TAG="ci-apk"
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" \
+              --title "Jumi CI APK builds" \
+              --notes "Rolling CI builds. The newest run overwrites these assets." \
+              --prerelease
+          fi
+          gh release upload "$TAG" "$APK#jumi-voice-debug.apk" --clobber
+          echo "Published: https://github.com/${{ github.repository }}/releases/download/$TAG/jumi-voice-debug.apk"
+
+      # Best-effort convenience copy. Non-fatal: the release step above is the
+      # real delivery path, so a quota error here must not fail the job.
+      - name: Upload APK (artifact, best-effort)
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: jumi-voice-debug-apk
@@ -338,7 +390,27 @@ jobs:
           ls -lh "$APK"
           sha256sum "$APK" | tee apk-lite.sha256
 
-      - name: Upload lite APK
+      # PRIMARY DELIVERY for the lite build. Same rolling `ci-apk` release, a
+      # distinct asset name so it does not clobber the full APK.
+      - name: Publish lite APK to GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          APK=$(find app/build/outputs/apk/debug -name '*.apk' | head -1)
+          if [ -z "$APK" ]; then echo "No APK produced"; exit 1; fi
+          TAG="ci-apk"
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" \
+              --title "Jumi CI APK builds" \
+              --notes "Rolling CI builds. The newest run overwrites these assets." \
+              --prerelease
+          fi
+          gh release upload "$TAG" "$APK#jumi-voice-debug-lite.apk" --clobber
+          echo "Published: https://github.com/${{ github.repository }}/releases/download/$TAG/jumi-voice-debug-lite.apk"
+
+      - name: Upload lite APK (artifact, best-effort)
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: jumi-voice-debug-apk-lite
