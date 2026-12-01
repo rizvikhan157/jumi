@@ -293,7 +293,13 @@ jobs:
               --notes "Rolling CI builds. The newest run overwrites these assets." \
               --prerelease
           fi
-          gh release upload "$TAG" "$APK#jumi-voice-debug.apk" --clobber
+          # Rename to a distinct asset filename. `gh release upload "$APK#name"`
+          # sets the asset LABEL, not its filename -- both jobs would otherwise
+          # upload as `app-debug.apk` and the lite build would clobber the full
+          # one. Copying to a unique name makes the asset name (and therefore
+          # the download URL) correct.
+          cp "$APK" /tmp/jumi-voice-debug.apk
+          gh release upload "$TAG" /tmp/jumi-voice-debug.apk --clobber
           echo "Published: https://github.com/${{ github.repository }}/releases/download/$TAG/jumi-voice-debug.apk"
 
       # Best-effort convenience copy. Non-fatal: the release step above is the
@@ -406,7 +412,10 @@ jobs:
               --notes "Rolling CI builds. The newest run overwrites these assets." \
               --prerelease
           fi
-          gh release upload "$TAG" "$APK#jumi-voice-debug-lite.apk" --clobber
+          # Distinct filename (see the full-build note): the asset name must be
+          # unique or the two jobs overwrite each other.
+          cp "$APK" /tmp/jumi-voice-debug-lite.apk
+          gh release upload "$TAG" /tmp/jumi-voice-debug-lite.apk --clobber
           echo "Published: https://github.com/${{ github.repository }}/releases/download/$TAG/jumi-voice-debug-lite.apk"
 
       - name: Upload lite APK (artifact, best-effort)
