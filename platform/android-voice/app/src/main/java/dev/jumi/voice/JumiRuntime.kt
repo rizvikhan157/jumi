@@ -100,6 +100,39 @@ object JumiRuntime {
         override fun handle(command: String, locked: Boolean): JumiCoreBridge.TransportReply =
             call("handle", command, locked)
 
+        /**
+         * Session-aware handle.
+         *
+         * Sends the JSON payload the Python `android_bridge` expects:
+         * `{"session_id": ..., "transcript": ..., "locked": ...}`.
+         *
+         * `locked` is a parameter of THIS call, never read from history — the
+         * single most important invariant of the design.
+         */
+        override fun handle(
+            command: String,
+            sessionId: String,
+            locked: Boolean,
+        ): JumiCoreBridge.TransportReply {
+            val payload = buildJson(
+                "session_id" to sessionId,
+                "transcript" to command,
+                "locked" to locked,
+            )
+            return callJson("handle", payload)
+        }
+
+        /** Destroys the conversation state for [sessionId]. Idempotent. */
+        override fun clearSession(sessionId: String) {
+            try {
+                val payload = buildJson("session_id" to sessionId)
+                callJson("clear_session", payload)
+            } catch (t: Throwable) {
+                // Clearing must never break session teardown.
+                Log.w(TAG, "clearSession failed", t)
+            }
+        }
+
         override fun confirm(token: String, locked: Boolean): JumiCoreBridge.TransportReply =
             call("confirm", token, locked)
 
@@ -117,6 +150,60 @@ object JumiRuntime {
                 status = map["status"]?.toString() ?: "failed",
                 pendingToken = map["pending_token"]?.toString(),
             )
+        }
+
+        /**
+         * Calls a Python entry point that takes ONE JSON string and returns a
+         * dict. Used by the session-aware path, where the payload is a JSON
+         * object rather than a bare string.
+         */
+        private fun callJson(fn: String, payload: String): JumiCoreBridge.TransportReply {
+            val m = callAttr ?: throw IllegalStateException("runtime not ready")
+            val mod = module ?: throw IllegalStateException("runtime not ready")
+            val result = m.invoke(mod, fn, arrayOf<Any>(payload)) ?: return failure()
+            @Suppress("UNCHECKED_CAST")
+            val map = (asMap?.invoke(result) as? Map<String, Any?>) ?: return failure()
+            return JumiCoreBridge.TransportReply(
+                spoken = map["reply"]?.toString().orEmpty(),
+                status = map["status"]?.toString() ?: "failed",
+                pendingToken = map["pending_token"]?.toString(),
+            )
+        }
+
+        /**
+         * Minimal JSON object builder. Deliberately hand-rolled: the app has no
+         * JSON dependency on this path, and the payload is three known keys.
+         * Every value is escaped, so a transcript containing quotes or
+         * backslashes cannot break the object.
+         */
+        private fun buildJson(vararg pairs: Pair<String, Any?>): String {
+            val sb = StringBuilder("{")
+            pairs.forEachIndexed { i, (k, v) ->
+                if (i > 0) sb.append(',')
+                sb.append('"').append(escape(k)).append("\":")
+                when (v) {
+                    null -> sb.append("null")
+                    is Boolean -> sb.append(if (v) "true" else "false")
+                    is Number -> sb.append(v.toString())
+                    else -> sb.append('"').append(escape(v.toString())).append('"')
+                }
+            }
+            return sb.append('}').toString()
+        }
+
+        private fun escape(s: String): String {
+            val sb = StringBuilder(s.length + 8)
+            for (c in s) {
+                when (c) {
+                    '"' -> sb.append("\\\"")
+                    '\\' -> sb.append("\\\\")
+                    '\n' -> sb.append("\\n")
+                    '\r' -> sb.append("\\r")
+                    '\t' -> sb.append("\\t")
+                    else -> if (c < ' ') sb.append("\\u%04x".format(c.code)) else sb.append(c)
+                }
+            }
+            return sb.toString()
         }
 
         private fun failure() = JumiCoreBridge.TransportReply(

@@ -67,11 +67,29 @@ class JumiCoreBridge(private val context: Context) {
          */
         fun handle(command: String, locked: Boolean): TransportReply
 
+        /**
+         * Session-aware variant. [sessionId] identifies ONE wake-word invocation.
+         *
+         * The default implementation ignores the id and delegates to the
+         * stateless [handle], so an existing transport keeps working unchanged
+         * and simply degrades to dev37b behaviour (no conversation memory).
+         * A transport that supports conversation state overrides this.
+         */
+        fun handle(command: String, sessionId: String, locked: Boolean): TransportReply =
+            handle(command, locked)
+
         /** Execute a previously deferred action after explicit confirmation. */
         fun confirm(token: String, locked: Boolean): TransportReply
 
         /** Discard a deferred action. */
         fun decline(token: String): TransportReply
+
+        /**
+         * Destroy the conversation state for [sessionId]. Idempotent.
+         *
+         * Default is a no-op so a stateless transport needs no change.
+         */
+        fun clearSession(sessionId: String) {}
     }
 
     /** Wire format of one runtime reply. Field names match the Python dataclass. */
@@ -91,6 +109,27 @@ class JumiCoreBridge(private val context: Context) {
 
     fun handle(transcript: String, locked: Boolean): Result =
         dispatch { it.handle(stripWakePhrase(transcript), locked) }
+
+    /**
+     * Session-aware handle. [sessionId] is a fresh UUIDv4 per wake-word
+     * invocation, minted by the session. It is never reused across
+     * invocations, never persisted and never logged.
+     */
+    fun handle(transcript: String, sessionId: String, locked: Boolean): Result =
+        dispatch { it.handle(stripWakePhrase(transcript), sessionId, locked) }
+
+    /**
+     * Destroys the conversation state for [sessionId]. Safe to call from a
+     * `finally` block: an unknown or already-cleared id is a no-op.
+     */
+    fun clearSession(sessionId: String) {
+        try {
+            transport?.clearSession(sessionId)
+        } catch (t: Throwable) {
+            // Clearing must never break session teardown.
+            Log.w(TAG, "clearSession failed", t)
+        }
+    }
 
     fun confirm(token: String, locked: Boolean): Result =
         dispatch { it.confirm(token, locked) }
