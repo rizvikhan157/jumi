@@ -76,6 +76,18 @@ class JumiVoiceInteractionSession(context: Context) : VoiceInteractionSession(co
     @Volatile var lastTranscript: BanglishNormalizer.Transcript? = null
         private set
 
+    /**
+     * Identity of THIS wake-word invocation.
+     *
+     * A fresh UUIDv4 per session, never derived from a device id, a user id, a
+     * timestamp or a counter, and never reused across invocations (founder
+     * decision D1: no cross-invocation memory). It is never persisted and
+     * never logged. A guessable id would let a later session read an earlier
+     * one's context if the id ever leaked; a random 122-bit id makes that
+     * infeasible.
+     */
+    private val sessionId: String = java.util.UUID.randomUUID().toString()
+
     override fun onCreate() {
         super.onCreate()
         asr = JumiAsr(appContext)
@@ -301,7 +313,7 @@ class JumiVoiceInteractionSession(context: Context) : VoiceInteractionSession(co
 
         val locked = !isDeviceUnlocked()
         // The RAW transcript is what the security contract sees.
-        val result = coreBridge.handle(t.raw, locked)
+        val result = coreBridge.handle(t.raw, sessionId, locked)
         when (result) {
             is JumiCoreBridge.Result.Ok -> {
                 JumiStateHolder.set(JumiState.READY)
@@ -406,30 +418,38 @@ class JumiVoiceInteractionSession(context: Context) : VoiceInteractionSession(co
     }
 
     override fun onHide() {
-        capturing = false
-        pendingToken = null
-        lastTranscript = null
-        record?.let {
-            try {
-                it.stop()
-            } catch (_: Throwable) {
+        try {
+            capturing = false
+            pendingToken = null
+            lastTranscript = null
+            record?.let {
+                try {
+                    it.stop()
+                } catch (_: Throwable) {
+                }
+                it.release()
             }
-            it.release()
-        }
-        record = null
-        asr.release()
-        // Deliberately NOT calling tts.stop() here: the utterance is awaited in
-        // finishWithSpeech() before finish(), and stopping here was what silenced
-        // every response on a real device.
-        JumiStateHolder.set(JumiState.READY)
+            record = null
+            asr.release()
+            // Deliberately NOT calling tts.stop() here: the utterance is awaited in
+            // finishWithSpeech() before finish(), and stopping here was what silenced
+            // every response on a real device.
+            JumiStateHolder.set(JumiState.READY)
 
-        // Re-arm Always-Ready. Without this a wake-word invocation killed the
-        // detector after a single use, because the capture loop had already
-        // exited and nothing restarted it.
-        if (prefs.alwaysReadyEnabled && !prefs.microphonePaused) {
-            JumiMicForegroundService.rearm(appContext)
+            // Re-arm Always-Ready. Without this a wake-word invocation killed the
+            // detector after a single use, because the capture loop had already
+            // exited and nothing restarted it.
+            if (prefs.alwaysReadyEnabled && !prefs.microphonePaused) {
+                JumiMicForegroundService.rearm(appContext)
+            }
+        } finally {
+            // Destroy this invocation's conversation state. In a `finally` so it
+            // runs even if teardown above throws: a surviving context is a
+            // bounded leak (TTL, <=7 KB), but the finally removes it entirely.
+            // Idempotent, so a double call is harmless.
+            coreBridge.clearSession(sessionId)
+            super.onHide()
         }
-        super.onHide()
     }
 
     override fun onDestroy() {
