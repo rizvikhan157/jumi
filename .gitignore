@@ -1,0 +1,10 @@
+# Jumi Android .gitignore
+*.iml
+.gradle/
+local.properties
+.idea/
+build/
+app/build/
+*.apk
+*.aab
+.DS_Store
