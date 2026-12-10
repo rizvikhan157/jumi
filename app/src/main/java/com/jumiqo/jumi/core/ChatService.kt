@@ -13,9 +13,9 @@ object ChatService {
         counter++
         val userMsg = ChatMessage("u$counter", "user", userText)
         history.add(userMsg)
-        val agent = AgentCore.run(userText)
-        val reply = if (agent.isSuccess) agent.output else agent.output + " - Abar try kortesi, alternative path."
-        val botMsg = ChatMessage("b$counter", "jumi", reply, agent.proof)
+        val reply = AgentCore.handle(userText)
+        val proof = if (reply.contains("Proof")) reply.substringAfter("Proof").trim() else ""
+        val botMsg = ChatMessage("b$counter", "jumi", reply, proof)
         history.add(botMsg)
         Logger.info("Chat: $userText -> $reply")
         return botMsg
