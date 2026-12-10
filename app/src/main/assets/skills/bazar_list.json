@@ -1,0 +1,14 @@
+{
+  "name": "bazar_list",
+  "version": "1.0",
+  "description": "Bazar list banabe, Bangla-first",
+  "permission": "storage",
+  "isBanglaFirst": true,
+  "inputs": [
+    "items"
+  ],
+  "outputs": [
+    "list",
+    "total_estimate"
+  ]
+}

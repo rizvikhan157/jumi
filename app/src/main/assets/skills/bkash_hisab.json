@@ -1,0 +1,16 @@
+{
+  "name": "bkash_hisab",
+  "version": "1.0",
+  "description": "bKash hisab rakhbe, Bangla-first",
+  "permission": "storage",
+  "isBanglaFirst": true,
+  "inputs": [
+    "amount",
+    "type",
+    "note"
+  ],
+  "outputs": [
+    "total",
+    "history"
+  ]
+}

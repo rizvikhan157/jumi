@@ -1,0 +1,14 @@
+{
+  "name": "hsc_notes",
+  "version": "1.0",
+  "description": "HSC note dibe, Bangla-first",
+  "permission": "storage",
+  "isBanglaFirst": true,
+  "inputs": [
+    "subject",
+    "chapter"
+  ],
+  "outputs": [
+    "notes"
+  ]
+}
