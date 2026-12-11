@@ -46,14 +46,41 @@ object JumiRuntime {
             Log.i(TAG, "no embedded python in this build; voice execution stays unavailable")
             return null
         }
+
+        // S2: prefer the compile-time Chaquopy transport when the plugin is
+        // applied. It is the same Python entrypoint, reached without reflection.
+        val direct = tryDirectTransport()
+        if (direct != null) {
+            Log.i(TAG, "embedded jumi_runtime available (direct Chaquopy transport)")
+            return direct
+        }
+
         val transport = EmbeddedPythonTransport()
         return if (transport.isReady()) {
-            Log.i(TAG, "embedded jumi_core runtime available")
+            Log.i(TAG, "embedded jumi_runtime available (reflective transport)")
             transport
         } else {
-            Log.w(TAG, "embedded python present but jumi_core runtime did not initialise")
+            Log.w(TAG, "embedded python present but jumi_runtime did not initialise")
             null
         }
+    }
+
+    /**
+     * Builds [ChaquopyVoiceTransport] if that class is on the classpath.
+     *
+     * Kept reflective so this file still compiles on a build WITHOUT the
+     * Chaquopy plugin (the voice layer ships and is device-tested before the
+     * runtime is bundled). When the plugin is applied the class resolves and
+     * this returns the real transport.
+     */
+    private fun tryDirectTransport(): JumiCoreBridge.VoiceTransport? = try {
+        val cls = Class.forName("dev.jumi.voice.ChaquopyVoiceTransport")
+        val instance = cls.getDeclaredConstructor().newInstance()
+        val ready = cls.getMethod("isReady").invoke(instance) as? Boolean ?: false
+        if (ready) instance as JumiCoreBridge.VoiceTransport else null
+    } catch (t: Throwable) {
+        // Class absent (no plugin) or module failed to load: fall through.
+        null
     }
 
     /** True when an embedded CPython bridge class is on the classpath. */

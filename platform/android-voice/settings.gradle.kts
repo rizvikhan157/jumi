@@ -3,6 +3,8 @@ pluginManagement {
         google()
         mavenCentral()
         gradlePluginPortal()
+        // S2: Chaquopy's Gradle plugin is published here, not on the portal.
+        maven { url = uri("https://chaquo.com/maven") }
     }
 }
 
