@@ -28,6 +28,12 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
+from .execution import (
+    DeferredApprovals,
+    VerifiedExecutor,
+    confirm_outcome,
+    denial_wording,
+)
 from .memory import LongTermMemory, WorkingMemory, build_context
 from .observability import RingBufferSink, Tracer
 from .providers import ProviderRegistry, UnconfiguredProvider
@@ -101,10 +107,15 @@ class Orchestrator:
             self.ledger,
             self.registry.handlers(),
             clock,
-            # M5.0: typed validation runs inside the gate, before the ledger.
+            # Typed validation runs inside the gate, before the ledger, so a
+            # malformed risky call is BLOCKED and never spends a grant.
             validator=self.registry.validate_args,
         )
         self.verifier = Verifier(extra_verifiers)
+        # M5.1: same shared core as AgentRuntime. One approval path, one
+        # verification path, one set of denial sentences.
+        self._core = VerifiedExecutor(self.executor, self.verifier)
+        self._approvals = DeferredApprovals()
 
         self.skills = SkillRegistry(self.registry.names())
         for skill in default_skills(self.registry.names()):
@@ -117,7 +128,6 @@ class Orchestrator:
 
         self._deferred: dict[str, tuple[str, dict[str, Any]]] = {}
         self._token_seq = 0
-        self.executed: list[tuple[str, dict[str, Any], Outcome]] = []
 
     # -- public entry ------------------------------------------------------
     def handle(self, transcript: str, locked: bool = False) -> Turn:
@@ -149,20 +159,19 @@ class Orchestrator:
     def confirm(self, token: str, locked: bool = False) -> Turn:
         if locked:
             return Turn("The phone is locked, so I can't confirm that.", Status.LOCKED.value)
-        if not isinstance(token, str) or token not in self._deferred:
+
+        outcome = confirm_outcome(self._approvals, self._core, self.ledger, token)
+        if outcome is None:
             return Turn("That confirmation has expired.", Status.EXPIRED.value)
 
-        tool, args = self._deferred.pop(token)  # single use
-        self.ledger.grant(tool, args)
-        outcome = self.execute_verified(tool, args)
+        tool = self._core.executed[-1][0] if self._core.executed else ""
         if outcome.is_success:
             self._remember(f"{tool} ok")
             return Turn(f"Done. {outcome.payload}", Status.SUCCEEDED.value, tool=tool, verified=True)
-        return Turn(self._say_denial(outcome), outcome.status.value, tool=tool)
+        return Turn(denial_wording(outcome), outcome.status.value, tool=tool)
 
     def decline(self, token: str) -> Turn:
-        if isinstance(token, str):
-            self._deferred.pop(token, None)
+        self._approvals.discard(token)
         return Turn("Okay, I won't do that.", Status.SUCCEEDED.value)
 
     # -- the loop ----------------------------------------------------------
@@ -204,11 +213,14 @@ class Orchestrator:
             shape_error = self.registry.validate_args(tool, args)
             if shape_error is not None:
                 self.tracer.warn("proposal.rejected", tool=tool, reason=shape_error)
+                # Every shape error is a BLOCKED call, not a FAILED one. The
+                # arguments were never acceptable, so nothing was attempted and
+                # nothing could have failed. Only the wording differs: an
+                # unknown tool is a permission answer, a malformed one is a
+                # "that didn't work" answer.
                 return Turn(
                     "I'm not allowed to do that." if shape_error == "tool_not_allowlisted"
                     else "That didn't work. Nothing was changed.",
-                    # M5.0: every shape error is BLOCKED, not FAILED. The
-                    # arguments were never acceptable, so nothing was attempted.
                     Status.BLOCKED.value,
                     language=lang,
                     tool=tool,
@@ -239,38 +251,23 @@ class Orchestrator:
         return Turn("I couldn't finish that in time.", Status.PARTIAL.value, language=lang)
 
     # -- execution ---------------------------------------------------------
+    @property
+    def executed(self) -> list[tuple[str, dict[str, Any], Outcome]]:
+        """The shared core's record of every call this turn made."""
+        return self._core.executed
+
     def execute_verified(self, tool: str, args: dict[str, Any]) -> Outcome:
         """The single path to a handler. Gate, then independent verify."""
-        outcome = self.executor.execute(tool, args)
-        verified = self.verifier.verify(tool, args, outcome)
-        self.executed.append((tool, args, verified))
+        verified = self._core.run(tool, args)
         self.tracer.info("tool.executed", tool=tool, status=verified.status.value)
         return verified
 
     def _defer(self, tool: str, args: dict[str, Any]) -> str:
-        self._token_seq += 1
-        token = f"ap_{self._token_seq:04d}"
-        self._deferred[token] = (tool, args)
-        return token
+        return self._approvals.mint(tool, args)
 
     def _remember(self, text: str) -> None:
         self.memory.remember(self.owner, text, source="turn")
 
     @staticmethod
     def _say_denial(outcome: Outcome) -> str:
-        reason = outcome.reason
-        if reason == "tool_not_allowlisted":
-            return "I'm not allowed to do that."
-        if reason == "tool_denied_by_policy":
-            return "I'm not allowed to do that."
-        if reason.startswith("invalid_arguments"):
-            return "That didn't work. Nothing was changed."
-        if reason == "approval_required":
-            return "That needs your confirmation first."
-        if reason.startswith("tool_refused"):
-            return "I can't do that."
-        if reason.startswith("verification_"):
-            return "I couldn't confirm that result, so I didn't report it."
-        if reason == "unverified_tool":
-            return "I can't verify that result, so I won't claim it worked."
-        return "That didn't work. Nothing was changed."
+        return denial_wording(outcome)

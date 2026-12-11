@@ -28,6 +28,12 @@ from .security import (
     Verifier,
     redact,
 )
+from .execution import (
+    DeferredApprovals,
+    VerifiedExecutor,
+    confirm_outcome,
+    denial_wording,
+)
 from .tools import NoteStore, build_registry, describe_tools, validate_tool_args
 
 MAX_STEPS = 4
@@ -73,15 +79,16 @@ class AgentRuntime:
             self.ledger,
             self.handlers,
             clock,
-            # M5.0: typed validation runs inside the gate, before the ledger,
-            # so a malformed risky call is BLOCKED and never spends a grant.
+            # Same typed validation as the orchestrator, so both runtime paths
+            # classify a malformed call identically: BLOCKED, before the ledger.
             validator=validate_tool_args,
         )
         self.verifier = Verifier()
-        # Approvals granted for a deferred risky call, keyed by token.
-        self._deferred: dict[str, tuple[str, dict[str, Any]]] = {}
-        self.executed: list[tuple[str, dict[str, Any], Outcome]] = []
-        self._token_seq = 0
+        # M5.1: the controlled execution flow is the SHARED core, not a copy.
+        # Both runtimes delegate here, so an approval-path fix cannot land in
+        # one and miss the other.
+        self._core = VerifiedExecutor(self.executor, self.verifier)
+        self._approvals = DeferredApprovals()
 
     # -- public entry point -------------------------------------------------
     def handle(self, transcript: str, locked: bool = False) -> Reply:
@@ -139,6 +146,11 @@ class AgentRuntime:
         return Reply("I couldn't finish that in time.", Status.PARTIAL.value)
 
     # -- execution ----------------------------------------------------------
+    @property
+    def executed(self) -> list[tuple[str, dict[str, Any], Outcome]]:
+        """The shared core's record of every call this runtime made."""
+        return self._core.executed
+
     def execute_verified(self, tool: str, args: dict[str, Any]) -> Outcome:
         """Run one tool through the gate, then verify it independently.
 
@@ -146,53 +158,29 @@ class AgentRuntime:
         use; there is deliberately no way to reach a handler without passing
         the allowlist, the approval ledger and the verifier first.
         """
-        outcome = self.executor.execute(tool, args)
-        verified = self.verifier.verify(tool, args, outcome)
-        self.executed.append((tool, args, verified))
-        return verified
+        return self._core.run(tool, args)
 
     def _defer(self, tool: str, args: dict[str, Any]) -> str:
-        self._token_seq += 1
-        token = f"ap_{self._token_seq:04d}"
-        self._deferred[token] = (tool, args)
-        return token
+        return self._approvals.mint(tool, args)
 
     # -- human approval, called from Kotlin only ----------------------------
     def confirm(self, token: str, locked: bool = False) -> Reply:
         if locked:
             return Reply("The phone is locked, so I can't confirm that.", Status.LOCKED.value)
-        if not isinstance(token, str) or token not in self._deferred:
-            return Reply("That confirmation has expired.", Status.EXPIRED.value)
 
-        tool, args = self._deferred.pop(token)  # single use
-        self.ledger.grant(tool, args)
-        outcome = self.execute_verified(tool, args)
+        outcome = confirm_outcome(self._approvals, self._core, self.ledger, token)
+        if outcome is None:
+            return Reply("That confirmation has expired.", Status.EXPIRED.value)
 
         if outcome.is_success:
             return Reply(f"Done. {outcome.payload}", Status.SUCCEEDED.value)
-        return Reply(self._say_denial(outcome), outcome.status.value)
+        return Reply(denial_wording(outcome), outcome.status.value)
 
     def decline(self, token: str) -> Reply:
-        if isinstance(token, str):
-            self._deferred.pop(token, None)
+        self._approvals.discard(token)
         return Reply("Okay, I won't do that.", Status.SUCCEEDED.value)
 
     # -- wording ------------------------------------------------------------
     @staticmethod
     def _say_denial(outcome: Outcome) -> str:
-        reason = outcome.reason
-        if reason == "tool_not_allowlisted":
-            return "I'm not allowed to do that."
-        if reason == "tool_denied_by_policy":
-            return "I'm not allowed to do that."
-        if reason.startswith("invalid_arguments"):
-            return "That didn't work. Nothing was changed."
-        if reason == "approval_required":
-            return "That needs your confirmation first."
-        if reason.startswith("tool_refused"):
-            return "I can't do that."
-        if reason == "verification_mismatch" or reason.startswith("verification_"):
-            return "I couldn't confirm that result, so I didn't report it."
-        if reason == "unverified_tool":
-            return "I can't verify that result, so I won't claim it worked."
-        return "That didn't work. Nothing was changed."
+        return denial_wording(outcome)
