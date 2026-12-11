@@ -97,7 +97,12 @@ class Orchestrator:
         self.allowlist = Allowlist(self.registry.specs())
         self.ledger = ApprovalLedger()
         self.executor = GatedExecutor(
-            self.allowlist, self.ledger, self.registry.handlers(), clock
+            self.allowlist,
+            self.ledger,
+            self.registry.handlers(),
+            clock,
+            # M5.0: typed validation runs inside the gate, before the ledger.
+            validator=self.registry.validate_args,
         )
         self.verifier = Verifier(extra_verifiers)
 
@@ -202,7 +207,9 @@ class Orchestrator:
                 return Turn(
                     "I'm not allowed to do that." if shape_error == "tool_not_allowlisted"
                     else "That didn't work. Nothing was changed.",
-                    Status.BLOCKED.value if shape_error == "tool_not_allowlisted" else Status.FAILED.value,
+                    # M5.0: every shape error is BLOCKED, not FAILED. The
+                    # arguments were never acceptable, so nothing was attempted.
+                    Status.BLOCKED.value,
                     language=lang,
                     tool=tool,
                 )
@@ -254,6 +261,10 @@ class Orchestrator:
         reason = outcome.reason
         if reason == "tool_not_allowlisted":
             return "I'm not allowed to do that."
+        if reason == "tool_denied_by_policy":
+            return "I'm not allowed to do that."
+        if reason.startswith("invalid_arguments"):
+            return "That didn't work. Nothing was changed."
         if reason == "approval_required":
             return "That needs your confirmation first."
         if reason.startswith("tool_refused"):

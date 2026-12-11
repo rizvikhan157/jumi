@@ -28,7 +28,7 @@ from .security import (
     Verifier,
     redact,
 )
-from .tools import NoteStore, build_registry, describe_tools
+from .tools import NoteStore, build_registry, describe_tools, validate_tool_args
 
 MAX_STEPS = 4
 
@@ -68,7 +68,15 @@ class AgentRuntime:
         self.specs, self.handlers = build_registry(self.notes)
         self.allowlist = Allowlist(self.specs)
         self.ledger = ApprovalLedger()
-        self.executor = GatedExecutor(self.allowlist, self.ledger, self.handlers, clock)
+        self.executor = GatedExecutor(
+            self.allowlist,
+            self.ledger,
+            self.handlers,
+            clock,
+            # M5.0: typed validation runs inside the gate, before the ledger,
+            # so a malformed risky call is BLOCKED and never spends a grant.
+            validator=validate_tool_args,
+        )
         self.verifier = Verifier()
         # Approvals granted for a deferred risky call, keyed by token.
         self._deferred: dict[str, tuple[str, dict[str, Any]]] = {}
@@ -175,6 +183,10 @@ class AgentRuntime:
         reason = outcome.reason
         if reason == "tool_not_allowlisted":
             return "I'm not allowed to do that."
+        if reason == "tool_denied_by_policy":
+            return "I'm not allowed to do that."
+        if reason.startswith("invalid_arguments"):
+            return "That didn't work. Nothing was changed."
         if reason == "approval_required":
             return "That needs your confirmation first."
         if reason.startswith("tool_refused"):

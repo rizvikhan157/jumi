@@ -89,3 +89,38 @@ def describe_tools(specs: list[ToolSpec]) -> list[dict[str, Any]]:
     return [
         {"name": s.name, "risky": s.risky, "description": s.description} for s in specs
     ]
+
+
+#: Declared parameters for the S2 tool set. This is the untyped registry's
+#: equivalent of ``ToolRegistryImpl.validate_args``: the same shape contract,
+#: expressed for the tools that live here. Kept beside the registry so the two
+#: cannot drift without a test noticing.
+_DECLARED_PARAMS: dict[str, tuple[frozenset[str], frozenset[str]]] = {
+    # name -> (all declared, required)
+    "word_count": (frozenset({"text"}), frozenset({"text"})),
+    "send_note": (frozenset({"text"}), frozenset({"text"})),
+    "forbidden_action": (frozenset({"text"}), frozenset()),
+}
+
+
+def validate_tool_args(tool: str, args: Any) -> str | None:
+    """Return an error string, or None when the args are acceptable.
+
+    Mirrors ``ToolRegistryImpl.validate_args`` so both runtime paths reject the
+    same malformed calls with the same vocabulary. An unknown tool is reported
+    as ``tool_not_allowlisted``; a bad shape as ``unexpected_args`` /
+    ``missing_args`` / ``args_not_a_dict``.
+    """
+    declared = _DECLARED_PARAMS.get(tool)
+    if declared is None:
+        return "tool_not_allowlisted"
+    if not isinstance(args, dict):
+        return "args_not_a_dict"
+    allowed, required = declared
+    extra = set(args) - allowed
+    if extra:
+        return f"unexpected_args:{sorted(extra)}"
+    missing = required - set(args)
+    if missing:
+        return f"missing_args:{sorted(missing)}"
+    return None
