@@ -183,11 +183,26 @@ class Verifier:
 
     A tool with no verification path cannot be blessed: it returns UNKNOWN, so
     an unverified success can never be reported as success.
+
+    `custom` lets a platform (a Windows companion, a robot) supply a verifier
+    for its own tools WITHOUT letting the tool vouch for itself: the callable
+    is registered by the runtime at construction time and must re-derive truth
+    from a source other than the payload it is being asked to bless (for the
+    platform adapter it re-reads the bridge's recorded calls).
+
+    The model can never add an entry here.
     """
+
+    def __init__(self, custom: dict[str, Callable[[dict[str, Any], Outcome], Outcome]] | None = None) -> None:
+        self._custom = dict(custom or {})
 
     def verify(self, tool: str, args: dict[str, Any], outcome: Outcome) -> Outcome:
         if not outcome.is_success:
             return outcome
+
+        checker = self._custom.get(tool)
+        if checker is not None:
+            return checker(args, outcome)
 
         if tool == "word_count":
             expected = len([w for w in re.split(r"\s+", str(args.get("text", "")).strip()) if w])
