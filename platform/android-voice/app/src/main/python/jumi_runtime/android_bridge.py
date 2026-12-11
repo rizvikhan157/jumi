@@ -1,4 +1,4 @@
-"""Chaquopy entrypoint called reflectively from JumiRuntime.EmbeddedPythonTransport.
+"""Chaquopy entrypoint called from JumiRuntime / ChaquopyVoiceTransport.
 
 Kotlin resolves this module by name (`jumi_runtime.android_bridge`) and invokes
 its top-level functions via PyObject.callAttr:
@@ -8,10 +8,19 @@ its top-level functions via PyObject.callAttr:
     callAttr("decline", token, false)     -> dict
 
 Returned dict keys: `spoken`, `status`, `pending_token` - mapping 1:1 onto
-JumiCoreBridge.TransportReply.
+JumiCoreBridge.TransportReply. That three-key contract is FROZEN: the Kotlin
+side reads exactly those names, so nothing else may be added to the wire dict.
+
+M5.0: this bridge now drives the UNIFIED runtime (`Orchestrator`), not the
+minimal S2 `AgentRuntime`. Before this change the whole M5 architecture -
+voice normalisation, memory, skills, provider registry, observability - was
+unreachable from Android: the app talked to the older, smaller loop. Both
+runtimes share the same security core (`execution.VerifiedExecutor`), so the
+gate, approval ledger, typed validator and verifier are identical either way;
+what the app gains is the layers composed on top.
 
 SESSION POLICY (founder decision, binding):
-  - every `handle()` call runs in a FRESH AgentRuntime
+  - every `handle()` call runs in a FRESH Orchestrator
   - no history is carried between wake-word invocations
   - nothing is written to disk; the runtime dies with the call
 
@@ -19,37 +28,78 @@ A fresh runtime per call also means a deferred approval cannot outlive the
 invocation that produced it. `confirm(token)` therefore returns EXPIRED unless
 the same runtime object is still alive in-process, which is exactly the
 single-invocation window we want.
+
+SECURITY INVARIANT (unchanged): the model only proposes. Kotlin supplies a
+transcript and a `locked` flag and nothing else - no tool name, no arguments,
+no permission decision. Every enforcement decision is made in Python, outside
+the model.
 """
 
 from __future__ import annotations
 
 from typing import Any
 
-from .agent import AgentRuntime, Reply
+from .orchestrator import Orchestrator, Turn
 from .security import Status
 
-# Model seam. Left as None => UnconfiguredModel, which proposes nothing and
+# Model seam. Left as None => UnconfiguredProvider, which proposes nothing and
 # makes the runtime answer "I don't have a model configured yet". Nothing here
 # constructs a provider client or reads an API key.
 _MODEL: Any | None = None
 
 # The single live runtime for the current invocation. Cleared on every handle()
 # so no state survives across wake-word invocations.
-_CURRENT: AgentRuntime | None = None
+_CURRENT: Orchestrator | None = None
+
+# The last Turn, kept for observability and tests. Deliberately NOT part of the
+# wire dict: Kotlin's contract is three keys, and widening it would be a
+# transport change. This is read-only introspection for the Python side.
+_LAST: Turn | None = None
 
 
 def set_model(model: Any) -> None:
-    """Install the model implementation. Called once at startup, or never."""
+    """Install the model implementation. Called once at startup, or never.
+
+    The object only has to satisfy `propose(prompt, tools) -> Proposal`, which
+    is the same contract `providers.CallableProvider` adapts a plain function
+    to. A local Jumi-1 model, a hosted provider, or a test double all fit.
+    """
     global _MODEL
     _MODEL = model
+
+
+#: Alias. The unified runtime calls this a provider; the S2 seam called it a
+#: model. Both names are accepted so neither caller has to care.
+set_provider = set_model
 
 
 def get_model() -> Any | None:
     return _MODEL
 
 
-def _reply_dict(reply: Reply) -> dict[str, Any]:
-    return reply.as_dict()
+def runtime_kind() -> str:
+    """Which runtime the bridge is driving. Used by tests and diagnostics."""
+    return "orchestrator"
+
+
+def last_turn() -> Turn | None:
+    """The most recent Turn, or None. Introspection only - never on the wire."""
+    return _LAST
+
+
+def _reply_dict(turn: Turn) -> dict[str, Any]:
+    """Project a Turn onto the frozen three-key wire contract.
+
+    `Turn.as_dict()` carries six fields (language, tool, verified as well).
+    Those are useful in-process but are NOT part of the Kotlin contract, so
+    they are dropped here rather than silently widening the transport.
+    """
+    full = turn.as_dict()
+    return {
+        "spoken": full["spoken"],
+        "status": full["status"],
+        "pending_token": full["pending_token"],
+    }
 
 
 def _failure() -> dict[str, Any]:
@@ -62,7 +112,7 @@ def _failure() -> dict[str, Any]:
 
 def handle(command: Any, locked: Any = False) -> dict[str, Any]:
     """Fresh invocation. No history carry-over, by design."""
-    global _CURRENT
+    global _CURRENT, _LAST
     try:
         if not isinstance(command, str):
             return {
@@ -71,14 +121,18 @@ def handle(command: Any, locked: Any = False) -> dict[str, Any]:
                 "pending_token": None,
             }
         # Any previous runtime is dropped before a new one is created.
-        _CURRENT = AgentRuntime(model=_MODEL)
-        return _reply_dict(_CURRENT.handle(command, bool(locked)))
+        _CURRENT = Orchestrator(provider=_MODEL)
+        turn = _CURRENT.handle(command, bool(locked))
+        _LAST = turn
+        return _reply_dict(turn)
     except Exception:  # noqa: BLE001 - boundary never raises into Kotlin
         _CURRENT = None
+        _LAST = None
         return _failure()
 
 
 def confirm(token: Any, locked: Any = False) -> dict[str, Any]:
+    global _LAST
     try:
         if _CURRENT is None:
             return {
@@ -86,12 +140,15 @@ def confirm(token: Any, locked: Any = False) -> dict[str, Any]:
                 "status": Status.EXPIRED.value,
                 "pending_token": None,
             }
-        return _reply_dict(_CURRENT.confirm(str(token), bool(locked)))
+        turn = _CURRENT.confirm(str(token), bool(locked))
+        _LAST = turn
+        return _reply_dict(turn)
     except Exception:  # noqa: BLE001
         return _failure()
 
 
 def decline(token: Any) -> dict[str, Any]:
+    global _LAST
     try:
         if _CURRENT is None:
             return {
@@ -99,12 +156,15 @@ def decline(token: Any) -> dict[str, Any]:
                 "status": Status.SUCCEEDED.value,
                 "pending_token": None,
             }
-        return _reply_dict(_CURRENT.decline(str(token)))
+        turn = _CURRENT.decline(str(token))
+        _LAST = turn
+        return _reply_dict(turn)
     except Exception:  # noqa: BLE001
         return _failure()
 
 
 def reset() -> None:
     """Drop the live runtime. Called on session teardown and in tests."""
-    global _CURRENT
+    global _CURRENT, _LAST
     _CURRENT = None
+    _LAST = None
