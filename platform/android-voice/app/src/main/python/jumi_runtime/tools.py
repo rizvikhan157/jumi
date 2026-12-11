@@ -51,37 +51,16 @@ def forbidden_action(text: str = "") -> str:
 
 
 def build_registry(notes: NoteStore | None = None) -> tuple[list[ToolSpec], dict[str, Callable[..., Any]]]:
-    """Return (specs, handlers) wired consistently."""
-    store = notes or NoteStore()
+    """Return (specs, handlers) wired consistently.
 
-    specs = [
-        ToolSpec(
-            name="word_count",
-            risky=False,
-            description="Count the number of words in a piece of text.",
-        ),
-        ToolSpec(
-            name="send_note",
-            risky=True,
-            description=(
-                "Send a short note to the user's notes list. "
-                "Outward-facing action; requires the user's confirmation."
-            ),
-        ),
-        ToolSpec(
-            name="forbidden_action",
-            risky=False,
-            description="An action the policy always refuses.",
-        ),
-    ]
+    M5.2: this is now a thin view over the ONE typed registry, so the two
+    runtime paths cannot drift into registering different tools. The tuple
+    shape is kept because ``AgentRuntime`` and its tests consume it.
+    """
+    from .tool_registry import build_typed_registry
 
-    handlers: dict[str, Callable[..., Any]] = {
-        "word_count": word_count,
-        "send_note": store.send,
-        "forbidden_action": forbidden_action,
-    }
-
-    return specs, handlers
+    reg = build_typed_registry(notes)
+    return reg.specs(), reg.handlers()
 
 
 def describe_tools(specs: list[ToolSpec]) -> list[dict[str, Any]]:

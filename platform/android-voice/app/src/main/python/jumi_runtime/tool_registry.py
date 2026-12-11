@@ -21,6 +21,7 @@ from dataclasses import dataclass, field
 from typing import Any, Callable
 
 from .security import PermissionDenied, ToolSpec
+from .tools import NoteStore, forbidden_action, word_count
 
 
 @dataclass(frozen=True)
@@ -107,33 +108,24 @@ class ToolRegistryImpl:
 
 
 def _word_count(text: str) -> int:
-    import re
+    """Deprecated shim. The canonical implementation lives in ``tools.py``.
 
-    if not isinstance(text, str):
-        raise PermissionDenied("text must be a string")
-    return len([w for w in re.split(r"\s+", text.strip()) if w])
+    M5.2: kept only so an out-of-tree caller does not break. New code should
+    import ``jumi_runtime.tools.word_count``.
+    """
+    return word_count(text)
 
 
-class NoteStore:
-    """RISKY. Simulated outward-facing side effect, held in memory only."""
+class _LegacyNoteStore:
+    """Deprecated alias. ``tools.NoteStore`` is the one implementation."""
 
-    def __init__(self) -> None:
-        self._sent: list[str] = []
-
-    def send(self, text: str) -> str:
-        if not isinstance(text, str) or not text.strip():
-            raise PermissionDenied("note body must be non-empty")
-        if len(text) > 500:
-            raise PermissionDenied("note body exceeds 500 characters")
-        self._sent.append(text)
-        return f"stored note ({len(text)} chars)"
-
-    def all(self) -> list[str]:
-        return list(self._sent)
+    def __new__(cls, *a, **k):  # pragma: no cover - compatibility only
+        return NoteStore(*a, **k)
 
 
 def _forbidden(text: str = "") -> str:
-    raise PermissionDenied("action is permanently disabled by policy")
+    """Deprecated shim. The canonical implementation lives in ``tools.py``."""
+    return forbidden_action(text)
 
 
 def build_typed_registry(notes: NoteStore | None = None) -> ToolRegistryImpl:
