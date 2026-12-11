@@ -1,0 +1,153 @@
+# Jumi — Unified Architecture
+
+**Branch:** `agent/jumi-architecture-15day`
+**Base:** S2 head `c29fc6aa06f42a3d446468bbaf1ae22266d57560` (verified descendant, `behind_by: 0`)
+**Runtime:** `platform/android-voice/app/src/main/python/jumi_runtime/` — 14 modules, 2329 lines
+**Tests:** 96 passing (`test_architecture.py`, `test_runtime_s2.py`)
+
+---
+
+## 1. The one invariant
+
+> **The model only proposes. Every enforcement decision happens outside it.**
+
+This is not a convention — it is structural. `ModelProvider.propose()` returns a
+`Proposal` and holds no handle on a tool, a permission decision, or a memory
+write. The gate, the approval ledger and the verifier are separate objects the
+model cannot reach.
+
+---
+
+## 2. Layer map
+
+```
+┌──────────────────────────────────────────────────────────────────────┐
+│  ANDROID (Kotlin)                                                    │
+│  MainActivity · JumiVoiceInteractionService · JumiAsr · JumiTts      │
+│  MicGate · KwsEngine · BanglishNormalizer · JumiRuntime.kt           │
+└───────────────────────────────┬──────────────────────────────────────┘
+                                │ Chaquopy callAttr
+┌───────────────────────────────▼──────────────────────────────────────┐
+│  android_bridge.py   — the only Kotlin→Python entrypoint             │
+└───────────────────────────────┬──────────────────────────────────────┘
+                                │
+┌───────────────────────────────▼──────────────────────────────────────┐
+│  orchestrator.py  — composes one turn                                │
+│                                                                      │
+│   transcript                                                         │
+│     → voice.normalize()        Bangla / Banglish / English           │
+│     → memory.build_context()   bounded, redacted                     │
+│     → provider.propose()       UNTRUSTED                             │
+│     → permission.check()       outside the model                     │
+│     → tool handler             allowlisted only                      │
+│     → verifier.verify()        independent                           │
+│     → memory.remember()        only on verified success              │
+│     → Reply                                                          │
+└───┬────────┬────────┬────────┬────────┬────────┬────────┬────────────┘
+    │        │        │        │        │        │        │
+┌───▼──┐ ┌───▼──┐ ┌───▼──┐ ┌───▼──┐ ┌───▼──┐ ┌───▼──┐ ┌───▼────┐
+│voice │ │memory│ │skills│ │tools │ │secur │ │work  │ │observ  │
+│.py   │ │.py   │ │.py   │ │_reg  │ │ity.py│ │flow  │ │ability │
+│      │ │      │ │      │ │.py   │ │      │ │.py   │ │.py     │
+└──────┘ └──────┘ └──────┘ └──────┘ └──────┘ └──────┘ └────────┘
+    │        │        │        │        │        │        │
+    └────────┴────────┴────────┼────────┴────────┴────────┘
+                               │
+                    ┌──────────▼──────────┐
+                    │  contracts.py       │
+                    │  Protocol seams     │
+                    │  (no behaviour)     │
+                    └─────────────────────┘
+
+┌──────────────────────────────────────────────────────────────────────┐
+│  providers.py  — model/provider abstraction (Jumi-1 plugs in here)   │
+│  platform.py   — Windows companion + robotics interfaces             │
+└──────────────────────────────────────────────────────────────────────┘
+```
+
+---
+
+## 3. Module responsibilities
+
+| Module | Lines | Responsibility |
+|---|---|---|
+| `security.py` | 257 | Allowlist, approval ledger, gated executor, verifier, redaction |
+| `tools.py` | 95 | The allowlisted tool set — no shell, no filesystem, no network |
+| `model.py` | 60 | Provider seam + `ScriptedModel` test double |
+| `agent.py` | 190 | Minimal S2 runtime loop (unchanged) |
+| `android_bridge.py` | 110 | Chaquopy entrypoint matching `JumiRuntime.kt` |
+| `contracts.py` | 220 | Protocol seams every layer talks through |
+| `voice.py` | 104 | Bangla / Banglish / English detection + normalisation |
+| `memory.py` | 149 | Working + long-term memory (owner-scoped, redacted) |
+| `skills.py` | 152 | Reusable skill registry + lifecycle |
+| `tool_registry.py` | 235 | Typed tool registry + platform adapters |
+| `providers.py` | 130 | Model/provider abstraction for Jumi-1 |
+| `workflow.py` | 165 | Stateful workflows, checkpointing, recovery |
+| `observability.py` | 100 | Redacted logging and tracing |
+| `platform.py` | 110 | Windows companion + robotics interfaces |
+| `orchestrator.py` | 265 | Composes all of the above into one turn |
+
+---
+
+## 4. Security chain (five layers, in order)
+
+1. **ALLOWLIST** — only named tools exist. Unknown name → `BLOCKED`.
+2. **RISK CLASS** — each tool tagged safe or risky.
+3. **APPROVAL** — risky tools need a single-use, argument-bound, expiring grant.
+4. **TOOL BODY** — may still refuse; refusal maps to `REFUSED`, never success.
+5. **VERIFIER** — re-derives truth from the return value. A tool with no
+   verification path returns `UNKNOWN`, so an unverified success can never be
+   reported as success.
+
+### Approval ledger properties
+
+- **Single-use** — `consume()` pops the key, so a replay finds nothing.
+- **Argument-bound** — key is `sha256(tool + canonical-json(args))`, so an
+  approval for one action cannot authorise a different one.
+- **Expiring** — default TTL 60 s, checked against a monotonic clock.
+
+---
+
+## 5. What each external framework contributed
+
+| Source | What was taken | What was NOT taken |
+|---|---|---|
+| **smolagents** | `ToolCallingAgent` adapter (`smolagents_model.py`) | `CodeAgent` — never constructed, permanently forbidden |
+| **LangGraph** | The *pattern*: typed state, explicit nodes, checkpoint-per-node, resume | The package (pulls pydantic/orjson/langchain-core, tens of MB) |
+| **Hermes Agent** | Procedural-skill idea: declarative record, no code loading | Dynamic import / eval |
+| **Agno** | Agent-team orchestration shape (future) | Nothing imported yet |
+| **Goose** | Extensible tool + MCP integration shape | Nothing imported yet |
+| **OpenClaw** | Session/event/plugin shape | Nothing imported yet |
+| **OpenHands** | Isolated-execution + task-orchestration shape | Nothing imported yet |
+| **OpenManus** | Plan-execute-observe loop shape | Nothing imported yet |
+| **Agent Zero** | Agent hierarchy + execution-environment shape | Nothing imported yet |
+
+**No framework is a runtime dependency.** Every pattern was reimplemented in
+stdlib Python. This is deliberate: an APK cannot carry nine agent frameworks,
+and a security boundary that depends on a third party's internals is not a
+boundary you control.
+
+---
+
+## 6. Deliberate non-goals in this milestone
+
+- **No disk persistence.** Memory is RAM-only. The `MemoryStore` contract exists
+  so a durable backend can be dropped in later without touching the runtime.
+- **No network.** No HTTP client, no API-key reading, no retry against a paid
+  endpoint anywhere in the runtime.
+- **No shell, no filesystem, no process spawn.**
+- **No model fine-tuning.** Jumi-1 integration is a seam, not an implementation.
+- **No real model.** The shipped default is `UnconfiguredProvider`, which
+  proposes nothing and says "no model configured". It never fabricates.
+
+---
+
+## 7. Known limitations
+
+1. **`ScriptedProvider` is a test double, not intelligence.** It replays canned
+   proposals. It must never be reported as reasoning.
+2. **Android build is BLOCKED in this environment** — no Android SDK, no Gradle,
+   no `adb`. See `ARCHITECTURE_FREEZE_REPORT.md`.
+3. **Device verification remains BLOCKED** pending the founder's Pixel 6 test.
+4. **`platform.py` is an interface + in-memory reference**, not a working
+   Windows or robotics transport.
