@@ -47,6 +47,11 @@ from .security import Status
 # constructs a provider client or reads an API key.
 _MODEL: Any | None = None
 
+# The smolagents ToolCallingAgent adapter, when one has been installed. Kept
+# separate from _MODEL so the two are never confused: _MODEL is the raw
+# provider seam, _AGENT is the smolagents-backed wrapper around it.
+_AGENT: Any | None = None
+
 # The single live runtime for the current invocation. Cleared on every handle()
 # so no state survives across wake-word invocations.
 _CURRENT: Orchestrator | None = None
@@ -71,6 +76,39 @@ def set_model(model: Any) -> None:
 #: Alias. The unified runtime calls this a provider; the S2 seam called it a
 #: model. Both names are accepted so neither caller has to care.
 set_provider = set_model
+
+
+def set_agent(llm: Any) -> bool:
+    """Wrap a raw LLM in a smolagents ToolCallingAgent and install it.
+
+    This is the seam that makes the smolagents adapter reachable. Before it,
+    `smolagents_model.py` existed but nothing imported it, so the
+    ToolCallingAgent was never constructed on any path.
+
+    Returns False (and installs nothing) when smolagents is not importable in
+    this interpreter - which is the honest answer on a build without it, and
+    the reason the caller must not assume the agent is live.
+
+    HARD RULE: ToolCallingAgent only. `SmolagentsModel` never constructs a
+    CodeAgent, and this function cannot change that.
+    """
+    global _AGENT, _MODEL
+    from .smolagents_model import SmolagentsModel, available
+
+    if not available():
+        return False
+    try:
+        agent = SmolagentsModel(llm)
+    except Exception:  # noqa: BLE001 - a bad llm must not break startup
+        return False
+    _AGENT = agent
+    _MODEL = agent
+    return True
+
+
+def agent_kind() -> str:
+    """'smolagents' when a ToolCallingAgent is installed, else 'none'."""
+    return "smolagents" if _AGENT is not None else "none"
 
 
 def get_model() -> Any | None:
@@ -164,7 +202,11 @@ def decline(token: Any) -> dict[str, Any]:
 
 
 def reset() -> None:
-    """Drop the live runtime. Called on session teardown and in tests."""
+    """Drop the live runtime. Called on session teardown and in tests.
+
+    The installed model/agent is deliberately NOT cleared: it is startup
+    configuration, not per-invocation state. `set_model(None)` clears it.
+    """
     global _CURRENT, _LAST
     _CURRENT = None
     _LAST = None
