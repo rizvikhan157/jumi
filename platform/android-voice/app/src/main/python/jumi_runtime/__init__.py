@@ -1,11 +1,27 @@
-"""Jumi on-device runtime (S2). Not a design document - working code.
+"""Jumi on-device runtime. Not a design document - working code.
 
-Layers:
+S2 layers (the minimal boundary, unchanged):
   security.py       allowlist, approval ledger, verifier, redaction
   tools.py          the allowlisted tool set (no shell, no filesystem, no net)
   model.py          the provider seam + ScriptedModel test double
   agent.py          the runtime loop (model proposes, this layer disposes)
   android_bridge.py Chaquopy entrypoint matching JumiRuntime.kt's callAttr
+
+Architecture layers (this milestone, composed on top):
+  contracts.py      the Protocol seams every layer talks through
+  voice.py          Bangla / Banglish / English detection + normalisation
+  memory.py         working + long-term memory (owner-scoped, redacted)
+  skills.py         reusable skill registry + lifecycle
+  tool_registry.py  typed tool registry + platform adapters
+  providers.py      model/provider abstraction for Jumi-1
+  workflow.py       stateful workflows, checkpointing, recovery
+  observability.py  redacted logging and tracing
+  platform.py       Windows companion + robotics interfaces
+  orchestrator.py   composes all of the above into one turn
+
+Security invariant across every layer: the model only proposes. The gate,
+approval ledger and verifier all live outside it, and `Verifier` refuses to
+bless a tool it has no independent verification path for.
 """
 
 from .agent import AgentRuntime, Reply
@@ -23,7 +39,40 @@ from .security import (
 from .model import JumiModel, Proposal, ScriptedModel, UnconfiguredModel
 from .tools import NoteStore, build_registry, describe_tools
 
+# Architecture layers
+from .orchestrator import Orchestrator, Turn
+from .providers import (
+    CallableProvider,
+    ProviderInfo,
+    ProviderRegistry,
+    UnconfiguredProvider,
+)
+from .memory import LongTermMemory, MemoryEntry, WorkingMemory
+from .skills import Skill, SkillError, SkillRegistry
+from .voice import detect_language, normalize, reply_language
+from .workflow import InMemoryCheckpoints, Node, WorkflowEngine, WorkflowError, WorkflowState
+
 __all__ = [
+    "Orchestrator",
+    "Turn",
+    "CallableProvider",
+    "ProviderInfo",
+    "ProviderRegistry",
+    "UnconfiguredProvider",
+    "LongTermMemory",
+    "MemoryEntry",
+    "WorkingMemory",
+    "Skill",
+    "SkillError",
+    "SkillRegistry",
+    "detect_language",
+    "normalize",
+    "reply_language",
+    "InMemoryCheckpoints",
+    "Node",
+    "WorkflowEngine",
+    "WorkflowError",
+    "WorkflowState",
     "AgentRuntime",
     "Reply",
     "Allowlist",
