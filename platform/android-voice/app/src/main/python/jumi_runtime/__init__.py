@@ -52,6 +52,13 @@ from .skills import Skill, SkillError, SkillRegistry
 from .voice import detect_language, normalize, reply_language
 from .workflow import InMemoryCheckpoints, Node, WorkflowEngine, WorkflowError, WorkflowState
 
+# Beast layers
+from .on_device_llm import OnDeviceLLM, manifest_from_file
+from .knowledge_vault import LocalKnowledgeVault
+from .shadow_mode import ShadowMode
+from .emotion import detect_emotion
+from .micro_agents import route as route_micro_agent
+
 __all__ = [
     "Orchestrator",
     "Turn",
@@ -91,4 +98,10 @@ __all__ = [
     "NoteStore",
     "build_registry",
     "describe_tools",
+    "OnDeviceLLM",
+    "manifest_from_file",
+    "LocalKnowledgeVault",
+    "ShadowMode",
+    "detect_emotion",
+    "route_micro_agent",
 ]

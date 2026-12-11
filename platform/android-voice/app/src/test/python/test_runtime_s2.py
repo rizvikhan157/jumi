@@ -224,12 +224,16 @@ def test_s6_refused_survives_and_is_not_success():
 def test_s7_tool_exception_never_fabricates_success():
     specs = build_registry()[0][:1]
     from jumi_runtime import ToolSpec
+    from jumi_runtime.policy import ALLOW, ROUTINE, ToolPolicy, ToolPolicyTable
 
     ex = GatedExecutor(
         Allowlist([ToolSpec("boom", False, "x")]),
         ApprovalLedger(),
         {"boom": lambda **k: 1 / 0},
         clock=lambda: 0.0,
+        policies=ToolPolicyTable(
+            [ToolPolicy("boom", ALLOW, ROUTINE, "Test-only tool body that always raises.")]
+        ),
     )
     out = ex.execute("boom", {})
     assert out.status is Status.FAILED
