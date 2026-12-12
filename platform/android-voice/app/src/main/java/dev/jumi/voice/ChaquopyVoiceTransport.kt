@@ -88,7 +88,10 @@ class ChaquopyVoiceTransport : JumiCoreBridge.VoiceTransport {
         val mod = module ?: return failure("runtime_not_loaded")
         return try {
             val result = mod.callAttr(fn, arg, locked) ?: return failure("null_result")
-            val map = result.asMap<String, PyObject>() ?: return failure("not_a_dict")
+            val raw = result.asMap() ?: return failure("not_a_dict")
+            // Chaquopy asMap() keys are PyObject, not String - project to a
+            // plain string-keyed map so the frozen wire keys can be read.
+            val map = raw.entries.associate { it.key.toString() to it.value }
             JumiCoreBridge.TransportReply(
                 spoken = map["spoken"]?.toString().orEmpty(),
                 status = map["status"]?.toString() ?: "failed",
