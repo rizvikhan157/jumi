@@ -28,6 +28,17 @@ class ShadowMode:
     def top_apps(self, n: int = 5) -> list[tuple[str, int]]:
         return self._apps.most_common(n)
 
+    def top_routines(self, n: int = 5) -> list[tuple[str, int]]:
+        return self._routines.most_common(n)
+
+    def counts(self) -> dict[str, dict[str, int]]:
+        """Plain snapshot for bridge diagnostics. Counts only - never raw input."""
+        return {
+            "apps": dict(self._apps),
+            "routines": dict(self._routines),
+            "tasks": dict(self._tasks),
+        }
+
     def automate_candidates(self, threshold: int = 3) -> list[str]:
         return [k for k, v in self._tasks.items() if v >= threshold]
 

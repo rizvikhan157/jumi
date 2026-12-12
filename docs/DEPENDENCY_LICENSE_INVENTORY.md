@@ -100,6 +100,21 @@ pinned commit in this run, because no source was vendored — so no license
 obligation attaches. If any of these is later vendored, its license must be
 re-audited at the exact pinned commit before merge.
 
+**Slice 3 reuse record (2026-12-12):** the one component actually reused
+as a library is **smolagents 1.23.0 (Apache-2.0)**, pulled by Chaquopy pip
+(`platform/android-voice/app/build.gradle.kts`) into the APK, and used only
+through Jumi's own adapter (`jumi_runtime/smolagents_model.py`), which
+constructs `ToolCallingAgent` and never `CodeAgent`. Its tools only RECORD
+model proposals; Jumi's allowlist/policy gate, single-use approvals and
+verifier still decide everything outside the model. Hermes Agent, OpenClaw
+and Goose were **not** vendored or copied in slice 3 - only their patterns
+informed modules written here - because their agent loops were not audited
+at a pinned commit for compatibility with Jumi's model-only-proposes gate.
+Their exact-commit license re-audit (per the caveat above) remains required
+before any future vendoring. License text + upstream NOTICE for smolagents
+must ship with any public APK (see section 5; the in-app third-party-notices
+screen is still an open item).
+
 ---
 
 ## 5. Notice obligations for a shipped APK

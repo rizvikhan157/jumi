@@ -222,6 +222,63 @@ def _failure() -> dict[str, Any]:
     }
 
 
+def _shared_shadow() -> ShadowMode:
+    """One ShadowMode for the bridge's lifetime (slice 3).
+
+    Every handle() still builds a FRESH Orchestrator (fresh working memory,
+    fresh approvals). The shadow counters are the one deliberate exception:
+    they are aggregate counts, not conversation state, so they accumulate
+    across invocations instead of resetting to zero on every turn.
+    """
+    global _SHADOW
+    if _SHADOW is None:
+        _SHADOW = ShadowMode()
+    return _SHADOW
+
+
+def beast_status() -> dict[str, Any]:
+    """Slice 3 diagnostics. Introspection only - never on the wire dict."""
+    shadow = _SHADOW
+    counts = shadow.counts() if shadow is not None and hasattr(shadow, "counts") else {}
+    model_status: dict[str, Any] = {}
+    if _MODEL is not None and hasattr(_MODEL, "status"):
+        try:
+            model_status = dict(_MODEL.status())
+        except Exception:  # noqa: BLE001 - diagnostics must never break startup
+            model_status = {}
+    return {
+        "agent_kind": agent_kind(),
+        "model_configured": _MODEL is not None,
+        "model_status": model_status,
+        "storage": storage_status(),
+        "last_emotion": getattr(_CURRENT, "last_emotion", "neutral") if _CURRENT else "neutral",
+        "last_agent": getattr(_CURRENT, "last_agent", "chat") if _CURRENT else "chat",
+        "shadow": counts,
+    }
+
+
+def install_on_device_slot(
+    model_id: Any = "jumi-1", path: Any = "", runner: Any = None
+) -> dict[str, Any]:
+    """Install the honest on-device LLM slot as the bridge model (slice 3).
+
+    With no runner (the shipped phone state: no weights yet) the slot
+    proposes nothing and the runtime answers "no model configured" -
+    exactly the Unconfigured behaviour, but now through the beast slot that
+    a real Jumi-1 runner later plugs into. A runner is a plain
+    `prompt -> str` callable; it can only ever produce an answer proposal,
+    never a tool call, so the gate story is unchanged.
+    """
+    from .on_device_llm import OnDeviceLLM, manifest_from_file
+
+    slot = OnDeviceLLM(
+        manifest_from_file(str(model_id or "jumi-1"), str(path or "")),
+        runner=runner,
+    )
+    set_model(slot)
+    return slot.status()
+
+
 def handle(command: Any, locked: Any = False) -> dict[str, Any]:
     """Fresh invocation. No history carry-over, by design."""
     global _CURRENT, _LAST
@@ -239,7 +296,7 @@ def handle(command: Any, locked: Any = False) -> dict[str, Any]:
             provider=_MODEL,
             memory=_MEMORY,
             vault=_VAULT,
-            shadow=_SHADOW,
+            shadow=_shared_shadow(),
             owner=_OWNER,
         )
         turn = _CURRENT.handle(command, bool(locked))

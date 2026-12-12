@@ -181,8 +181,10 @@ class Orchestrator:
             return Turn("That confirmation has expired.", Status.EXPIRED.value)
 
         tool = self._core.executed[-1][0] if self._core.executed else ""
+        args = dict(self._core.executed[-1][1]) if self._core.executed else {}
         if outcome.is_success:
             self._remember(f"{tool} ok")
+            self._vault_put(tool, args)
             return Turn(f"Done. {outcome.payload}", Status.SUCCEEDED.value, tool=tool, verified=True)
         return Turn(denial_wording(outcome), outcome.status.value, tool=tool)
 
@@ -200,8 +202,15 @@ class Orchestrator:
         self.last_emotion = detect_emotion(text)
         self.last_agent = route_micro_agent(text)
         self.shadow.observe_task(self.last_agent)
+        self.shadow.observe_routine(f"agent:{self.last_agent}")
+        self.shadow.observe_routine(f"emotion:{self.last_emotion}")
         self.tracer.info("turn.context", agent=self.last_agent, emotion=self.last_emotion)
         context = build_context(self.memory, self.owner, text, self.working)
+        # Routing/emotion are read-only context for the model. They are
+        # computed outside it and can never widen a permission: the gate
+        # below sees exactly the same allowlist either way.
+        hint = f"Routing: agent={self.last_agent}, emotion={self.last_emotion}"
+        context = f"{context}\n\n{hint}" if context else hint
         if self.vault is not None:
             try:
                 vault_text = self.vault.recall_for_prompt(text, limit=3)
@@ -275,6 +284,7 @@ class Orchestrator:
                 return Turn(self._say_denial(outcome), outcome.status.value, language=lang, tool=tool)
 
             self._remember(f"{tool} -> {outcome.payload}")
+            self._vault_put(tool, args)
             verified_tool = tool
             prompt = (
                 f"{text}\n\nTool {tool} returned: {outcome.payload!r}\n"
@@ -300,6 +310,25 @@ class Orchestrator:
 
     def _remember(self, text: str) -> None:
         self.memory.remember(self.owner, text, source="turn")
+
+    def _vault_put(self, tool: str, args: dict[str, Any]) -> None:
+        """Slice 3: a VERIFIED note is also kept in the local vault.
+
+        Only `send_note` (the one side-effecting shipped tool) writes, only
+        after the gate + verifier passed, and the vault redacts on put like
+        every other store. A vault fault degrades to the note store alone;
+        it can never fail or widen the turn.
+        """
+        if self.vault is None or tool != "send_note":
+            return
+        text = str(args.get("text", "")).strip()
+        if not text:
+            return
+        title = " ".join(text.split()[:4]) or "note"
+        try:
+            self.vault.put("notes", title, text)
+        except Exception:  # noqa: BLE001 - vault is best-effort context, never a gate
+            pass
 
     @staticmethod
     def _say_denial(outcome: Outcome) -> str:
