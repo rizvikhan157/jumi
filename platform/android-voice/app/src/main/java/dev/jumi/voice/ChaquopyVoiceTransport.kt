@@ -66,7 +66,9 @@ class ChaquopyVoiceTransport : JumiCoreBridge.VoiceTransport {
                 "local",
                 500,
             ) ?: return false
-            result.asBoolean()
+            // PyObject has no asBoolean() in Chaquopy 16; the Python bool
+            // stringifies to "True"/"False".
+            result.toString().equals("true", ignoreCase = true)
         } catch (t: Throwable) {
             Log.w(TAG, "persistent storage not configured; staying RAM-only", t)
             false
@@ -86,7 +88,7 @@ class ChaquopyVoiceTransport : JumiCoreBridge.VoiceTransport {
         val mod = module ?: return failure("runtime_not_loaded")
         return try {
             val result = mod.callAttr(fn, arg, locked) ?: return failure("null_result")
-            val map = result.asMap() ?: return failure("not_a_dict")
+            val map = result.asMap<String, PyObject>() ?: return failure("not_a_dict")
             JumiCoreBridge.TransportReply(
                 spoken = map["spoken"]?.toString().orEmpty(),
                 status = map["status"]?.toString() ?: "failed",
