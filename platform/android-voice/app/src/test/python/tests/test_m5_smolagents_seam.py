@@ -76,9 +76,8 @@ def test_smolagents_model_never_constructs_a_code_agent():
     import ast
 
     path = os.path.join(
-        os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-        "jumi_runtime",
-        "smolagents_model.py",
+        os.path.dirname(os.path.abspath(__file__)),
+        "..", "..", "..", "main", "python", "jumi_runtime", "smolagents_model.py",
     )
     tree = ast.parse(open(path, encoding="utf-8").read())
 

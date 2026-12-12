@@ -19,15 +19,17 @@ runtimes share the same security core (`execution.VerifiedExecutor`), so the
 gate, approval ledger, typed validator and verifier are identical either way;
 what the app gains is the layers composed on top.
 
-SESSION POLICY (founder decision, binding):
-  - every `handle()` call runs in a FRESH Orchestrator
-  - no history is carried between wake-word invocations
-  - nothing is written to disk; the runtime dies with the call
-
-A fresh runtime per call also means a deferred approval cannot outlive the
-invocation that produced it. `confirm(token)` therefore returns EXPIRED unless
-the same runtime object is still alive in-process, which is exactly the
-single-invocation window we want.
+SESSION POLICY (slice 2, revised explicitly):
+  - every `handle()` call still runs in a FRESH Orchestrator: working
+    context and deferred approvals never carry over, and `confirm(token)`
+    still returns EXPIRED once the invocation that minted it is gone
+  - persistence is now a HOST decision: when the Kotlin side calls
+    `configure_storage(memory_path, vault_path, ...)` once at startup with
+    app-private files, the durable `SqliteLongTermMemory` /
+    `LocalKnowledgeVault` backends are shared across invocations
+  - with no `configure_storage` call the bridge behaves exactly as before:
+    RAM-only memory, nothing written to disk. It never enables disk
+    writes on its own.
 
 SECURITY INVARIANT (unchanged): the model only proposes. Kotlin supplies a
 transcript and a `locked` flag and nothing else - no tool name, no arguments,
@@ -39,8 +41,11 @@ from __future__ import annotations
 
 from typing import Any
 
+from .knowledge_vault import LocalKnowledgeVault
+from .memory import SqliteLongTermMemory
 from .orchestrator import Orchestrator, Turn
 from .security import Status
+from .shadow_mode import ShadowMode
 
 # Model seam. Left as None => UnconfiguredProvider, which proposes nothing and
 # makes the runtime answer "I don't have a model configured yet". Nothing here
@@ -53,8 +58,16 @@ _MODEL: Any | None = None
 _AGENT: Any | None = None
 
 # The single live runtime for the current invocation. Cleared on every handle()
-# so no state survives across wake-word invocations.
+# so working state and deferred approvals never survive across invocations.
 _CURRENT: Orchestrator | None = None
+
+# Host-configured durable backends (slice 2). None until the Kotlin side
+# calls configure_storage() at startup - until then memory is RAM-only
+# per invocation, exactly the pre-slice-2 behaviour.
+_MEMORY: Any | None = None
+_VAULT: Any | None = None
+_SHADOW: Any | None = None
+_OWNER: str = "local"
 
 # The last Turn, kept for observability and tests. Deliberately NOT part of the
 # wire dict: Kotlin's contract is three keys, and widening it would be a
@@ -115,6 +128,67 @@ def get_model() -> Any | None:
     return _MODEL
 
 
+def configure_storage(
+    memory_path: Any = None,
+    vault_path: Any = None,
+    owner: Any = "local",
+    cap: Any = 500,
+) -> bool:
+    """Install durable backends. Called once at startup by the host.
+
+    The Kotlin side passes app-private file paths from `Context.filesDir`.
+    Any failure (bad path, unwritable dir) installs NOTHING and returns
+    False: the bridge falls back to the honest RAM-only behaviour rather
+    than pretending persistence is on. Re-calling replaces the backends
+    and closes the previous ones.
+    """
+    global _MEMORY, _VAULT, _SHADOW, _OWNER, _CURRENT
+    close_storage()
+    try:
+        resolved_owner = str(owner) if str(owner) else "local"
+        if memory_path:
+            _MEMORY = SqliteLongTermMemory(str(memory_path), cap=int(cap))
+        if vault_path:
+            _VAULT = LocalKnowledgeVault(str(vault_path), owner=resolved_owner)
+        _OWNER = resolved_owner
+        _SHADOW = ShadowMode()
+        _CURRENT = None
+        return True
+    except Exception:  # noqa: BLE001 - bad storage must never break startup
+        close_storage()
+        return False
+
+
+def close_storage() -> None:
+    """Close durable backends and drop them. Approvals die with them."""
+    global _MEMORY, _VAULT, _SHADOW, _CURRENT
+    for store in (_MEMORY, _VAULT):
+        if store is not None:
+            try:
+                store.close()
+            except Exception:  # noqa: BLE001
+                pass
+    _MEMORY = None
+    _VAULT = None
+    _SHADOW = None
+    _CURRENT = None
+
+
+def storage_status() -> dict[str, Any]:
+    """Diagnostics for tests/UI. Never part of the Kotlin wire dict."""
+    return {
+        "persistent": bool(
+            _MEMORY is not None
+            and hasattr(_MEMORY, "has_disk_surface")
+            and _MEMORY.has_disk_surface()
+        ),
+        "memory": _MEMORY is not None,
+        "vault": _VAULT is not None,
+        "shadow": _SHADOW is not None,
+        "owner": _OWNER,
+    }
+
+
 def runtime_kind() -> str:
     """Which runtime the bridge is driving. Used by tests and diagnostics."""
     return "orchestrator"
@@ -159,7 +233,15 @@ def handle(command: Any, locked: Any = False) -> dict[str, Any]:
                 "pending_token": None,
             }
         # Any previous runtime is dropped before a new one is created.
-        _CURRENT = Orchestrator(provider=_MODEL)
+        # The backends are shared host configuration (like the model);
+        # the working state and approvals inside the Orchestrator are not.
+        _CURRENT = Orchestrator(
+            provider=_MODEL,
+            memory=_MEMORY,
+            vault=_VAULT,
+            shadow=_SHADOW,
+            owner=_OWNER,
+        )
         turn = _CURRENT.handle(command, bool(locked))
         _LAST = turn
         return _reply_dict(turn)
@@ -204,8 +286,9 @@ def decline(token: Any) -> dict[str, Any]:
 def reset() -> None:
     """Drop the live runtime. Called on session teardown and in tests.
 
-    The installed model/agent is deliberately NOT cleared: it is startup
-    configuration, not per-invocation state. `set_model(None)` clears it.
+    The installed model/agent and any configured storage are deliberately
+    NOT cleared: like the model, they are startup configuration, not
+    per-invocation state. `set_model(None)` / `close_storage()` clear them.
     """
     global _CURRENT, _LAST
     _CURRENT = None

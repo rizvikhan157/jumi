@@ -8,6 +8,7 @@ behind the same method without touching the runtime.
 
 from __future__ import annotations
 
+import re
 import sqlite3
 import time
 from typing import Any
@@ -54,10 +55,27 @@ class LocalKnowledgeVault:
         return [dict(r) for r in rows]
 
     def recall_for_prompt(self, prompt: str, limit: int = 5) -> str:
-        hits = self.search(prompt, limit=limit)
+        # Tokenised keyword recall: a whole voice command ("bazar count
+        # koro") is never a substring of a stored note, so searching the
+        # raw prompt finds nothing. Search each significant token instead
+        # and merge, newest first hits kept, capped at `limit`.
+        tokens = [
+            t for t in re.split(r"\s+", str(prompt).strip().lower()) if len(t) >= 3
+        ]
+        hits: list[dict[str, Any]] = []
+        seen: set[int] = set()
+        queries = tokens or [str(prompt)]
+        for token in queries:
+            for hit in self.search(token, limit=limit):
+                if hit["id"] not in seen:
+                    seen.add(hit["id"])
+                    hits.append(hit)
+            if len(hits) >= limit:
+                break
+        hits = hits[:limit]
         if not hits:
             return ""
-        return "\n".join(f"[{h['collection']}] {h['title']}: {h['body']}" for h in hits)
+        return "\n".join(f"[{h['collection']}] {h['title']}: {h['body']}" for h in hits[:limit])
 
     def delete(self, item_id: int) -> bool:
         cur = self._db.execute("DELETE FROM vault WHERE id=? AND owner=?", (item_id, self.owner))

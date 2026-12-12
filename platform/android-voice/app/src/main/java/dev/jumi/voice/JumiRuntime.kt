@@ -51,13 +51,16 @@ object JumiRuntime {
         // applied. It is the same Python entrypoint, reached without reflection.
         val direct = tryDirectTransport()
         if (direct != null) {
-            Log.i(TAG, "embedded jumi_runtime available (direct Chaquopy transport)")
+            // Slice 2: install app-private durable storage before any turn.
+            val stored = (direct as? ChaquopyVoiceTransport)?.configure(context) ?: false
+            Log.i(TAG, "embedded jumi_runtime available (direct Chaquopy transport, persistent storage=$stored)")
             return direct
         }
 
         val transport = EmbeddedPythonTransport()
         return if (transport.isReady()) {
-            Log.i(TAG, "embedded jumi_runtime available (reflective transport)")
+            val stored = transport.configure(context.filesDir.absolutePath)
+            Log.i(TAG, "embedded jumi_runtime available (reflective transport, persistent storage=$stored)")
             transport
         } else {
             Log.w(TAG, "embedded python present but jumi_runtime did not initialise")
@@ -123,6 +126,30 @@ object JumiRuntime {
         }
 
         fun isReady(): Boolean = ready
+
+        /**
+         * Slice 2: same app-private storage install as the direct
+         * transport, reached reflectively. Best effort; a failure leaves
+         * the bridge RAM-only and is reported by the returned false.
+         */
+        fun configure(filesPath: String): Boolean {
+            val m = callAttr ?: return false
+            val mod = module ?: return false
+            return try {
+                m.invoke(
+                    mod, "configure_storage",
+                    arrayOf<Any>(
+                        "$filesPath/jumi-memory.db",
+                        "$filesPath/jumi-vault.db",
+                        "local", 500,
+                    ),
+                )
+                true
+            } catch (t: Throwable) {
+                Log.w(TAG, "persistent storage not configured; staying RAM-only", t)
+                false
+            }
+        }
 
         override fun handle(command: String, locked: Boolean): JumiCoreBridge.TransportReply =
             call("handle", command, locked)

@@ -17,8 +17,11 @@ this class is the fuller architecture that sits on top of it. Both share the
 same security primitives, so there is exactly one gate implementation.
 
 Founder decisions enforced:
-  * fresh orchestrator state per invocation (no cross-invocation memory)
-  * nothing written to disk
+  * fresh working state per invocation (slice 2: the durable memory/vault
+    backends are host-supplied objects shared across invocations - see
+    `android_bridge.configure_storage`. Without a host-supplied backend
+    the default is still the RAM-only `LongTermMemory`, so "nothing to
+    disk" remains the no-config behaviour, stated honestly.)
   * model output untrusted; every decision made outside it
   * approvals single-use, argument-bound, expiring
 """
@@ -34,7 +37,10 @@ from .execution import (
     confirm_outcome,
     denial_wording,
 )
+from .emotion import detect_emotion
 from .memory import LongTermMemory, WorkingMemory, build_context
+from .micro_agents import route as route_micro_agent
+from .shadow_mode import ShadowMode
 from .observability import RingBufferSink, Tracer
 from .providers import ProviderRegistry, UnconfiguredProvider
 from .security import (
@@ -82,16 +88,26 @@ class Orchestrator:
         self,
         provider: Any | None = None,
         notes: NoteStore | None = None,
-        memory: LongTermMemory | None = None,
+        memory: Any | None = None,
         owner: str = "local",
         clock: Any | None = None,
         sink: Any | None = None,
         extra_tools: list[Any] | None = None,
         extra_verifiers: dict[str, Any] | None = None,
+        vault: Any | None = None,
+        shadow: Any | None = None,
     ) -> None:
         self.owner = owner
         self.notes = notes or NoteStore()
+        # Any MemoryStore backend fits: RAM LongTermMemory by default, or
+        # the host-supplied SqliteLongTermMemory when persistence is on.
         self.memory = memory or LongTermMemory()
+        # Beast layers (slice 2 wiring): vault recall is read-only context,
+        # shadow counts only agent/emotion labels - never raw transcripts.
+        self.vault = vault
+        self.shadow = shadow or ShadowMode()
+        self.last_emotion = "neutral"
+        self.last_agent = "chat"
         self.working = WorkingMemory()
         self.sink = sink or RingBufferSink()
         self.tracer = Tracer(sink=self.sink, run_id=f"turn-{id(self):x}")
@@ -176,7 +192,24 @@ class Orchestrator:
 
     # -- the loop ----------------------------------------------------------
     def _run(self, text: str, lang: str) -> Turn:
+        # Beast routing signals, computed outside the model. The micro-agent
+        # label only selects observability/shadow counters in this slice -
+        # execution still goes through the one gate below, whichever agent
+        # the text resembles. Emotion is surfaced on the orchestrator and
+        # the tracer; it never widens a permission.
+        self.last_emotion = detect_emotion(text)
+        self.last_agent = route_micro_agent(text)
+        self.shadow.observe_task(self.last_agent)
+        self.tracer.info("turn.context", agent=self.last_agent, emotion=self.last_emotion)
         context = build_context(self.memory, self.owner, text, self.working)
+        if self.vault is not None:
+            try:
+                vault_text = self.vault.recall_for_prompt(text, limit=3)
+            except Exception:  # noqa: BLE001 - a vault fault degrades context, never the turn
+                vault_text = ""
+            if vault_text:
+                block = f"Known notes:\n{vault_text}"
+                context = f"{context}\n\n{block}" if context else block
         prompt = f"{context}\n\nUser: {text}" if context else text
         tools = self.registry.describe()
         verified_tool = ""

@@ -47,7 +47,7 @@ from .providers import (
     ProviderRegistry,
     UnconfiguredProvider,
 )
-from .memory import LongTermMemory, MemoryEntry, WorkingMemory
+from .memory import LongTermMemory, MemoryEntry, SqliteLongTermMemory, WorkingMemory
 from .skills import Skill, SkillError, SkillRegistry
 from .voice import detect_language, normalize, reply_language
 from .workflow import InMemoryCheckpoints, Node, WorkflowEngine, WorkflowError, WorkflowState
@@ -67,6 +67,7 @@ __all__ = [
     "ProviderRegistry",
     "UnconfiguredProvider",
     "LongTermMemory",
+    "SqliteLongTermMemory",
     "MemoryEntry",
     "WorkingMemory",
     "Skill",

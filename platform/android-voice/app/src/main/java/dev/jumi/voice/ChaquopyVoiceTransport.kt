@@ -1,5 +1,6 @@
 package dev.jumi.voice
 
+import android.content.Context
 import android.util.Log
 import com.chaquo.python.PyObject
 import com.chaquo.python.Python
@@ -21,11 +22,14 @@ import com.chaquo.python.Python
  * supplied by Kotlin - the Python runtime owns all of that, and the model
  * inside it is untrusted.
  *
- * ## Session policy (founder decision, binding)
+ * ## Session policy (slice 2)
  *
- * Every `handle()` call creates a FRESH runtime on the Python side. There is no
- * cross-invocation memory and nothing is persisted. A deferred approval
- * therefore cannot outlive the invocation that produced it.
+ * Every `handle()` call still creates a FRESH runtime on the Python side:
+ * working context and deferred approvals never carry across invocations, so
+ * an approval cannot outlive the invocation that produced it. What DOES
+ * persist is only what [configure] installs at startup: app-private SQLite
+ * memory/vault backends in `filesDir`. Without that call the runtime stays
+ * RAM-only, exactly as before.
  *
  * ## Failure behaviour
  *
@@ -44,6 +48,30 @@ class ChaquopyVoiceTransport : JumiCoreBridge.VoiceTransport {
 
     /** True when the Python module loaded. The UI must not claim READY otherwise. */
     fun isReady(): Boolean = module != null
+
+    /**
+     * Slice 2: point the Python bridge at app-private durable storage.
+     * Called once from [JumiRuntime.install] with the app context. Best
+     * effort by design - on any failure the bridge keeps its RAM-only
+     * behaviour and this returns false; it never throws into startup.
+     */
+    fun configure(context: Context): Boolean {
+        val mod = module ?: return false
+        return try {
+            val base = context.filesDir.absolutePath
+            val result = mod.callAttr(
+                "configure_storage",
+                "$base/jumi-memory.db",
+                "$base/jumi-vault.db",
+                "local",
+                500,
+            ) ?: return false
+            result.asBoolean()
+        } catch (t: Throwable) {
+            Log.w(TAG, "persistent storage not configured; staying RAM-only", t)
+            false
+        }
+    }
 
     override fun handle(command: String, locked: Boolean): JumiCoreBridge.TransportReply =
         call("handle", command, locked)

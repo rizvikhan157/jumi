@@ -8,7 +8,11 @@ sys.path.insert(
     os.path.join(os.path.dirname(__file__), "..", "..", "main", "python"),
 )
 
+from jumi_runtime import Proposal, android_bridge
 from jumi_runtime.knowledge_vault import LocalKnowledgeVault
+from jumi_runtime.memory import SqliteLongTermMemory
+from jumi_runtime.orchestrator import Orchestrator
+from jumi_runtime.providers import ScriptedProvider
 from jumi_runtime.shadow_mode import ShadowMode
 from jumi_runtime.emotion import detect_emotion
 from jumi_runtime.micro_agents import route
@@ -82,3 +86,100 @@ def test_micro_route():
     assert route("open youtube and search") == "browser"
     assert route("send whatsapp message") == "chat"
     assert route("download this photo") == "file"
+
+
+# ---------------------------------------------------------------------------
+# Slice 2: persistent memory + phone wiring (bridge -> orchestrator)
+# ---------------------------------------------------------------------------
+
+
+def test_persistent_memory_survives_reopen(tmp_path):
+    db = str(tmp_path / "mem.db")
+    m = SqliteLongTermMemory(db, cap=2)
+    assert m.has_disk_surface()
+    m.remember("local", "bazar list dim")
+    keep = m.remember("local", "school sokal 9ta")
+    m.remember("local", "third fact")  # per-owner cap=2 evicts the oldest
+    assert m.count("local") == 2
+    assert m.recall("local", "bazar") == []
+    m.close()
+
+    reopened = SqliteLongTermMemory(db, cap=2)
+    hits = reopened.recall("local", "school")
+    assert hits and hits[0].id == keep and hits[0].text == "school sokal 9ta"
+    assert reopened.recall("someone-else") == []  # owner isolation survives disk
+    assert reopened.forget("local", hits[0].id)
+    reopened.clear("local")
+    assert reopened.count() == 0
+    reopened.close()
+
+
+def test_persistent_memory_redacts_and_rejects():
+    m = SqliteLongTermMemory(":memory:")
+    assert not m.has_disk_surface()  # an in-RAM db is not persistence
+    m.remember("local", "token ghp_" + "A" * 36 + " leaked")
+    stored = m.recall("local", "token")[0].text
+    assert "ghp_" not in stored
+    assert m.remember("local", "   ") == -1
+    assert m.remember("", "fact") == -1
+    m.close()
+
+
+def test_orchestrator_wires_vault_shadow_and_persistent_memory(tmp_path):
+    store = SqliteLongTermMemory(str(tmp_path / "mem.db"))
+    vault = LocalKnowledgeVault(str(tmp_path / "vault.db"))
+    vault.put("notes", "bazar", "bazar theke dim kinte hobe")
+    shadow = ShadowMode()
+    provider = ScriptedProvider([
+        Proposal(kind="tool", tool="word_count", args={"text": "a b c"}),
+        Proposal(kind="answer", answer="3 ta shobdo"),
+    ])
+    orch = Orchestrator(provider=provider, memory=store, vault=vault, shadow=shadow)
+    out = orch.handle("bazar count koro", False)
+    assert out.status == "succeeded" and out.verified and out.tool == "word_count"
+    # Vault recall reached the model prompt as read-only context.
+    assert "dim kinte hobe" in provider.seen[0]
+    # Beast signals are computed outside the model; shadow saw the route label.
+    assert orch.last_agent in ("chat", "browser", "voice")
+    assert shadow.automate_candidates(threshold=1)
+    # The verified tool success was remembered into the DURABLE store.
+    assert store.recall("local", "word_count")
+    store.close()
+    vault.close()
+
+    reopened = SqliteLongTermMemory(str(tmp_path / "mem.db"))
+    assert reopened.recall("local", "word_count")
+    reopened.close()
+
+
+def test_bridge_persistent_storage_wiring(tmp_path):
+    try:
+        assert android_bridge.configure_storage(
+            str(tmp_path / "bridge-mem.db"), str(tmp_path / "bridge-vault.db"), "local", 500
+        )
+        assert android_bridge.storage_status()["persistent"] is True
+        android_bridge.set_model(ScriptedProvider([
+            Proposal(kind="tool", tool="word_count", args={"text": "a b"}),
+            Proposal(kind="answer", answer="2 ta shobdo"),
+        ]))
+        out = android_bridge.handle("count a b", False)
+        # The frozen three-key Kotlin contract is unchanged by persistence.
+        assert set(out) == {"spoken", "status", "pending_token"}
+        assert out["status"] == "succeeded"
+        live = android_bridge._CURRENT
+        assert live.memory is android_bridge._MEMORY
+        assert live.vault is android_bridge._VAULT
+        assert android_bridge._MEMORY.recall("local", "word_count")
+    finally:
+        android_bridge.close_storage()
+        android_bridge.reset()
+        android_bridge.set_model(None)
+
+
+def test_bridge_storage_failure_falls_back_honestly():
+    # A directory path is not a writable file: configure must refuse and
+    # leave the bridge in the honest RAM-only state, never half-on.
+    assert android_bridge.configure_storage("/nonexistent-dir-xyz/mem.db", None) is False
+    assert android_bridge.storage_status()["persistent"] is False
+    assert android_bridge.storage_status()["memory"] is False
+    android_bridge.close_storage()

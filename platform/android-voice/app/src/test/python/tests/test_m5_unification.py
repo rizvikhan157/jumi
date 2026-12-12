@@ -38,7 +38,8 @@ from jumi_runtime.tool_registry import build_typed_registry  # noqa: E402
 from jumi_runtime.tools import build_registry  # noqa: E402
 
 RUNTIME_DIR = os.path.join(
-    os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "jumi_runtime"
+    os.path.dirname(os.path.abspath(__file__)),
+    "..", "..", "..", "main", "python", "jumi_runtime",
 )
 
 
