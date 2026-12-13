@@ -1,8 +1,8 @@
 # Jumi — Dependency & License Inventory
 
 **Scope:** `platform/android-voice/app/src/main/python/jumi_runtime/` on
-branch `feat/jumi-beast-architecture` at commit `e29e4b6` (slice 31), updated
-in slice 32 on 2026-12-14. License identifiers were verified at `f4440a0`
+branch `feat/jumi-beast-architecture` at commit `a89545e` (slice 32), updated
+in slice 33 on 2026-12-14. License identifiers were verified at `f4440a0`
 (slice 4); slice 5 added the in-app notices screen on top of `50691f6`;
 slice 6 pinned all 22 pip versions on top of `bda9e05`; slice 7 bundled
 the full license texts of the 22 pinned pip packages on top of `043d0c3`;
@@ -1909,6 +1909,118 @@ bumped (`8045afd` slice 30 -> `e29e4b6` slice 31) for this header move,
 guards preserved. Not a device claim. Guarded by
 `test_beast_slice32.py`.
 
+**Slice 33 record (2026-12-14):** audit only, on top of `a89545e` —
+sherpa-onnx candidate v2.0.4 re-audit, pin NOT moved
+regardless of verdict (CANDIDATE-ACCEPTABLE-FOR-LATER-EXPLICIT-UPGRADE-SLICE
+verdict with enumerated conditions; NEVER float HEAD).
+Candidate tag `v2.0.4` is a lightweight tag =
+`4d40f91e0ddedf4bc7937aee5a2ca5862785a745`
+(2026-12-09T09:28:34Z, tree
+`bdafd437add866022176cb56fee538529248d08c`); pin tag
+`v1.12.14` = `26aa2fa93210376a89de3a65a1a4dd320c37f5e9`
+re-verified unchanged; LICENSE Apache-2.0 blob
+`d645695673349e3947e8e5ae42332d0ac3164cd7` 11358 bytes
+identical at pin, candidate, and HEAD-context
+(`bac966d783e45b7661235bae406a0a38232cb3c4`, slice-32
+context only, never targeted). Compare API status ahead,
+ahead_by 977 / behind_by 0 / total_commits 977
+(files/commits lists capped at 300/250; completeness from
+recursive trees: pin 5562 entries, candidate 9646
+entries, truncated false both; blobs pin 4204 /
+candidate 7452, 226 only-pin blobs, 3474 only-candidate
+blobs, 1547 changed blobs). Zero llm/llama paths and
+zero NOTICE-named blobs in either tree. Path correction
+recorded: Android scripts live at repo ROOT
+(`build-android-arm64-v8a.sh`, `build-android-armv7-eabi.sh`),
+not under `scripts/`. At the exact candidate tag both
+scripts consume onnxruntime 1.28.2 via
+`${SHERPA_ONNX_ONNXRUNTIME_VERSION:-1.28.2}` (arm64 line
+93, armv7 line 94) plus a `SHERPA_ONNX_ONNXRUNTIME_ROOT`
+local-root override, same ort-libs zip host as pin (pin
+hard-codes 1.17.1; shipped pin still consumes 1.17.1).
+Ort provenance for 1.28.2 (metadata/workflow text only,
+nothing downloaded): csukuangfj/onnxruntime-libs tag
+v1.28.2 = `5cc3d2e84d9eade2562cf29a93fa3a520a75ca57`,
+tree 59 entries truncated false including
+`.github/workflows/android-shared.yaml` recipe (builds
+microsoft/onnxruntime at that version, packages
+jni/<abi>/libonnxruntime.so), still NO LICENSE and NO
+committed .so at the tag; release zip
+`onnxruntime-android-1.28.2.zip` 33765715 bytes metadata
+only. Upstream microsoft/onnxruntime v1.28.2 =
+`33ca9628233dc8f002435e868d4c2e9f82766ca1`, LICENSE blob
+`48bc6bb4996ac924359e8e28b9ae88970e5ed3fc` 1073 bytes
+IDENTICAL to v1.17.1 — so the slice-29 bundled MIT text
+bytes already match, but a later adoption must re-point
+the notices attribution 1.17.1 -> 1.28.2 and must not
+claim the ort-libs repo is MIT-licensed; readelf/nm on
+the actual libonnxruntime.so still owed. Signature
+compatibility scoped to the Jumi-used kotlin-api/AAR
+surface read at pin AND candidate (local inventory:
+JumiAsr.kt Offline* + KwsEngine.kt KeywordSpotter/
+OnlineModelConfig; Jumi calls no OnlineRecognizer
+class): FeatureConfig.kt UNCHANGED identical blob;
+OfflineStream/OnlineStream/KeywordSpotter/
+OfflineRecognizer/OnlineModelConfig groups all
+changed-compatibly for every Jumi-used symbol —
+used fields/defaults present (incl. inserted defaulted
+OfflineModelConfig fields and OnlineModelConfig
+`kaldi` insertion before tokens, compatible for Jumi's
+named-argument calls; trailing qnnConfig additions),
+candidate `require(ptr != 0L)` tightening recorded
+(KwsEngine ptr==0 branch becomes unreachable-throw,
+handled by catch Throwable), JNI-internal external
+getResult return changes recorded; java-api bodies NOT
+signature-read (unverified-not-read, not the shipped
+route) — no whole-API claim, and no broken Jumi-used
+kotlin-api signature found. Session: CapNumThreads
+capping at candidate with GetSessionOptionsImpl still
+SetIntraOpNumThreads(num_threads) +
+SetInterOpNumThreads(num_threads) (intra=inter=
+num_threads, ASR 2 / KWS 1 callers unchanged, runtime
+capping nuance unproven); root CMakeLists 16KB
+`-Wl,-z,max-page-size=16384` at candidate line 233.
+Network grep over candidate files read: zero
+telemetry/analytics hits; https hits are build-time
+wget/doc comments only; root CMakeLists
+SHERPA_ONNX_ENABLE_WEBSOCKET default ON (Android
+scripts zero websocket hits) — upgrade slice must prove
+OFF/unwired in its actual configure; native core beyond
+files read not proven. fetch_deps facts recorded only:
+candidate version string 2.0.4 needs SHERPA_SHA256
+recomputed together (not computed here); BN_BASE
+SayedShaun/bangla-zipformer-onnx and KWS 2025-12-20
+tarball unchanged in evidence read; model repos not
+re-audited beyond slice-9/11. Rankings intact
+(llama.cpp rank 1 GO-WITH-CONDITIONS at
+`261cd49cda06bcecb74380acc9c6565a22fd0a79` KEEP-PIN
+slice 27, LiteRT-LM rank 2 .litertlm-only at
+`61c2248d536c4f7519490df43dae367baf0c38ef` KEEP-PIN
+slice 30, ORT GenAI rank 3 ONNX-only at
+`13c2f68d48ef6df293a54e16dee0622545dbfdd5` KEEP-PIN
+slice 31, MediaPipe/sherpa-as-runner NO-GO);
+coexistence still NOT proven; APK delta vs lite
+baseline 93339953 bytes owed (slice-32 run
+49179038703); sampler top_k = 40 silently inherited
+later explicit, chat-template condition (b),
+KleidiAI condition (c) and the slice-21 ctx unclamped
+bug to avoid unchanged; slice-24 abort BEFORE decode
+condition (a) still owed, this audit does not satisfy
+it. No candidate vendored/integrated, nothing cloned
+or downloaded beyond small API texts; slot still
+honestly empty (loaded=False,
+filesDir/models/jumi-1.gguf); still only smolagents
+1.23.0 is actually reused as a library; sherpa-onnx
+not newly integrated this slice. `THIRD_PARTY_NOTICES.md`
+untouched (271097 bytes, SHA-256
+`ad0869f57f48987c6ef71c58d5bfb4da8498eb0de5adf4bbab3aacd2deb2fdf5`,
+root==asset). Honest test-maintenance note:
+scope-header assertions in `test_beast_slice13.py`
+through `test_beast_slice32.py` were minimally bumped
+(`e29e4b6` slice 31 -> `a89545e` slice 32) for this
+header move, guards preserved. Not a device claim.
+Guarded by `test_beast_slice33.py`.
+
 ---
 
 ## 5. Notice obligations for a shipped APK
@@ -2281,6 +2393,37 @@ small API texts, that slice-17 loaded semantics, the frozen wire, the slice-11 E
 exclusion and the notices SHA-256 are unchanged, that fetch_deps SHERPA_VERSION stays
 1.12.14, and that no sherpa-upgrade token entered the Gradle, fetch, workflow or
 runtime surfaces and no model/runner binary is tracked.
+
+
+Since slice 33, `test_beast_slice33.py` additionally checks that this audit-only slice
+re-audited sherpa-onnx candidate tag `v2.0.4` =
+`4d40f91e0ddedf4bc7937aee5a2ca5862785a745` (lightweight tag, resolved afresh; master
+HEAD `bac966d783e45b7661235bae406a0a38232cb3c4` slice-32 context only, NEVER floated/adopted/targeted)
+without moving the pin (CANDIDATE-ACCEPTABLE-FOR-LATER-EXPLICIT-UPGRADE-SLICE verdict with
+enumerated conditions; LICENSE Apache-2.0 blob `d645695673349e3947e8e5ae42332d0ac3164cd7`
+11358 bytes identical at pin, candidate, and HEAD-context; compare ahead_by 977 / behind_by 0 /
+total_commits 977; recursive trees pin 5562 / candidate 9646 entries truncated false both, blobs
+4204 -> 7452 with 226 only-pin / 3474 only-candidate / 1547 changed; Android scripts at repo ROOT
+consume onnxruntime 1.28.2 at candidate via `${SHERPA_ONNX_ONNXRUNTIME_VERSION:-1.28.2}` plus
+`SHERPA_ONNX_ONNXRUNTIME_ROOT` override, same ort-libs host, shipped pin still 1.17.1; ort-libs
+v1.28.2 tag `5cc3d2e84d9eade2562cf29a93fa3a520a75ca57` exists with android-shared.yaml recipe but
+still no LICENSE/no committed .so, release zip 33765715 bytes metadata only, upstream
+microsoft/onnxruntime v1.28.2 `33ca9628233dc8f002435e868d4c2e9f82766ca1` LICENSE blob
+`48bc6bb4996ac924359e8e28b9ae88970e5ed3fc` 1073 bytes identical to v1.17.1 so notices MIT text
+already matches but attribution must be re-pointed on adoption; Jumi-used kotlin-api signatures
+read pin vs candidate all changed-compatibly (FeatureConfig unchanged, require(ptr != 0L)
+tightening, inserted defaulted OfflineModelConfig fields and OnlineModelConfig kaldi, trailing
+qnnConfig, JNI-internal getResult returns), java-api unverified-not-read, no broken Jumi-used
+kotlin signature found and no whole-API claim; session CapNumThreads with intra=inter=num_threads
+preserved; root CMakeLists 16KB flag at candidate line 233; zero NOTICE/llm paths at candidate;
+zero telemetry/analytics hits in candidate files read with websocket-default-ON proof owed in the
+upgrade configure; rankings intact including all three runner KEEP-PINs (llama slice 27, LiteRT
+slice 30, ORT GenAI slice 31), coexistence still NOT proven, APK delta vs lite baseline
+93339953 bytes owed) without integrating, cloning or downloading anything beyond small API texts,
+that slice-17 loaded semantics, the frozen wire, the slice-11 EN exclusion and the notices
+SHA-256 are unchanged, that fetch_deps SHERPA_VERSION stays 1.12.14 with its SHA-256 unchanged,
+and that no candidate token (2.0.4, candidate SHA, 1.28.2, SHERPA_ONNX_ONNXRUNTIME_VERSION)
+entered the Gradle, fetch, workflow or runtime surfaces and no model/runner binary is tracked.
 
 ---
 

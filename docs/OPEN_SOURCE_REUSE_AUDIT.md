@@ -5389,3 +5389,403 @@ integration build. Guarded by `test_beast_slice32.py`. Not a
 device claim: no Pixel install/screenshot/log exists for any
 of this; phone operation remains unproven until Rizvi's
 Pixel step.
+
+## Slice 33 — AUDIT-ONLY sherpa-onnx candidate v2.0.4 re-audit (2026-12-14)
+
+Audit only. This slice follows the slice-32 verdict
+NEW-PIN-CANDIDATE-NEEDS-REAUDIT by re-auditing exactly one
+candidate — sherpa-onnx version tag `v2.0.4` (2026-12-09) —
+resolved afresh at audit time, instead of slice 32's
+fresh-master-HEAD delta context. Precise wording: nothing was
+vendored, integrated, built, cloned or downloaded beyond
+small text files read through the GitHub API/raw (release-asset
+metadata only for binaries); no version was moved, no fetch
+script or notices file was edited, the shipped slot is still
+honestly empty (loaded=False, filesDir/models/jumi-1.gguf,
+slice-17 semantics), and still
+only smolagents 1.23.0 is actually reused as a library in
+Jumi (sherpa-onnx is the pre-existing ASR/KWS runtime, not
+newly integrated in slice 33 — shipped pin v1.12.14 unchanged).
+
+### Candidate resolution and compare counts
+
+Candidate tag `v2.0.4` is a lightweight tag (ref object type
+commit) = `4d40f91e0ddedf4bc7937aee5a2ca5862785a745`
+(2026-12-09T09:28:34Z, "Release v2.0.4 (#4455)", tree
+`bdafd437add866022176cb56fee538529248d08c`). Pin tag
+`v1.12.14` is also lightweight = commit
+`26aa2fa93210376a89de3a65a1a4dd320c37f5e9`
+(2025-09-18T07:09:10Z, tree
+`cbaf40e7be0e77619076da7c8ab58de236de0799`), re-verified
+unchanged. LICENSE Apache-2.0 blob
+`d645695673349e3947e8e5ae42332d0ac3164cd7` 11358 bytes is
+identical at pin, candidate, and HEAD-context
+(`bac966d783e45b7661235bae406a0a38232cb3c4`, slice-32
+context only, NEVER floated/adopted/targeted in this slice).
+Compare API pin...candidate: status ahead, ahead_by 977,
+behind_by 0, total_commits 977 (files returned 300 and
+commits returned 250, both API-capped, so completeness is
+from recursive trees: pin 5562 entries, candidate 9646
+entries, truncated false both; 4204 blobs at pin -> 7452
+blobs at candidate, 226 only-pin blobs, 3474 only-candidate
+blobs, 1547 changed blobs). Zero llm/llama paths in either
+tree and zero NOTICE-named blobs in either tree, so
+sherpa-as-runner NO-GO (slice 16) is unchanged at candidate.
+
+Path correction recorded precisely (prior slice-32 text is
+not rewritten): the Android build scripts live at the repo
+ROOT — `build-android-arm64-v8a.sh` and
+`build-android-armv7-eabi.sh` — not under `scripts/`.
+Candidate blobs for the Jumi-relevant files below are
+identical to the slice-32 HEAD blobs, i.e. the exact
+`v2.0.4` tag itself already carries the HEAD-side versions:
+arm64 script pin `7de2e681...` 8180 bytes -> candidate
+`4d477a39...` 9673 bytes; armv7 script pin `e08b8855...`
+6549 bytes -> candidate `ee3b327e...` 7880 bytes;
+`cmake/onnxruntime.cmake` pin `801133f3...` 8620 bytes ->
+candidate `392056c0...` 9727 bytes; root `CMakeLists.txt`
+candidate blob `4ad4f8a6...` (pin `a4ed2d52...`);
+`session.cc` pin `a33594f0...` 10341 bytes -> candidate
+`902d5f27...` 33547 bytes; `session.h` pin `131023e8...`
+-> candidate `6ad86886...`.
+
+### Android consumption at candidate + ort provenance 1.28.2
+
+At the exact candidate tag (not assumed from HEAD): both
+Android scripts consume
+`onnxruntime_version=${SHERPA_ONNX_ONNXRUNTIME_VERSION:-1.28.2}`
+(arm64 line 93, armv7 line 94) — env-overridable default
+1.28.2, replacing the pin's hard-coded 1.17.1. Candidate
+scripts also add a `SHERPA_ONNX_ONNXRUNTIME_ROOT` override
+branch that uses a local root (jni/<abi> + headers) and
+skips the download when given. Default download path is
+the same ort-libs host pattern as pin:
+`https://github.com/csukuangfj/onnxruntime-libs/releases/download/v${onnxruntime_version}/onnxruntime-android-${onnxruntime_version}.zip`
+(arm64 line 104, armv7 line 105), plus static-lib variants
+when BUILD_SHARED_LIBS is OFF. This confirms slice 32's
+HEAD observation at the exact tag; the shipped pin still
+consumes 1.17.1.
+
+Ort provenance for the candidate-consumed version 1.28.2
+(metadata and workflow text only, zip never downloaded):
+csukuangfj/onnxruntime-libs tag v1.28.2 EXISTS as
+lightweight commit
+`5cc3d2e84d9eade2562cf29a93fa3a520a75ca57`
+(2026-09-01T03:54:25Z); recursive tree 59 entries,
+truncated false, including
+`.github/workflows/android-shared.yaml` (7470 bytes) and
+other platform workflows — unlike the v1.17.1 tag (slice
+28, 8 entries, no Android recipe). Still NO LICENSE file
+in the tree (license endpoint 404) and NO committed .so
+files at v1.28.2. The Android recipe at the tag checks
+out microsoft/onnxruntime at `v${ONNXRUNTIME_VERSION}`,
+builds with tools/ci_build/build.py --android for
+arm64-v8a/armeabi-v7a/x86/x86_64 at --android_api 27,
+steps `-Wl,-z,max-page-size=16384`, and packages
+`jni/<abi>/libonnxruntime.so` + headers into
+`onnxruntime-android-<version>.zip` uploaded to release
+tag `v${version}` (a Maven onnxruntime-android AAR
+fallback for merging jni libs is also in the workflow).
+Release v1.28.2 (published 2026-09-03T10:09:15Z, 92
+assets) metadata only: `onnxruntime-android-1.28.2.zip`
+33765715 bytes (vs 1.17.1 zip 25166852 bytes, slice 28).
+Upstream microsoft/onnxruntime tag v1.28.2 = lightweight
+commit `33ca9628233dc8f002435e868d4c2e9f82766ca1`; its
+LICENSE via contents API is blob
+`48bc6bb4996ac924359e8e28b9ae88970e5ed3fc` 1073 bytes —
+IDENTICAL git blob to v1.17.1 (blob identity =
+byte-identical MIT text). Consequence recorded: the MIT
+text bytes are already bundled (slice 29, SHA-256
+`2f07c72751aed99790b8a4869cf2311df85a860b22ded05fa22803587a48922c`),
+but a later adoption must re-point the notices
+attribution/version record from prebuilt 1.17.1 to
+candidate-consumed 1.28.2 in the upgrade slice; the
+ort-libs repo itself must NOT be claimed MIT-licensed
+(no LICENSE at v1.28.2 either), and binary-internal
+provenance (readelf/nm on the actual
+libonnxruntime.so) is still owed.
+
+### Signature compatibility — Jumi-used kotlin-api surface
+
+Local Jumi inventory first (from this repo's Kotlin):
+`JumiAsr.kt` uses FeatureConfig(sampleRate, featureDim),
+OfflineRecognizerConfig(featConfig, decodingMethod,
+maxActivePaths, modelConfig),
+OfflineModelConfig(transducer =
+OfflineTransducerModelConfig(encoder, decoder, joiner),
+tokens, numThreads=2, modelType="zipformer"; whisper =
+OfflineWhisperModelConfig(encoder, decoder, language,
+task) in the excluded-EN code path),
+OfflineRecognizer(assetManager, config), createStream(),
+acceptWaveform(samples, SAMPLE_RATE), decode(stream),
+`.getResult(stream).text`, release() on stream and
+recognizer. `KwsEngine.kt` uses FeatureConfig,
+KeywordSpotterConfig(featConfig, modelConfig =
+OnlineModelConfig(transducer =
+OnlineTransducerModelConfig(encoder, decoder, joiner),
+tokens, numThreads=1, modelType=""), keywordsFile,
+keywordsScore=1.5f, keywordsThreshold=0.25f,
+numTrailingBlanks=2), KeywordSpotter(assetManager,
+config), createStream(), acceptWaveform, isReady(stream),
+decode(stream), `.getResult(stream).keyword`,
+reset(stream), release(). Jumi calls no
+OnlineRecognizer-class constructor/methods directly (the
+class was read anyway, below). Bodies read at pin AND
+candidate in sherpa-onnx/kotlin-api (the authoritative
+AAR surface; the android AAR files are tiny path stubs
+into kotlin-api). Per-group verdicts, scoped to exactly
+this Jumi-used surface — no whole-API claim:
+
+- FeatureConfig.kt is UNCHANGED (identical blob
+  `2d2eba45...` 301 bytes both sides):
+  `FeatureConfig(sampleRate=16000, featureDim=80,
+  dither=0.0f)` identical. Verdict: unchanged.
+- OfflineStream.kt: class `OfflineStream(var ptr: Long)`
+  unchanged; Jumi-used `acceptWaveform(samples,
+  sampleRate)` and `release()` unchanged. Candidate adds
+  `init { require(ptr != 0L) }` and additive
+  setOption/getOption. Verdict: changed-compatibly.
+  Nuance: constructing with a zero ptr now throws instead
+  of silently existing.
+- OnlineStream.kt: class `OnlineStream(var ptr: Long = 0)`
+  unchanged; `acceptWaveform`, `release()`,
+  `inputFinished()` unchanged; candidate adds the same
+  `require(ptr != 0L)` init and setOption/getOption.
+  Verdict: changed-compatibly. Nuance for KwsEngine:
+  Jumi checks `stream.ptr == 0L` after
+  spotter.createStream(); at candidate the OnlineStream
+  constructor throws on p==0 before that check —
+  KwsEngine.load() catches Throwable and records
+  lastError, so failure remains handled, but the explicit
+  ptr==0 branch becomes unreachable. Recorded, not
+  called broken.
+- KeywordSpotter.kt: KeywordSpotterConfig fields/defaults
+  IDENTICAL pin vs candidate (featConfig, modelConfig,
+  maxActivePaths=4, keywordsFile="keywords.txt",
+  keywordsScore=1.5f, keywordsThreshold=0.25f,
+  numTrailingBlanks=2) — every Jumi-set field unchanged;
+  KeywordSpotterResult(keyword, tokens, timestamps)
+  unchanged (candidate adds toString()); constructor
+  `(assetManager = null, config)` unchanged, candidate
+  init adds `require(ptr != 0L)`; public
+  createStream(keywords=""), decode, reset, isReady,
+  getResult, release unchanged. The private external
+  getResult return changed Array<Any> (pin) ->
+  KeywordSpotterResult (candidate) — a JNI-internal
+  change whose public Kotlin signature is unchanged; the
+  candidate JNI must match candidate Kotlin in an AAR
+  rebuild (normal for the upgrade slice, noted).
+  Verdict: changed-compatibly.
+- OfflineRecognizer.kt (OfflineRecognizer,
+  OfflineRecognizerConfig, OfflineModelConfig,
+  OfflineTransducerModelConfig,
+  OfflineWhisperModelConfig, OfflineRecognizerResult):
+  OfflineTransducerModelConfig encoder/decoder/joiner
+  unchanged, candidate adds trailing
+  `qnnConfig: QnnConfig = QnnConfig()`.
+  OfflineWhisperModelConfig encoder/decoder/
+  language="en"/task="transcribe"/tailPaddings=1000
+  unchanged, candidate adds trailing
+  enableTokenTimestamps=false, enableSegmentTimestamps=
+  false, qnnConfig. OfflineModelConfig: every Jumi-used
+  named parameter is present at candidate with the same
+  name/type/default (transducer, whisper, tokens="",
+  numThreads=1, debug=false, provider="cpu",
+  modelType="", modelingUnit="", bpeVocab=""); candidate
+  inserts new defaulted model-family fields (omnilingual,
+  medasr, funasrNano, qwen3Asr, fireRedAsrCtc after
+  wenetCtc; cohereTranscribe, w2vBertCtc, kaldi around
+  canary) before teleSpeech — Jumi's call uses named
+  arguments, so insertions with defaults are compatible
+  for Jumi's call shape (positional-arg users would
+  break; Jumi does not use positional there).
+  OfflineRecognizerConfig featConfig/modelConfig/hr/
+  decodingMethod="greedy_search"/maxActivePaths=4/
+  hotwordsFile/hotwordsScore/ruleFsts/ruleFars/
+  blankPenalty unchanged, candidate adds trailing
+  ctcFstDecoderConfig. OfflineRecognizerResult text
+  first field unchanged, candidate adds trailing
+  `words: IntArray = IntArray(0)`; Jumi uses .text only.
+  OfflineRecognizer constructor `(assetManager = null,
+  config)` unchanged, candidate init adds
+  `require(ptr != 0L)`; public createStream(), decode,
+  getResult, release unchanged (candidate adds a
+  createStream(hotwords) overload and setConfig,
+  additive); private external getResult return
+  Array<Any> -> OfflineRecognizerResult is JNI-internal.
+  Verdict for the ASR group: changed-compatibly for
+  every Jumi-used symbol read; no broken Jumi-used
+  signature found in this group.
+- OnlineModelConfig / OnlineTransducerModelConfig
+  (defined in OnlineRecognizer.kt; the tier slice 32
+  read only by grep): OnlineTransducerModelConfig
+  encoder/decoder/joiner unchanged, candidate adds
+  trailing `qnnConfig: QnnConfig = QnnConfig()`.
+  OnlineModelConfig transducer/tokens=""/numThreads=1/
+  debug=false/provider="cpu"/modelType=""/modelingUnit/
+  bpeVocab unchanged; candidate inserts one defaulted
+  field `kaldi: KaldiModelConfig = KaldiModelConfig()`
+  before tokens — Jumi's KwsEngine call uses named
+  arguments (transducer=, tokens=, numThreads=1,
+  modelType=""), so the insertion is compatible for
+  Jumi's call shape. Verdict: changed-compatibly.
+  The OnlineRecognizer class itself (not called by
+  Jumi) was also read: constructor unchanged + candidate
+  `require(ptr != 0L)`, public createStream/decode/
+  isReady/getResult/release unchanged,
+  OnlineRecognizerResult(text, tokens, timestamps)
+  gains trailing ysProbs, external getResult return is
+  JNI-internal. Recorded for completeness; no Jumi-used
+  OnlineRecognizer symbol exists to break.
+- Java-api bodies were NOT signature-read in slice 33
+  (blob-level status only, as in slice 32): verdict
+  unverified-not-read for java-api. The shipped route
+  is the Kotlin/AAR surface above, so the overall
+  verdict is scoped to kotlin-api/AAR and must not be
+  read as whole-API compatibility. No broken Jumi-used
+  kotlin-api signature was found in the groups read;
+  the upgrade slice must still prove this by compiling
+  Jumi's Kotlin against the candidate AAR.
+
+### Session/thread, build flags, network grep at candidate
+
+session.cc at candidate (blob identical to slice-32
+HEAD): new CapNumThreads at lines 391-410 caps
+num_threads via GetCpuLimit() /
+CapThreadsToCpuLimit(num_threads, cpu_limit,
+hardware_concurrency) and logs once per distinct pair
+when lowering a positive value above the limit;
+session.h lines 42-48 document that num_threads <= 0
+becomes the limit only when constrained below host CPUs,
+otherwise it is left unchanged so ONNX Runtime keeps its
+default. GetSessionOptionsImpl (lines 419-445) still
+does `num_threads = CapNumThreads(num_threads)` then
+SetIntraOpNumThreads(num_threads) and
+SetInterOpNumThreads(num_threads) — the intra=inter=
+num_threads shape is preserved for the main impl, with
+the capping nuance. New GetProbeSessionOptions sets
+1/1 for metadata-probe sessions, not evidenced as the
+Jumi ASR/KWS path. Jumi callers are unchanged (ASR
+numThreads=2, KWS numThreads=1); whether capping touches
+those values depends on the process CPU limit at
+runtime — not proven, recorded as a nuance for the
+upgrade slice's sequential test. Root CMakeLists.txt
+16KB flag present at candidate: line 233 sets
+CMAKE_SHARED_LINKER_FLAGS with
+`-Wl,-z,max-page-size=16384` (pin line 149, same flag).
+
+Network/telemetry grep over candidate files actually
+read in slice 33 (both root Android build scripts,
+cmake/onnxruntime.cmake, root CMakeLists.txt,
+session.cc/session.h, kotlin-api FeatureConfig/
+OfflineStream/OnlineStream/KeywordSpotter/
+OfflineRecognizer/OnlineRecognizer.kt, plus ort-libs
+v1.28.2 android-shared.yaml + README): zero
+telemetry/analytics hits and zero socket-client hits in
+these files. Every https hit is a build-time wget (ort
+zip / librknnrt in the Android scripts; Maven wget and
+git clone/push in the ort-libs workflow) or a
+documentation comment URL (session.cc provider-doc
+links, kotlin-api model-doc links). One honest
+exception surface, unchanged pin->candidate: root
+CMakeLists.txt declares
+`SHERPA_ONNX_ENABLE_WEBSOCKET` option ON by default
+(candidate lines 62/594-595 include(websocketpp); pin
+lines 41/394-395), while both candidate Android build
+scripts have zero websocket hits — so the Android route
+as evidenced does not pass a websocket flag either way.
+The upgrade slice must prove from its actual Android
+configure that websocket server/client code is OFF or
+unwired in the shipped AAR, or set it OFF explicitly;
+this audit does not prove the native core beyond the
+files read, and build-time wget is not runtime
+telemetry.
+
+### fetch_deps facts (record only, nothing edited)
+
+Current `platform/android-voice/scripts/fetch_deps.sh`:
+SHERPA_VERSION="1.12.14", SHERPA_URL pattern
+`.../releases/download/v${SHERPA_VERSION}/sherpa-onnx-${SHERPA_VERSION}.aar`,
+SHERPA_SHA256
+`5a629a899888cb2760e245d9d5340858b15591aee7fa13644cf57199ff2829b9`.
+A later execution slice would use version string 2.0.4
+and MUST recompute SHERPA_SHA256 for the candidate AAR
+archive (hash not computed here, archive not
+downloaded) — version and hash together, never either
+alone. BN assets come from BN_BASE
+SayedShaun/bangla-zipformer-onnx (int8 encoder/decoder/
+joiner + tokens) and KWS from the sherpa-onnx-kws-
+zipformer-zh-en-3M-2025-12-20 tarball; no evidence in
+the candidate files read shows those asset URLs/names
+changed. The model repos themselves were not re-audited
+beyond the slice-9/11 record.
+
+### Verdict
+
+CANDIDATE-ACCEPTABLE-FOR-LATER-EXPLICIT-UPGRADE-SLICE
+with enumerated conditions — evidence level only, this
+slice executes nothing. The pin is NOT moved in this
+slice regardless of the verdict — v1.12.14 stays in
+fetch_deps.sh and the notices (slice-29 state), HEAD is
+NEVER floated/adopted/targeted, and the candidate tag
+commit must be re-verified at upgrade time. Conditions
+for a later explicit upgrade slice: (1) exact pin-move
+execution — SHERPA_VERSION 1.12.14 -> 2.0.4 together
+with a recomputed SHERPA_SHA256 for the candidate AAR,
+never either alone; candidate commit
+`4d40f91e0ddedf4bc7937aee5a2ca5862785a745` re-checked
+then. (2) Signature compile proof — Jumi Kotlin must
+compile against the candidate AAR covering the
+OfflineModelConfig inserted defaulted fields, the
+OnlineModelConfig kaldi insertion, the
+`require(ptr != 0L)` tightening in OfflineStream/
+OnlineStream/KeywordSpotter/OfflineRecognizer
+(including the KwsEngine ptr==0 branch becoming
+unreachable-throw, handled by its catch Throwable), and
+the JNI-internal getResult external return changes;
+java-api remains unverified-not-read and is not the
+shipped route. (3) Ort notices redo — re-point the
+slice-29 MIT attribution from prebuilt 1.17.1 to
+candidate-consumed 1.28.2 (upstream LICENSE blob
+`48bc6bb4...` 1073 bytes identical, text already
+bundled), never claim the ort-libs repo (no LICENSE at
+v1.28.2) is MIT-licensed, and prove the actual
+libonnxruntime.so by readelf/nm. (4) Binary/build
+proofs — merged .so listing for Chaquopy/sherpa side by
+side (plus any runner later), duplicate-symbol check,
+DT_NEEDED incl. libonnxruntime.so internal linkage,
+16KB alignment for every .so incl. pip .so per-file,
+zero-INTERNET merged manifest, websocket option proven
+OFF/unwired in the actual Android configure,
+CapNumThreads behaviour observed for ASR numThreads=2 /
+KWS numThreads=1 sequential use, and APK delta measured
+vs lite baseline 93339953 bytes (slice-32 run
+49179038703). (5) Pixel proof — install the candidate
+lite APK on the real Pixel 6 and send screenshot/log;
+no device claim before that. (6) fetch_deps BN/KWS
+asset URLs/names re-checked then (unchanged in the
+evidence read here). Rankings unchanged: llama.cpp
+remains rank 1 GO-WITH-CONDITIONS at exact pin
+`261cd49cda06bcecb74380acc9c6565a22fd0a79` (slice-27
+KEEP-PIN), LiteRT-LM remains rank 2 GO-WITH-CONDITIONS
+.litertlm-only at pin
+`61c2248d536c4f7519490df43dae367baf0c38ef` (slice-30
+KEEP-PIN), ORT GenAI remains rank 3
+GO-WITH-CONDITIONS ONNX-only at pin
+`13c2f68d48ef6df293a54e16dee0622545dbfdd5` (slice-31
+KEEP-PIN); MediaPipe and sherpa-onnx-as-runner NO-GO
+unchanged. Carried llama conditions unchanged:
+condition (a) timeout/abort still owed (callback+data
+installed BEFORE decode; this audit does not satisfy
+it), condition (b) chat template in the real GGUF,
+condition (c) KleidiAI/subtree licenses from the real
+build, sampling top_k = 40 silently inherited (later
+explicit), and the slice-21 ctx unclamped bug to avoid
+(never copy it). Coexistence is NOT proven; that still
+needs the later integration build. `THIRD_PARTY_NOTICES.md`
+is untouched (271097 bytes, SHA-256
+`ad0869f57f48987c6ef71c58d5bfb4da8498eb0de5adf4bbab3aacd2deb2fdf5`,
+root==asset). Guarded by `test_beast_slice33.py`. Not a
+device claim: no Pixel install/screenshot/log exists
+for any of this; phone operation remains unproven
+until Rizvi's Pixel step.
