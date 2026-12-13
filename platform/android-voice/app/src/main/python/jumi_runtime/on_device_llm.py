@@ -51,8 +51,11 @@ class ModelManifest:
 class OnDeviceLLM:
     """JumiModel-compatible on-device adapter.
 
-    `loaded=True` only when the caller hands in a real runner callable.
-    Without a runner it behaves like UnconfiguredModel: proposes nothing.
+    `loaded=True` only when the caller hands in a runner callable, the
+    manifest validates, AND the model file is present on disk (slice 17:
+    loaded used to skip the file check, so a runner plus a nonexistent
+    path reported loaded). Without a runner or without the file it
+    behaves like UnconfiguredModel: proposes nothing.
     """
 
     def __init__(self, manifest: ModelManifest, runner=None, platform: str = "android") -> None:
@@ -63,7 +66,11 @@ class OnDeviceLLM:
 
     @property
     def loaded(self) -> bool:
-        return self._runner is not None and self.manifest.validate() is None
+        return (
+            self._runner is not None
+            and self.manifest.validate() is None
+            and file_present(self.manifest.path)
+        )
 
     def status(self) -> dict[str, Any]:
         return {

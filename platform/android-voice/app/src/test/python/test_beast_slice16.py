@@ -21,11 +21,13 @@ Proves, with no network, no model weights and no device:
     runner/weights, still only smolagents 1.23.0 actually reused as
     a library, no candidate vendored), the bumped scope header and
     the section-5 guard sentence,
-  * the on-device slot behavior itself is unchanged: honestly not
-    loaded without a runner, a fake runner still only ever produces
-    an answer proposal (tools ignored), and loaded does not check
-    file presence (the recorded gap this audit slice must not
-    silently fix or hide),
+  * the on-device slot behavior itself: honestly not loaded without
+    a runner, a fake runner still only ever produces an answer
+    proposal (tools ignored). Slice 17 has since closed the
+    loaded/file-presence gap this audit recorded, so the pinned
+    assertion below now expects the new honest behavior (fake
+    runner + missing file => not loaded), updated explicitly in
+    slice 17 rather than silently changed,
   * slice-14 declarative instructions/tags/examples behavior in
     skills.py is still present and gate-safe,
   * no runner binary or model file is tracked by git, no native
@@ -254,9 +256,9 @@ def test_inventory_slice16_record_and_header():
     assert "Not a device claim" in flat
     assert "test_beast_slice16.py" in record
 
-    # Scope header bumped by slice 16 (prior slice scope assertions in
+    # Scope header bumped by slice 17 (prior slice scope assertions in
     # test_beast_slice13/14/15 were minimally bumped to match, guards kept).
-    assert "at commit `b6651db` (slice 15), updated" in _inventory(root)
+    assert "at commit `ff06c73` (slice 16), updated" in _inventory(root)
     # Section-5 guard sentence added by slice 16.
     assert (
         "Since slice 16, `test_beast_slice16.py` additionally checks"
@@ -274,15 +276,19 @@ def test_slot_behavior_unchanged_honest_empty_and_fake_runner():
     p = empty.propose("hello", [{"name": "anything"}])
     assert p.kind == "answer" and p.answer == ""
 
-    # Fake runner (tests only): loaded, answer-only, tools still ignored.
+    # Fake runner (tests only) + missing file: since slice 17, loaded
+    # also requires file presence, so this is honestly not loaded and
+    # proposes nothing (tools ignored). Slice 16 pinned the old gap
+    # here (loaded=True from a nonexistent path); this assertion is
+    # updated to the fixed behavior in slice 17, not hidden.
     fake = OnDeviceLLM(
         manifest_from_file("jumi-1", missing),
         runner=lambda prompt: "reply:" + prompt,
     )
-    assert fake.loaded is True
-    assert fake.propose("hi", [{"name": "rm_rf"}]).answer == "reply:hi"
-    # Recorded gap, pinned so it cannot change silently: loaded does
-    # not check file presence even though the helper exists.
+    assert fake.loaded is False
+    assert fake.status()["reason"] == "not_loaded"
+    p2 = fake.propose("hi", [{"name": "rm_rf"}])
+    assert p2.kind == "answer" and p2.answer == ""
     assert file_present(missing) is False
 
     # Bad manifest still rejected by validation.

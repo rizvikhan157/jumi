@@ -239,9 +239,9 @@ def test_inventory_slice15_record_and_header():
     assert "Not a device claim" in flat
     assert "test_beast_slice15.py" in record
 
-    # Scope header bumped by slice 15 (prior slice scope assertions in
-    # test_beast_slice13/14 were minimally bumped to match, guards kept).
-    assert "at commit `b6651db` (slice 15), updated" in _inventory(root)
+    # Scope header bumped by slice 17 (prior slice scope assertions in
+    # test_beast_slice13/14/16 were minimally bumped to match, guards kept).
+    assert "at commit `ff06c73` (slice 16), updated" in _inventory(root)
 
 
 def test_slice14_skills_behavior_still_present_and_gated():

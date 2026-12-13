@@ -185,12 +185,12 @@ def test_inventory_slice13_record_matches_audit():
     assert "no vendoring" in flat.lower()
     assert "smolagents 1.23.0" in record
     assert "test_beast_slice13.py" in record
-    # Scope header bumped to slice 14 HEAD 2df8eb9 by slice 15 (minimal
+    # Scope header bumped to slice 16 HEAD ff06c73 by slice 17 (minimal
     # update: the scope line moved on; this test's guards are preserved).
     inventory = (root / "docs/DEPENDENCY_LICENSE_INVENTORY.md").read_text(
         encoding="utf-8"
     )
-    assert "at commit `b6651db` (slice 15), updated" in inventory
+    assert "at commit `ff06c73` (slice 16), updated" in inventory
     # Slice-12 pin/verdicts unchanged elsewhere in both docs.
     assert SHA in _audit(root) and SLICE10_SHA in _audit(root)
 

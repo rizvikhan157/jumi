@@ -1327,3 +1327,108 @@ at filesDir/models/jumi-1.gguf, and still only smolagents
   claim. Frozen wire, empty slot, slice-11 EN exclusion,
   slice-14 skills behavior and slice-15 verdict remain intact.
   Guarded by `test_beast_slice16.py`.
+
+
+## Slice 17 — loaded/file-presence honesty fix in `on_device_llm.py` (2026-12-14)
+
+Implementation, not an audit. This slice closes the honest
+loaded/file-presence gap that slice 16 recorded, in
+`jumi_runtime/on_device_llm.py` only (plus tests/docs). No runner was
+integrated, no weights were downloaded or trained, no manifest schema
+was expanded, and no runtime integration was attempted. Precise
+wording up front: the slot is still honestly empty (loaded=False) in
+the shipped app — Kotlin still installs `jumi-1` at
+`filesDir/models/jumi-1.gguf` with no runner and no weights — and still
+only smolagents 1.23.0 is actually reused as a library in Jumi. No
+candidate is vendored. llama.cpp at
+`261cd49cda06bcecb74380acc9c6565a22fd0a79` remains rank 1,
+GO-WITH-CONDITIONS, for a later explicit integration slice only; one
+of that slice's conditions (close the loaded/file-presence gap) is now
+already satisfied locally, and every other condition (Pixel proof
+first, a real Jumi-1 GGUF artifact with recorded SHA-256/tokenizer/
+chat-template/license, an exact upstream pin re-checked then, an
+arm64-v8a NDK/CMake CI build with a measured APK delta, a text-only
+bridge, notices updated in that slice) is unchanged. Not a device
+claim: nothing here was run on a phone.
+
+### The gap, re-verified in current code before editing
+
+Read in full at `ff06c73` (slice 16): `on_device_llm.py`,
+`install_on_device_slot` and its consumers in `android_bridge.py`,
+Kotlin `ChaquopyVoiceTransport.configure()`, the slice-16 slot tests,
+and every test constructing `OnDeviceLLM` (grep: `test_beast.py`,
+`test_beast_slice3.py`, `test_beast_slice16.py`; the many
+`install_on_device_slot` calls in slices 4–16 pass no runner, so the
+fix cannot change them). Before this slice, `loaded` was literally
+`runner is not None and manifest.validate() is None`. The
+`file_present()` helper (non-empty path that is a regular file)
+existed in the same module but `loaded`, `status()` and `propose()`
+never called it, so a fake runner plus a nonexistent model path
+reported `loaded=True` with status reason `ok`. The slice-16 section
+above records that behavior as it stood at audit time; this section
+supersedes only that gap statement.
+
+### Exact behavior change
+
+- `loaded` is now True only when a runner is present AND the manifest
+  is valid AND the model file is present. Presence uses the existing
+  `file_present()` semantics, unchanged: a non-empty path for which
+  `os.path.isfile` holds.
+- `status()` and `propose()` needed no new wording: both already
+  branch on `loaded`, so a missing file — with or without a runner —
+  now follows the same honest not-loaded path as the previous
+  no-runner case (`reason` = `not_loaded`, `propose()` returns the
+  empty answer, and the runner is never called). A nonexistent file
+  can never produce a loaded answer.
+- `propose(prompt, tools)` stays answer-only: the tools list is
+  ignored, the runner is a plain `prompt -> str` callable, and the
+  only proposal kind is still `answer`. The gate chain is untouched:
+  instruction -> typed plan -> allowlisted permission -> local
+  execution -> postcondition verification -> JSONL log.
+
+### Deliberately NOT changed
+
+- Manifest schema: still exactly `model_id`, `path`, `quant`,
+  `backend`. Validation rules (unknown_model/bad_quant/bad_backend),
+  `MODEL_FAMILY` and `BACKENDS` are unchanged. No tokenizer or
+  chat-template fields, no size/checksum/context/thread fields — those
+  belong to the later runner-integration slice, when a real artifact
+  exists to describe.
+- `file_present()` itself: same meaning as before (see above).
+- The frozen `spoken`/`status`/`pending_token` wire, the Kotlin slot
+  install (still no runner), `THIRD_PARTY_NOTICES.md`, `fetch_deps.sh`,
+  Gradle/Chaquopy configuration, the slice-11 EN exclusion, slice-14
+  skills behavior and the slice-15 conversion verdict.
+
+### Tests and honest test-maintenance note
+
+New `test_beast_slice17.py` (9 tests), wired into
+`.github/workflows/android-build.yml` after slice 16: fake runner +
+nonexistent path => not loaded / `not_loaded` / empty answer with the
+runner never called; fake runner + real temporary file => loaded,
+answer-only, tools ignored; no runner + present file => not loaded;
+invalid manifest + runner + present file => still not loaded
+(`unknown_model`); `file_present()` semantics unchanged (file True;
+missing, empty string and directory False); manifest schema and
+`MODEL_FAMILY`/`BACKENDS` pinned unchanged; the bridge consumer
+agrees (fake runner + missing file via `install_on_device_slot` =>
+not loaded, runtime still answers "no model configured" on the frozen
+wire); both docs' slice-17 records and header move; prior guards
+(EN exclusion, 9-entry manifest, notices SHA-256, gradle pins, no
+tracked model/runner binaries, no new native runner tokens, Kotlin
+honest-empty slot).
+
+Pre-existing tests touched by the behavior change, stated plainly:
+`test_beast_slice16.py`'s pinned-gap assertion was updated from the
+old expected behavior (loaded=True from a nonexistent path) to the
+fixed behavior, with the change called out in that file and here;
+`test_beast.py` (`test_on_device_loaded_runner`) and
+`test_beast_slice3.py`
+(`test_on_device_slot_fake_runner_answers_through_bridge`), which
+relied on loaded-without-file, now write a real temporary file first;
+the scope-header assertions in `test_beast_slice13.py`,
+`test_beast_slice14.py`, `test_beast_slice15.py` and
+`test_beast_slice16.py` were minimally bumped (`b6651db` slice 15 ->
+`ff06c73` slice 16) for the inventory header move, guards preserved.
+Baseline exact-CI-list suite re-run before edits: 276 passed. Guarded
+by `test_beast_slice17.py`.

@@ -1,8 +1,8 @@
 # Jumi — Dependency & License Inventory
 
 **Scope:** `platform/android-voice/app/src/main/python/jumi_runtime/` on
-branch `feat/jumi-beast-architecture` at commit `b6651db` (slice 15), updated
-in slice 16 on 2026-12-14. License identifiers were verified at `f4440a0`
+branch `feat/jumi-beast-architecture` at commit `ff06c73` (slice 16), updated
+in slice 17 on 2026-12-14. License identifiers were verified at `f4440a0`
 (slice 4); slice 5 added the in-app notices screen on top of `50691f6`;
 slice 6 pinned all 22 pip versions on top of `bda9e05`; slice 7 bundled
 the full license texts of the 22 pinned pip packages on top of `043d0c3`;
@@ -26,7 +26,10 @@ download/conversion) on top of `2df8eb9` (see the slice-15 record in
 section 4 and `docs/OPEN_SOURCE_REUSE_AUDIT.md`); slice 16 added the
 on-device Jumi-1 runner feasibility audit (audit only, no
 runner/weights) on top of `b6651db` (see the slice-16 record in
-section 4 and `docs/OPEN_SOURCE_REUSE_AUDIT.md`).
+section 4 and `docs/OPEN_SOURCE_REUSE_AUDIT.md`); slice 17 closed the
+loaded/file-presence gap in `jumi_runtime/on_device_llm.py` only (no
+runner/weights, no manifest expansion) on top of `ff06c73` (see the
+slice-17 record in section 4 and `docs/OPEN_SOURCE_REUSE_AUDIT.md`).
 Companion file: root `THIRD_PARTY_NOTICES.md` (created in slice 4).
 
 ---
@@ -640,6 +643,50 @@ bumped (`2df8eb9` slice 14 -> `b6651db` slice 15) for this header
 move, guards preserved. Not a device claim. Guarded by
 `test_beast_slice16.py`.
 
+**Slice 17 record (2026-12-14):** implementation, on top of `ff06c73` —
+closed the honest loaded/file-presence gap recorded in slice 16, in
+`jumi_runtime/on_device_llm.py` only (plus tests/docs). Before this fix
+`OnDeviceLLM.loaded` was true whenever a runner callable was handed in
+and the manifest validated: `file_present()` existed in the same module
+but `loaded`/`status()`/`propose()` never called it, so a fake runner
+plus a nonexistent model path reported loaded (exactly what the old
+slice-1 fake-runner test did with a bare `model.gguf` name). Now loaded
+is True only when a runner is present AND the manifest is valid AND
+the model file is present, using the existing `file_present()`
+semantics (non-empty path that is a regular file), unchanged. `status()`
+and `propose()` agree with `loaded` through the existing code paths: a
+missing file, with or without a runner, follows the same honest
+not-loaded path as the no-runner case (`reason` = `not_loaded`, empty
+answer proposal, runner never called). `propose()` stays answer-only
+with the tools list ignored. Deliberately NOT changed: the manifest
+schema (still exactly model_id/path/quant/backend), validation rules
+(unknown_model/bad_quant/bad_backend), `MODEL_FAMILY`/`BACKENDS`, and
+the frozen `spoken`/`status`/`pending_token` wire. No tokenizer or
+chat-template fields were added (those belong to the later
+runner-integration slice when a real artifact exists), no runner was
+integrated, no weights were downloaded or trained, and no
+`THIRD_PARTY_NOTICES.md`/fetch/Gradle/Chaquopy change was made. Precise
+wording: slot still honestly empty (loaded=False) in the shipped app —
+Kotlin still installs `jumi-1` at filesDir/models/jumi-1.gguf with no
+runner and no weights — still only smolagents 1.23.0 is actually reused
+as a library in Jumi, no candidate is vendored, llama.cpp at
+`261cd49cda06bcecb74380acc9c6565a22fd0a79` remains rank-1
+GO-WITH-CONDITIONS for a later explicit integration slice only (now
+with the loaded/file-presence condition already satisfied locally),
+`THIRD_PARTY_NOTICES.md` untouched, and the slice-11 EN exclusion,
+slice-14 skills behavior and slice-15 verdict are unchanged. Honest
+test-maintenance note: the slice-16 pinned-gap assertion in
+`test_beast_slice16.py` was updated to the new expected behavior (fake
+runner + missing file => not loaded, empty answer); `test_beast.py`
+(`test_on_device_loaded_runner`) and `test_beast_slice3.py`
+(`test_on_device_slot_fake_runner_answers_through_bridge`), which
+relied on loaded-without-file, now use real temporary files;
+`test_beast_slice13.py`, `test_beast_slice14.py`,
+`test_beast_slice15.py` and `test_beast_slice16.py` scope-header
+assertions were minimally bumped (`b6651db` slice 15 -> `ff06c73`
+slice 16) for this header move, guards preserved. Not a device claim.
+Guarded by `test_beast_slice17.py`.
+
 ---
 
 ## 5. Notice obligations for a shipped APK
@@ -735,7 +782,18 @@ audit doc's slice-16 section records the pinned llama.cpp/sherpa-onnx/
 ONNX Runtime GenAI/MediaPipe evidence with the GO-WITH-CONDITIONS
 recommendation, that no runner binary or model file is tracked and no
 native runner dependency entered the Gradle/Chaquopy/fetch configuration,
-and that the frozen wire and empty slot are unchanged.
+and that the frozen wire and empty slot are unchanged. Since slice 17,
+`test_beast_slice17.py` additionally checks that `loaded` requires a
+runner, a valid manifest and a present model file together (missing
+file => not loaded / `not_loaded` / empty answer with the runner never
+called, present temp file => loaded answer-only with tools ignored, no
+runner or invalid manifest still not loaded), that `file_present()`
+semantics and the manifest schema are unchanged, that both docs'
+slice-17 records match (shipped slot still empty, no runner/weights,
+still only smolagents 1.23.0 actually reused as a library, llama.cpp
+still rank-1 GO-WITH-CONDITIONS for a later explicit slice only), and
+that the frozen wire, the slice-11 EN exclusion and the notices
+SHA-256 are unchanged.
 
 ---
 

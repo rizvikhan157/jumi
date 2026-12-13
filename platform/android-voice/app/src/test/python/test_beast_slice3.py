@@ -161,8 +161,12 @@ def test_on_device_slot_fake_runner_answers_through_bridge(tmp_path):
         assert "model configured" in out["spoken"]
 
         # Fake runner (test double, NOT a model): answers, gate unchanged.
+        # Slice 17: loaded now also requires the model file to be
+        # present, so the test-double installs a real temporary file.
+        fake_model = tmp_path / "fake.gguf"
+        fake_model.write_bytes(b"fake-test-double")
         st = android_bridge.install_on_device_slot(
-            "jumi-1", "fake.gguf", runner=lambda prompt: "thik ache vai"
+            "jumi-1", str(fake_model), runner=lambda prompt: "thik ache vai"
         )
         assert st["loaded"] is True
         out = android_bridge.handle("wow amazing vai", False)

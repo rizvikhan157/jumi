@@ -27,9 +27,14 @@ def test_on_device_not_loaded_is_honest():
     assert p.kind == "answer" and p.answer == ""
 
 
-def test_on_device_loaded_runner():
+def test_on_device_loaded_runner(tmp_path):
+    # Slice 17: loaded also requires the model file to be present, so
+    # this test-double uses a real (tiny, temporary) file instead of a
+    # bare relative name that does not exist.
+    model = tmp_path / "model.gguf"
+    model.write_bytes(b"fake-test-double")
     m = OnDeviceLLM(
-        manifest_from_file("phi-3-mini-4b", "model.gguf"),
+        manifest_from_file("phi-3-mini-4b", str(model)),
         runner=lambda prompt: "reply:" + prompt,
         platform="android",
     )
