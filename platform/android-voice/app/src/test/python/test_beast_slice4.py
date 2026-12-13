@@ -4,8 +4,9 @@ Proves, with no network and no model weights:
   * every pip `install(...)` entry in build.gradle.kts is named in the root
     THIRD_PARTY_NOTICES.md (so the notices file cannot silently drift),
   * the notices file and the dependency inventory describe slice-3/4 reality
-    (bundled smolagents closure, feat branch scope) and neither claims the
-    in-app notices screen is done when it is not,
+    (bundled smolagents closure, feat branch scope) and neither over-claims the
+    in-app notices screen: slice 5 implemented the screen (identifiers only),
+    while the full license texts remain not bundled,
   * the Kotlin Chaquopy transport's configure() still installs durable
     storage AND now installs the honest on-device slot (jumi-1, future
     gguf path, no runner) before any turn,
@@ -73,11 +74,16 @@ def test_notices_and_inventory_match_slice4_reality():
     assert "feat/jumi-beast-architecture" in inventory
     assert "THIRD_PARTY_NOTICES.md" in inventory
 
-    # Neither file may claim the in-app screen is done: both must keep
-    # saying it is not yet implemented / still open.
+    # Slice 5 reality (updated from the slice-4 assertion): both files must
+    # say the in-app screen is implemented AND that the full license texts
+    # are still not bundled. The slice-4 wording "not yet implemented" is
+    # superseded for the screen itself; it must not return as a live claim,
+    # and neither file may claim the full texts are bundled.
     for text in (notices, inventory):
         lowered = text.lower()
-        assert "not yet implemented" in lowered
+        assert "thirdpartynoticesactivity" in lowered
+        assert "full license texts" in lowered
+        assert "not bundled" in lowered
         assert "in-app" in lowered
 
     # The stale pre-slice-3 claims must not come back as live claims.

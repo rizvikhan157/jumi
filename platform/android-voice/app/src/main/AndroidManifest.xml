@@ -33,6 +33,14 @@
             </intent-filter>
         </activity>
 
+        <!-- Slice 5: read-only in-app third-party notices screen. Shows the
+             bundled license identifiers; it does not bundle the full
+             per-package license texts (see THIRD_PARTY_NOTICES.md). -->
+        <activity
+            android:name=".ThirdPartyNoticesActivity"
+            android:exported="false"
+            android:label="@string/third_party_notices_title" />
+
         <!-- Always-Ready entry point. The system binds this when Jumi is the selected
              digital assistant. It must stay lightweight: it only arms the detector.
 

@@ -1,7 +1,10 @@
 # Jumi — Third-Party Notices
 
 Date of license verification: **2026-12-14** (slice 4, branch
-`feat/jumi-beast-architecture`, base commit `f4440a0`).
+`feat/jumi-beast-architecture`, base commit `f4440a0`). The in-app notices
+screen described in limit 1 below was added in slice 5 (base commit
+`50691f6`, 2026-12-14); the license identifiers above remain the slice-4
+verification.
 
 This file lists the third-party components bundled into the Android APK and
 the license identifier verified for each. It is maintained alongside
@@ -10,11 +13,15 @@ present and which open-source projects contributed patterns only (no code).
 
 ## Important limits — read this first
 
-1. **This repository file does not by itself discharge the in-app obligation.**
-   The in-app third-party notices screen is **not yet implemented** and the
-   full license texts (plus any upstream `NOTICE` file, e.g. Apache-2.0) must
-   ship inside a public APK. That screen remains an open item — see
-   `docs/DEPENDENCY_LICENSE_INVENTORY.md` §5. Nothing here claims otherwise.
+1. **The in-app screen now exists, but the full license texts are not bundled.**
+   Since slice 5 (`ThirdPartyNoticesActivity`), the app shows a bundled copy
+   of this file (`app/src/main/assets/third_party_notices.md`, kept
+   byte-identical to this repo-root file by `test_beast_slice5.py`). That
+   copy lists names and verified license identifiers only. The full license
+   texts (plus any upstream `NOTICE` file, e.g. Apache-2.0) are **not bundled**
+   in the APK yet and must ship inside a public APK before release — see
+   `docs/DEPENDENCY_LICENSE_INVENTORY.md` §5. Nothing here claims otherwise:
+   the screen being implemented does not mean the full texts are bundled.
 2. **Only `smolagents` is version-pinned** in
    `platform/android-voice/app/build.gradle.kts`
    (`smolagents==1.23.0`). Every other pip entry below is **unpinned** in the

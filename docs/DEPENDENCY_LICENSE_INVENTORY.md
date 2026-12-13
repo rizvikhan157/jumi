@@ -1,9 +1,10 @@
 # Jumi — Dependency & License Inventory
 
 **Scope:** `platform/android-voice/app/src/main/python/jumi_runtime/` on
-branch `feat/jumi-beast-architecture` at commit `f4440a0` (slice 3), updated
-in slice 4 on 2026-12-14. Companion file: root `THIRD_PARTY_NOTICES.md`
-(created in slice 4).
+branch `feat/jumi-beast-architecture` at commit `50691f6` (slice 4), updated
+in slice 5 on 2026-12-14. License identifiers were verified at `f4440a0`
+(slice 4); slice 5 added the in-app notices screen on top of `50691f6`.
+Companion file: root `THIRD_PARTY_NOTICES.md` (created in slice 4).
 
 ---
 
@@ -45,8 +46,9 @@ than quietly edited away.
 
 Python itself is distributed under the **Python Software Foundation License
 2.0**, which permits redistribution in binary form provided the license notice
-is retained. Chaquopy bundles CPython into the APK; the PSF notice must appear
-in the app's third-party notices screen (§5).
+is retained. Chaquopy bundles CPython into the APK; the PSF license identifier
+now appears on the app's in-app third-party notices screen (slice 5, §5),
+and the full PSF text must still ship in the APK before a public release.
 
 ---
 
@@ -133,15 +135,26 @@ informed modules written here - because their agent loops were not audited
 at a pinned commit for compatibility with Jumi's model-only-proposes gate.
 Their exact-commit license re-audit (per the caveat above) remains required
 before any future vendoring. License text + upstream NOTICE for smolagents
-must ship with any public APK (see section 5; the in-app third-party-notices
-screen is still an open item).
+must ship with any public APK (see section 5; the in-app notices screen
+was added in slice 5, but the full license texts are still not bundled).
 
 **Slice 4 record (2026-12-14):** root `THIRD_PARTY_NOTICES.md` created with
 PyPI-verified license identifiers for all 22 pip `install(...)` entries in
 `build.gradle.kts` (2026-12-14), plus CPython/Chaquopy/AndroidX/Kotlin/
 sherpa-onnx. This inventory's stale scope header, zero-dependencies claim and
-§5/§6 statements were corrected to match slice-3 reality. The in-app notices
-screen is still open (§5); pip versions are still mostly unpinned (§6).
+§5/§6 statements were corrected to match slice-3 reality. At slice 4 the
+in-app notices screen was still open (§5); pip versions were and remain
+mostly unpinned (§6).
+
+**Slice 5 record (2026-12-14):** in-app `ThirdPartyNoticesActivity` added,
+reachable from MainActivity, showing the bundled copy of
+`THIRD_PARTY_NOTICES.md` at `app/src/main/assets/third_party_notices.md`
+(byte-identical to the repo-root file; guarded by
+`test_beast_slice5.py`). The screen shows license identifiers only: the full
+per-package license texts and upstream NOTICE files are still not bundled,
+because 21 of the 22 pip entries are unpinned and their exact bundled
+wheels' license files were not verifiably collected. That remains open
+work before a public release (§5).
 
 ---
 
@@ -156,12 +169,18 @@ screen is still open (§5); pip versions are still mostly unpinned (§6).
 4. **Android SDK License** — accepted at build time, not redistributed.
 
 Since slice 4, the repo root carries `THIRD_PARTY_NOTICES.md` naming every
-bundled component and its verified license identifier. That file alone does
-**not** close this section: a `THIRD_PARTY_NOTICES` **in-app screen is still
-not yet implemented**, and the full license texts must ship inside any public
-APK. Both remain recorded open items, not done. A test
-(`test_beast_slice4.py`) guards that every pip `install(...)` entry in
-`build.gradle.kts` is named in `THIRD_PARTY_NOTICES.md`.
+bundled component and its verified license identifier. Since slice 5, the
+in-app notices screen (`ThirdPartyNoticesActivity`, opened from
+MainActivity) shows a bundled copy of that file from
+`app/src/main/assets/third_party_notices.md`, kept byte-identical to the
+repo-root file by test. That closes the screen itself, but **not** this
+section: the full license texts are still **not bundled** in the APK (the
+screen shows license identifiers only) and must ship inside any public APK
+before release. Tests guard both halves: `test_beast_slice4.py` checks every
+pip `install(...)` entry in `build.gradle.kts` is named in
+`THIRD_PARTY_NOTICES.md`, and `test_beast_slice5.py` checks the bundled copy
+is identical, the activity/manifest/MainActivity wiring exists, and neither
+document claims the full texts are bundled.
 
 ---
 

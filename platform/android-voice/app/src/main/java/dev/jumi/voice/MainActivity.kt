@@ -51,6 +51,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var micStatusText: TextView
     private lateinit var batteryText: TextView
     private lateinit var batteryButton: Button
+    private lateinit var noticesButton: Button
 
     private val transcriptListener: (List<JumiTranscriptLog.Entry>) -> Unit = { renderLog(it) }
     private val stateListener: (JumiState) -> Unit = { refresh() }
@@ -135,6 +136,12 @@ class MainActivity : AppCompatActivity() {
             setOnClickListener { onFixBattery() }
         }
 
+        // Slice 5: read-only in-app third-party notices screen.
+        noticesButton = Button(this).apply {
+            text = getString(R.string.third_party_notices_button)
+            setOnClickListener { onOpenNotices() }
+        }
+
         // --- transcript area (new) -------------------------------------------
         val transcriptHeader = TextView(this).apply {
             text = getString(R.string.transcript_header)
@@ -184,6 +191,7 @@ class MainActivity : AppCompatActivity() {
         root.addView(micStatusText)
         root.addView(batteryText)
         root.addView(batteryButton)
+        root.addView(noticesButton)
         root.addView(languageHint)
         root.addView(transcriptHeader)
         root.addView(heardText)
@@ -321,6 +329,11 @@ class MainActivity : AppCompatActivity() {
         val msg = getString(R.string.assistant_not_active)
         JumiTranscriptLog.error(msg)
         Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
+    }
+
+    /** Opens the read-only third-party notices screen (slice 5). */
+    private fun onOpenNotices() {
+        startActivity(Intent(this, ThirdPartyNoticesActivity::class.java))
     }
 
     /**
