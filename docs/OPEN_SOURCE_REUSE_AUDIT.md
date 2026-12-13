@@ -2375,3 +2375,314 @@ are unchanged, and the slice-11 English exclusion and
 `test_beast_slice21.py`. Not a device claim: no Pixel
 install/screenshot/log exists for any of this; phone
 operation remains unproven until Rizvi's Pixel step.
+
+## Slice 22 — llama.cpp native-boundary + shipped-subtree audit (2026-12-14)
+
+Audit only. Slice 21 confirmed the llama.cpp Android route at
+file level for the bridge/example layer and left the native
+boundary open: `include/llama.h`, the `common/` headers and
+implementations behind the bridge, and the root/common/ggml
+CMake lists that decide what the `ai_chat` target actually
+compiles. This slice closes that gap at the same pin before any
+later integration prep. No candidate is vendored or integrated,
+nothing was downloaded beyond small text files, built or
+converted, and no llama.cpp code, dependency or binary entered
+this repo. The shipped Jumi slot is still honestly
+empty (loaded=False, Kotlin installs no runner at
+filesDir/models/jumi-1.gguf), loaded now requires the model
+file to be present (slice 17), and still only smolagents 1.23.0
+is actually reused as a library in Jumi.
+
+### Pin and license, re-verified
+
+Canonical repo verified via the GitHub API (not assumed):
+ggml-org/llama.cpp, default branch master, SPDX MIT,
+pushed_at 2026-12-13T19:49:33Z. Fresh HEAD at audit time is
+`261cd49cda06bcecb74380acc9c6565a22fd0a79`
+(2026-12-13T19:20:51Z) — exactly the slice-16/slice-21 pin,
+delta none. LICENSE re-verified at that pin: blob
+`e7dca554bcb802f98408383a864404e3aa4eacca`, 1078 bytes, MIT.
+The audit pin chosen for this slice is explicitly
+`261cd49cda06bcecb74380acc9c6565a22fd0a79`. A later integration
+slice must re-check its exact pin then and never float master.
+The recursive tree at the pin (5675 entries, not truncated)
+was streamed via the API to locate the headers and CMake lists.
+
+### Bodies read, and sampling honesty
+
+Method: no clone; GitHub API/raw reads one file at a time into
+own temp (/tmp/llama22), deleted after summarizing; nothing
+beyond small text files was fetched. Read in full or in the
+relevant sections: include/llama.h (model load, context params,
+llama_process, sampler and chat-template declarations; relevant
+sections and greps, not every one of its 1777 lines),
+common/common.h, common/chat.h and common/sampling.h,
+common/chat.cpp (common_chat_templates_init body and the legacy
+apply path), common/sampling.cpp (common_sampler_init body),
+examples/llama.android ai_chat.cpp sampler/template/process
+lines, root CMakeLists.txt, the example CMakeLists.txt,
+common/CMakeLists.txt, src/CMakeLists.txt, ggml/src/CMakeLists.txt
+(ggml-base sources, backend-DL module rule, CPU backend variants),
+ggml-cpu KleidiAI FetchContent block, vendor CMake files for
+nlohmann/sheredom/cpp-httplib/hash/wuffs, tools/CMakeLists.txt
+and tools/server/CMakeLists.txt, and tools/mtmd link lines.
+Header heads read for nlohmann json.hpp (version 3.12.0, MIT),
+sheredom subprocess.h (public-domain dedication) and miniaudio.h
+(public domain or MIT-0 choice). Not read: ggml/llama native
+core .cpp bodies beyond the headers, chat/sampling code and
+CMake lists above, backend sources beyond their CMake,
+KleidiAI sources or its license text, the full miniaudio body,
+sha1 license, model files, and other examples/platforms. Native
+behavior beyond what was read is NOT proven.
+
+### Native boundary: llama.h (new vs slice 21)
+
+Slice 21 found no timeout/abort surface in the example bridge.
+At the llama.h level there IS one, and the distinction matters:
+`llama_context_params` carries `ggml_abort_callback
+abort_callback` plus `abort_callback_data`, with the header
+comment "if it returns true, execution of llama_decode() will
+be aborted; currently works only with CPU execution", and
+`llama_set_abort_callback(ctx, callback, data)` is declared at
+llama.h level. `ggml_abort_callback` is `bool (*)(void*)` in
+ggml.h. This is header-level evidence only: whether it bounds a
+single decode on the Android CPU backend in practice is not
+proven by anything read, and the example bridge exposes no
+timeout at all. A later Jumi slice must prove a Jumi-owned
+timeout/abort design using this callback (or between-token
+abandonment plus a wrapper deadline) — if a single decode
+cannot be bounded then, that is a no-go at that point.
+
+Decode API: `llama_decode` is DEPRECATED in favour of
+`llama_process` with `LLAMA_PROCESS_TYPE_DECODE` (return 2 =
+aborted, processed ubatches retained). The example bridge
+already uses llama_process DECODE (its log strings still say
+llama_decode); a Jumi bridge should follow the process API.
+Grammar samplers also exist natively at llama.h level
+(llama_sampler_init_grammar and
+llama_sampler_init_grammar_lazy_patterns) even though the
+example bridge exposes none — Jumi must leave grammar unwired,
+exactly as slice 21 required; presence in the header is not
+permission to use it.
+
+### Sampler defaults correction (refines slice 21)
+
+Slice 21 recorded that the bridge "sets only temp". That is
+true at bridge-assignment level: ai_chat.cpp does
+`sparams.temp = temp;` and returns `common_sampler_init(g_model,
+sparams)`. But `common_params_sampling` in common/common.h
+carries defaults top_k = 40, top_p = 0.95, min_p = 0.05,
+temp = 0.80, penalty_last_n = 64 and a default sampler chain
+(PENALTIES, DRY, TOP_N_SIGMA, TOP_K, TYPICAL_P, TOP_P, MIN_P,
+XTC, TEMPERATURE), and common_sampler_init builds the chain
+from that list. So the example's effective sampling is NOT
+temperature-only — it silently inherits the full common
+defaults with only temp overridden. A later Jumi slice must
+set and record the FULL sampling parameters explicitly (seed,
+top_k/top_p/min_p, penalties, chains) and never inherit them
+silently. This correction strengthens slice-21 condition 5;
+it does not change the verdict.
+
+### Chat template: GGUF-internal implementation evidence
+
+common_chat_templates_init(g_model, "") in the bridge passes
+an empty override. Read in common/chat.cpp, the init body then
+calls llama_model_chat_template(model, nullptr) for the
+default template and llama_model_chat_template(model,
+"tool_use") for the tool-use variant, sets
+has_explicit_template when either is found in the GGUF, and
+falls back to CHATML_TEMPLATE_SRC (CHATML) only when the model
+carries no template. With use_jinja=false the bridge path goes
+through common_chat_templates_apply_legacy, which calls
+llama_chat_apply_template(src) — pre-defined templates only, no
+jinja parser. So slice-21's bridge-level "GGUF-internal"
+finding is now implementation-evidenced: the template source
+comes from inside the GGUF artifact unless overridden. Whether
+a future real Jumi-1 GGUF contains a usable chat template and
+tokenizer is still artifact-dependent and unproven — no such
+artifact exists yet. A later slice must evidence template and
+tokenizer facts from the real GGUF itself (the Kotlin metadata
+reader skips tokenizer.chat_template, slice 21).
+
+### What the ai_chat build actually compiles (CMake graph)
+
+Root CMakeLists.txt: LLAMA_STANDALONE is ON only for a
+top-level build; LLAMA_BUILD_COMMON/TESTS/TOOLS/EXAMPLES/
+SERVER/APP all default to LLAMA_STANDALONE. The example is a
+separate top project that does add_subdirectory on the llama
+source tree, so in that sub-build STANDALONE=OFF and
+TOOLS/EXAMPLES/SERVER/APP/TESTS default OFF. The example
+CMakeLists builds `ai_chat` SHARED from ai_chat.cpp only and
+links llama + llama-common + android + log.
+
+common/CMakeLists.txt is the shipped-subtree surprise:
+llama-common's source list is unconditional and includes
+arg.cpp, chat.cpp (plus parsers/sources.cmake: parsers.cpp and
+24 specialized parser .cpp files), common.cpp, console.cpp,
+download.cpp, fit.cpp, hf-cache.cpp, http.h, imatrix-loader.cpp,
+json-schema-to-grammar.cpp, llguidance.cpp, log.cpp, peg-parser.cpp,
+preset.cpp, sampling.cpp, speculative.cpp, subproc.cpp and the
+jinja/*.cpp parser/runtime files — and it links vendor::nlohmann
+and vendor::sheredom PUBLIC and cpp-httplib PRIVATE. So linking
+llama-common as-is compiles HTTP-client code (cpp-httplib +
+http.h), model-download code (download.cpp, hf-cache.cpp,
+common/hf-cache) and CLI/server-adjacent surfaces into the
+shipped library, far beyond a text-only bridge. The example
+bridge never calls download/http, but the compiled-library
+surface is present, and with BUILD_SHARED_LIBS=ON llama-common
+is a shared library, so unreferenced-object dropping cannot be
+assumed. A later slice must either build a trimmed common or
+prove these surfaces unreachable from its bridge AND merge a
+zero-INTERNET manifest — neither is proven here.
+
+src/CMakeLists.txt: the llama library is LLAMA_CORE_SOURCES
+(llama.cpp, llama-grammar.cpp, llama-sampler.cpp,
+llama-vocab.cpp, kv-cache variants, models/*.cpp glob, unicode)
+linking ggml PUBLIC, with no vendor links. ggml/src/CMakeLists.txt:
+ggml-base sources are ggml.c, ggml.cpp, ggml-alloc.c,
+ggml-backend.cpp, ggml-backend-meta.cpp, ggml-opt.cpp,
+ggml-threading.cpp, ggml-quants.c and gguf.cpp; GGML_BACKEND_DL
+without BUILD_SHARED_LIBS is a FATAL_ERROR, and with DL each
+backend is a MODULE library loaded at runtime, not linked into
+ggml. Only the CPU backend is evidenced default-ON
+(GGML_CPU ON); the other ggml_add_backend lines (BLAS/CANN/CUDA/
+HIP/METAL/Vulkan/etc.) are option-gated and their defaults were
+not all read, so the non-CPU shipped set is not fully proven.
+For Android ARM with GGML_CPU_ALL_VARIANTS=ON the CPU backend
+defines 7 Android CPU backend variants:
+android_armv8.0_1, android_armv8.2_1 (DOTPROD),
+android_armv8.2_2 (+FP16_VECTOR), android_armv8.6_1
+(+MATMUL_INT8), android_armv9.0_1 (+SVE2), android_armv9.2_1
+(+SVE SME) and android_armv9.2_2 (+SVE2 SME) — seven backend
+MODULE .so files on top of ggml-base/libllama/libllama-common
+and the ai_chat-equivalent. A later slice must count the .so
+files it ships and measure the APK delta against the lite
+baseline; armeabi-v7a still hits the example CMake FATAL_ERROR
+as-is (slice 21).
+
+KleidiAI: when GGML_CPU_KLEIDIAI is ON (the arm64 example
+route), ggml-cpu/CMakeLists.txt FetchContent-downloads KleidiAI
+v1.32.0 source tarball from github.com/ARM-software/kleidiai
+releases (URL_HASH MD5 05f1953428ffe8e8c7f585dc6d508887) at build
+time and add_subdirectory's it EXCLUDE_FROM_ALL via the
+ggml-cpu/kleidiai shim. KleidiAI is therefore a build-time
+fetched subtree, not vendored source in this repo: its license
+text was NOT read this slice and must be read and bundled from
+the real later build (Appendix 2, condition (c) below).
+
+Vendor narrowing: vendor/CMakeLists.txt always configures
+hash, miniaudio, nlohmann, sheredom and wuffs subdirectories,
+and cpp-httplib only under LLAMA_BUILD_COMMON. Of these, the
+files read evidence nlohmann (INTERFACE header-only, MIT,
+json.hpp 3.12.0), sheredom (INTERFACE header-only, public
+domain) and cpp-httplib (STATIC, MIT) as linked into
+llama-common. vendor::hash, vendor::wuffs and vendor::miniaudio
+are linked only by tools/mtmd (target_link_libraries mtmd
+PRIVATE vendor::hash vendor::miniaudio vendor::wuffs
+vendor::sheredom) — and tools/ is OFF in the Android sub-build
+(TOOLS defaults OFF; mtmd is unconditional only inside tools).
+So hash (xxhash BSD-2-Clause 1389B, sha256 public-domain 41B,
+rotate-bits MIT 1088B, plus sha1 whose license was not read),
+wuffs (MIT-or-Apache-2.0 11372B) and miniaudio (public domain
+or MIT-0 per its header) are configured-but-not-evidenced-linked
+in the ai_chat route. gguf-py (MIT tooling) and ui/* licenses
+are likewise not in the build graph read. Server: tools/server
+(server-context STATIC from server-chat/task/queue/common/
+decision/context/realtime/stream/tools/mcp/schema/slot-sched)
+is added only under LLAMA_BUILD_SERVER, which defaults OFF in
+the Android sub-build — server/tool-execution exclusion is
+option-proven for the example route, while llama-common's own
+chat/grammar/download/http surfaces remain the ones to exclude
+or neutralize. The still-unproven remainder stands: the
+actually-shipped subset must be determined from the real later
+build (linker map / .so list). This audit bundles nothing.
+
+Network/telemetry over the files actually read this slice
+(llama.h, common headers, chat.h, sampling.h, ai_chat.cpp,
+chat.cpp, sampling.cpp, common CMake): zero telemetry tokens
+(telemetry/analytics/sentry/crashlytics/firebase grep clean).
+Network-capable code IS compiled into llama-common per its
+source list (http.h httplib::Client + socket use, download.cpp/
+hf-cache.cpp, reuse_port/service_sock fields in common.h).
+Phrase precisely: no telemetry tokens in files read; download/
+http surfaces present in the compiled library; runtime
+reachability from a Jumi text-only bridge not proven.
+
+### Gate compatibility vs the Jumi slot contract
+
+| Jumi slot need | llama.cpp native boundary at pin |
+| --- | --- |
+| single GGUF file at filesDir/models/jumi-1.gguf | unchanged exact match (slice 21): llama_model_load_from_file(path) |
+| manifest model_id/path/quant/backend | unchanged: quant/tokenizer/template facts must come from the real GGUF; backend-variant loading vs Jumi BACKENDS labels defined in the integration slice |
+| loaded honesty (slice 17) | compatible: Jumi loaded = runner + valid manifest + file present; example load checks preserved on top, never instead |
+| answer-only Proposal -> typed plan -> permission -> execution -> verification -> JSONL | unchanged: text out only; grammar samplers exist in llama.h/common but must stay unwired; downstream Jumi gates mandatory |
+| bounded generation | example ctx bug carried forward: init_context logs enforcing trained ctx but assigns unclamped n_ctx — Jumi imposes its own clamped recorded bounds, never copies it; sampler defaults must be set explicitly (correction above) |
+| cancellation/timeout | NEW header evidence: ggml_abort_callback (CPU-only comment) + llama_set_abort_callback exist at llama.h level, but bridge exposes no timeout and single-decode bounding on Android CPU is unproven — must be proven in the later slice else no-go |
+| tokenizer/chat template | now implementation-evidenced GGUF-internal: llama_model_chat_template(nullptr/"tool_use") in common init, CHATML fallback, legacy non-jinja apply; real Jumi-1 GGUF template existence still unproven |
+| grammar/tools/network | grammar present in llama.h/common (unwire it); server OFF by option; llama-common compiles download.cpp/hf-cache.cpp/http.h + cpp-httplib — trim or prove unreachable + zero-INTERNET merged manifest required |
+| packaging | ai_chat links llama+llama-common only; BACKEND_DL = 7 Android armv CPU variant MODULEs evidenced; KleidiAI v1.32.0 fetched at build time (license unread); armeabi-v7a FATAL_ERROR as-is; APK delta vs lite baseline unmeasured; sherpa coexistence unproven |
+
+### Verdict: rank 1 confirmed, GO-WITH-CONDITIONS stands — native boundary now evidenced
+
+Relative to the current ranks — LiteRT-LM rank 2
+GO-WITH-CONDITIONS for a .litertlm artifact only (slice-19
+pin `61c2248d536c4f7519490df43dae367baf0c38ef`), ONNX Runtime
+GenAI rank 3 GO-WITH-CONDITIONS ONNX-only (slice-20 pin
+`13c2f68d48ef6df293a54e16dee0622545dbfdd5`), MediaPipe NO-GO
+(slice 18), sherpa-onnx NO-GO as runner — llama.cpp is
+**rank 1 confirmed GO-WITH-CONDITIONS**, and this slice
+upgrades its evidence from the bridge/example layer (slice 21)
+to the native boundary (llama.h, common implementations, CMake
+build graph) without changing the verdict. The slice-21 gaps
+narrow but none closes outright: an abort callback exists in
+the header (CPU-only, unproven on Android), the sampler chain
+is now fully understood (and the bridge-defaults inheritance
+it hides), the chat template is implementation-proven to come
+from the GGUF, and the shipped-subtree question is narrowed
+by CMake evidence (nlohmann/sheredom/cpp-httplib linked into
+llama-common; hash/wuffs/miniaudio only via mtmd under tools
+OFF; KleidiAI fetched at build time) while the compiled
+download/http surface in llama-common becomes a concrete new
+condition. Updated conditions for any later explicit
+integration slice (all required): (1) Pixel proof first,
+unchanged gate; (2) a real Jumi-1 GGUF from Jumi-owned
+training/conversion with recorded SHA-256/size/quant/
+tokenizer+chat-template/license, evidenced to load on arm64;
+(3) exact pin re-checked then (never floating master);
+(4) CI arm64-v8a NDK/CMake build with the armeabi-v7a
+full-flavor question decided explicitly, the backend .so
+set counted (7 Android armv variant MODULEs evidenced) and
+the APK delta measured against the lite baseline;
+(5) a minimal text-only bridge only — grammar/tool/server
+surfaces unwired, llama-common download/http surfaces trimmed
+or proven unreachable with a zero-INTERNET merged-manifest
+check, generation bounds chosen and recorded in-slice
+(context clamped to trained size — never the example's
+unclamped assignment — threads, FULL sampling parameters set
+explicitly, never silently inherited common defaults,
+predictLength); (a) TIMEOUT/ABORT: a timeout design must be
+proven in that slice using the llama.h ggml_abort_callback /
+llama_set_abort_callback surface (CPU-only per its comment) or
+between-token abandonment plus wrapper deadline — if a single
+decode cannot be bounded then, that is a no-go at that point;
+(b) CHAT TEMPLATE: a usable chat template and tokenizer must
+be evidenced inside the real Jumi-1 GGUF artifact itself
+(llama_model_chat_template path), not assumed;
+(c) APPENDIX 2: THIRD_PARTY_NOTICES gains the llama.cpp MIT
+text plus the actually-shipped subtree licenses determined
+from that build — CMake-evidenced candidates (nlohmann MIT,
+sheredom public domain, cpp-httplib MIT, root MIT) plus the
+build-time-fetched KleidiAI v1.32.0 license read from that
+build, with hash/wuffs/miniaudio included only if the real
+build links them; (6) manifest/backend mapping defined in
+that slice with slice-17 loaded semantics preserved (no
+runner => loaded=False); (7) sherpa ASR/KWS coexistence
+proven by build + tests + Pixel. Nothing here changes the
+build: no llama.cpp dependency, native library or model asset
+entered the Gradle, fetch or workflow configuration, the
+frozen wire and slice-17 loaded semantics are unchanged, and
+the slice-11 English exclusion and `THIRD_PARTY_NOTICES.md`
+are untouched. Guarded by `test_beast_slice22.py`. Not a
+device claim: no Pixel install/screenshot/log exists for any
+of this; phone operation remains unproven until Rizvi's Pixel
+step.

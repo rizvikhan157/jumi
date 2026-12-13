@@ -1,8 +1,8 @@
 # Jumi — Dependency & License Inventory
 
 **Scope:** `platform/android-voice/app/src/main/python/jumi_runtime/` on
-branch `feat/jumi-beast-architecture` at commit `f77629e` (slice 20), updated
-in slice 21 on 2026-12-14. License identifiers were verified at `f4440a0`
+branch `feat/jumi-beast-architecture` at commit `c6a13bc` (slice 21), updated
+in slice 22 on 2026-12-14. License identifiers were verified at `f4440a0`
 (slice 4); slice 5 added the in-app notices screen on top of `50691f6`;
 slice 6 pinned all 22 pip versions on top of `bda9e05`; slice 7 bundled
 the full license texts of the 22 pinned pip packages on top of `043d0c3`;
@@ -38,7 +38,10 @@ LiteRT-LM pin-level audit (audit only, no runner/integration) on top of `afb113e
 ONNX Runtime GenAI pin-level audit (audit only, no runner/integration) on top of `4226f51`
 (see the slice-20 record in section 4 and `docs/OPEN_SOURCE_REUSE_AUDIT.md`); slice 21 added the
 llama.cpp Android-route file-level audit (audit only, no runner/integration) on top of `f77629e`
-(see the slice-21 record in section 4 and `docs/OPEN_SOURCE_REUSE_AUDIT.md`).
+(see the slice-21 record in section 4 and `docs/OPEN_SOURCE_REUSE_AUDIT.md`); slice 22 added the
+llama.cpp native-boundary + shipped-subtree audit (audit only, no
+runner/integration) on top of `c6a13bc` (see the slice-22 record in
+section 4 and `docs/OPEN_SOURCE_REUSE_AUDIT.md`).
 Companion file: root `THIRD_PARTY_NOTICES.md` (created in slice 4).
 
 ---
@@ -939,6 +942,97 @@ minimally bumped (`4226f51` slice 19 -> `f77629e` slice 20)
 for this header move, guards preserved. Not a device claim.
 Guarded by `test_beast_slice21.py`.
 
+**Slice 22 record (2026-12-14):** audit only, on top of `c6a13bc` —
+native-boundary + shipped-subtree audit of llama.cpp in
+ggml-org/llama.cpp at pin
+`261cd49cda06bcecb74380acc9c6565a22fd0a79` (fresh HEAD re-verified,
+exactly the slice-16/slice-21 pin, delta none; LICENSE blob
+`e7dca554bcb802f98408383a864404e3aa4eacca`, 1078 bytes, MIT),
+closing the depth gap left after slice 21 (bridge/example layer).
+Bodies read via raw URLs, one file at a time into own temp,
+deleted after summarizing; no clone, no candidate build and no
+SDK/model/binary download: include/llama.h relevant sections
+(model/context params, llama_process, sampler and chat-template
+declarations), common/common.h, common/chat.h, common/sampling.h,
+common/chat.cpp (common_chat_templates_init body plus legacy
+apply path), common/sampling.cpp (common_sampler_init body),
+ai_chat.cpp sampler/template/process lines, root/example/common/
+src/ggml CMake lists (llama-common source list, ggml-base
+sources, BACKEND_DL MODULE rule, 7 Android armv CPU variants —
+e.g. android_armv8.0_1 through android_armv9.2_2), the ggml-cpu
+KleidiAI FetchContent v1.32.0 block (MD5
+`05f1953428ffe8e8c7f585dc6d508887`; KleidiAI license NOT read),
+vendor CMake for nlohmann/sheredom/cpp-httplib/hash/wuffs,
+tools/CMakeLists.txt + tools/server/CMakeLists.txt +
+tools/mtmd link lines, and header heads for nlohmann (3.12.0
+MIT), sheredom (public domain) and miniaudio (public domain or
+MIT-0). NOT read: ggml/llama native core .cpp bodies beyond the
+headers/chat/sampling/CMake above, backend sources beyond
+CMake, KleidiAI sources/license, full miniaudio body, sha1
+license, model files, other examples/platforms. Findings:
+llama.h DOES declare an abort surface slice 21's bridge lacked
+(`ggml_abort_callback abort_callback` in llama_context_params,
+"currently works only with CPU execution", plus
+llama_set_abort_callback) — header-level only, single-decode
+bounding on Android CPU unproven, so timeout/abort must be
+proven in the later slice else no-go; llama_decode is
+deprecated for llama_process with LLAMA_PROCESS_TYPE_DECODE
+(bridge already uses it); grammar samplers exist in
+llama.h/common and must stay unwired. Sampler correction to
+slice 21: ai_chat.cpp assigns only `sparams.temp = temp`, but
+common_params_sampling defaults (top_k = 40, top_p = 0.95,
+min_p = 0.05, temp = 0.80, default chain) are silently
+inherited via common_sampler_init — a later slice must set and
+record the full sampling parameters explicitly. Chat template
+is now implementation-evidenced GGUF-internal:
+common_chat_templates_init(g_model, "") leads to
+llama_model_chat_template(model, nullptr) then "tool_use" in
+the GGUF with CHATML_TEMPLATE_SRC fallback, and use_jinja=false
+takes the legacy apply path; a real Jumi-1 GGUF template is
+still unproven (no artifact). CMake graph: the example
+sub-build has STANDALONE=OFF so TOOLS/EXAMPLES/SERVER/APP
+default OFF (server-context excluded by option), ai_chat links
+llama + llama-common only, but llama-common unconditionally
+compiles download.cpp, hf-cache.cpp, http.h, arg.cpp, subproc.cpp,
+jinja/* and 24 specialized parsers and links vendor::nlohmann +
+vendor::sheredom PUBLIC and cpp-httplib PRIVATE — compiled
+download/http surfaces a Jumi text-only bridge must trim or
+prove unreachable (shared-library build, so no assumed dead-code
+dropping). Vendor narrowing: hash/wuffs/miniaudio are linked
+only by tools/mtmd (vendor::hash, vendor::wuffs,
+vendor::miniaudio) under tools OFF, so they are not evidenced
+in the ai_chat route; KleidiAI arrives via FetchContent at
+build time with its license unread; the actually-shipped set
+must still come from the real later build. Zero telemetry
+tokens were found in the files read; network-capable code is
+compiled into llama-common (reachability unproven). The
+slice-21 ctx-clamp bridge bug (logs enforcing trained ctx,
+assigns unclamped n_ctx) is carried forward: Jumi imposes its
+own clamped recorded bounds. Verdict in
+`docs/OPEN_SOURCE_REUSE_AUDIT.md` slice-22 section: **rank 1
+confirmed, GO-WITH-CONDITIONS stands, native boundary now
+evidenced** — above LiteRT-LM (rank 2, .litertlm-only,
+slice-19 pin `61c2248d536c4f7519490df43dae367baf0c38ef`) and
+ONNX Runtime GenAI (rank 3, ONNX-only, slice-20 pin
+`13c2f68d48ef6df293a54e16dee0622545dbfdd5`); MediaPipe remains
+NO-GO (slice 18), sherpa-onnx remains NO-GO as runner. Precise
+wording: this slice is an audit only; slot still honestly
+empty (loaded=False), loaded now requires the model file to be
+present (slice 17); no runner/weights added; still only
+smolagents 1.23.0 is actually reused as a library in Jumi; no
+candidate is vendored; `THIRD_PARTY_NOTICES.md` untouched;
+slice-11 EN exclusion, slice-14 skills behavior, slice-15
+verdict and slice-17 loaded semantics unchanged. Honest
+test-maintenance note: the scope-header assertions in
+`test_beast_slice13.py`, `test_beast_slice14.py`,
+`test_beast_slice15.py`, `test_beast_slice16.py`,
+`test_beast_slice17.py`, `test_beast_slice18.py`,
+`test_beast_slice19.py`, `test_beast_slice20.py` and
+`test_beast_slice21.py` were minimally bumped (`f77629e` slice
+20 -> `c6a13bc` slice 21) for this header move, guards
+preserved. Not a device claim. Guarded by
+`test_beast_slice22.py`.
+
 
 ---
 
@@ -1097,6 +1191,24 @@ are unchanged, and that no llama.cpp dependency or token
 (GGML_/KLEIDIAI/ai_chat/InferenceEngine) entered the Gradle,
 fetch, workflow or runtime surfaces and no model/runner binary
 is tracked.
+Since slice 22,
+`test_beast_slice22.py` additionally checks that this audit-only slice
+deepened the llama.cpp native boundary at pin
+`261cd49cda06bcecb74380acc9c6565a22fd0a79` (exactly the slice-16 pin,
+MIT, llama.h ggml_abort_callback CPU-only header evidence with
+llama_process DECODE replacing deprecated llama_decode, sampler
+defaults top_k = 40 / top_p = 0.95 / min_p = 0.05 / temp = 0.80
+silently inherited by the example bridge correction,
+GGUF-internal chat template via llama_model_chat_template with
+CHATML fallback, llama-common compiling download.cpp/hf-cache.cpp/
+http.h with cpp-httplib PRIVATE, 7 Android armv backend variants,
+KleidiAI v1.32.0 FetchContent, rank-1 GO-WITH-CONDITIONS confirmed
+at native-boundary level) without integrating or downloading
+anything, that slice-17 loaded semantics, the frozen wire, the
+slice-11 EN exclusion and the notices SHA-256 are unchanged, and
+that no llama.cpp dependency or token (GGML_/KLEIDIAI/ai_chat/
+InferenceEngine) entered the Gradle, fetch, workflow or runtime
+surfaces and no model/runner binary is tracked.
 
 ---
 
