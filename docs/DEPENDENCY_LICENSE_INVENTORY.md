@@ -1,12 +1,13 @@
 # Jumi — Dependency & License Inventory
 
 **Scope:** `platform/android-voice/app/src/main/python/jumi_runtime/` on
-branch `feat/jumi-beast-architecture` at commit `043d0c3` (slice 6), updated
-in slice 7 on 2026-12-14. License identifiers were verified at `f4440a0`
+branch `feat/jumi-beast-architecture` at commit `ef586ee` (slice 7), updated
+in slice 8 on 2026-12-14. License identifiers were verified at `f4440a0`
 (slice 4); slice 5 added the in-app notices screen on top of `50691f6`;
 slice 6 pinned all 22 pip versions on top of `bda9e05`; slice 7 bundled
-the full license texts of the 22 pinned pip packages on top of `043d0c3`
-(see the slice-7 record in section 4 and section 5).
+the full license texts of the 22 pinned pip packages on top of `043d0c3`;
+slice 8 bundled the full license texts of the four platform components on
+top of `ef586ee` (see the slice-8 record in section 4 and section 5).
 Companion file: root `THIRD_PARTY_NOTICES.md` (created in slice 4).
 
 ---
@@ -51,7 +52,9 @@ Python itself is distributed under the **Python Software Foundation License
 2.0**, which permits redistribution in binary form provided the license notice
 is retained. Chaquopy bundles CPython into the APK; the PSF license identifier
 now appears on the app's in-app third-party notices screen (slice 5, §5),
-and the full PSF text must still ship in the APK before a public release.
+and since slice 8 the full PSF-2.0 text bundled by Chaquopy 16.0.0
+(CPython 3.11.10, from python/cpython tag v3.11.10) ships in that
+screen's Appendix 2.
 
 ---
 
@@ -213,6 +216,49 @@ Chaquopy plugin, AndroidX/Kotlin, sherpa-onnx) remain identifier-only
 and their full texts still must ship before a public release (section 5).
 Guarded by `test_beast_slice7.py`.
 
+**Slice 8 record (2026-12-14):** the full license texts of the four
+platform components slice 7 left identifier-only were collected
+2026-12-14 from the exact release sources below and bundled verbatim in
+Appendix 2 to `THIRD_PARTY_NOTICES.md` and in the APK asset copy. No
+component needed an exception.
+- CPython 3.11.10 (PSF-2.0) - bundled from python/cpython `LICENSE` at
+  release tag v3.11.10. Chaquopy 16.0.0's release notes (2024-10-15)
+  state its runtime Python versions were updated to 3.11.10 for the
+  3.11 line; this build requests `version = "3.11"`, so 3.11.10 is the
+  exact bundled patch release. This is not the typing-extensions
+  PSF-2.0 text from slice 7 (a different package).
+- Chaquopy plugin 16.0.0 (MIT) - bundled from chaquo/chaquopy
+  `LICENSE.txt` at tag 16.0.0. No NOTICE file exists at that tag
+  (HTTP 404 probe, 2026-12-14).
+- AndroidX/Kotlin group (Apache-2.0), scoped to the direct components
+  already listed in section 3 and the platform table: core-ktx 1.13.1,
+  appcompat 1.7.0, material 1.12.0, lifecycle-service 2.8.4, Kotlin
+  standard library 1.9.24, kotlinx-coroutines-android 1.8.1. Each exact
+  artifact's shipped POM declares Apache-2.0 (Google Maven / Maven
+  Central, checked 2026-12-14). The group hides many transitive
+  artifacts (AndroidX sub-artifacts, Kotlin stdlib sub-artifacts) that
+  are not individually enumerated - stated plainly, not hidden.
+  Bundled verbatim in the group section: AndroidX `LICENSE.txt`
+  (androidx/androidx mirror of AOSP frameworks/support; that mirror
+  carries no release tags - `git ls-remote` checked 2026-12-14 - so the
+  exact-release tie for core/appcompat/lifecycle is each artifact's
+  POM declaration), material-components-android `LICENSE` at tag
+  1.12.0 and JetBrains/kotlin `license/LICENSE.txt` at tag v1.9.24
+  (byte-identical canonical Apache-2.0 text, reproduced once),
+  Kotlin/kotlinx.coroutines `LICENSE.txt` at tag 1.8.1, and Kotlin
+  `license/NOTICE.txt` at tag v1.9.24. No LICENSE/NOTICE file ships
+  inside the checked .aar/.jar artifacts themselves (artifact listings
+  checked 2026-12-14: core-ktx-1.13.1.aar, appcompat-1.7.0.aar,
+  material-1.12.0.aar, lifecycle-service-2.8.4.aar,
+  kotlin-stdlib-1.9.24.jar, kotlinx-coroutines-android-1.8.1.jar); no
+  other NOTICE exists at the source tags above (HTTP 404 probes).
+- sherpa-onnx 1.12.14 (Apache-2.0) - bundled from k2-fsa/sherpa-onnx
+  `LICENSE` at tag v1.12.14. No NOTICE file exists at that tag (HTTP
+  404 probe, 2026-12-14). The AAR itself is unchanged (fetched and
+  SHA-256 pinned by `scripts/fetch_deps.sh`); only its license text is
+  bundled in this slice, and the AAR was not downloaded for it.
+Guarded by `test_beast_slice8.py`.
+
 ---
 
 ## 5. Notice obligations for a shipped APK
@@ -230,24 +276,27 @@ bundled component and its verified license identifier. Since slice 5, the
 in-app notices screen (`ThirdPartyNoticesActivity`, opened from
 MainActivity) shows a bundled copy of that file from
 `app/src/main/assets/third_party_notices.md`, kept byte-identical to the
-repo-root file by test. That closes the screen itself and, since slice 7, the pip-package half
-of this section: the full license text(s) of all 22 pinned pip packages
-are bundled in the APK (appendix to `THIRD_PARTY_NOTICES.md`, collected
+repo-root file by test. That closes the screen itself and both halves of this section: since
+slice 7, the full license text(s) of all 22 pinned pip packages are
+bundled in the APK (appendix to `THIRD_PARTY_NOTICES.md`, collected
 2026-12-14 from the exact pinned PyPI wheels, SHA-256 verified against
 PyPI digests; see the section 4 slice-7 record), including the one
-wheel-shipped `NOTICE` file (`requests`). What remains open is the
-platform half: the full texts for CPython (PSF-2.0), the Chaquopy
-plugin, AndroidX/Kotlin and sherpa-onnx are still identifier-only and
-must ship inside any public APK before release. Tests guard both halves:
-`test_beast_slice4.py` checks every pip `install(...)` entry in
+wheel-shipped `NOTICE` file (`requests`); and since slice 8, the full license texts of the four platform components are bundled too
+(Appendix 2 to `THIRD_PARTY_NOTICES.md`; see the section 4 slice-8
+record). What remains open is only the ASR/KWS model-asset notices for
+assets fetched by `scripts/fetch_deps.sh` (not committed), which must
+be added before shipping an APK that contains them. Tests guard both
+halves: `test_beast_slice4.py` checks every pip `install(...)` entry in
 `build.gradle.kts` is named in `THIRD_PARTY_NOTICES.md`,
 `test_beast_slice5.py` checks the bundled copy is identical and the
 activity/manifest/MainActivity wiring exists,
 `test_beast_slice6.py` checks every entry is pinned to the recorded
-version and the build comment count is true, and
+version and the build comment count is true,
 `test_beast_slice7.py` checks every pinned pip package has a full-text
 section in the bundled notices (or a recorded exception - currently
-none) and that neither document over-claims the platform texts.
+none), and `test_beast_slice8.py` checks every platform component has
+a full-text section in Appendix 2 (or a recorded exception - currently
+none) and that the wording matches slice-8 reality.
 
 ---
 
@@ -272,9 +321,10 @@ none) and that neither document over-claims the platform texts.
   `py3-none-any` wheels, and cp311 Android wheels from Chaquopy for the
   native entries). Before slice 6 only `smolagents==1.23.0` was pinned and
   the other 21 resolved at APK-build time. Slice 7 collected each pinned wheel's full license text/`NOTICE`
-  into the APK (§5); the platform-component texts (CPython PSF-2.0,
-  Chaquopy plugin, AndroidX/Kotlin, sherpa-onnx) remain identifier-only
-  and are the next notice step before a public release.
+  into the APK (§5); slice 8 bundled the platform-component texts
+  (CPython PSF-2.0, Chaquopy plugin, AndroidX/Kotlin, sherpa-onnx) in
+  Appendix 2. The only remaining notice step before a public release
+  is the ASR/KWS model-asset notices (§5).
 - **Deliberate exclusions:** `hf-xet` (11.5 MB native Rust wheel, lazy-imported
   only) and `numpy` (not imported by smolagents) are kept out by `--no-deps`
   plus the hand-listed closure.

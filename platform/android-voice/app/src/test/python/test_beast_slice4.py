@@ -7,7 +7,7 @@ Proves, with no network and no model weights:
     (bundled smolagents closure, feat branch scope) and neither over-claims the
     in-app notices screen: slice 5 implemented the screen, and slice 7
     bundled the full license texts of the 22 pinned pip packages into it,
-    while platform-component texts remain identifier-only,
+    while platform-component texts were identifier-only until slice 8,
   * the Kotlin Chaquopy transport's configure() still installs durable
     storage AND now installs the honest on-device slot (jumi-1, future
     gguf path, no runner) before any turn,
@@ -78,7 +78,7 @@ def test_notices_and_inventory_match_slice4_reality():
     # Slice 7 reality (updated from the slice-4/5 assertions): both files must
     # say the in-app screen is implemented AND now shows the full license
     # texts of the 22 pinned pip packages, while platform-component texts
-    # remain identifier-only. The slice-4 wording "not yet implemented" is
+    # were identifier-only until slice 8. The slice-4 wording "not yet implemented" is
     # superseded for the screen itself; it must not return as a live claim,
     # and neither file may claim the platform texts are bundled.
     for text in (notices, inventory):
@@ -87,8 +87,8 @@ def test_notices_and_inventory_match_slice4_reality():
         assert "full license texts" in lowered
         assert "in-app" in lowered
     assert "shows the full license texts for the" in notices.lower()
-    assert "their full license texts are not bundled in this slice" in notices.lower()
-    assert "remain identifier-only" in inventory.lower()
+    assert "their full license texts are now bundled in appendix 2" in notices.lower()
+    assert "the full license texts of the four platform components are bundled too" in inventory.lower()
 
     # The stale pre-slice-3 claims must not come back as live claims.
     # (The inventory may quote the old ZERO line once, explicitly marked

@@ -12,7 +12,7 @@ Proves, with no network, no model weights and no device:
   * the notices file and the dependency inventory describe slice-7 reality:
     the in-app screen is implemented and shows the full license texts of
     the 22 pinned pip packages (bundled in slice 7); platform-component
-    texts remain identifier-only, and the slice-4 wording that the screen
+    texts were identifier-only until slice 8, and the earlier wording that the screen
     was not yet implemented must not come back as a live claim,
   * the frozen spoken/status/pending_token wire contract and the honest
     empty on-device slot are unchanged by this read-only screen.
@@ -124,11 +124,11 @@ def test_notices_and_inventory_honest_about_full_texts():
         assert "thirdpartynoticesactivity" in lowered
         assert "in-app" in lowered
         # ...and shows the full license texts of the pinned pip packages,
-        # while platform-component texts stay identifier-only.
+        # while platform-component texts were identifier-only (bundled in slice 8).
         assert "full license texts" in lowered
     assert "shows the full license texts for the" in notices.lower()
-    assert "their full license texts are not bundled in this slice" in notices.lower()
-    assert "remain identifier-only" in inventory.lower()
+    assert "their full license texts are now bundled in appendix 2" in notices.lower()
+    assert "the full license texts of the four platform components are bundled too" in inventory.lower()
 
     # The slice-4 live claim "the in-app screen is not yet implemented"
     # must not survive as a present-tense statement after slice 5.

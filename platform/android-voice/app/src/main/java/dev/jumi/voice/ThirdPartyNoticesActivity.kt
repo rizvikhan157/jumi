@@ -17,13 +17,10 @@ import java.io.IOException
  * the full license text(s) of each of the 22 pinned pip packages exactly
  * as shipped in its pinned wheel's dist-info.
  *
- * Slice 7 honesty limit, stated in the bundled text itself: the full
- * license texts of the 22 pinned pip packages ARE bundled now (collected
+ * Slice 8 honesty state, stated in the bundled text itself: the full
+ * license texts of the 22 pinned pip packages ARE bundled (slice 7,
  * from the exact pinned wheels, SHA-256 verified against PyPI digests;
- * requests' NOTICE included). Platform components (CPython PSF-2.0,
- * Chaquopy plugin, AndroidX/Kotlin, sherpa-onnx) are still shown by
- * identifier only - their full texts are not in this asset yet and must
- * ship before a public release.
+ * requests NOTICE included), and the full license texts of the four platform components (CPython 3.11.10 PSF-2.0, Chaquopy plugin 16.0.0 MIT, the AndroidX/Kotlin Apache-2.0 group, sherpa-onnx 1.12.14 Apache-2.0) are bundled in Appendix 2 (slice 8). What remains open is only the ASR/KWS model-asset notices (limit 4 of the bundled text).
  *
  * This is a read-only display screen: no network, no model, no tool calls.
  * It cannot affect the frozen spoken/status/pending_token wire contract.

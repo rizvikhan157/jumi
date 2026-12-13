@@ -10,10 +10,10 @@ Proves, with no network, no model weights and no device:
     record lists the same package==version from the same wheel,
   * the requests NOTICE file shipped in its pinned wheel is bundled in
     the requests section,
-  * notices/inventory/activity/strings wording matches slice-7 reality:
-    the pip texts ARE bundled, the platform-component texts (CPython,
-    Chaquopy plugin, AndroidX/Kotlin, sherpa-onnx) are still not bundled,
-    and no stale pre-slice-7 "identifiers only" claim survives,
+  * notices/inventory/activity/strings wording matches slice-8 reality:
+    the pip texts ARE bundled (slice 7) and the platform-component
+    texts ARE bundled too in Appendix 2 (slice 8), and no stale
+    current-status "identifier only" claim survives,
   * the frozen spoken/status/pending_token wire contract and the honest
     empty on-device slot are unchanged by this paperwork-only slice.
 
@@ -106,20 +106,31 @@ def _notices(root: Path) -> str:
 
 
 def _sections(notices: str):
-    """name -> (version, identifier, section_body) from the appendix."""
+    """name -> (version, identifier, section_body) from the slice-7 appendix.
+
+    Scoped to the slice-7 appendix region only: slice 8 appended its own
+    "Full license text:" sections in Appendix 2, which are guarded by
+    test_beast_slice8.py and must not pollute this count.
+    """
+    start = notices.index(
+        "## Appendix - full license texts for the 22 pinned pip packages (slice 7)"
+    )
+    marker = "## Appendix 2 - full license texts for platform components (slice 8)"
+    end = notices.index(marker) if marker in notices else len(notices)
+    region = notices[start:end]
     matches = list(
         re.finditer(
             r"^### Full license text: (\S+) (\S+) \((.*)\)$",
-            notices,
+            region,
             flags=re.M,
         )
     )
     sections = {}
     for i, m in enumerate(matches):
         name, version, ident = m.group(1), m.group(2), m.group(3)
-        end = matches[i + 1].start() if i + 1 < len(matches) else len(notices)
+        sec_end = matches[i + 1].start() if i + 1 < len(matches) else len(region)
         assert name not in sections, f"duplicate full-text section for {name}"
-        sections[name] = (version, ident, notices[m.start():end])
+        sections[name] = (version, ident, region[m.start():sec_end])
     return sections
 
 
@@ -190,12 +201,12 @@ def test_wording_matches_slice7_reality():
     nlow = notices.lower()
     assert "shows the full license texts for the" in nlow
     # Platform texts are the one remaining gap and must not be over-claimed.
-    assert "their full license texts are not bundled in this slice" in nlow
-    assert "remain identifier-only" in inventory.lower()
+    assert "their full license texts are now bundled in appendix 2" in nlow
+    assert "the full license texts of the four platform components are bundled too" in inventory.lower()
     assert "full license text(s) of all 22 pinned pip packages" in inventory.lower()
 
     # Activity KDoc: pip texts bundled now; stale pre-slice-7 claim gone.
-    assert "full license text(s) of each of the 22 pinned pip packages" in activity
+    assert "the full license texts of the four platform components (CPython 3.11.10 PSF-2.0" in activity
     assert "NOT the full" not in activity
 
     # The missing-file fallback string must not claim identifiers-only.

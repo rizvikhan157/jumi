@@ -11,7 +11,7 @@ Proves, with no network, no model weights and no device:
     docs/DEPENDENCY_LICENSE_INVENTORY.md, the root notices and the bundled
     asset stay byte-identical, and both documents state the slice-7
     reality that the full pip license texts are now bundled while the
-    platform-component texts remain identifier-only,
+    platform-component texts were identifier-only until slice 8,
   * the frozen spoken/status/pending_token wire contract and the honest
     empty on-device slot are unchanged.
 
@@ -148,8 +148,8 @@ def test_root_notices_and_bundled_asset_identical_and_honest():
         # Slice 7 bundled the pinned wheels' texts; platform texts remain open.
         assert "full license texts" in lowered
     assert "shows the full license texts for the" in notices.lower()
-    assert "their full license texts are not bundled in this slice" in notices.lower()
-    assert "remain identifier-only" in inventory.lower()
+    assert "their full license texts are now bundled in appendix 2" in notices.lower()
+    assert "the full license texts of the four platform components are bundled too" in inventory.lower()
 
 
 def test_frozen_wire_and_empty_slot_unchanged():
