@@ -1,8 +1,8 @@
 # Jumi — Dependency & License Inventory
 
 **Scope:** `platform/android-voice/app/src/main/python/jumi_runtime/` on
-branch `feat/jumi-beast-architecture` at commit `ebdac0d` (slice 9), updated
-in slice 10 on 2026-12-14. License identifiers were verified at `f4440a0`
+branch `feat/jumi-beast-architecture` at commit `958fb61` (slice 10), updated
+in slice 11 on 2026-12-14. License identifiers were verified at `f4440a0`
 (slice 4); slice 5 added the in-app notices screen on top of `50691f6`;
 slice 6 pinned all 22 pip versions on top of `bda9e05`; slice 7 bundled
 the full license texts of the 22 pinned pip packages on top of `043d0c3`;
@@ -11,7 +11,9 @@ top of `ef586ee`; slice 9 added the ASR/KWS model-asset license record
 (Appendix 3 to the notices) on top of `9f2211b` (see the slice-9 record
 in section 4 and section 5); slice 10 added the Hermes/OpenClaw/Goose
 exact-commit reuse audit on top of `ebdac0d` (see the slice-10 record in
-section 4 and `docs/OPEN_SOURCE_REUSE_AUDIT.md`).
+section 4 and `docs/OPEN_SOURCE_REUSE_AUDIT.md`); slice 11 excluded the
+unverified English whisper-small.en asset from all CI APK builds on top
+of `958fb61` (see the slice-11 record in section 4).
 Companion file: root `THIRD_PARTY_NOTICES.md` (created in slice 4).
 
 ---
@@ -357,6 +359,46 @@ gate from slice 9 is unchanged by this slice (separate item; still
 unverified, in full debug APK via `fetch_deps.sh`, excluded from lite,
 must not ship in a public APK until resolved).
 
+
+**Slice 11 record (2026-12-14):** the English whisper-small.en license
+gate is now enforced in the build itself, on top of `958fb61`. The
+exact HF source was re-checked once at slice-11 audit time
+(2026-12-14): `csukuangfj/sherpa-onnx-whisper-small.en` is still at
+revision `d9533f69affd85061aee349af7fea5cb2996dbbe`, `cardData` is
+still null, no license tag is set, the siblings are still
+`.gitattributes`, `small.en-decoder.int8.onnx`,
+`small.en-decoder.onnx`, `small.en-encoder.int8.onnx`,
+`small.en-encoder.onnx`, `small.en-tokens.txt` and `test_wavs/*`
+only, and both `README.md` and `LICENSE` still return HTTP 404. So
+the license remains unverifiable at that exact source and no license
+text was bundled for it (nothing was assumed from the sherpa-onnx
+code license or from the original Whisper project). Mechanism:
+`platform/android-voice/scripts/fetch_deps.sh` no longer fetches the
+English asset (the `EN_BASE` assignment, its download block and the
+`asr/en` mkdir were removed, replaced by a dated slice-11 gate
+comment; Bangla and KWS fetches and SHA verification are unchanged),
+and `platform/android-voice/ASSET_SHA256SUMS.txt` dropped its three
+`asr/en/` entries (12 -> 9 entries: 4 Bangla + 5 KWS). No CI-produced
+APK (full debug or lite) contains the English assets any more; the
+lite job's `rm -rf asr/en` step is now a harmless no-op. Code
+tolerance was verified before excluding: `JumiAsr.load` returns false
+with an "ASR assets missing" log when `assetsPresent` fails, and
+`JumiVoiceInteractionSession` falls back to the Bangla model - the
+same state the lite build already shipped. That is build/code
+evidence only, not a device claim. Consequence: English ASR is
+absent from all CI builds until a verifiable license for those exact
+files exists at that source or Jumi ships its own licensed
+conversion of the upstream weights (a later explicit slice; none was
+made here, and no model asset was downloaded or committed).
+`THIRD_PARTY_NOTICES.md` Appendix 3 was rewritten to this reality
+(Bangla CC-BY-SA-4.0 and KWS Apache-2.0 sections unchanged; the
+former English manifest hashes are retained there as a historical
+record only), together with its byte-identical in-app asset.
+Guarded by `test_beast_slice11.py`; `test_beast_slice9.py` was
+minimally updated where slice-11 reality changed its assertions
+(script enumeration, manifest destinations, inclusion wording),
+preserving its Bangla/KWS/no-tracked-models guards.
+
 ---
 
 ## 5. Notice obligations for a shipped APK
@@ -384,12 +426,12 @@ wheel-shipped `NOTICE` file (`requests`); and since slice 8, the full license te
 record). since slice 9, the ASR/KWS model-asset record is in Appendix 3:
 the Bangla ASR (CC-BY-SA-4.0) and KWS zh-en (Apache-2.0) license texts
 are bundled, and the assets themselves are fetched at build time by
-`scripts/fetch_deps.sh` (full debug APK: Bangla + English + KWS; lite
-APK: Bangla + KWS only, English removed after fetching - see the
-section 4 slice-9 record). The one open gate is the English
-whisper-small.en asset, recorded as an unverified exception: it must
-not ship in a public APK until its license is resolved at its exact
-download source. Tests guard both
+`scripts/fetch_deps.sh` (since slice 11, 2026-12-14: full debug APK
+and lite APK both contain Bangla + KWS only; `fetch_deps.sh` no longer
+fetches the English asset - see the section 4 slice-11 record). The
+English whisper-small.en gate is enforced by that exclusion: the
+asset, recorded as an unverified exception, must not ship in a public
+APK until its license is resolved at its exact download source. Tests guard both
 halves: `test_beast_slice4.py` checks every pip `install(...)` entry in
 `build.gradle.kts` is named in `THIRD_PARTY_NOTICES.md`,
 `test_beast_slice5.py` checks the bundled copy is identical and the
@@ -412,7 +454,13 @@ that `docs/OPEN_SOURCE_REUSE_AUDIT.md` pins Hermes Agent, OpenClaw and
 Goose to exact full SHAs with their licenses and verdicts matching this
 section's slice-10 record, that no code from those three projects is
 vendored in this repo, and that the frozen wire and empty slot are
-unchanged by the audit.
+unchanged by the audit. Since slice 11, `test_beast_slice11.py`
+additionally checks that `fetch_deps.sh` and `ASSET_SHA256SUMS.txt`
+carry no English fetch, that no workflow/Gradle step re-adds the
+English assets, that the notices state the excluded-from-builds gate
+with the Bangla/KWS texts and the pip (22) and platform (4) appendices
+intact, that no model file is tracked, and that the frozen wire and
+empty slot are unchanged.
 
 ---
 
@@ -440,8 +488,9 @@ unchanged by the audit.
   into the APK (§5); slice 8 bundled the platform-component texts
   (CPython PSF-2.0, Chaquopy plugin, AndroidX/Kotlin, sherpa-onnx) in
   Appendix 2. Slice 9 added the ASR/KWS asset record (Appendix 3, §5): Bangla and
-  KWS texts bundled; the English whisper-small.en license remains the
-  one open gate before a public release containing that asset.
+  KWS texts bundled; the English whisper-small.en asset is excluded
+  from all CI APK builds since slice 11 (2026-12-14) until a verifiable
+  license or an own licensed conversion exists.
 - **Deliberate exclusions:** `hf-xet` (11.5 MB native Rust wheel, lazy-imported
   only) and `numpy` (not imported by smolagents) are kept out by `--no-deps`
   plus the hand-listed closure.

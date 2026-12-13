@@ -220,6 +220,8 @@ the current canonical URL above is the one to cite.
   Jumi-1 slot (`loaded=False`, no runner, no weights) are unchanged.
 - No resolution of the English whisper-small.en license gate (separate
   item: unverified, in full debug APK via `fetch_deps.sh`, excluded from
-  lite, must not ship in a public APK until resolved).
+  lite, must not ship in a public APK until resolved). Slice 11 later
+  enforced this gate in the build by excluding the asset from all CI
+  APK builds via `fetch_deps.sh` (see the inventory slice-11 record).
 - No device-verified claim. Phone proof still requires Rizvi's Pixel 6
   install of the CI lite APK plus screenshot/log evidence.

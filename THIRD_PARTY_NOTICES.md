@@ -20,7 +20,9 @@ CC-BY-SA-4.0; KWS zh-en: Apache-2.0); the model asset files themselves
 were not downloaded or committed by slice 9. The English whisper
 small.en asset has no license stated at its exact download source and
 is recorded in Appendix 3 as an unverified exception that must not
-ship in a public APK until its license is resolved.
+ship in a public APK until its license is resolved. In slice 11
+(2026-12-14) that gate was enforced in the build itself: the English
+whisper asset is excluded from all CI APK builds (see limit 4).
 
 This file lists the third-party components bundled into the Android APK and
 the license identifier verified for each. It is maintained alongside
@@ -49,8 +51,10 @@ present and which open-source projects contributed patterns only (no code).
    `scripts/fetch_deps.sh`: Bangla ASR (CC-BY-SA-4.0) and KWS zh-en
    (Apache-2.0) license texts are bundled there. The English
    whisper-small.en asset is an explicit unverified exception (see
-   limit 4): it must not ship in a public APK until its license is
-   resolved (see `docs/DEPENDENCY_LICENSE_INVENTORY.md` section 5).
+   limit 4): since slice 11 (2026-12-14) `scripts/fetch_deps.sh` no
+   longer fetches it, so it is excluded from all CI APK builds; it
+   must not ship in a public APK until its license is resolved
+   (see `docs/DEPENDENCY_LICENSE_INVENTORY.md` section 5).
 2. **All 22 pip entries are version-pinned** in
    `platform/android-voice/app/build.gradle.kts` (slice 6, base commit
    `bda9e05`). The pinned versions are the exact versions Chaquopy
@@ -64,9 +68,10 @@ present and which open-source projects contributed patterns only (no code).
    into the APK asset, so the pip license texts now ship in the APK.
    The platform-component texts from limit 1 were bundled in slice 8
    (Appendix 2 below), and the ASR/KWS asset record followed in
-   slice 9 (Appendix 3 below); the one remaining notice gate before a
-   public release is the unverified English whisper-small.en license
-   in limit 4.
+   slice 9 (Appendix 3 below); the unverified English
+   whisper-small.en license gate (limit 4) is since slice 11
+   (2026-12-14) enforced by exclusion from all CI APK builds, not
+   merely recorded as advice.
 3. **22 `install(...)` entries** exist in `build.gradle.kts` (7 roots +
    15 transitive, listed below). The build-file comment previously claimed
    "23 below", which did not match the 22 entries actually present; that
@@ -82,12 +87,12 @@ present and which open-source projects contributed patterns only (no code).
    Bangla ASR is CC-BY-SA-4.0 and KWS zh-en is Apache-2.0, both bundled.
    The English whisper-small.en asset has **no license stated at its
    exact download source** and stays **unverified**: it must not ship
-   in a public APK until its license is resolved. Verified CI
-   inclusion (checked 2026-12-14, see Appendix 3): both CI APK jobs run
-   `fetch_deps.sh`, so the full debug APK includes Bangla + English +
-   KWS assets, while the lite job deletes `asr/en` after fetching, so
-   the lite APK includes Bangla + KWS only. Slice 9 changed no build
-   behavior; it only added this notice record.
+   in a public APK until its license is resolved. Slice 11 build
+   enforcement (2026-12-14, see Appendix 3): `fetch_deps.sh` no longer
+   fetches the English whisper asset, so no CI APK contains it - the
+   full debug APK and the lite APK contain Bangla + KWS only. Slice 9
+   changed no build behavior; slice 11 excluded this asset from the
+   build so the recorded gate is enforced, not just advised.
 
 ## Bundled Python packages (Chaquopy pip, `--no-deps` manual closure)
 
@@ -147,7 +152,7 @@ no file under these destinations is tracked in git.
 | Asset | Script source (exact URL base) | Destination in APK | License (verified 2026-12-14) |
 |---|---|---|---|
 | Bangla ASR zipformer (int8: encoder/decoder/joiner + tokens.txt) | `https://huggingface.co/SayedShaun/bangla-zipformer-onnx/resolve/main` (`BN_BASE`) | `asr/bn/` | **CC-BY-SA-4.0** — full text in Appendix 3, from the repo `LICENSE` file at `main` |
-| English ASR whisper small.en (int8 encoder/decoder + tokens.txt) | `https://huggingface.co/csukuangfj/sherpa-onnx-whisper-small.en/resolve/main` (`EN_BASE`) | `asr/en/` | **unverified (exception)** — no license stated at that exact source; must not ship in a public APK until resolved (Appendix 3) |
+| English ASR whisper small.en (int8 encoder/decoder + tokens.txt) | not fetched since slice 11 (2026-12-14); former source `https://huggingface.co/csukuangfj/sherpa-onnx-whisper-small.en/resolve/main` (former `EN_BASE`, removed from `fetch_deps.sh`) | `asr/en/` (former destination only; not in any CI APK) | **unverified (exception)** — no license stated at that exact source; excluded from all CI APK builds since slice 11 and must not ship in a public APK until resolved (Appendix 3) |
 | KWS wake-word zipformer zh-en 3M (encoder/decoder/joiner + tokens.txt, from release tarball) | `https://github.com/k2-fsa/sherpa-onnx/releases/download/kws-models/sherpa-onnx-kws-zipformer-zh-en-3M-2025-12-20.tar.bz2` (`KWS_TARBALL`) | `kws/` | **Apache-2.0** — full canonical text in Appendix 3; license field at the upstream ModelScope repo, confirmed by the sherpa-onnx maintainers in issue #3802 |
 
 The sherpa-onnx AAR fetched by the same script (section 1 of
@@ -4293,19 +4298,27 @@ throughout this appendix: **(a)** the license *texts* reproduced below,
 which ship in the APK as this notices asset; and **(b)** the model
 *asset files* themselves, which slice 9 did **not** download and did
 **not** commit - no file under the script destinations below is
-tracked in git.
+tracked in git. Since slice 11
+(2026-12-14) the English group listed here is no longer fetched at
+all (see its section below); it is kept in this appendix as the
+record of why it is excluded.
 
 Verified APK inclusion status (workflow and Gradle config re-read
-2026-12-14): both CI APK jobs (debug `build` and `lite`) run
-`./scripts/fetch_deps.sh` ("Fetch and verify build inputs"), and the
-Gradle config adds no exclusion for `asr/` or `kws/` assets, so the
-**full debug APK contains the Bangla, English and KWS assets** under
-`app/src/main/assets/`; the **lite job then deletes
+2026-12-14; updated in slice 11 on 2026-12-14): both CI APK jobs
+(debug `build` and `lite`) run `./scripts/fetch_deps.sh`
+("Fetch and verify build inputs"), and since slice 11 that script
+does **not** fetch the English whisper asset, so **no CI APK
+contains the English assets**: the **full debug APK contains Bangla + KWS only**
+under `app/src/main/assets/`; the **lite job then deletes
 `app/src/main/assets/asr/en`** ("Drop the English ASR model"), so the
-**lite APK contains Bangla + KWS only** (and is arm64-only). Fetched
-content is pinned by `platform/android-voice/ASSET_SHA256SUMS.txt`,
-which the script verifies against every fetched file (manifest hashes
-for the destinations named below; the KWS `keywords.txt` entry,
+**lite APK contains Bangla + KWS only** (and is arm64-only) - that
+delete is now a harmless no-op. Fetched content is pinned by
+`platform/android-voice/ASSET_SHA256SUMS.txt`, which the script
+verifies against every fetched file (manifest hashes for the
+destinations named below; the three former `asr/en/` entries were
+removed in slice 11 together with the download block, and their
+former hashes are kept in the English section below as a historical
+record only; the KWS `keywords.txt` entry,
 `da5b9b00bef065d3c38a64fcc65caf8490417cfdc0922cc50a127a8dcd5047e1`, is
 Jumi's own source file, not a download).
 
@@ -4762,21 +4775,30 @@ Creative Commons may be contacted at creativecommons.org.
 **Unresolved exception - no license text is bundled for this asset.**
 Source: Hugging Face repo `csukuangfj/sherpa-onnx-whisper-small.en`,
 script base `https://huggingface.co/csukuangfj/sherpa-onnx-whisper-small.en/resolve/main`
-(`EN_BASE`): files `small.en-encoder.int8.onnx`,
-`small.en-decoder.int8.onnx`, `small.en-tokens.txt` -> destinations
+(`EN_BASE`, former - removed from the script in slice 11): files
+`small.en-encoder.int8.onnx`, `small.en-decoder.int8.onnx`,
+`small.en-tokens.txt` -> former destinations
 `app/src/main/assets/asr/en/encoder.onnx`, `decoder.onnx`,
-`tokens.txt`. The script does not pin a revision (`main`); the `main`
+`tokens.txt`. The script did not pin a revision (`main`); the `main`
 revision at verification (2026-12-14) was
-`d9533f69affd85061aee349af7fea5cb2996dbbe`, and the fetched content is
-pinned by `ASSET_SHA256SUMS.txt` (encoder
+`d9533f69affd85061aee349af7fea5cb2996dbbe`, unchanged at the slice-11
+re-check the same day. The former fetched content was pinned by
+`ASSET_SHA256SUMS.txt` (encoder
 `8bdac288f369aa94ee2194059238c465ed82ea9d47ee8fa4a8c0a891873e462f`,
 decoder `710ccf890e10f3faa15f51ec346081a2723c9f3adb6e4da81c6573a5a6f877fb`,
-tokens `306cd27f03c1a714eca7108e03d66b7dc042abe8c258b44c199a7ed9838dd930`).
+tokens `306cd27f03c1a714eca7108e03d66b7dc042abe8c258b44c199a7ed9838dd930`);
+those three manifest entries were removed in slice 11 together with
+the download block and are retained here as a historical record only.
 
-Why unverified (checked 2026-12-14 at that exact source): the Hugging
-Face repo at that revision has **no model card** (`README.md` returns
-404), **no `LICENSE` file** among its siblings, `cardData` is null and
-no license tag is set; the sherpa-onnx documentation lists this repo
+Why unverified (checked 2026-12-14 at that exact source, and
+re-checked once in slice 11 on 2026-12-14 at the same revision
+`d9533f69affd85061aee349af7fea5cb2996dbbe` - `cardData` still null, no
+license tag, siblings still `.gitattributes`, the two int8 pairs,
+`small.en-tokens.txt` and `test_wavs/*` only, with `README.md` and
+`LICENSE` both still returning 404): the Hugging Face repo at that
+revision has **no model card** (`README.md` returns 404), **no
+`LICENSE` file** among its siblings, `cardData` is null and no
+license tag is set; the sherpa-onnx documentation lists this repo
 as its ONNX conversion of OpenAI Whisper `small.en` but contains no
 license statement for the model files (page text checked 2026-12-14:
 no "license" or "MIT" statement). This file does **not** assume that
@@ -4784,9 +4806,20 @@ the sherpa-onnx code license (Apache-2.0, Appendix 2) or any license
 of the original Whisper project covers these converted files - no
 statement at this exact source says so. **This asset must not ship in
 a public APK until its license is resolved** at its exact source.
-Inclusion fact (not a change made by slice 9): the CI full debug build
-currently includes this asset through the `fetch_deps.sh` step; the
-lite build excludes it by deleting `asr/en` after fetching.
+Slice 11 enforcement (2026-12-14): because no verifiable license
+statement for these exact files exists at that source, slice 11
+closed this gate in the build itself - `scripts/fetch_deps.sh` no
+longer fetches this asset (its former download block was removed)
+and `ASSET_SHA256SUMS.txt` no longer carries its entries, so **no
+CI-produced APK (full debug or lite) contains it**. It must not be
+re-added until a verifiable license for these exact files exists at
+that source or Jumi ships its own licensed conversion of the
+upstream weights. Until then English ASR is absent from CI builds;
+the app already tolerates the missing assets in code
+(`JumiAsr.load` returns false with an "ASR assets missing" log when
+`assetsPresent` fails, and the interaction session falls back to the
+Bangla model) - that is build/code evidence only, not a device
+claim.
 
 ### KWS wake-word asset - sherpa-onnx-kws-zipformer-zh-en-3M-2025-12-20 (Apache-2.0)
 Source: GitHub release asset

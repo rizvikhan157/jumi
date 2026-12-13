@@ -12,9 +12,9 @@ Proves, with no network, no model weights and no device:
   * no model file is tracked by git (assets are fetched at build
     time, never committed; slice 9 downloaded none),
   * notices/inventory/activity wording matches the verified APK
-    inclusion status (CI debug APK: Bangla+English+KWS fetched; lite
-    APK: Bangla+KWS only) and no stale "ASR/KWS notices missing"
-    claim survives,
+    inclusion status (since slice 11 no CI APK contains the English
+    asset; debug and lite APKs: Bangla+KWS only) and no stale
+    "ASR/KWS notices missing" claim survives,
   * the slice-7 pip appendix (22 sections) and slice-8 platform
     appendix (4 sections) are unchanged,
   * the frozen spoken/status/pending_token wire contract and the
@@ -124,10 +124,15 @@ def test_every_fetch_deps_asset_enumerated_with_source_and_license():
     script = (
         root / "platform/android-voice/scripts/fetch_deps.sh"
     ).read_text(encoding="utf-8")
-    for url in (BN_BASE, EN_BASE, KWS_TARBALL):
+    for url in (BN_BASE, KWS_TARBALL):
         assert url in script, f"script no longer fetches {url}"
         assert url in app3, f"Appendix 3 missing exact script URL {url}"
         assert url in record, f"inventory slice-9 record missing {url}"
+    # Slice 11: the English asset is no longer fetched at all; its exact
+    # former source stays recorded in Appendix 3 and the slice-9 record.
+    assert EN_BASE not in script, "slice 11: script must not fetch English whisper"
+    assert EN_BASE in app3, f"Appendix 3 missing exact script URL {EN_BASE}"
+    assert EN_BASE in record, f"inventory slice-9 record missing {EN_BASE}"
 
     for snippet in [
         "assets/asr/bn/encoder.onnx",
@@ -221,8 +226,11 @@ def test_no_model_files_tracked_by_git():
     manifest = (
         root / "platform/android-voice/ASSET_SHA256SUMS.txt"
     ).read_text(encoding="utf-8")
-    for dest in ["asr/bn/encoder.onnx", "asr/en/encoder.onnx", "kws/tokens.txt"]:
+    for dest in ["asr/bn/encoder.onnx", "kws/tokens.txt"]:
         assert dest in manifest, f"manifest missing {dest}"
+    # Slice 11: the three former asr/en entries left the manifest with
+    # the download block; the manifest now pins Bangla + KWS only.
+    assert "asr/en/" not in manifest, "slice 11: manifest must carry no English entries"
 
 
 def test_wording_matches_slice9_reality_and_inclusion_status():
@@ -240,7 +248,7 @@ def test_wording_matches_slice9_reality_and_inclusion_status():
 
     # Verified inclusion facts, stated in the notices.
     for snippet in [
-        "full debug APK contains the Bangla, English and KWS assets",
+        "full debug APK contains Bangla + KWS only",
         "lite APK contains Bangla + KWS only",
         "model asset files themselves",
         "were not downloaded or committed by slice 9",

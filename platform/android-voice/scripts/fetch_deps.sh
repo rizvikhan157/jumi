@@ -22,7 +22,7 @@ CACHE="${JUMI_CACHE:-$ROOT/.cache}"
 VERIFY_ONLY=0
 [[ "${1:-}" == "--verify" ]] && VERIFY_ONLY=1
 
-mkdir -p "$LIBS" "$CACHE" "$ASSETS/asr/bn" "$ASSETS/asr/en" "$ASSETS/kws"
+mkdir -p "$LIBS" "$CACHE" "$ASSETS/asr/bn" "$ASSETS/kws"
 
 # --- pinned inputs ---------------------------------------------------------
 SHERPA_VERSION="1.12.14"
@@ -30,7 +30,6 @@ SHERPA_URL="https://github.com/k2-fsa/sherpa-onnx/releases/download/v${SHERPA_VE
 SHERPA_SHA256="5a629a899888cb2760e245d9d5340858b15591aee7fa13644cf57199ff2829b9"
 
 BN_BASE="https://huggingface.co/SayedShaun/bangla-zipformer-onnx/resolve/main"
-EN_BASE="https://huggingface.co/csukuangfj/sherpa-onnx-whisper-small.en/resolve/main"
 KWS_TARBALL="https://github.com/k2-fsa/sherpa-onnx/releases/download/kws-models/sherpa-onnx-kws-zipformer-zh-en-3M-2025-12-20.tar.bz2"
 
 # --- helpers ---------------------------------------------------------------
@@ -85,15 +84,17 @@ if [[ $VERIFY_ONLY -eq 0 ]]; then
     fetch "$BN_BASE/tokens.txt" "$ASSETS/asr/bn/tokens.txt"
 fi
 
-# --- 3. English ASR (whisper small.en, int8) -------------------------------
-if [[ $VERIFY_ONLY -eq 0 ]]; then
-  for f in encoder decoder; do
-    [[ -f "$ASSETS/asr/en/$f.onnx" ]] || \
-      fetch "$EN_BASE/small.en-$f.int8.onnx" "$ASSETS/asr/en/$f.onnx"
-  done
-  [[ -f "$ASSETS/asr/en/tokens.txt" ]] || \
-    fetch "$EN_BASE/small.en-tokens.txt" "$ASSETS/asr/en/tokens.txt"
-fi
+# --- 3. English ASR: INTENTIONALLY NOT FETCHED (slice 11, 2026-12-14) -----
+# The English whisper-small.en files have no license stated at their exact
+# download source (re-checked 2026-12-14, revision
+# d9533f69affd85061aee349af7fea5cb2996dbbe; no model card, no LICENSE,
+# cardData null). They must not ship in a public APK until a verifiable
+# license for those exact files exists there, or Jumi ships its own
+# licensed conversion. Do not re-add a download for them here; see
+# THIRD_PARTY_NOTICES.md Appendix 3 (English section) and the slice-11
+# record in docs/DEPENDENCY_LICENSE_INVENTORY.md. The app already
+# tolerates the missing English assets (Bangla fallback in JumiAsr /
+# JumiVoiceInteractionSession) - the same state the lite build used.
 
 # --- 4. KWS wake-word model ------------------------------------------------
 if [[ $VERIFY_ONLY -eq 0 && ! -f "$ASSETS/kws/encoder-epoch-13-avg-2-chunk-16-left-64.int8.onnx" ]]; then

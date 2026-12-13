@@ -21,6 +21,10 @@ import java.io.IOException
  * license texts of the 22 pinned pip packages ARE bundled (slice 7,
  * from the exact pinned wheels, SHA-256 verified against PyPI digests;
  * requests NOTICE included), and the full license texts of the four platform components (CPython 3.11.10 PSF-2.0, Chaquopy plugin 16.0.0 MIT, the AndroidX/Kotlin Apache-2.0 group, sherpa-onnx 1.12.14 Apache-2.0) are bundled in Appendix 2 (slice 8). Slice 9 (Appendix 3) also bundles the Bangla ASR (CC BY-SA 4.0) and KWS zh-en (Apache-2.0) model-asset license texts; the English whisper-small.en asset has no license stated at its exact download source and is an unverified exception that must not ship in a public APK until resolved (limit 4 of the bundled text).
+ * Slice 11 (2026-12-14) enforced that gate in the build: the English
+ * whisper asset is excluded from all CI APK builds by
+ * `scripts/fetch_deps.sh`, so no CI APK ships it until a verifiable
+ * license or an own licensed conversion exists.
  *
  * This is a read-only display screen: no network, no model, no tool calls.
  * It cannot affect the frozen spoken/status/pending_token wire contract.
