@@ -1,24 +1,32 @@
 # Jumi — Dependency & License Inventory
 
-**Scope:** `platform/android-voice/app/src/main/python/jumi_runtime/` at
-`agent/jumi-architecture-15day` (head `81a705d5`).
+**Scope:** `platform/android-voice/app/src/main/python/jumi_runtime/` on
+branch `feat/jumi-beast-architecture` at commit `f4440a0` (slice 3), updated
+in slice 4 on 2026-12-14. Companion file: root `THIRD_PARTY_NOTICES.md`
+(created in slice 4).
 
 ---
 
-## 1. Python runtime dependencies
+## 1. Jumi's own Python code — standard library only (plus one guarded adapter)
 
-**Third-party runtime dependencies: ZERO.**
-
-Every module imports only the Python standard library:
+Jumi's own runtime package (24 modules at `f4440a0`) imports only the Python
+standard library:
 
 ```
-__future__  dataclasses  enum  hashlib  json  re  time  typing  unicodedata
+__future__  collections  dataclasses  enum  hashlib  json  os  re  sqlite3
+threading  time  types  typing  unicodedata
 ```
 
-Verified by scanning every `import` / `from` statement across all 14 modules.
-There is no `requirements.txt` for the runtime because there is nothing to
-install. This is a deliberate constraint: an APK ships the interpreter, and
-every added package is added attack surface plus added megabytes.
+Verified by AST-scanning every `import` / `from` statement across all 24
+modules in slice 4 (2026-12-14). The single exception is the guarded
+`smolagents` import in `jumi_runtime/smolagents_model.py` (§2).
+
+This used to be stated as "**Third-party runtime dependencies: ZERO**" for the
+whole shipped APK. That claim is **no longer true of the APK**: since slice 3
+the APK bundles a Chaquopy pip closure (§2, §4 slice-3 record,
+`THIRD_PARTY_NOTICES.md`). The zero-dependency statement now applies only to
+Jumi's own code as listed above — and the correction is recorded here rather
+than quietly edited away.
 
 ### Standard library modules used, and why
 
@@ -32,32 +40,42 @@ every added package is added attack surface plus added megabytes.
 | `dataclasses` | Frozen records throughout | PSF-2.0 |
 | `enum` | The 11-value status vocabulary | PSF-2.0 |
 | `typing` | Protocol seams | PSF-2.0 |
+| `sqlite3` | Durable memory/vault backends (slice 2) | PSF-2.0 |
+| `os` / `threading` / `collections` / `types` | Host plumbing, safe primitives | PSF-2.0 |
 
 Python itself is distributed under the **Python Software Foundation License
 2.0**, which permits redistribution in binary form provided the license notice
 is retained. Chaquopy bundles CPython into the APK; the PSF notice must appear
-in the app's third-party notices screen.
+in the app's third-party notices screen (§5).
 
 ---
 
-## 2. Optional dependency — smolagents
+## 2. Bundled dependency — smolagents and its pip closure
 
 | Field | Value |
 |---|---|
-| Package | `smolagents` |
+| Package | `smolagents` **1.23.0** (the only version-pinned pip entry) |
 | Used in | `jumi_runtime/smolagents_model.py` only |
-| Import style | **Guarded** — `try/except ImportError`, sets `ToolCallingAgent = None` |
-| Runtime requirement | **No.** `available()` returns `False` and the adapter raises a clear error |
-| License | Apache-2.0 |
-| Notice required | Yes — Apache-2.0 requires the NOTICE file and license text be preserved |
+| Import style | **Guarded** — `try/except`, sets `ToolCallingAgent = None` / `available() == False` |
+| Runtime requirement | **No, in a desktop/test interpreter** — the adapter degrades honestly. **Yes, in the APK** — Chaquopy pip-installs it into the phone build |
+| License | Apache-2.0 (verified in upstream `LICENSE` at tag `v1.23.0` on 2026-12-14; PyPI metadata for 1.23.0 carries no license field) |
+| Notice required | Yes — Apache-2.0 requires the license text and any NOTICE be preserved |
 
 **Constraint enforced in code:** `ToolCallingAgent` only. `CodeAgent` is never
 constructed. The module docstring states this as a permanent founder directive,
 and the import line carries an inline comment to the same effect.
 
-**Why it is optional:** the gate must be testable in isolation. If smolagents
-were a hard dependency, every security test would need it installed, and a
-build without it would fail rather than degrade honestly.
+**Why the import stays guarded:** the gate must be testable in isolation. If
+smolagents were a hard import, every security test would need it installed,
+and a build without it would fail rather than degrade honestly.
+
+**The full pip closure ships with it.** Because Chaquopy uses `--no-deps` (the
+only way to keep the `hf-xet` native wheel out), `build.gradle.kts` lists the
+closure by hand: 7 roots (`smolagents==1.23.0`, `pillow`, `pyyaml`, `rich`,
+`jinja2`, `requests`, `huggingface_hub`) + 15 transitive packages = **22
+`install(...)` entries** at `f4440a0`, each with its verified license in
+`THIRD_PARTY_NOTICES.md`. Only `smolagents` is pinned; the other 21 are
+unpinned (see §6).
 
 ---
 
@@ -65,15 +83,18 @@ build without it would fail rather than degrade honestly.
 
 Declared in `platform/android-voice/app/build.gradle.kts` and
 `build.gradle.kts`. These are the platform's own dependencies, not the
-architecture milestone's additions — **no new Gradle dependency was added by
-this milestone.**
+architecture milestone's additions.
 
 | Dependency | License | Notice |
 |---|---|---|
-| AndroidX Core / AppCompat / Lifecycle | Apache-2.0 | Yes |
-| Kotlin standard library | Apache-2.0 | Yes |
-| Chaquopy (Python-for-Android) | MIT (plugin) + PSF-2.0 (CPython) | Yes — both |
+| AndroidX Core / AppCompat / Material / Lifecycle | Apache-2.0 | Yes |
+| Kotlin standard library + kotlinx-coroutines | Apache-2.0 | Yes |
+| Chaquopy plugin 16.0.0 (Python-for-Android) | MIT (plugin, verified 2026-12-14) + PSF-2.0 (CPython) | Yes — both |
+| sherpa-onnx AAR 1.12.14 (pinned SHA-256, fetched by `scripts/fetch_deps.sh`) | Apache-2.0 (verified in upstream `LICENSE`, 2026-12-14) | Yes |
 | Android SDK / platform APIs | Android SDK License | Yes |
+
+Note: sherpa-onnx was missing from earlier revisions of this table; it is a
+real shipped dependency (wake-word/ASR) and is recorded here from slice 4.
 
 ---
 
@@ -84,7 +105,7 @@ file from any of them is vendored, copied, or linked.
 
 | Source | License (audited) | Code imported? | Notice needed? |
 |---|---|---|---|
-| smolagents | Apache-2.0 | Adapter only, optional | Yes (if shipped) |
+| smolagents | Apache-2.0 | Adapter only (see §2) | Yes (if shipped) |
 | LangGraph | MIT | **No** — pattern reimplemented | No |
 | Hermes Agent | MIT | **No** — pattern reimplemented | No |
 | Agno | MPL-2.0 | **No** | No |
@@ -115,25 +136,59 @@ before any future vendoring. License text + upstream NOTICE for smolagents
 must ship with any public APK (see section 5; the in-app third-party-notices
 screen is still an open item).
 
+**Slice 4 record (2026-12-14):** root `THIRD_PARTY_NOTICES.md` created with
+PyPI-verified license identifiers for all 22 pip `install(...)` entries in
+`build.gradle.kts` (2026-12-14), plus CPython/Chaquopy/AndroidX/Kotlin/
+sherpa-onnx. This inventory's stale scope header, zero-dependencies claim and
+§5/§6 statements were corrected to match slice-3 reality. The in-app notices
+screen is still open (§5); pip versions are still mostly unpinned (§6).
+
 ---
 
 ## 5. Notice obligations for a shipped APK
 
 1. **PSF-2.0** — CPython bundled by Chaquopy. Full license text required.
-2. **Apache-2.0** — AndroidX, Kotlin, and smolagents if bundled. License text
-   plus any upstream `NOTICE` file.
-3. **MIT** — Chaquopy Gradle plugin. License text.
+2. **Apache-2.0** — AndroidX, Kotlin, sherpa-onnx, smolagents/requests/
+   huggingface_hub/packaging if bundled. License text plus any upstream
+   `NOTICE` file.
+3. **MIT / BSD / MPL-2.0** — Chaquopy plugin and the pip closure in
+   `THIRD_PARTY_NOTICES.md`. License text per package.
 4. **Android SDK License** — accepted at build time, not redistributed.
 
-A `THIRD_PARTY_NOTICES` screen is **not yet implemented**. It is required before
-any public release. Recorded as an open item, not as done.
+Since slice 4, the repo root carries `THIRD_PARTY_NOTICES.md` naming every
+bundled component and its verified license identifier. That file alone does
+**not** close this section: a `THIRD_PARTY_NOTICES` **in-app screen is still
+not yet implemented**, and the full license texts must ship inside any public
+APK. Both remain recorded open items, not done. A test
+(`test_beast_slice4.py`) guards that every pip `install(...)` entry in
+`build.gradle.kts` is named in `THIRD_PARTY_NOTICES.md`.
 
 ---
 
 ## 6. Supply-chain posture
 
-- **No transitive Python tree.** Zero packages means zero transitive risk.
-- **No network at runtime.** Nothing fetches a dependency at run time.
-- **No dynamic import.** `skills.py` explicitly refuses code loading; a skill is
+- **There IS a transitive Python tree now.** 22 hand-listed `install(...)`
+  entries (7 roots + 15 transitive) are pip-installed by Chaquopy with
+  `--no-deps`. Earlier revisions of this section claimed "zero packages /
+  zero transitive risk"; that was true before slice 3 and is false of the
+  current APK. Recorded, not hidden.
+- **Count discrepancy (found 2026-12-14):** the comment in `build.gradle.kts`
+  claims "24 packages in the closure, minus hf-xet = 23 below", but only 22
+  `install(...)` entries are actually present at `f4440a0`. The closure was
+  computed from installed metadata at build-authoring time and depends on
+  resolved versions; reconciling the missing/extra entry is open work tied
+  to pinning (next bullet), not silently "fixed" here.
+- **Mostly unpinned versions.** Only `smolagents==1.23.0` is pinned; the other
+  21 pip entries resolve to whatever Chaquopy/pip selects at APK-build time.
+  Pinning every entry to a version verified to ship a cp311 Android wheel is
+  required before a public release.
+- **Deliberate exclusions:** `hf-xet` (11.5 MB native Rust wheel, lazy-imported
+  only) and `numpy` (not imported by smolagents) are kept out by `--no-deps`
+  plus the hand-listed closure.
+- **No network in Jumi's own code.** `providers.py` ships no HTTP client and
+  reads no API key; nothing in Jumi's runtime fetches a dependency at run
+  time. (Bundled libraries such as `requests` are present in the APK only as
+  part of smolagents' import closure; Jumi's code does not call them.)
+- **No `eval`, no `exec`** in Jumi's own modules, and `CodeAgent` is never
+  constructed (§2). `skills.py` explicitly refuses code loading; a skill is
   a declarative record referencing tools that already exist in the allowlist.
-- **No `eval`, no `exec`.** Verified by grep across all modules.

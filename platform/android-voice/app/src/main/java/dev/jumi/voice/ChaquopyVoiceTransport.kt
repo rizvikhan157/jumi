@@ -51,14 +51,22 @@ class ChaquopyVoiceTransport : JumiCoreBridge.VoiceTransport {
 
     /**
      * Slice 2: point the Python bridge at app-private durable storage.
+     * Slice 4: also install the honest on-device LLM slot at startup.
      * Called once from [JumiRuntime.install] with the app context. Best
      * effort by design - on any failure the bridge keeps its RAM-only
      * behaviour and this returns false; it never throws into startup.
+     *
+     * The slot install passes `"jumi-1"` and the future weights path
+     * `filesDir/models/jumi-1.gguf` with NO runner (the Python default):
+     * until a real Jumi-1 runner and weights exist the slot proposes
+     * nothing and the runtime honestly answers "no model configured".
+     * This wiring claims no on-device inference - that still needs the
+     * real runner, the real weights, and a Pixel 6 proof.
      */
     fun configure(context: Context): Boolean {
         val mod = module ?: return false
-        return try {
-            val base = context.filesDir.absolutePath
+        val base = context.filesDir.absolutePath
+        val stored = try {
             val result = mod.callAttr(
                 "configure_storage",
                 "$base/jumi-memory.db",
@@ -73,6 +81,20 @@ class ChaquopyVoiceTransport : JumiCoreBridge.VoiceTransport {
             Log.w(TAG, "persistent storage not configured; staying RAM-only", t)
             false
         }
+        // Slice 4: install the on-device slot before any turn. Best effort,
+        // separately caught so a slot failure can never flip the storage
+        // answer or break startup - the model simply stays unconfigured.
+        try {
+            mod.callAttr(
+                "install_on_device_slot",
+                "jumi-1",
+                "$base/models/jumi-1.gguf",
+            )
+            Log.i(TAG, "on-device LLM slot installed (empty until runner + weights exist)")
+        } catch (t: Throwable) {
+            Log.w(TAG, "on-device slot not installed; model stays unconfigured", t)
+        }
+        return stored
     }
 
     override fun handle(command: String, locked: Boolean): JumiCoreBridge.TransportReply =
