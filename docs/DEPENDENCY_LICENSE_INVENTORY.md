@@ -1,8 +1,8 @@
 # Jumi — Dependency & License Inventory
 
 **Scope:** `platform/android-voice/app/src/main/python/jumi_runtime/` on
-branch `feat/jumi-beast-architecture` at commit `4226f51` (slice 19), updated
-in slice 20 on 2026-12-14. License identifiers were verified at `f4440a0`
+branch `feat/jumi-beast-architecture` at commit `f77629e` (slice 20), updated
+in slice 21 on 2026-12-14. License identifiers were verified at `f4440a0`
 (slice 4); slice 5 added the in-app notices screen on top of `50691f6`;
 slice 6 pinned all 22 pip versions on top of `bda9e05`; slice 7 bundled
 the full license texts of the 22 pinned pip packages on top of `043d0c3`;
@@ -36,7 +36,9 @@ section 4 and `docs/OPEN_SOURCE_REUSE_AUDIT.md`). slice 19 added the
 LiteRT-LM pin-level audit (audit only, no runner/integration) on top of `afb113e`
 (see the slice-19 record in section 4 and `docs/OPEN_SOURCE_REUSE_AUDIT.md`); slice 20 added the
 ONNX Runtime GenAI pin-level audit (audit only, no runner/integration) on top of `4226f51`
-(see the slice-20 record in section 4 and `docs/OPEN_SOURCE_REUSE_AUDIT.md`).
+(see the slice-20 record in section 4 and `docs/OPEN_SOURCE_REUSE_AUDIT.md`); slice 21 added the
+llama.cpp Android-route file-level audit (audit only, no runner/integration) on top of `f77629e`
+(see the slice-21 record in section 4 and `docs/OPEN_SOURCE_REUSE_AUDIT.md`).
 Companion file: root `THIRD_PARTY_NOTICES.md` (created in slice 4).
 
 ---
@@ -862,6 +864,81 @@ assertions in `test_beast_slice13.py`, `test_beast_slice14.py`,
 -> `4226f51` slice 19) for this header move, guards preserved.
 Not a device claim. Guarded by `test_beast_slice20.py`.
 
+**Slice 21 record (2026-12-14):** audit only, on top of `f77629e` —
+file-level audit of the llama.cpp Android route in
+ggml-org/llama.cpp (canonical repo verified via the GitHub API,
+not assumed), closing the route-level-only evidence left by
+slice 16. Fresh HEAD at audit time is
+`261cd49cda06bcecb74380acc9c6565a22fd0a79`
+(2026-12-13T19:20:51Z) — exactly the slice-16 pin, delta none;
+LICENSE re-verified at that pin (blob
+`e7dca554bcb802f98408383a864404e3aa4eacca`, 1078 bytes, MIT);
+the slice-16 release candidate tag `v1.1.1`
+(`731c011799cf4944c5655e333ff055c5b6a29902`) was re-checked and
+still exists, latest release naming at audit time is
+build-number tags (`b13171` seen). Bodies read via raw URLs,
+one file at a time into own temp, deleted after summarizing;
+no clone and no SDK/model/binary download: LICENSE,
+docs/android.md, the example CMakeLists.txt,
+lib/app/root build.gradle.kts, libs.versions.toml,
+gradle.properties, settings.gradle.kts and both manifests
+read in full; AiChat.kt, InferenceEngine.kt,
+InferenceEngineImpl.kt (324 lines), GgufMetadata.kt and
+MainActivity.kt (275 lines) read in full; ai_chat.cpp (565
+lines) read for init/load/prepare/context/sampler/prompt/
+generation/unload paths with benchModel at
+signature/structure level; GgufMetadataReader.kt in full and
+GgufMetadataReaderImpl.kt (590 lines) by structure/key
+sections; in-repo license candidate files at their heads. The
+ggml/llama native core bodies, root/ggml/common CMakeLists,
+model files and other examples/platforms were NOT read.
+Findings: real Android Studio JNI route (AGP 8.13.2, Kotlin
+2.3.0, compileSdk/targetSdk 36, minSdk 33, NDK
+29.0.13113456, CMake 3.31.6); arm64-v8a sets KleidiAI ON and
+OpenMP ON in the example CMakeLists (x86_64 OFF, other ABIs
+FATAL_ERROR), LLAMA_OPENSSL=OFF, GGML_LLAMAFILE=OFF,
+GGML_NATIVE=OFF, GGML_BACKEND_DL=ON and
+GGML_CPU_ALL_VARIANTS=ON with backends loaded from
+nativeLibDir at runtime; a GGUF is loaded by file path
+(llama_model_load_from_file after exists/isFile/canRead
+checks, example copies into filesDir/models/ — the Jumi slot
+location shape); generation parameters exposed are only
+context 8192/batch 512/threads 2-4/temperature 0.3
+(predictLength default 1024 bounds output; no top_k/top_p/
+seed in the bridge read; the bridge's trained-context
+"enforcing" log does not actually clamp); streaming is a
+Kotlin Flow of per-token JNI calls stopping on EOG/stop
+position, cancel is a between-token Kotlin flag with no
+native timeout; tokenizer/chat-template are GGUF-internal at
+bridge level (common_chat_templates_init(g_model, ""), jinja
+off, metadata reader skips tokenizer.chat_template by
+default); no grammar or tool-execution surface exists in the
+bridge read, and no network/telemetry tokens were found in
+the Kotlin/C++/Gradle files read (empty library manifest,
+native core NOT proven). Verdict in
+`docs/OPEN_SOURCE_REUSE_AUDIT.md` slice-21 section:
+**rank 1 confirmed, GO-WITH-CONDITIONS stands, now file-level
+evidenced** — above LiteRT-LM (rank 2, .litertlm-only,
+slice-19 pin `61c2248d536c4f7519490df43dae367baf0c38ef`) and
+ONNX Runtime GenAI (rank 3, ONNX-only, slice-20 pin
+`13c2f68d48ef6df293a54e16dee0622545dbfdd5`); MediaPipe remains
+NO-GO (slice 18), sherpa-onnx remains NO-GO as runner.
+Precise wording: this slice is an audit only; slot still
+honestly empty (loaded=False), loaded now requires the model
+file to be present (slice 17); no runner/weights added; still
+only smolagents 1.23.0 is actually reused as a library in
+Jumi; no candidate is vendored; `THIRD_PARTY_NOTICES.md`
+untouched; slice-11 EN exclusion, slice-14 skills behavior,
+slice-15 verdict and slice-17 loaded semantics unchanged.
+Honest test-maintenance note: the scope-header assertions in
+`test_beast_slice13.py`, `test_beast_slice14.py`,
+`test_beast_slice15.py`, `test_beast_slice16.py`,
+`test_beast_slice17.py`, `test_beast_slice18.py`,
+`test_beast_slice19.py` and `test_beast_slice20.py` were
+minimally bumped (`4226f51` slice 19 -> `f77629e` slice 20)
+for this header move, guards preserved. Not a device claim.
+Guarded by `test_beast_slice21.py`.
+
 
 ---
 
@@ -1006,6 +1083,20 @@ slice-17 loaded semantics, the frozen wire, the slice-11 EN
 exclusion and the notices SHA-256 are unchanged, and that no ONNX
 Runtime GenAI dependency or token entered the Gradle, fetch,
 workflow or runtime surfaces and no model/runner binary is tracked.
+Since slice 21,
+`test_beast_slice21.py` additionally checks that this audit-only slice
+deepened the llama.cpp Android route at pin
+`261cd49cda06bcecb74380acc9c6565a22fd0a79` (exactly the slice-16 pin,
+MIT, arm64-v8a KleidiAI/OpenMP CMake route, GGUF path loading,
+temperature-only exposed sampler, between-token cancel with no
+native timeout, GGUF-internal template evidence, rank-1
+GO-WITH-CONDITIONS confirmed at file level) without integrating
+or downloading anything, that slice-17 loaded semantics, the
+frozen wire, the slice-11 EN exclusion and the notices SHA-256
+are unchanged, and that no llama.cpp dependency or token
+(GGML_/KLEIDIAI/ai_chat/InferenceEngine) entered the Gradle,
+fetch, workflow or runtime surfaces and no model/runner binary
+is tracked.
 
 ---
 
