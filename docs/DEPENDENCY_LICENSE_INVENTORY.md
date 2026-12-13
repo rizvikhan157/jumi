@@ -1,8 +1,8 @@
 # Jumi — Dependency & License Inventory
 
 **Scope:** `platform/android-voice/app/src/main/python/jumi_runtime/` on
-branch `feat/jumi-beast-architecture` at commit `afb113e` (slice 18), updated
-in slice 19 on 2026-12-14. License identifiers were verified at `f4440a0`
+branch `feat/jumi-beast-architecture` at commit `4226f51` (slice 19), updated
+in slice 20 on 2026-12-14. License identifiers were verified at `f4440a0`
 (slice 4); slice 5 added the in-app notices screen on top of `50691f6`;
 slice 6 pinned all 22 pip versions on top of `bda9e05`; slice 7 bundled
 the full license texts of the 22 pinned pip packages on top of `043d0c3`;
@@ -34,7 +34,9 @@ MediaPipe LlmInference pin-level audit (audit only, no
 runner/integration) on top of `15ff92d` (see the slice-18 record in
 section 4 and `docs/OPEN_SOURCE_REUSE_AUDIT.md`). slice 19 added the
 LiteRT-LM pin-level audit (audit only, no runner/integration) on top of `afb113e`
-(see the slice-19 record in section 4 and `docs/OPEN_SOURCE_REUSE_AUDIT.md`).
+(see the slice-19 record in section 4 and `docs/OPEN_SOURCE_REUSE_AUDIT.md`); slice 20 added the
+ONNX Runtime GenAI pin-level audit (audit only, no runner/integration) on top of `4226f51`
+(see the slice-20 record in section 4 and `docs/OPEN_SOURCE_REUSE_AUDIT.md`).
 Companion file: root `THIRD_PARTY_NOTICES.md` (created in slice 4).
 
 ---
@@ -793,6 +795,74 @@ bumped (`15ff92d` slice 17 -> `afb113e` slice 18) for this header
 move, guards preserved. Not a device claim. Guarded by
 `test_beast_slice19.py`.
 
+**Slice 20 record (2026-12-14):** audit only, on top of `4226f51` —
+pin-level audit of ONNX Runtime GenAI in microsoft/onnxruntime-genai
+(canonical repo verified via the GitHub API, not assumed). Fresh
+HEAD at audit time is `13c2f68d48ef6df293a54e16dee0622545dbfdd5`
+(2026-12-13T06:08:22Z) — exactly the slice-16 pin, delta none;
+LICENSE re-verified at that pin (blob
+`9e841e7a26e4eb057b24511e7b92d42b257a80e5`, 1141 bytes, SPDX MIT);
+VERSION_INFO at the pin is `0.20.0-dev`. Bodies read via raw URLs,
+one file at a time into own temp, deleted after summarizing; no
+clone and no SDK/model/AAR download: Model.java, Config.java,
+GeneratorParams.java, SimpleGenAI.java, TelemetryInitializer.java,
+both AndroidManifest.xml files, AndroidBuild.md,
+build-android.gradle, the test-android build.gradle,
+src/java/README.md and the telemetry bridge read in full;
+Generator.java, Tokenizer.java and GenAI.java by public-API/
+signature grep plus the init/telemetry sections; GenerationTest
+and GeneratorParamsTest read; build_aar_package.py telemetry/ABI
+sections; two genai_config.json test configs read; the native
+C++/JNI runtime bodies, model files, the onnxruntime-android AAR
+and any published GenAI AAR binary were NOT read. Findings: real
+Android Java API over a caller-owned token loop
+(new Model(folderPath) / new Config(directory),
+SimpleGenAI.generate returning a String, Tokenizer encode/decode/
+applyChatTemplate); GeneratorParams.setSearchOption is
+stringly-typed with test-evidenced max_length/batch_size/
+early_stopping bounds, and no cancel/abort/timeout API exists in
+the Java layer read (zero grep hits); no grammar or tool-execution
+API in the Java bodies read (getBotTokenId/getEotTokenId expose
+tool-call token ids as data only). The model unit is an ONNX
+directory (genai_config.json naming the decoder .onnx graph, plus
+tokenizer.json/tokenizer_config.json in-directory), not a single
+GGUF file — adopting it replaces the slot contract and needs a
+Jumi-owned ONNX conversion that does not exist. Packaging is a
+self-built AAR (build_aar_package.py, arm64-v8a default) with the
+pinned com.microsoft.onnxruntime:onnxruntime-android AAR as
+--ort_home and three native libraries loaded via
+System.loadLibrary (onnxruntime, onnxruntime-genai,
+onnxruntime-genai-jni); no published Maven coordinate evidenced
+in-repo, and the upstream test app's latest.release is floating.
+Telemetry condition now code-evidenced: the telemetry build-off
+switch is --no_telemetry in build_aar_package.py /
+telemetryJavaSrcDir unset in build-android.gradle (no
+TelemetryInitializer provider, no INTERNET/ACCESS_NETWORK_STATE
+in the merged manifest), plus runtime GenAI.setTelemetry(false);
+native default state NOT proven (native not read). Verdict in
+`docs/OPEN_SOURCE_REUSE_AUDIT.md` slice-20 section:
+**GO-WITH-CONDITIONS confirmed for the ONNX-artifact-only track,
+demoted to overall rank 3** — below llama.cpp (still rank 1,
+GO-WITH-CONDITIONS for a later explicit slice only, pin
+`261cd49cda06bcecb74380acc9c6565a22fd0a79`) and LiteRT-LM (rank 2,
+.litertlm-only, slice-19 pin
+`61c2248d536c4f7519490df43dae367baf0c38ef`); MediaPipe remains
+NO-GO (slice 18), sherpa-onnx remains NO-GO as runner. Precise
+wording: this slice is an audit only; slot still honestly empty
+(loaded=False), loaded now requires the model file to be present
+(slice 17); no runner/weights added; still only smolagents 1.23.0
+is actually reused as a library in Jumi; no candidate is vendored;
+`THIRD_PARTY_NOTICES.md` untouched; slice-11 EN exclusion, slice-14
+skills behavior, slice-15 verdict and slice-17 loaded semantics
+unchanged. Honest test-maintenance note: the scope-header
+assertions in `test_beast_slice13.py`, `test_beast_slice14.py`,
+`test_beast_slice15.py`, `test_beast_slice16.py`,
+`test_beast_slice17.py`, `test_beast_slice18.py` and
+`test_beast_slice19.py` were minimally bumped (`afb113e` slice 18
+-> `4226f51` slice 19) for this header move, guards preserved.
+Not a device claim. Guarded by `test_beast_slice20.py`.
+
+
 ---
 
 ## 5. Notice obligations for a shipped APK
@@ -923,6 +993,19 @@ the notices SHA-256 are unchanged, and that no LiteRT-LM/MediaPipe
 dependency or token (litertlm/litertlm_jni/.litertlm) entered the
 Gradle, fetch, workflow or runtime surfaces and no model/runner
 binary is tracked.
+Since slice 20,
+`test_beast_slice20.py` additionally checks that this audit-only slice
+closed the ONNX Runtime GenAI metadata-level candidate at pin
+`13c2f68d48ef6df293a54e16dee0622545dbfdd5` (exactly the slice-16 pin,
+MIT, ONNX model-directory format with genai_config.json, evidenced
+telemetry-off build plus GenAI.setTelemetry(false), no cancel/timeout
+API in the Java layer, GO-WITH-CONDITIONS confirmed for the
+ONNX-only track and demoted to rank 3 below llama.cpp rank 1 /
+LiteRT-LM rank 2) without integrating or downloading anything, that
+slice-17 loaded semantics, the frozen wire, the slice-11 EN
+exclusion and the notices SHA-256 are unchanged, and that no ONNX
+Runtime GenAI dependency or token entered the Gradle, fetch,
+workflow or runtime surfaces and no model/runner binary is tracked.
 
 ---
 

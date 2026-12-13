@@ -1834,3 +1834,247 @@ configuration, the frozen wire and slice-17 loaded semantics are
 unchanged, and the slice-11 English exclusion and
 `THIRD_PARTY_NOTICES.md` are untouched. Guarded by
 `test_beast_slice19.py`.
+
+## Slice 20 — ONNX Runtime GenAI pin-level audit (2026-12-14)
+
+Audit only. This slice closes slice 16's remaining loose end (ONNX
+Runtime GenAI was ranked there on metadata + build-doc evidence
+only, with its Java API bodies unread and its telemetry condition
+unverified in code). Precise wording: no candidate is vendored or
+integrated, no SDK, model or AAR was downloaded, the shipped Jumi
+slot is still honestly empty (loaded=False), loaded now requires
+the model file to be present (slice 17), and still only
+smolagents 1.23.0 is actually reused as a library in Jumi. Not a
+device claim.
+
+### Pin and license (re-verified 2026-12-14)
+
+Canonical repo microsoft/onnxruntime-genai verified via the
+GitHub API (full_name `microsoft/onnxruntime-genai`, default
+branch `main`, SPDX MIT, pushed_at 2026-12-13T19:30:44Z) — not
+assumed. Fresh HEAD at audit time is
+`13c2f68d48ef6df293a54e16dee0622545dbfdd5`
+(2026-12-13T06:08:22Z, "Add OgaLoadImagesFromPixels for decoded
+image input (#3022)"), which is exactly the slice-16 pin:
+delta from slice 16 is none. LICENSE re-verified at that pin:
+blob `9e841e7a26e4eb057b24511e7b92d42b257a80e5`, 1141 bytes,
+SPDX MIT, Copyright Microsoft Corporation. `VERSION_INFO` at the
+pin reads `0.20.0-dev` (a development HEAD, not a release tag);
+the latest release at audit time is `v0.20.0` (2026-11-14).
+
+### What was read (sampling honesty)
+
+The recursive tree at the pin was streamed (1968 paths). Read in
+full: Model.java (55 lines), Config.java (102),
+GeneratorParams.java (196), SimpleGenAI.java (131),
+TelemetryInitializer.java (71, the Android source set), both
+manifests (src/main/AndroidManifest.xml and
+src/main/android/AndroidManifest.xml), src/java/AndroidBuild.md
+(63), src/java/build-android.gradle, the test-android app
+build.gradle, src/java/README.md, the 13-line
+cmake/telemetry/android_telemetry_bridge.cpp, GenerationTest.java
+(165), GeneratorParamsTest.java (36), the empty test MainActivity
+(10), and two genai_config.json files (the tiny-random-gpt2-fp32
+test config in full, the nemotron-parse config head). Public API
+plus signature greps: Generator.java (331 lines; thin JNI wrappers
+around the native loop), Tokenizer.java (334; public
+signatures), GenAI.java (302; init/telemetry/loadLibrary sections
+plus signature grep), build.gradle (desktop JAR; dependency grep),
+tools/ci_build/github/android/build_aar_package.py (267;
+telemetry/ABI sections), TestUtils.java (path grep). Not read:
+the native C++ runtime and every JNI .cpp body
+(src/java/src/main/native/*, src/engine/*), any model file or
+weights, the onnxruntime-android AAR, any published GenAI AAR
+binary, the bodies of MultiModalProcessor/Images/Audios/
+Adapters/Tensor beyond their path listing, the androidTest
+SimpleTest.kt body, and the C#/Python APIs. No clone; small text
+files fetched one at a time via raw URLs into own temp, deleted
+after summarizing. Nothing else downloaded.
+
+### API surface at the pin
+
+- **Model/Config loading.** `new Model(String modelPath)` or
+  `new Model(Config)`; `new Config(String modelPath)` takes a
+  configuration directory, then clearProviders(),
+  appendProvider(providerName) (insertion order = execution order),
+  setProviderOption(name, key, value), and overlay(json) to layer
+  JSON over the config file. SimpleGenAI's javadoc states the
+  model path "should also contain the GenAI configuration files".
+- **Generation.** Generator is an Iterator over token ids: the
+  caller loops `while (!generator.isDone())` calling
+  generateNextToken() (the Iterator's next() does exactly that),
+  after setInputs(NamedTensors), appendTokens(int[]) or
+  appendTokenSequences(Sequences). getSequence(index) returns the
+  id array; tokenCount(), rewindTo(length),
+  getLastTokenInSequence and getOutput("logits") also exist.
+  SimpleGenAI wraps this for the common case:
+  SimpleGenAI(modelPath) builds Model+Tokenizer,
+  createGeneratorParams(), then generate(params, prompt, listener)
+  returns the decoded String; the optional Consumer listener is
+  called sequentially inside the token loop and generation blocks
+  until listener.accept returns. This is a text-in/text-out shape
+  a Kotlin wrapper could place behind the bridge — with one gap:
+  see cancellation below.
+- **Bounds.** GeneratorParams.setSearchOption(String, double or
+  boolean) is stringly-typed: test-evidenced options are
+  "max_length" (bounding the total sequence, used as 10/20/200 in
+  the tests), "batch_size" and "early_stopping" (read back true
+  by default in GenerationTest), plus speculative-decoding
+  options ("max_draft_tokens", "min_adaptive_k"). An unknown
+  option name throws GenAIException (GeneratorParamsTest).
+- **Cancellation/timeout.** None evidenced in the Java layer
+  read: a grep for cancel/abort/timeout/interrupt/Executor/thread
+  across the fetched Java API and tests returns zero hits. The
+  caller owns the loop, so work can stop between tokens by
+  abandoning the loop and closing the Generator, but interrupting
+  an in-flight blocking generateNextToken() call is not evidenced
+  anywhere read; wall-clock timeout would need a worker-thread
+  design whose abandonment semantics are unproven.
+- **Tokenizer.** Tokenizer(Model), Tokenizer(Config) or
+  Tokenizer(String modelPath): encode/encodeBatch, decode/
+  decodeBatch, createStream(), applyChatTemplate(...),
+  updateOptions(Map), toTokenId, and bos/pad/eos id getters.
+  getBotTokenId()/getEotTokenId() return the beginning/end of
+  tool-call token ids, or -1 when the model defines none; they
+  are the only tool-related tokens in the Java API read. No
+  grammar or tool-execution API appears in the Java bodies read
+  (the grammar-for-tool-calling surface slice 16 saw was in the
+  README/Python surface, not evidenced here); under Jumi such a
+  surface stays entirely unwired and any BOT/EOT-framed output
+  is just text data for the gates, never executed in-library.
+
+### Model format, tokenizer, chat template
+
+The unit is a model directory, not a single file: 56
+genai_config.json paths exist in the tree. The tiny-random-gpt2
+test config shows the shape — model.type, bos/eos/pad ids,
+vocab_size, context_length, and a decoder block naming its graph
+file ("filename": "past.onnx") with input/output tensor names.
+That test directory carries past.onnx, tokenizer.json,
+tokenizer_config.json and vocab.json side by side, so tokenizer
+files ride in the model directory and Tokenizer(Model) loads them
+(the native loader body was not read). Chat templating is
+Tokenizer.applyChatTemplate in the API (the tests apply a phi-2
+template via a test helper). The root README's example model is
+microsoft/Phi-3-mini-4k-instruct-onnx downloaded from Hugging
+Face as an ONNX directory (cpu-int4 variant) — per-model licenses
+ride with such artifacts and were not audited; nothing was
+downloaded. No Jumi-1 ONNX directory exists; producing one is a
+Jumi-owned conversion slice, with support for any brand-new
+Jumi-1 architecture not evidenced by the test-model list.
+
+### Packaging route evidenced in-repo
+
+There is no published-Maven-AAR route evidenced in the bodies
+read (unlike LiteRT-LM, slice 19): the Android route is building
+the AAR yourself. AndroidBuild.md requires the Android SDK/NDK
+plus the onnxruntime-android AAR from Maven
+(com.microsoft.onnxruntime:onnxruntime-android), unzipped as
+--ort_home (its jni/ + headers/ folders), then build.sh with
+--build_java --android --android_abi arm64-v8a for a device; or
+tools/ci_build/github/android/build_aar_package.py, whose default
+ABIs are arm64-v8a and x86_64, producing the AAR under aar_out.
+build-android.gradle is an Android-library Gradle build
+(group com.microsoft.onnxruntime, namespace
+ai.onnxruntime.genai, maven-publish POM naming MIT).
+GenAI.init() loads three native libraries on Android via
+System.loadLibrary: onnxruntime, onnxruntime-genai and
+onnxruntime-genai-jni. The upstream test app wires a locally
+built file AAR (implementation(name: "onnxruntime-genai",
+ext: "aar")) plus onnxruntime-android:latest.release — floating;
+a Jumi slice must pin exact versions of both AARs and of the
+build settings, and re-check sherpa-onnx AAR coexistence (three
+GenAI-stack .so files, not one) by build, with the APK delta
+measured against the lite baseline. Min/target SDK come from
+build-script properties, not fixed in the library build read.
+
+### Telemetry: the slice-16 condition, now evidenced in code
+
+Slice 16 flagged this runner for requiring a telemetry-off
+build; at the pin that switch is concretely evidenced at three
+levels. (1) Build time: build-android.gradle enables telemetry
+only when telemetryJavaSrcDir and telemetryResourceDir are set
+together (otherwise a GradleException); only then does it add
+the Android source set (TelemetryInitializer), swap in
+src/main/android/AndroidManifest.xml, add the telemetry
+resources/proguard rules and a compileOnly androidx.annotation
+dependency. Without them the library manifest is the empty
+src/main/AndroidManifest.xml. build_aar_package.py mirrors this:
+telemetry is on by default and --no_telemetry in the build
+params turns it off (with a hard error if dirs are missing while
+enabled). (2) Manifest/permissions: the telemetry variant
+manifest declares android.permission.INTERNET and
+android.permission.ACCESS_NETWORK_STATE — AndroidBuild.md states
+manifest merging adds these to the consuming app and that they
+are required for the bundled 1DS transport — plus the
+TelemetryInitializer ContentProvider
+(authorities ${applicationId}.onnxruntime_genai_telemetry_initializer,
+exported=false, initOrder 100). TelemetryInitializer.onCreate
+loads the "mat" native library and constructs
+com.microsoft.applications.events.HttpClient; the 13-line bridge
+(android_telemetry_bridge.cpp) reports readiness only when that
+1DS HttpClient instance exists. (3) Runtime: the Java API exposes
+GenAI.setTelemetry(boolean) -> setTelemetryNative. Honest limit:
+the native bodies were not read, so the native default state and
+any native-side sending inside a telemetry-enabled build are NOT
+proven here. For Jumi the condition is therefore belt and braces:
+build the AAR with --no_telemetry (no provider, no INTERNET
+permissions in the merged manifest — verifiable in CI output) and
+call GenAI.setTelemetry(false) at startup.
+
+### Gate compatibility vs the Jumi slot contract
+
+| Jumi slot need | ONNX Runtime GenAI at pin |
+| --- | --- |
+| text-only runner -> answer-only Proposal | possible via SimpleGenAI.generate(...) returning a String, or Generator loop + Tokenizer.decode(getSequence(0)); search option "max_length" bounds output; BOT/EOT ids are data only, no tool execution in the Java API read |
+| typed plan -> allowlisted permission -> execution -> verification -> JSONL log | downstream and mandatory; nothing in the Java API read executes model-named tools (grammar/tool surface, if used from other bindings, stays unwired) |
+| cancellation / bounds | max_length + early_stopping bound the work and the caller loop can abandon between tokens; NO cancel/abort/timeout API in the Java layer read (weaker than LiteRT-LM's cancelProcess) |
+| model artifact | an ONNX model directory (genai_config.json + decoder .onnx graph(s) + tokenizer.json/tokenizer_config.json) vs the GGUF-shaped slot (filesDir/models/jumi-1.gguf, manifest model_id/path/quant/backend) — adopting means a Jumi-owned ONNX conversion + manifest expansion in a later slice; Q4_K_M labels do not map directly |
+| packaging | self-built AAR (build_aar_package.py, arm64-v8a) + pinned onnxruntime-android AAR as --ort_home; three native libs via System.loadLibrary (onnxruntime, onnxruntime-genai, onnxruntime-genai-jni); no published Maven coordinate evidenced in-repo; sherpa-AAR coexistence and APK delta unmeasured |
+| telemetry / network | telemetry-off build evidenced (--no_telemetry: no TelemetryInitializer provider, no INTERNET/ACCESS_NETWORK_STATE) plus runtime GenAI.setTelemetry(false); native default not proven (native not read) |
+| backends | Config.appendProvider takes string EP names in insertion order vs Jumi BACKENDS labels (NNAPI/CoreML/DirectML/CPU) — mapping undefined until an integration slice proves the on-device EP list |
+
+### Verdict: GO-WITH-CONDITIONS confirmed for the ONNX-only track, demoted to rank 3 overall
+
+Relative to the current ranks — llama.cpp rank 1 GO-WITH-CONDITIONS
+(pin `261cd49cda06bcecb74380acc9c6565a22fd0a79`), LiteRT-LM rank 2
+GO-WITH-CONDITIONS for a .litertlm artifact only (slice-19 pin
+`61c2248d536c4f7519490df43dae367baf0c38ef`), MediaPipe NO-GO
+(slice 18), sherpa-onnx NO-GO as runner — ONNX Runtime GenAI is
+**confirmed GO-WITH-CONDITIONS as an ONNX-artifact-only track but
+demoted to overall rank 3**, resolving slice 16/19's ambiguous
+dual "rank 2". Its Java API is real and gate-shaped (no
+in-library tool execution found in the bodies read, a text-out
+SimpleGenAI.generate, test-evidenced max_length bounds), and the
+telemetry-off condition is now build-evidenced rather than
+asserted. It ranks below LiteRT-LM because it has no
+cancel/timeout API in the Java layer read (LiteRT-LM has
+cancelProcess) and no published Maven AAR route evidenced
+in-repo (LiteRT-LM documents one) — its route is building the
+AAR with --ort_home. Conditions for any later explicit
+integration slice (all required): (1) Pixel proof first,
+unchanged gate; (2) a real Jumi-1 ONNX directory from Jumi-owned
+conversion with genai_config.json and tokenizer files recorded
+(SHA-256/size/license) and evidenced support for Jumi-1's
+architecture; (3) exact pins for the GenAI pin/release, the
+self-built AAR settings and onnxruntime-android (never
+latest.release), built with --no_telemetry, merged-manifest
+output checked for zero INTERNET/provider, plus
+GenAI.setTelemetry(false) at startup; (4) no grammar/tool
+surface wired, BOT/EOT-treated output as text only through Jumi
+gates; (5) "max_length" set explicitly with early_stopping
+stated, and a timeout design proven (worker abandonment of a
+blocking generateNextToken is currently unevidenced — if it
+cannot be proven then, that is a no-go at that point);
+(6) backend/provider mapping and manifest expansion (model
+directory, not a single .gguf path) defined in that slice;
+(7) THIRD_PARTY_NOTICES Appendix gains the MIT text plus the
+onnxruntime-android and any actually-shipped subtree licenses
+(their texts were not read here), and CI measures the APK delta
+against the lite baseline; (8) sherpa ASR/KWS coexistence proven
+by build + tests + Pixel. Nothing here changes the build: no
+ONNX Runtime GenAI dependency, native library or model asset
+entered the Gradle, fetch or workflow configuration, the frozen
+wire and slice-17 loaded semantics are unchanged, and the
+slice-11 English exclusion and `THIRD_PARTY_NOTICES.md` are
+untouched. Guarded by `test_beast_slice20.py`.
