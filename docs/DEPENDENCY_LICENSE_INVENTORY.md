@@ -1,13 +1,15 @@
 # Jumi — Dependency & License Inventory
 
 **Scope:** `platform/android-voice/app/src/main/python/jumi_runtime/` on
-branch `feat/jumi-beast-architecture` at commit `ef586ee` (slice 7), updated
-in slice 8 on 2026-12-14. License identifiers were verified at `f4440a0`
+branch `feat/jumi-beast-architecture` at commit `9f2211b` (slice 8), updated
+in slice 9 on 2026-12-14. License identifiers were verified at `f4440a0`
 (slice 4); slice 5 added the in-app notices screen on top of `50691f6`;
 slice 6 pinned all 22 pip versions on top of `bda9e05`; slice 7 bundled
 the full license texts of the 22 pinned pip packages on top of `043d0c3`;
 slice 8 bundled the full license texts of the four platform components on
-top of `ef586ee` (see the slice-8 record in section 4 and section 5).
+top of `ef586ee`; slice 9 added the ASR/KWS model-asset license record
+(Appendix 3 to the notices) on top of `9f2211b` (see the slice-9 record
+in section 4 and section 5).
 Companion file: root `THIRD_PARTY_NOTICES.md` (created in slice 4).
 
 ---
@@ -259,6 +261,58 @@ component needed an exception.
   bundled in this slice, and the AAR was not downloaded for it.
 Guarded by `test_beast_slice8.py`.
 
+
+**Slice 9 record (2026-12-14):** ASR/KWS model-asset license record for
+the model groups fetched by `platform/android-voice/scripts/fetch_deps.sh`
+sections 2-4 (Appendix 3 to `THIRD_PARTY_NOTICES.md`). Verified APK
+inclusion status: both CI APK jobs (debug and lite) run
+`fetch_deps.sh`, so the full debug APK contains Bangla + English + KWS
+assets under `app/src/main/assets/`; the lite job deletes `asr/en`
+after fetching, so the lite APK contains Bangla + KWS only. No model
+file is tracked in git and none was downloaded or committed in this
+slice; fetched content is pinned by `ASSET_SHA256SUMS.txt`.
+
+- **Bangla ASR** (`SayedShaun/bangla-zipformer-onnx`, base
+  `https://huggingface.co/SayedShaun/bangla-zipformer-onnx/resolve/main`,
+  files `int8/encoder.onnx` / `int8/decoder.onnx` / `int8/joiner.onnx` /
+  `tokens.txt` -> `assets/asr/bn/`; script revision unpinned `main`,
+  revision at verification `d3698b7410692c27d99592235fca2bfa824d0940`):
+  **CC-BY-SA-4.0** - full `LICENSE` text from that repo at `main`
+  bundled in Appendix 3 (20138 bytes, SHA-256
+  `28a9529c7d0bb4dc51f4bf5c116a3d16ef247a052f7591466768ddf563fd1cf5`).
+- **English ASR** (`csukuangfj/sherpa-onnx-whisper-small.en`, base
+  `https://huggingface.co/csukuangfj/sherpa-onnx-whisper-small.en/resolve/main`,
+  files `small.en-encoder.int8.onnx` / `small.en-decoder.int8.onnx` /
+  `small.en-tokens.txt` -> `assets/asr/en/`; script revision unpinned
+  `main`, revision at verification
+  `d9533f69affd85061aee349af7fea5cb2996dbbe`): **unverified - explicit
+  exception.** At that exact source (checked 2026-12-14) the repo has
+  no model card (`README.md` 404), no `LICENSE` sibling, null
+  `cardData` and no license tag, and the sherpa-onnx export docs that
+  list the repo as its Whisper small.en conversion state no license
+  for the model files. No license text is bundled for this asset and
+  no license is assumed from the sherpa-onnx code or the original
+  Whisper project. It must not ship in a public APK until its license
+  is resolved at its exact source.
+- **KWS wake-word** (`sherpa-onnx-kws-zipformer-zh-en-3M-2025-12-20`,
+  tarball
+  `https://github.com/k2-fsa/sherpa-onnx/releases/download/kws-models/sherpa-onnx-kws-zipformer-zh-en-3M-2025-12-20.tar.bz2`,
+  tarball SHA-256
+  `68447f4fbc67e70eee3a93961f36e81e98f47aef73ce7e7ca00885c6cd3616a6`
+  per sherpa-onnx issue #3802 matching GitHub's digest; files
+  `decoder-epoch-13-avg-2-chunk-16-left-64.onnx` /
+  `encoder-epoch-13-avg-2-chunk-16-left-64.int8.onnx` /
+  `joiner-epoch-13-avg-2-chunk-16-left-64.int8.onnx` / `tokens.txt`
+  -> `assets/kws/`): **Apache-2.0** - upstream ModelScope repo
+  `pkufool/icefall-kws-zipformer-zh-en-3M-2025-12-20` license field is
+  "Apache License 2.0" (API checked 2026-12-14), author pkufool
+  confirmed the update in issue #3802 (2026-10-08), and maintainer
+  csukuangfj confirmed Apache-2.0 for both KWS models (2026-10-26) and
+  that it covers the whole model directory including `tokens.txt`
+  (2026-12-13). Full canonical Apache-2.0 text bundled in Appendix 3
+  (identical file to the Appendix 2 sherpa-onnx text, SHA-256
+  `cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30`).
+
 ---
 
 ## 5. Notice obligations for a shipped APK
@@ -283,9 +337,15 @@ bundled in the APK (appendix to `THIRD_PARTY_NOTICES.md`, collected
 PyPI digests; see the section 4 slice-7 record), including the one
 wheel-shipped `NOTICE` file (`requests`); and since slice 8, the full license texts of the four platform components are bundled too
 (Appendix 2 to `THIRD_PARTY_NOTICES.md`; see the section 4 slice-8
-record). What remains open is only the ASR/KWS model-asset notices for
-assets fetched by `scripts/fetch_deps.sh` (not committed), which must
-be added before shipping an APK that contains them. Tests guard both
+record). since slice 9, the ASR/KWS model-asset record is in Appendix 3:
+the Bangla ASR (CC-BY-SA-4.0) and KWS zh-en (Apache-2.0) license texts
+are bundled, and the assets themselves are fetched at build time by
+`scripts/fetch_deps.sh` (full debug APK: Bangla + English + KWS; lite
+APK: Bangla + KWS only, English removed after fetching - see the
+section 4 slice-9 record). The one open gate is the English
+whisper-small.en asset, recorded as an unverified exception: it must
+not ship in a public APK until its license is resolved at its exact
+download source. Tests guard both
 halves: `test_beast_slice4.py` checks every pip `install(...)` entry in
 `build.gradle.kts` is named in `THIRD_PARTY_NOTICES.md`,
 `test_beast_slice5.py` checks the bundled copy is identical and the
@@ -296,7 +356,14 @@ version and the build comment count is true,
 section in the bundled notices (or a recorded exception - currently
 none), and `test_beast_slice8.py` checks every platform component has
 a full-text section in Appendix 2 (or a recorded exception - currently
-none) and that the wording matches slice-8 reality.
+none) and that the wording matches slice-8 reality, and
+`test_beast_slice9.py` checks every ASR/KWS asset in
+`scripts/fetch_deps.sh` is enumerated with its exact source,
+destination and license identifier or explicit exception, that no
+model file is tracked in git, that notices/inventory wording matches
+the verified APK inclusion status with no bundled claim for the
+English exception, and that the frozen wire and empty slot are
+unchanged.
 
 ---
 
@@ -323,8 +390,9 @@ none) and that the wording matches slice-8 reality.
   the other 21 resolved at APK-build time. Slice 7 collected each pinned wheel's full license text/`NOTICE`
   into the APK (§5); slice 8 bundled the platform-component texts
   (CPython PSF-2.0, Chaquopy plugin, AndroidX/Kotlin, sherpa-onnx) in
-  Appendix 2. The only remaining notice step before a public release
-  is the ASR/KWS model-asset notices (§5).
+  Appendix 2. Slice 9 added the ASR/KWS asset record (Appendix 3, §5): Bangla and
+  KWS texts bundled; the English whisper-small.en license remains the
+  one open gate before a public release containing that asset.
 - **Deliberate exclusions:** `hf-xet` (11.5 MB native Rust wheel, lazy-imported
   only) and `numpy` (not imported by smolagents) are kept out by `--no-deps`
   plus the hand-listed closure.

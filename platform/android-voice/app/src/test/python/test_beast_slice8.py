@@ -118,6 +118,7 @@ def _platform_sections(notices: str):
     region = _region(
         notices,
         "## Appendix 2 - full license texts for platform components (slice 8)",
+        "## Appendix 3 - ASR/KWS model-asset license record (slice 9)",
     )
     return _sections(region)
 
