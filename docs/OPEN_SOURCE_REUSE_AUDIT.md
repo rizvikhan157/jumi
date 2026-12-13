@@ -3480,3 +3480,243 @@ no candidate tarball, SDK or model was downloaded. Guarded
 by `test_beast_slice24.py`. Not a device claim: no Pixel
 install/screenshot/log exists for any of this; phone
 operation remains unproven until Rizvi's Pixel step.
+
+## Slice 25 — AUDIT-ONLY sherpa-onnx + llama.cpp coexistence in one Android APK (2026-12-14)
+
+Audit only. No candidate is vendored or integrated, nothing was
+downloaded beyond small texts, neither candidate was built, and no APK
+was built locally in this slice. sherpa-onnx is already Jumi's ASR/KWS
+runtime via `fetch_deps.sh` (the pinned AAR) — this slice did not newly
+integrate sherpa-onnx, and it did not integrate llama.cpp. The shipped
+slot is still honestly empty (loaded=False;
+`filesDir/models/jumi-1.gguf`, Kotlin installs no runner), and still
+only smolagents 1.23.0 is actually reused as a library. Not a device claim.
+
+### Question and governing condition
+
+Slice 21 condition (8) requires sherpa ASR/KWS coexistence proven by
+build + tests + Pixel in the later integration slice. This audit-only
+slice prepares that proof by evidencing, at the pins already
+established, whether the two native stacks can sit in one APK and what
+the later build must check. Coexistence is NOT proven by this slice:
+every question below is answered only as far as the named files
+evidence it, with an explicit unproven list. Rankings unchanged:
+llama.cpp remains rank 1 GO-WITH-CONDITIONS, LiteRT-LM rank 2
+.litertlm-only (`61c2248d536c4f7519490df43dae367baf0c38ef`), ORT GenAI
+rank 3 ONNX-only (`13c2f68d48ef6df293a54e16dee0622545dbfdd5`),
+MediaPipe and sherpa-onnx-as-runner NO-GO (sherpa-onnx remains the
+ASR/KWS stack, not a runner).
+
+### Fresh pin re-verification (this slice)
+
+- sherpa-onnx: tag `v1.12.14` still resolves to commit
+  `26aa2fa93210376a89de3a65a1a4dd320c37f5e9` (2025-09-18T07:09:10Z) —
+  delta none against the pin Jumi already ships; LICENSE at the pin is
+  Apache-2.0, blob `d645695673349e3947e8e5ae42332d0ac3164cd7`, 11358
+  bytes. (Repo HEAD has moved past the tag; the tag/commit is the pin,
+  exactly as `fetch_deps.sh` pins the 1.12.14 AAR by SHA-256.)
+- llama.cpp: pin `261cd49cda06bcecb74380acc9c6565a22fd0a79`
+  (2026-12-13T19:20:51Z) still exists unchanged, LICENSE MIT blob
+  `e7dca554bcb802f98408383a864404e3aa4eacca`, 1078 bytes. NOTED DELTA:
+  fresh upstream HEAD has since moved to
+  `5e2a182d83913362371493031fe8f3a0c3aa1d82` (2026-12-13T21:49:22Z).
+  The audit target remains the exact pin from slices 16/21/22/23/24;
+  the later integration slice must re-check its exact pin then and
+  must never float HEAD. No ranking change follows from the HEAD move.
+
+### Local Jumi evidence (read in repo, unchanged by this slice)
+
+- `platform/android-voice/scripts/fetch_deps.sh`:
+  `SHERPA_VERSION="1.12.14"`, downloads the release AAR
+  `sherpa-onnx-1.12.14.aar` (SHA-256 pinned) into `app/libs/` — the
+  sherpa .so files therefore arrive packaged inside that AAR's
+  jniLibs, not as loose files copied by the script; the script copies
+  only the Bangla ASR and KWS model assets (EN intentionally not
+  fetched since slice 11) and verifies all 9 entries of
+  `ASSET_SHA256SUMS.txt` (4 Bangla + 5 KWS).
+- `app/build.gradle.kts`: Chaquopy plugin 16.0.0, Python 3.11; one
+  source of truth for ABIs — `ndk.abiFilters` is `arm64-v8a` only
+  under `-PjumiLite=true`, else `arm64-v8a` + `armeabi-v7a`, with the
+  in-file comment "Only the ABIs the sherpa-onnx AAR ships"; Chaquopy
+  reads the same abiFilters (comment in the chaquopy block). sherpa
+  enters as `implementation(files("libs/sherpa-onnx.aar"))`. No
+  tracked `.so`/`.aar`/`.gguf` exists in git (`git ls-files` shows
+  none; no tracked jniLibs directory), so the exact packaged .so
+  names inside the built APK are a later-build listing, not repo fact.
+- Load paths: `JumiAsr.kt` (OfflineRecognizer, `numThreads` = 2 via
+  `THREADS = 2`, assets `asr/bn/...`; returns false with an
+  "ASR assets missing" log when absent) and `KwsEngine.kt`
+  (KeywordSpotter, `numThreads = 1`, assets `kws/...`). Both use the
+  Kotlin API `com.k2fsa.sherpa.onnx` from the AAR.
+
+### sherpa-onnx side at pin (GitHub API/raw, one file at a time)
+
+Bodies read at pin: root `CMakeLists.txt` (18146 bytes),
+`sherpa-onnx/jni/CMakeLists.txt`, `build-android-arm64-v8a.sh`,
+`build-android-armv7-eabi.sh`,
+`.github/workflows/android.yaml`, `cmake/onnxruntime.cmake`,
+`cmake/onnxruntime-linux-aarch64.cmake`, and the offline-recognizer
+JNI thread field. Not read: sherpa C++ core bodies, the AAR binary
+itself (not downloaded), onnxruntime binary internals.
+
+- Shipped .so names (evidenced): `sherpa-onnx-jni/CMakeLists.txt`
+  declares `add_library(sherpa-onnx-jni SHARED ...)` linked against
+  `sherpa-onnx-core` (STATIC in `sherpa-onnx/csrc/CMakeLists.txt`),
+  i.e. `libsherpa-onnx-jni.so`. The Android build scripts default
+  `BUILD_SHARED_LIBS=ON`, in which case both `libsherpa-onnx-jni.so`
+  and `libonnxruntime.so` must be copied (script header comment;
+  `onnxruntime_version=1.17.1` from csukuangfj/onnxruntime-libs);
+  the release workflow copies `install/lib/*.so` per ABI into
+  jniLibs and packages the AAR from `arm64-v8a`, `armeabi-v7a`, `x86`,
+  `x86_64`. The exact full `*.so` set inside Jumi's pinned AAR was
+  NOT listed this slice (AAR not downloaded) — the later build must
+  list it.
+- ABI list (evidenced): arm64-v8a, armeabi-v7a, x86, x86_64.
+- OpenMP: NO OpenMP link flag or `find_package(OpenMP)` appears in the
+  root CMake, JNI CMake, or Android build scripts read at pin. What
+  libonnxruntime.so links internally was NOT read, so a duplicate
+  OpenMP runtime is neither evidenced nor excluded — later-build
+  DT_NEEDED/readelf check (below).
+- Threadpool: sherpa-onnx takes caller-set `numThreads` through JNI
+  (`offline-recognizer.cc`: `numThreads` -> `model_config.num_threads`);
+  Jumi sets 2 for ASR and 1 for KWS. ONNX Runtime's internal
+  threadpool behavior inside libonnxruntime.so was not read.
+- 16 KB page size (evidenced): root `CMakeLists.txt` Android block
+  sets `CMAKE_SHARED_LINKER_FLAGS ... -Wl,-z,max-page-size=16384`
+  (citing onnxruntime PR 22076 / sherpa issue 2413). The later llama
+  build must be checked/set to the same, and Chaquopy's packaged
+  libs checked, before any 16 KB-page device claim.
+
+### llama.cpp side at pin (coexistence facts only; slices 21–24 stand)
+
+Bodies re-read at pin for coexistence only:
+`examples/llama.android/lib/src/main/cpp/CMakeLists.txt`,
+`examples/llama.android/lib/build.gradle.kts`,
+`ggml/src/ggml-cpu/CMakeLists.txt` (variant/KleidiAI/OpenMP sections),
+`ggml/src/CMakeLists.txt` (backend-library rule), root and common
+CMakeLists (library targets), `ai_chat.cpp` JNI entry names.
+
+- .so/target names (evidenced): the example JNI library target is
+  project `ai-chat` -> `libai-chat.so`, loaded in Kotlin by
+  `System.loadLibrary("ai-chat")`; it links `llama` and
+  `llama-common`. With `BUILD_SHARED_LIBS=ON` (example Gradle) the
+  shipped set is `libllama.so`, `libllama-common.so`, `libggml.so`,
+  `libggml-base.so`, plus backend-DL MODULE libraries built by
+  `ggml_add_backend_library` as `ggml-cpu-${tag_name}` — the 7 Android
+  CPU variants from slice 22 (`android_armv8.0_1` …
+  `android_armv9.2_2`), i.e. `libggml-cpu-android_armv8.0_1>.so` style names. Exact packaged filenames
+  (versioned sonames/symlinks) are a later-build listing. A Jumi
+  bridge would use its own JNI target name, not `ai-chat`, and must
+  not copy the com.arm.aichat example surface.
+- OpenMP (evidenced): example CMake sets `GGML_OPENMP ON` for
+  arm64-v8a (OFF for x86_64); `ggml/src/CMakeLists.txt` then links
+  OpenMP targets into ggml-base and each CPU backend variant
+  (`GGML_USE_OPENMP`, `${GGML_OPENMP_TARGET_C/CXX}` via
+  find_package(OpenMP) on this route). Whether the NDK clang route
+  statically links libomp or leaves a DT_NEEDED was NOT evidenced
+  in files read — later-build check.
+- Threads (slice 21 stands): example bridge clamps threads to
+  `clamp(nproc-2, 2..4)`; Jumi's contract remains one-shot utterance
+  then answer (below).
+- `BUILD_SHARED_LIBS=ON` implication: every llama/ggml target above
+  is its own .so that must be packaged and counted; the trim from
+  slices 23–24 (llama-common download.cpp/hf-cache.cpp/http.h/
+  file-lock.cpp with the download trim) applies before any of this
+  ships, with symbol proof in the real build.
+
+### Coexistence questions — evidenced answers and the unproven list
+
+1. .so name collisions. Evidenced names side by side:
+   sherpa-copied: `libsherpa-onnx-jni.so`, `libonnxruntime.so`;
+   llama/ggml targets: `libai-chat.so` (example name only),
+   `libllama.so`, `libllama-common.so`, `libggml.so`,
+   `libggml-base.so`, `libggml-cpu-android_armv8.0_1>.so` and siblings. No evidenced name overlaps
+   between the sherpa-copied set and the llama/ggml target set.
+   UNPROVEN: Chaquopy's packaged Python .so names do not appear
+   anywhere in the repo tree (no tracked jniLibs/.so listing; the
+   Gradle file evidences only plugin 16.0.0 + Python 3.11 + shared
+   abiFilters), and the exact packaged filenames inside both the
+   sherpa AAR and a future llama build (versioned sonames) are not
+   listed. A collision claim either way for Chaquopy is therefore
+   NOT made; the later build must list APK `lib/*/.so` for all three stacks side by side before any
+   coexistence-proven wording.
+2. Duplicate OpenMP runtime. Evidenced: llama.cpp links OpenMP on
+   arm64 (above). NOT evidenced in files read at pin: any OpenMP
+   linkage in sherpa-onnx's own CMake/JNI/build scripts, and NOT
+   read: libonnxruntime.so internals or the NDK libomp packaging on
+   either route. Recorded as a later-build symbol check
+   (DT_NEEDED + readelf/nm for libomp/libgomp entries and duplicate
+   `omp_*`/`GOMP_*` symbols), not as proven or disproven.
+3. ABI matrix the later integration slice must resolve:
+   lite `arm64-v8a` only (clean intersection: sherpa AAR ships it,
+   llama example supports it, Chaquopy follows abiFilters) vs full
+   `arm64-v8a`+`armeabi-v7a` (sherpa AAR ships armeabi-v7a, but the
+   llama example CMake FATAL_ERRORs on any ABI other than arm64-v8a/
+   x86_64, slice 21) vs sherpa copied ABIs (arm64-v8a, armeabi-v7a,
+   x86, x86_64) vs Chaquopy (follows Jumi abiFilters). Exact decision
+   owed: drop armeabi-v7a from the full build, add a llama
+   armeabi-v7a route with evidence, or ship llama arm64-only with
+   ABI splits — stated explicitly in that slice, never silent.
+4. Thread contention. Both stacks own threadpools: sherpa/ONNX
+   Runtime honours caller `numThreads` (Jumi: ASR 2, KWS 1) with
+   internal pools unproven; llama example clamps 2..4. Jumi's
+   contract is one-shot utterance then answer. Needed later proof,
+   recorded here without claiming it: sequential use only (no
+   simultaneous ASR+generate), thread counts for every pool recorded
+   in the bridge, and a Pixel run of the full
+   wake-word -> ASR -> answer path.
+5. Asset/memory size. Sherpa models already in the APK are
+   evidenced in repo docs (Bangla zipformer int8 + KWS; full debug
+   108009546 bytes and lite 93337858 bytes at slice 24, both CI
+   artifacts not downloaded locally). The llama .so delta is still
+   unmeasured until an integration build exists; the later slice
+   must measure it against the lite baseline 93337858 bytes and
+   count every shipped .so (7 backend-DL variant MODULEs included).
+6. Symbol-level proof owed later (none claimed now): readelf/nm
+   duplicate-symbol check across the sherpa, Chaquopy and llama .so
+   sets; DT_NEEDED lists for every .so; the slices 22–23 trim
+   executed (download.cpp/hf-cache.cpp/http.h/file-lock.cpp
+   excluded with the download trim, cpp-httplib unlinked) with
+   zero-download/http/hf/file-lock symbols; zero-INTERNET merged
+   manifest; 16 KB page-size flag/alignment evidenced for every
+   packaged .so; APK delta vs lite baseline 93337858 bytes.
+
+### Carried conditions (unchanged, still gating the integration slice)
+
+Slice-24 abort design: callback+data installed BEFORE decode, flip
+only the pointed-to Jumi atomic deadline mid-flight, polled per
+computed CPU graph node, return 2 = abandonment, never the fatal
+ggml_abort path; condition (a) timeout/abort must be proven in the
+later integration slice else no-go — this audit does not satisfy it.
+Slice-21 ctx-clamp bug (example logs enforcing trained ctx but
+assigns unclamped) must not be copied; later bridge imposes its own
+clamped recorded bounds. Sampler defaults (top_k = 40, top_p = 0.95,
+min_p = 0.05, temp = 0.80) are silently inherited by the example
+route — the later slice sets the full sampling explicit. Slice-23
+KleidiAI Apache-2.0 + BSD-3-Clause texts with the shipped-file split
+undetermined and the GGML_CPU_KLEIDIAI OFF fallback recorded —
+condition (c) resolves from the real build. Chat template is
+GGUF-internal at the bridge level with the real Jumi-1 GGUF artifact
+unproven — condition (b).
+
+### Verdict
+
+No pin-level reason to change any ranking. llama.cpp remains rank 1
+GO-WITH-CONDITIONS, now with the coexistence proof obligations
+above added to its condition set; LiteRT-LM rank 2 (.litertlm-only,
+automaticToolCalling=false) and ORT GenAI rank 3 (ONNX-only,
+telemetry-off) unchanged; MediaPipe and sherpa-onnx-as-runner NO-GO
+unchanged. On evidenced names alone the sherpa and llama native
+sets do not collide, sherpa evidences 16 KB max-page-size linker
+flags, and arm64-v8a is the clean common ABI — but coexistence
+itself is unproven until the later integration build lists every
+.so, passes the symbol/DT_NEEDED/manifest checks, and runs the
+sequential wake-word -> ASR -> answer path on a real Pixel. Nothing
+here changes the build: no llama.cpp dependency, native library or
+model asset entered the Gradle, fetch, workflow or runtime
+configuration; the frozen wire, slice-17 loaded semantics, slice-11
+English exclusion and `THIRD_PARTY_NOTICES.md` (268170 bytes,
+SHA-256 c0845c0a41e44af46aa0c7cbb4bc0dd6c8aa6facfe57abc4103974c8a35cbda4,
+root==asset) are untouched. Guarded by `test_beast_slice25.py`.
+Not a device claim: no Pixel install/screenshot/log exists for any
+of this; phone operation remains unproven until Rizvi's Pixel step.

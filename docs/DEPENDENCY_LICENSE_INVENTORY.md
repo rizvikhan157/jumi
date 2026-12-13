@@ -1,8 +1,8 @@
 # Jumi — Dependency & License Inventory
 
 **Scope:** `platform/android-voice/app/src/main/python/jumi_runtime/` on
-branch `feat/jumi-beast-architecture` at commit `2f1c191` (slice 23), updated
-in slice 24 on 2026-12-14. License identifiers were verified at `f4440a0`
+branch `feat/jumi-beast-architecture` at commit `6bc5738` (slice 24), updated
+in slice 25 on 2026-12-14. License identifiers were verified at `f4440a0`
 (slice 4); slice 5 added the in-app notices screen on top of `50691f6`;
 slice 6 pinned all 22 pip versions on top of `bda9e05`; slice 7 bundled
 the full license texts of the 22 pinned pip packages on top of `043d0c3`;
@@ -49,7 +49,10 @@ audit (audit only, no runner/integration) on top of `317b255`
 abort-callback implementation + file-lock direction audit (audit
 only, no runner/integration) on top of `2f1c191` (see the
 slice-24 record in section 4 and
-`docs/OPEN_SOURCE_REUSE_AUDIT.md`).
+`docs/OPEN_SOURCE_REUSE_AUDIT.md`); slice 25 added the
+sherpa-onnx + llama.cpp coexistence audit (audit only, no
+runner/integration) on top of `6bc5738` (see the slice-25 record in
+section 4 and `docs/OPEN_SOURCE_REUSE_AUDIT.md`).
 Companion file: root `THIRD_PARTY_NOTICES.md` (created in slice 4).
 
 ---
@@ -1233,6 +1236,98 @@ slice 22 -> `2f1c191` slice 23) for this header move,
 guards preserved. Not a device claim.
 Guarded by `test_beast_slice24.py`.
 
+**Slice 25 record (2026-12-14):** audit only, on top of `6bc5738` —
+sherpa-onnx + llama.cpp coexistence in one Android APK audit,
+preparing slice-21 condition (8) (sherpa ASR/KWS coexistence proven
+by build+tests+Pixel in the later integration slice) without
+satisfying it. Fresh pins: sherpa-onnx tag v1.12.14 still commit
+`26aa2fa93210376a89de3a65a1a4dd320c37f5e9`, delta none, LICENSE
+Apache-2.0 blob `d645695673349e3947e8e5ae42332d0ac3164cd7`, 11358
+bytes; llama.cpp pin `261cd49cda06bcecb74380acc9c6565a22fd0a79`
+unchanged as audit target, LICENSE MIT blob
+`e7dca554bcb802f98408383a864404e3aa4eacca`, 1078 bytes, with the
+delta noted that fresh upstream HEAD moved to
+`5e2a182d83913362371493031fe8f3a0c3aa1d82` — the later slice
+re-checks its exact pin then, never floats HEAD. Local evidence
+read in repo: `fetch_deps.sh` (`SHERPA_VERSION="1.12.14"`, pinned
+AAR SHA-256 into `app/libs/`, Bangla+KWS asset copies, EN
+intentionally not fetched, 9-entry `ASSET_SHA256SUMS.txt`),
+`app/build.gradle.kts` (Chaquopy 16.0.0/Python 3.11, abiFilters
+lite arm64-v8a-only else arm64-v8a+armeabi-v7a from one source of
+truth Chaquopy reads, `implementation(files("libs/sherpa-onnx.aar"))`,
+no tracked .so/.aar/.gguf), `JumiAsr.kt` (OfflineRecognizer,
+numThreads 2, assets asr/bn) and `KwsEngine.kt` (KeywordSpotter,
+numThreads 1, assets kws). Bodies read via GitHub API/raw at the
+pins, one file at a time into own temp, deleted after summarizing;
+no clone, no candidate build, no SDK/model/binary download, the
+sherpa AAR itself not downloaded. Sherpa side: `libsherpa-onnx-jni.so`
+(SHARED JNI over STATIC sherpa-onnx-core) + `libonnxruntime.so`
+when BUILD_SHARED_LIBS=ON (script default; onnxruntime 1.17.1),
+workflow ABI set arm64-v8a/armeabi-v7a/x86/x86_64, NO OpenMP link
+evidenced in root/JNI/Android-build files read (libonnxruntime
+internals NOT read), caller numThreads passed through JNI,
+`-Wl,-z,max-page-size=16384` evidenced in the root CMake Android
+block. Llama side (coexistence facts only): example JNI
+`libai-chat.so` via `System.loadLibrary("ai-chat")` linking llama +
+llama-common; BUILD_SHARED_LIBS=ON set `libllama.so`,
+`libllama-common.so`, `libggml.so`, `libggml-base.so` + 7 backend-DL
+`libggml-cpu-` variant MODULEs; GGML_OPENMP ON arm64-v8a with ggml-base
+and CPU variants linking OpenMP targets; threads clamp(nproc-2,2..4)
+per slice 21. Coexistence answers evidenced-only with explicit
+unproven list: no overlap among the evidenced sherpa-copied and
+llama/ggml .so names, but Chaquopy packaged .so names appear nowhere
+in the repo tree and exact packaged filenames/versioned sonames are
+unlisted — later APK lib/ listing owed; duplicate OpenMP runtime
+recorded as a later-build DT_NEEDED/readelf symbol check (llama
+OpenMP evidenced, sherpa-side OpenMP neither evidenced in files read
+nor excluded inside libonnxruntime.so); ABI matrix stated (lite
+arm64-v8a clean intersection, full armeabi-v7a vs llama example
+FATAL_ERROR vs sherpa armeabi-v7a shipped vs Chaquopy follows
+abiFilters — decision owed in the integration slice); thread
+contention proof owed (sequential wake-word -> ASR -> answer, no
+simultaneous ASR+generate, pool thread counts recorded); llama .so
+delta unmeasured against the lite baseline 93337858 bytes; symbol
+proof owed (readelf/nm duplicates, DT_NEEDED, slices 22–24 trim
+with zero download/http/hf/file-lock symbols, zero-INTERNET merged
+manifest, 16 KB alignment for every .so). Carried unchanged:
+slice-24 abort design (callback+data BEFORE decode, flip the Jumi
+atomic deadline, per-node poll, return 2 = abandonment, never fatal
+ggml_abort; condition (a) must be proven in the integration slice
+else no-go, not satisfied here); slice-21 unclamped-ctx bug to
+avoid; sampler defaults top_k = 40 / top_p = 0.95 / min_p = 0.05 /
+temp = 0.80 silently inherited (later slice sets full sampling
+explicit); KleidiAI Apache-2.0 + BSD-3-Clause with shipped split
+undetermined + GGML_CPU_KLEIDIAI OFF fallback (condition c from the
+real build); GGUF-internal chat template, real Jumi-1 GGUF unproven
+(condition b); slice-21 condition (8) sherpa coexistence now
+carries the obligations above. Verdict in
+`docs/OPEN_SOURCE_REUSE_AUDIT.md` slice-25 section: **rank 1
+remains, GO-WITH-CONDITIONS stands** — above LiteRT-LM
+(rank 2, .litertlm-only, slice-19 pin
+`61c2248d536c4f7519490df43dae367baf0c38ef`) and ONNX Runtime
+GenAI (rank 3, ONNX-only, slice-20 pin
+`13c2f68d48ef6df293a54e16dee0622545dbfdd5`); MediaPipe
+remains NO-GO (slice 18), sherpa-onnx remains NO-GO as
+runner (it remains Jumi's ASR/KWS runtime via fetch_deps, not newly
+integrated this slice). Precise wording: this slice is an audit only;
+slot still honestly empty (loaded=False), loaded requires
+the model file present (slice 17); no runner/weights added;
+still only smolagents 1.23.0 is actually reused as a library in Jumi;
+no candidate is vendored;
+`THIRD_PARTY_NOTICES.md` untouched; slice-11 EN exclusion,
+slice-17 loaded semantics and the frozen wire unchanged.
+Honest test-maintenance note: the scope-header assertions
+in `test_beast_slice13.py`, `test_beast_slice14.py`,
+`test_beast_slice15.py`, `test_beast_slice16.py`,
+`test_beast_slice17.py`, `test_beast_slice18.py`,
+`test_beast_slice19.py`, `test_beast_slice20.py`,
+`test_beast_slice21.py`, `test_beast_slice22.py`,
+`test_beast_slice23.py` and `test_beast_slice24.py` were minimally
+bumped (`2f1c191` slice 23 -> `6bc5738` slice 24) for this header
+move, guards preserved. Not a device claim.
+Guarded by `test_beast_slice25.py`.
+
+
 
 
 ---
@@ -1434,6 +1529,23 @@ download.cpp/hf-cache.cpp/server-service; rank-1 GO-WITH-CONDITIONS remains) wit
 integrating or downloading anything, that slice-17 loaded semantics, the frozen wire,
 the slice-11 EN exclusion and the notices SHA-256 are unchanged, and that no
 llama.cpp dependency or token entered the Gradle, fetch, workflow or runtime
+surfaces and no model/runner binary is tracked.
+
+Since slice 25, `test_beast_slice25.py` additionally checks that this audit-only slice
+evidenced sherpa-onnx + llama.cpp coexistence obligations at the established pins
+(sherpa tag v1.12.14 still `26aa2fa93210376a89de3a65a1a4dd320c37f5e9` delta none;
+llama pin `261cd49cda06bcecb74380acc9c6565a22fd0a79` unchanged with the fresh-HEAD
+delta `5e2a182d83913362371493031fe8f3a0c3aa1d82` noted; evidenced .so names
+libsherpa-onnx-jni.so/libonnxruntime.so vs libai-chat.so/libllama.so/
+libllama-common.so/libggml.so/libggml-base.so/libggml-cpu- variants with no overlap
+claimed beyond the evidenced names and Chaquopy packaged names unproven; sherpa
+-Wl,-z,max-page-size=16384 evidenced; llama GGML_OPENMP ON arm64-v8a evidenced with
+sherpa-side OpenMP owed as a later-build DT_NEEDED check; ABI matrix lite arm64-v8a vs
+full armeabi-v7a vs llama FATAL_ERROR elsewhere; sequential-thread proof and llama .so
+delta vs lite baseline 93337858 bytes owed; rank-1 GO-WITH-CONDITIONS remains) without
+integrating, building or downloading anything, that slice-17 loaded semantics, the
+frozen wire, the slice-11 EN exclusion and the notices SHA-256 are unchanged, and that
+no llama.cpp dependency or token entered the Gradle, fetch, workflow or runtime
 surfaces and no model/runner binary is tracked.
 
 
