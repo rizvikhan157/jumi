@@ -2686,3 +2686,396 @@ are untouched. Guarded by `test_beast_slice22.py`. Not a
 device claim: no Pixel install/screenshot/log exists for any
 of this; phone operation remains unproven until Rizvi's Pixel
 step.
+
+## Slice 23 — KleidiAI license/provenance + llama-common download/http trim-surface audit (2026-12-14)
+
+Audit only. Slice 22 confirmed llama.cpp rank 1 at
+ggml-org/llama.cpp pin
+`261cd49cda06bcecb74380acc9c6565a22fd0a79` at native-boundary level
+and left two of its conditions open: (c) the build-time-fetched
+KleidiAI v1.32.0 license was NOT read (only the FetchContent
+evidence: version tag and MD5), and llama-common compiles
+download.cpp/hf-cache.cpp/http.h with cpp-httplib PRIVATE, so a
+Jumi text-only bridge must trim that surface or prove it
+unreachable. This slice closes both gaps at the same pin with
+file-level evidence, before any later integration prep. No
+candidate is vendored or integrated, nothing was downloaded
+beyond small text files, no candidate code was built or cloned,
+and the KleidiAI release tarball itself was NOT downloaded.
+The shipped Jumi slot is still honestly empty (loaded=False,
+Kotlin installs no runner at filesDir/models/jumi-1.gguf),
+loaded now requires the model file to be present (slice 17),
+and still only smolagents 1.23.0 is actually reused as a
+library in Jumi.
+
+### Pin and license, re-verified
+
+Canonical repo verified via the GitHub API (not assumed):
+ggml-org/llama.cpp, default branch master, SPDX MIT,
+pushed_at 2026-12-13T19:49:33Z. Fresh HEAD at audit time is
+`261cd49cda06bcecb74380acc9c6565a22fd0a79`
+(2026-12-13T19:20:51Z) — exactly the slice-16/slice-21/
+slice-22 pin, delta none. LICENSE re-verified at that pin:
+blob `e7dca554bcb802f98408383a864404e3aa4eacca`, 1078 bytes,
+MIT. The audit pin chosen for this slice is explicitly
+`261cd49cda06bcecb74380acc9c6565a22fd0a79`. A later integration
+slice must re-check its exact pin then and never float master.
+The recursive tree at the pin (5675 entries, not truncated)
+was streamed via the API to locate the headers and CMake lists.
+Baseline grep before wiring: zero llama.cpp/KleidiAI tokens
+(llama.cpp, llama_cpp, ggml, ai_chat, com.arm.aichat,
+InferenceEngine, llama.android, KLEIDIAI, GGML_, KleidiAI,
+kleidiai, litertlm, onnxruntime-genai) in the Gradle, fetch,
+workflow or runtime executable surfaces; those tokens appear
+only in the audit docs and guard tests.
+
+### Bodies read, and sampling honesty
+
+Method: no clone; GitHub API/raw reads one file at a time into
+own temp (/tmp/llama23), deleted after summarizing; nothing
+beyond small text files was fetched, and the KleidiAI tarball
+was not downloaded. Read: ggml/src/ggml-cpu/CMakeLists.txt
+KleidiAI FetchContent block (lines 630-715) plus the ggml
+CMake option context (ggml/CMakeLists.txt, GGML_CPU_KLEIDIAI
+option), the Android example lib CMakeLists.txt ABI block and
+root CMakeLists.txt STANDALONE option gating (relevant
+sections), common/CMakeLists.txt in full (195 lines),
+common/download.h in full (170 lines), common/download.cpp
+structure-grepped plus head read (1257 lines, NOT read
+line-by-line), common/hf-cache.h in full (45 lines),
+common/hf-cache.cpp function grep plus spot reads (524 lines),
+common/http.h lines 1-80 and 180-360 (352 lines total),
+the ai_chat.cpp text-generate path (re-fetched, grep plus
+includes), and grep-only evidence over common.cpp (2535
+lines), chat.cpp (2245 lines), sampling.cpp (1099 lines),
+arg.cpp (4910 lines) and preset.cpp. Caller reachability was
+also checked with GitHub code search at the pin for each
+download symbol. For KleidiAI: both LICENSES/ texts fetched
+in full (small files), the README license section, and
+sampled source/build headers (kai/kai_common.h head, KleidiAI
+CMakeLists.txt head, CMakePresets.json.license). Not read:
+the KleidiAI release tarball or its source bodies beyond the
+sampled heads, any per-file SPDX sweep of KleidiAI, download.cpp
+line-by-line, arg.cpp/common.cpp/chat.cpp/sampling.cpp/
+preset.cpp line-by-line, ggml/llama native core bodies,
+file-lock.cpp's dependency direction (whether only download
+uses it is NOT verified), model files, and the .license
+sidecar files beyond listing them. Native/server behavior
+beyond what was read is NOT proven, and reachability is not
+claimed beyond the files actually read or searched.
+
+### Part A — KleidiAI: FetchContent block, provenance, license
+
+Block (ggml/src/ggml-cpu/CMakeLists.txt, lines 630-715): the
+whole block triggers only when GGML_CPU_KLEIDIAI is ON and
+requires CMake >= 3.16 (FATAL_ERROR otherwise). The AArch64
+gate admits GGML_SYSTEM_ARCH STREQUAL "ARM" with APPLE,
+WIN32, or CMAKE_SYSTEM_NAME Linux/Android/OHOS, and a
+processor/arch of aarch64/arm64/ARM64/arm64-v8a (including
+CMAKE_ANDROID_ARCH_ABI arm64-v8a); anything else is a
+FATAL_ERROR, so on the Android arm64-v8a route the block runs
+and fetches. Exact version: set(KLEIDIAI_COMMIT_TAG "v1.32.0").
+Exact URL: https://github.com/ARM-software/kleidiai/releases/download/v1.32.0/kleidiai-v1.32.0-src.tar.gz
+(constructed in CMake as
+https://github.com/ARM-software/kleidiai/releases/download/${KLEIDIAI_COMMIT_TAG}/kleidiai-${KLEIDIAI_COMMIT_TAG}-src.tar.gz).
+Expected hash: MD5 05f1953428ffe8e8c7f585dc6d508887 passed as
+URL_HASH MD5= to FetchContent, with DOWNLOAD_EXTRACT_TIMESTAMP
+NEW appended on CMake >= 3.24. The block forces
+KLEIDIAI_BUILD_TESTS OFF and KLEIDIAI_BUILD_BENCHMARK OFF,
+declares the fetch (FetchContent_Declare(kleidiai ...)),
+builds a ggml-cpu/kleidiai wrapper target (kleidiai-wrapper,
+EXCLUDE_FROM_ALL, FATAL_ERROR if the kleidiai target is not
+created, POSITION_INDEPENDENT_CODE ON), links kleidiai
+PRIVATE into each GGML_CPU_NAME backend variant, defines
+GGML_USE_CPU_KLEIDIAI, and appends the wrapper sources to
+every GGML_CPU_NAME backend built with the option ON.
+Defaults and fallback: the ggml option itself is
+`option(GGML_CPU_KLEIDIAI ... OFF)` (ggml/CMakeLists.txt
+line 153), so GGML_CPU_KLEIDIAI OFF is the standard upstream
+default and skips the whole block including the build-time
+network fetch; the Android example flips it ON only for
+ANDROID_ABI arm64-v8a (OFF for x86_64, FATAL_ERROR otherwise)
+and exports GGML_CPU_KLEIDIAI=$<BOOL:${GGML_CPU_KLEIDIAI}> as a compile definition. The
+performance cost of the OFF fallback is unproven by
+anything read here — say so plainly.
+Canonical upstream, resolved from the CMake URL evidence
+itself (not guessed): ARM-software/kleidiai on GitHub, whose
+repository description states it is a read-only mirror of
+https://gitlab.arm.com/kleidi/kleidiai — so the provenance
+chain is llama.cpp CMake URL -> GitHub release asset ->
+mirror of the GitLab upstream. Default branch main, pushed
+2026-12-13T09:27:49Z; GitHub reports no root LICENSE (SPDX
+null). Tag refs/tags/v1.32.0 object
+`7b7359975b54e5beb1d8f388bb5dd178f87a6a8e` (an annotated tag
+whose target is a further tag object, message "v1.32.0
+release"). License files at that tag: there is NO top-level
+LICENSE; instead a LICENSES/ directory with exactly two
+files — LICENSES/Apache-2.0.txt (10280 bytes, git blob
+`137069b823873b8bcf42979bcf8e9371052d26a2`, sha256 of the
+fetched raw `074e6e32c86a4c0ef8b3ed25b721ca23aca83df277cd88106ef7177c354615ff`,
+the full canonical Apache-2.0 text) and
+LICENSES/BSD-3-Clause.txt (1460 bytes, git blob
+`ea890afbc70c94011b765722a95e2c8c7d4f1233`, sha256
+`5a93d5831e1297ab10fe643e1a631e83be392896da14ee2951285a79012df69d`;
+NOTE the fetched BSD text is an un-filled template starting
+"Copyright (c) <year> <owner>." — the placeholder is still in
+the text). The README license section states "KleidiAI is
+distributed under the software licenses in LICENSES
+directory" and the README header SPDX is Apache-2.0.
+Sampled heads are SPDX Apache-2.0: kai/kai_common.h
+("Copyright 2024-2026 Arm Limited and/or its affiliates") and
+KleidiAI's own CMakeLists.txt (project VERSION 1.32.0, SPDX
+Apache-2.0, but its header also carries "Copyright 2026
+Fujitsu Limited" and "Copyright 2026 Meta Platforms, Inc.
+and affiliates." lines — multi-holder), plus
+CMakePresets.json.license (SPDX Apache-2.0). The tree also
+carries .license sidecar files (docs/*.png.license,
+third_party benchmark/googletest .zip.license files) that
+were only listed, not all read. Honest limit: which shipped
+files, if any, are under BSD-3-Clause versus Apache-2.0 was
+NOT determined in this slice (heads sampled only, no tarball
+downloaded, no full tree read), and the un-filled BSD
+template cannot be bundled as-is for any specific file. The
+Apache-2.0 text as read permits redistribution with notice
+retention. Conditions for the later slice: Appendix 2 must
+capture KleidiAI from the real later build — both LICENSES
+texts as shipped in that build tarball plus their per-file
+SPDX as actually shipped, with the BSD template caveat
+resolved from the shipped files, never claimed resolved
+here; the build-time network fetch must be decided
+explicitly (CI fetches the GitHub release tarball at
+configure time when KleidiAI is ON, which breaks offline and
+reproducible builds unless the tarball is vendored or cached
+with the MD5 05f1953428ffe8e8c7f585dc6d508887 verified — the
+FetchContent URL_HASH MD5 is the integrity gate evidenced);
+and the GGML_CPU_KLEIDIAI OFF fallback (the ggml default)
+skips fetch and link entirely at an unproven performance
+cost.
+
+### Part B — llama-common download/http trim surface
+
+common/CMakeLists.txt builds the llama-common target from an
+UNCONDITIONAL source list that includes download.cpp,
+hf-cache.cpp, http.h (header-only, still in the list),
+arg.cpp, preset.cpp, subproc.cpp, file-lock.cpp, the jinja/
+sources, 24 specialized chat parsers, chat.cpp, sampling.cpp
+and common.cpp. It links vendor::nlohmann and
+vendor::sheredom PUBLIC, llama-common-base PUBLIC, cpp-httplib
+PRIVATE, and llama plus Threads::Threads PUBLIC, at
+cxx_std_17; with BUILD_SHARED_LIBS it sets PIC and
+WINDOWS_EXPORT_ALL_SYMBOLS ON (with a "TODO: make fine-grained
+exports" comment). No CMake option in that file removes
+download.cpp/hf-cache.cpp/http.h. An optional LLAMA_LLGUIDANCE
+block would ExternalProject git-clone guidance-ai/llguidance
+and cargo-build it — another build-time network surface,
+evidenced OFF in the Android example route in slices 21-22
+and to be re-checked in any later slice.
+What the trimmed files actually implement (download.h in
+full, download.cpp structure): a complete remote-model
+downloader — common_remote_params (headers, timeout where
+0 means no timeout, max_size, a per-hop resolve_host callback
+that can throw to refuse), common_remote_get_content
+returning http_code plus raw body, common_download_file_single
+with etag sidecar files, common_download_run_tasks with
+callbacks and lock files, common_download_get_hf_plan
+(planning a Hugging Face download including mmproj/mtp/
+eagle3/dflash/dspark/preset sidecars, find_best_model/
+find_best_sibling over HF file lists),
+common_download_resolve_path (HF repo:tag to a local cached
+path, no network), common_download_get_all_parts (multi-part
+GGUF), common_list_cached_models, common_download_remove,
+and common_docker_resolve_model (Docker registry: an
+auth.docker.io token fetch, then registry-1.docker.io
+manifest and blob pulls). It is implemented over an
+httplib::Client; common_download_opts defaults offline=false
+with bearer_token and every sidecar boolean false, and the
+callback interface's is_cancelled() defaults false. This is
+real, unconditional-compiled network download code, not stubs.
+hf-cache (hf-cache.h in full, hf-cache.cpp grep plus spots):
+the hf_cache namespace get_repo_files(repo_id, token) hits
+the Hugging Face API (api/models/<repo>/refs, then
+/tree/<commit>?recursive=true, building resolve URLs),
+get_cached_files reads the local HF hub cache
+(~/.cache/huggingface/hub or $XDG_CACHE_HOME/huggingface/hub),
+get_lock_path places .locks beside the cache (shared with
+the hf CLI), and finalize_file takes that lock (throwing if
+it cannot) before snapshot link/move/copy. So hf-cache both
+talks to huggingface.co when asked and manages a
+host-filesystem cache layout — neither belongs in a Jumi
+text-only bridge.
+
+http.h (lines 1-80 and 180-360 read): a header-only common
+HTTP layer over cpp-httplib — common_http_parse_url
+(http/https only, user:password basic auth in the URL,
+bracketed IPv6), common_http_format_host,
+common_http_resolve_location (redirects),
+common_http_is_loopback, common_http_proxy_bypass (NO_PROXY
+matching, "*" bypasses all), and common_http_client(url)
+returning an httplib::Client. That client throws for https
+unless CPPHTTPLIB_OPENSSL_SUPPORT is defined (its error text
+demands -DLLAMA_BUILD_BORINGSSL=ON, -DLLAMA_BUILD_LIBRESSL=ON
+or -DLLAMA_OPENSSL=ON) — the Android example route sets
+LLAMA_OPENSSL=OFF (slice 21), so https throws at runtime
+there, but the plain-http Client code still compiles. It
+sets follow-location on, takes basic auth from the URL,
+honors HTTP_PROXY/HTTPS_PROXY environment variables (upper
+and lower case) with loopback and NO_PROXY bypass plus proxy
+basic auth, logs and ignores a malformed proxy URL without
+logging the URL itself, masks credentials in
+common_http_show_masked_url, and binds port 0 in
+common_http_get_free_port. Zero telemetry tokens were found
+in the files read; this is nevertheless an active HTTP
+client with proxy-environment honoring, so a Jumi bridge must
+trim it or prove it unreachable.
+Callers and reachability (bounded to files read plus GitHub
+code search at the pin): ai_chat.cpp (re-fetched this slice)
+has ZERO download/http/hf/httplib/socket tokens and includes
+only sampling.h, logging.h, chat.h, common.h and llama.h
+besides android/log and jni; its load path is the slice-21
+direct file path. common.cpp (grep) has ZERO "download"
+tokens and common_model_load goes to
+llama_model_load_from_file / _from_splits directly. chat.cpp
+and sampling.cpp (grep) carry zero download and zero http.h/
+httplib tokens. Code search at the pin:
+common_download_file_single appears only in
+common/download.h/.cpp definitions; common_remote_get_content
+in download.h/.cpp plus tools/server/server-common.cpp and
+tests/test-arg-parser.cpp; get_repo_files in hf-cache.h/.cpp
+plus download.cpp; common_download_resolve_path in download.*
+plus tools/server/server-models.cpp; common_download_run_tasks
+in download.* plus common/arg.cpp; common_docker_resolve_model
+in download.* plus common/arg.cpp; common_download_get_hf_plan
+in download.* plus common/arg.cpp,
+tools/server/server-models.cpp and tests; and
+common_list_cached_models in download.* plus
+common/preset.cpp cached-model listing, common/arg.cpp and
+tests. arg.cpp (grep) includes "download.h" (line 6); its
+common_models_handler_apply (line 477) builds download tasks
+from HF plans/URL parts and calls common_download_run_tasks
+(line 728), with download_opts_for_url at line 420.
+Conclusion, bounded exactly that way: the ai_chat
+text-generate path evidenced in slices 21-22 does NOT reach
+download/http/hf code in the files read or searched; the only
+in-common callers found are arg.cpp (CLI model
+resolution/download) and preset.cpp (cached-model listing),
+plus the server tools, which are OFF by default in the
+example sub-build (LLAMA_BUILD_SERVER, root CMakeLists.txt).
+BUT download.cpp/hf-cache.cpp/http.h are still COMPILED into
+llama-common unconditionally and linked with cpp-httplib
+PRIVATE under BUILD_SHARED_LIBS=ON — compiled-in is not
+reachable, and slice 22 already warned against assuming
+dead-code dropping. Reachability beyond the files read or
+searched is NOT proven.
+
+Trim list for the later Jumi text-only bridge: exclude or
+stub download.cpp, hf-cache.cpp and http.h; check
+file-lock.cpp (whether only download uses it is NOT verified
+— verify before trimming it); remove or stub the arg.cpp
+models-handler/download sections (or exclude arg.cpp if the
+bridge carries its own params) and the preset.cpp
+cached-listing call; decide parsers/jinja/subproc.cpp from
+what the minimal bridge actually needs (the legacy template
+path needs chat.cpp, while use_jinja=false leaves jinja/
+compiled but unused — decide then, from the real build); and
+then prove in that build: zero remaining download/http/hf
+symbols (nm/readelf on the built .so), zero INTERNET
+permission in the merged manifest, and cpp-httplib no longer
+linked. Options that already evidence exclusion: root
+CMakeLists.txt LLAMA_STANDALONE gating makes
+LLAMA_BUILD_TOOLS / LLAMA_BUILD_EXAMPLES / LLAMA_BUILD_SERVER
+/ LLAMA_BUILD_APP default OFF in the example sub-build, and
+LLAMA_OPENSSL=OFF makes https throw at runtime — but plain
+http compiles, so that option alone is not sufficient.
+
+### Carried slice-21/22 findings and the Jumi contract
+
+Carried forward unchanged: the slice-21 ctx-clamp bridge bug
+(example init_context logs enforcing trained ctx but assigns
+unclamped n_ctx — Jumi imposes its own clamped recorded
+bounds, never that bug); no timeout API in the example
+bridge, with cancel working only between tokens; the
+slice-22 llama.h ggml_abort_callback / llama_set_abort_callback
+surface is header-level, "currently works only with CPU
+execution", and not exposed by the example bridge (condition
+(a) unchanged); the slice-22 sampler correction (ai_chat.cpp
+assigns sparams.temp = temp only, but common defaults
+top_k = 40, top_p = 0.95, min_p = 0.05, temp = 0.80 plus
+penalty_last_n=64 and the full default chain are silently
+inherited via common_sampler_init — a later slice sets and
+records the FULL sampling parameters explicitly); chat
+template is GGUF-internal at bridge level
+(common_chat_templates_init(g_model, "") ->
+llama_model_chat_template, CHATML fallback, use_jinja=false
+legacy apply path) with the real Jumi-1 GGUF artifact still
+unproven (condition (b) unchanged); grammar samplers exist
+natively (llama_sampler_init_grammar) and must stay unwired;
+7 Android CPU backend variants were evidenced in slice 22
+(android_armv8.0_1 through android_armv9.2_2); and zero
+telemetry tokens were found in the files read so far, with
+native behavior NOT proven. Against the Jumi slot contract
+(text-only runner -> answer-only Proposal -> typed plan ->
+allowlisted permission -> local execution -> postcondition
+verification -> JSONL log; GGUF path
+filesDir/models/jumi-1.gguf; manifest fields
+model_id/path/quant/backend; slice-17 loaded semantics:
+runner + valid manifest + model file present), every
+download/http/HF/Docker surface above and the KleidiAI
+build-time fetch sit outside the contract and are trim/off
+conditions, not features to carry over.
+
+### Updated conditions and verdict
+
+Rankings are unchanged by this slice: llama.cpp remains rank 1
+GO-WITH-CONDITIONS at pin
+`261cd49cda06bcecb74380acc9c6565a22fd0a79` (fresh HEAD exactly
+that pin this slice, delta none), LiteRT-LM remains rank 2 for
+a .litertlm artifact only (slice-19 pin
+`61c2248d536c4f7519490df43dae367baf0c38ef`), ONNX Runtime GenAI
+remains rank 3 for an ONNX artifact only (slice-20 pin
+`13c2f68d48ef6df293a54e16dee0622545dbfdd5`), and MediaPipe and
+sherpa-onnx remain NO-GO as the Jumi-1 runner. Updated
+llama.cpp conditions for a later explicit integration slice:
+(1) Pixel proof first; (2) a real Jumi-1 GGUF with recorded
+SHA-256/size/quant/tokenizer+chat-template/license and an
+evidenced arm64 load; (3) the exact pin re-checked then,
+never floating master; (4) a CI arm64-v8a NDK/CMake build with
+the armeabi-v7a question explicit, the backend-DL variant .so
+set counted, and the APK delta measured against the lite
+baseline; (5) a minimal text-only bridge with
+grammar/tool/server unwired, recorded clamped bounds (never
+the example unclamped ctx), FULL sampling parameters set
+explicitly (never silently inherited common defaults), and
+the llama-common trim list above executed with symbol-level
+proof (no download/http/hf symbols, zero INTERNET in the
+merged manifest, cpp-httplib unlinked); (a) TIMEOUT/ABORT:
+a timeout design must be proven in that slice using the
+llama.h ggml_abort_callback / llama_set_abort_callback
+surface (CPU-only per its comment) or between-token
+abandonment plus a wrapper deadline — if a single decode
+cannot be bounded then, that is a no-go at that point;
+(b) CHAT TEMPLATE: a usable chat template and tokenizer
+must be evidenced inside the real Jumi-1 GGUF artifact itself
+(llama_model_chat_template path), not assumed;
+(c) APPENDIX 2: THIRD_PARTY_NOTICES gains the llama.cpp MIT
+text plus the actually-shipped subtree licenses determined
+from that build — including KleidiAI from that build: both
+LICENSES texts (Apache-2.0.txt and BSD-3-Clause.txt) as
+shipped in the fetched tarball with per-file SPDX, the BSD
+un-filled template caveat resolved from the shipped files,
+the FetchContent MD5 05f1953428ffe8e8c7f585dc6d508887 verified
+at fetch time (or the tarball vendored/cached, or
+GGML_CPU_KLEIDIAI OFF recorded with its unproven performance
+cost) — plus nlohmann/sheredom/cpp-httplib only if the real
+trimmed build still ships them; (6) manifest/backend mapping
+defined in that slice with slice-17 loaded semantics
+preserved (no runner => loaded=False); (7) sherpa ASR/KWS
+coexistence proven by build + tests + Pixel. Nothing here
+changes the build: no llama.cpp/KleidiAI dependency, native
+library or model asset entered the Gradle, fetch or workflow
+configuration, the frozen wire and slice-17 loaded semantics
+are unchanged, the slice-11 English exclusion and
+`THIRD_PARTY_NOTICES.md` are untouched, and the KleidiAI
+tarball was not downloaded. Guarded by
+`test_beast_slice23.py`. Not a device claim: no Pixel
+install/screenshot/log exists for any of this; phone
+operation remains unproven until Rizvi's Pixel step.

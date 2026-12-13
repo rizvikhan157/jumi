@@ -1,8 +1,8 @@
 # Jumi — Dependency & License Inventory
 
 **Scope:** `platform/android-voice/app/src/main/python/jumi_runtime/` on
-branch `feat/jumi-beast-architecture` at commit `c6a13bc` (slice 21), updated
-in slice 22 on 2026-12-14. License identifiers were verified at `f4440a0`
+branch `feat/jumi-beast-architecture` at commit `317b255` (slice 22), updated
+in slice 23 on 2026-12-14. License identifiers were verified at `f4440a0`
 (slice 4); slice 5 added the in-app notices screen on top of `50691f6`;
 slice 6 pinned all 22 pip versions on top of `bda9e05`; slice 7 bundled
 the full license texts of the 22 pinned pip packages on top of `043d0c3`;
@@ -41,7 +41,11 @@ llama.cpp Android-route file-level audit (audit only, no runner/integration) on 
 (see the slice-21 record in section 4 and `docs/OPEN_SOURCE_REUSE_AUDIT.md`); slice 22 added the
 llama.cpp native-boundary + shipped-subtree audit (audit only, no
 runner/integration) on top of `c6a13bc` (see the slice-22 record in
-section 4 and `docs/OPEN_SOURCE_REUSE_AUDIT.md`).
+section 4 and `docs/OPEN_SOURCE_REUSE_AUDIT.md`); slice 23 added the
+KleidiAI license/provenance + llama-common download/http trim-surface
+audit (audit only, no runner/integration) on top of `317b255`
+(see the slice-23 record in section 4 and
+`docs/OPEN_SOURCE_REUSE_AUDIT.md`).
 Companion file: root `THIRD_PARTY_NOTICES.md` (created in slice 4).
 
 ---
@@ -1033,6 +1037,102 @@ test-maintenance note: the scope-header assertions in
 preserved. Not a device claim. Guarded by
 `test_beast_slice22.py`.
 
+**Slice 23 record (2026-12-14):** audit only, on top of `317b255` —
+KleidiAI license/provenance + llama-common download/http
+trim-surface audit of llama.cpp in ggml-org/llama.cpp at pin
+`261cd49cda06bcecb74380acc9c6565a22fd0a79` (fresh HEAD
+re-verified, exactly the slice-16/slice-21/slice-22 pin,
+delta none; LICENSE blob
+`e7dca554bcb802f98408383a864404e3aa4eacca`, 1078 bytes, MIT),
+closing slice-22 condition (c) at upstream-tag level (the
+shipped subset still comes from the real later build) and
+the trim-or-prove-unreachable condition for download/http.
+Bodies read via raw URLs, one file at a time into own temp,
+deleted after summarizing; no clone, no candidate build and
+no SDK/model/binary download; the KleidiAI release tarball
+itself was NOT downloaded. FetchContent block
+(ggml/src/ggml-cpu/CMakeLists.txt lines 630-715): triggers
+only with GGML_CPU_KLEIDIAI ON, AArch64 gate including
+arm64-v8a, exact v1.32.0, exact URL
+https://github.com/ARM-software/kleidiai/releases/download/v1.32.0/kleidiai-v1.32.0-src.tar.gz,
+MD5 `05f1953428ffe8e8c7f585dc6d508887` as the URL_HASH
+FetchContent gate, tests/benchmark forced OFF, wrapper
+kleidiai-wrapper EXCLUDE_FROM_ALL linked PRIVATE with
+GGML_USE_CPU_KLEIDIAI into every GGML_CPU_NAME variant.
+Canonical ARM-software/kleidiai resolved from that CMake
+URL: a read-only mirror of gitlab.arm.com/kleidi/kleidiai;
+tag refs/tags/v1.32.0 object
+`7b7359975b54e5beb1d8f388bb5dd178f87a6a8e`;
+LICENSES/Apache-2.0.txt 10280B blob
+`137069b823873b8bcf42979bcf8e9371052d26a2` sha256
+`074e6e32c86a4c0ef8b3ed25b721ca23aca83df277cd88106ef7177c354615ff`
+(full Apache-2.0 text); LICENSES/BSD-3-Clause.txt 1460B blob
+`ea890afbc70c94011b765722a95e2c8c7d4f1233` sha256
+`5a93d5831e1297ab10fe643e1a631e83be392896da14ee2951285a79012df69d`
+is an un-filled template ("Copyright (c) <year> <owner>.");
+sampled SPDX Apache-2.0 heads (kai/kai_common.h; the KleidiAI
+CMakeLists header also carries Fujitsu Limited and Meta
+Platforms copyright lines). Which shipped files are BSD vs
+Apache-2.0 is undetermined (heads only, tarball not
+downloaded); the later slice bundles both texts plus
+per-file SPDX from the real build. GGML_CPU_KLEIDIAI OFF is
+the ggml default (line 153), skips fetch+link entirely,
+perf cost unproven. Part B: common/CMakeLists.txt compiles
+download.cpp, hf-cache.cpp, http.h, arg.cpp, preset.cpp,
+subproc.cpp, jinja/* and 24 parsers unconditionally, links
+vendor::nlohmann + vendor::sheredom PUBLIC and cpp-httplib
+PRIVATE under BUILD_SHARED_LIBS=ON. download.h/.cpp
+implement common_download_file_single,
+common_remote_get_content, common_download_run_tasks,
+common_download_get_hf_plan, common_download_resolve_path
+and common_docker_resolve_model (auth.docker.io token fetch)
+with etag/lock/sidecar handling; hf-cache get_repo_files
+hits the HF API and manages the host cache layout; http.h
+common_http_client is an httplib client (https throws
+without CPPHTTPLIB_OPENSSL_SUPPORT) honoring HTTP_PROXY/
+NO_PROXY. Callers bounded to files read/searched: ai_chat,
+common.cpp, chat.cpp and sampling.cpp carry zero download
+tokens; arg.cpp models-handler
+(common_models_handler_apply -> common_download_run_tasks),
+preset.cpp cached listing and the OFF-by-default server
+tools are the only callers found — reachability NOT proven
+beyond files read/searched, and compiled-in is not
+reachable. Trim list for the later slice: exclude/stub
+download.cpp/hf-cache.cpp/http.h, check file-lock.cpp (NOT
+verified whether only download uses it), arg.cpp/preset.cpp
+download sections, then prove no download/http/hf symbols,
+zero INTERNET and cpp-httplib unlinked in the real build.
+Carried: ggml_abort_callback + llama_set_abort_callback
+header-level CPU-only, not bridge-exposed;
+llama_model_chat_template with CHATML fallback;
+sampler defaults top_k = 40 / top_p = 0.95 / min_p = 0.05 /
+temp = 0.80 silently inherited;
+the slice-21 unclamped ctx bug to avoid. Verdict in
+`docs/OPEN_SOURCE_REUSE_AUDIT.md` slice-23 section: **rank 1
+remains, GO-WITH-CONDITIONS stands** — above LiteRT-LM
+(rank 2, .litertlm-only, slice-19 pin
+`61c2248d536c4f7519490df43dae367baf0c38ef`) and ONNX Runtime
+GenAI (rank 3, ONNX-only, slice-20 pin
+`13c2f68d48ef6df293a54e16dee0622545dbfdd5`); MediaPipe
+remains NO-GO (slice 18), sherpa-onnx remains NO-GO as
+runner. Precise wording: this slice is an audit only;
+slot still honestly empty (loaded=False), loaded requires
+the model file present (slice 17); no runner/weights added;
+still only smolagents 1.23.0 is actually reused as a library in Jumi;
+no candidate is vendored;
+`THIRD_PARTY_NOTICES.md` untouched; slice-11 EN exclusion,
+slice-17 loaded semantics and the frozen wire unchanged.
+Honest test-maintenance note: the scope-header assertions
+in `test_beast_slice13.py`, `test_beast_slice14.py`,
+`test_beast_slice15.py`, `test_beast_slice16.py`,
+`test_beast_slice17.py`, `test_beast_slice18.py`,
+`test_beast_slice19.py`, `test_beast_slice20.py`,
+`test_beast_slice21.py` and `test_beast_slice22.py` were
+minimally bumped (`c6a13bc` slice 21 -> `317b255` slice 22)
+for this header move, guards preserved. Not a device claim.
+Guarded by `test_beast_slice23.py`.
+
+
 
 ---
 
@@ -1209,6 +1309,19 @@ slice-11 EN exclusion and the notices SHA-256 are unchanged, and
 that no llama.cpp dependency or token (GGML_/KLEIDIAI/ai_chat/
 InferenceEngine) entered the Gradle, fetch, workflow or runtime
 surfaces and no model/runner binary is tracked.
+
+Since slice 23, `test_beast_slice23.py` additionally checks that this audit-only slice
+closed the slice-22 KleidiAI + trim conditions at pin
+`261cd49cda06bcecb74380acc9c6565a22fd0a79` (KleidiAI FetchContent v1.32.0 exact URL/MD5,
+ARM-software/kleidiai mirror provenance, both LICENSES texts with the BSD template
+caveat, tarball NOT downloaded, GGML_CPU_KLEIDIAI OFF fallback; llama-common
+download.cpp/hf-cache.cpp/http.h compiled-in surface with arg.cpp/preset.cpp callers
+bounded by read + code search and the trim list recorded; rank-1 GO-WITH-CONDITIONS
+remains) without integrating or downloading anything, that slice-17 loaded semantics,
+the frozen wire, the slice-11 EN exclusion and the notices SHA-256 are unchanged, and
+that no llama.cpp/KleidiAI dependency or token entered the Gradle, fetch, workflow or
+runtime surfaces and no model/runner binary is tracked.
+
 
 ---
 

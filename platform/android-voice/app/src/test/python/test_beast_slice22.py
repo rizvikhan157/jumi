@@ -35,8 +35,8 @@ Proves, with no network, no model weights and no device:
     sherpa NO-GO unchanged, nothing vendored/integrated/downloaded,
     shipped slot still empty, still only smolagents 1.23.0 actually
     reused as a library),
-  * the inventory header moved to c6a13bc (slice 21) updated in
-    slice 22, CI wiring includes slice21+slice22, and Kotlin still
+  * the inventory header moved to 317b255 (slice 22) updated in
+    slice 23, CI wiring includes slice21+slice22, and Kotlin still
     installs the slot with no runner (honest-empty on device).
 
 These tests prove the local audit/guard state only. They do not
@@ -289,7 +289,7 @@ def test_audit_and_inventory_slice22_records():
     assert "test_beast_slice21.py" in record
 
     inventory = _inventory(root)
-    assert "at commit `c6a13bc` (slice 21), updated" in inventory
+    assert "at commit `317b255` (slice 22), updated" in inventory
     assert (
         "Since slice 22, `test_beast_slice22.py` additionally checks"
         in _norm(inventory)
