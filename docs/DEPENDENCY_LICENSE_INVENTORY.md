@@ -1,8 +1,8 @@
 # Jumi — Dependency & License Inventory
 
 **Scope:** `platform/android-voice/app/src/main/python/jumi_runtime/` on
-branch `feat/jumi-beast-architecture` at commit `6bc5738` (slice 24), updated
-in slice 25 on 2026-12-14. License identifiers were verified at `f4440a0`
+branch `feat/jumi-beast-architecture` at commit `6b4d09c` (slice 25), updated
+in slice 26 on 2026-12-14. License identifiers were verified at `f4440a0`
 (slice 4); slice 5 added the in-app notices screen on top of `50691f6`;
 slice 6 pinned all 22 pip versions on top of `bda9e05`; slice 7 bundled
 the full license texts of the 22 pinned pip packages on top of `043d0c3`;
@@ -52,7 +52,11 @@ slice-24 record in section 4 and
 `docs/OPEN_SOURCE_REUSE_AUDIT.md`); slice 25 added the
 sherpa-onnx + llama.cpp coexistence audit (audit only, no
 runner/integration) on top of `6bc5738` (see the slice-25 record in
-section 4 and `docs/OPEN_SOURCE_REUSE_AUDIT.md`).
+section 4 and `docs/OPEN_SOURCE_REUSE_AUDIT.md`); slice 26 added the
+Chaquopy packaged-.so evidence + sherpa-side OpenMP evidence +
+armeabi-v7a decision-preparation audit (audit only, no
+runner/integration, no flavor change) on top of `6b4d09c` (see the
+slice-26 record in section 4 and `docs/OPEN_SOURCE_REUSE_AUDIT.md`).
 Companion file: root `THIRD_PARTY_NOTICES.md` (created in slice 4).
 
 ---
@@ -1330,6 +1334,110 @@ Guarded by `test_beast_slice25.py`.
 
 
 
+**Slice 26 record (2026-12-14):** audit only, on top of `6b4d09c` —
+Chaquopy packaged-.so evidence + sherpa-side OpenMP evidence +
+armeabi-v7a decision preparation, closing what pinned public sources
+can evidence from the three slice-25 coexistence gaps without
+satisfying coexistence proof. Fresh pins: sherpa-onnx tag v1.12.14
+still commit `26aa2fa93210376a89de3a65a1a4dd320c37f5e9`, delta none,
+LICENSE Apache-2.0 blob `d645695673349e3947e8e5ae42332d0ac3164cd7`,
+11358 bytes; llama.cpp pin `261cd49cda06bcecb74380acc9c6565a22fd0a79`
+unchanged as audit target, LICENSE MIT blob
+`e7dca554bcb802f98408383a864404e3aa4eacca`, 1078 bytes, fresh-HEAD
+delta `5e2a182d83913362371493031fe8f3a0c3aa1d82` noted, never float
+HEAD; Chaquopy newly resolved: canonical `chaquo/chaquopy`, tag
+16.0.0 = commit `8f02c3d6e1a68c8b960e31908e6a5e65e971180d`
+(2024-10-13), LICENSE.txt MIT blob
+`d1d406923181acdce84d3d98939ad30d5e3865fa`, 1076 bytes (recorded
+only, bundled nothing; fresh 17.x tags are not the target because
+Jumi pins 16.0.0). Local evidence read in repo, unchanged:
+`app/build.gradle.kts` (Chaquopy plugin 16.0.0, Python 3.11, no
+extractPackages, abiFilters lite arm64-v8a-only else
+arm64-v8a+armeabi-v7a read by Chaquopy, sherpa via
+`implementation(files("libs/sherpa-onnx.aar"))`, no tracked
+.so/.aar/.gguf, no jniLibs dir), `fetch_deps.sh` unchanged. Bodies
+read via GitHub API/raw at the pins, one file at a time into own
+temp, deleted after summarizing; no clone, no candidate build, no
+SDK/plugin/model/binary download, no APK built. Part A (Chaquopy
+16.0.0 plugin source): `Common.supportedAbis` for Python 3.11 =
+arm64-v8a, armeabi-v7a, x86, x86_64; `PythonPlugin.getAbis` requires
+and validates abiFilters; `createJniLibsTasks` copies the target zip
+jniLibs/** plus `libchaquopy_java.so` into the app jniLibFolders;
+per-ABI jniLibs names evidenced as `libpython3.11.so`,
+`libchaquopy_java.so`, `libcrypto_chaquopy.so`,
+`libcrypto_python.so`, `libssl_chaquopy.so`, `libssl_python.so`,
+`libsqlite3_chaquopy.so`, `libsqlite3_python.so` — no evidenced
+overlap with sherpa (`libsherpa-onnx-jni.so`, `libonnxruntime.so`) or
+llama/ggml names, exact merged APK filenames still owed from the
+later build listing; `chaquopy.so` and the stdlib lib-dynload modules
+land in assets (`bootstrap-native/<abi>/`, `stdlib-<abi>` zip), NOT
+jniLibs; pip packages install per-ABI and zip into
+`requirements-<abi>`/`requirements-common` assets (no
+extractPackages in Jumi), so pip .so names are wheel-determined and
+unclaimed; 16 KB evidenced for Chaquopy's own libs
+(max-page-size=16384 in target/android-env.sh,
+ANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON for the runtime CMake), pip
+.so alignment still owed per-file by readelf. Part B (sherpa OpenMP):
+root CMake, JNI CMake, build-android-arm64-v8a/armv7 scripts,
+cmake/onnxruntime.cmake and android.yaml grepped — zero OpenMP hits;
+`libonnxruntime.so` is an external prebuilt (onnxruntime 1.17.1 from
+csukuangfj/onnxruntime-libs, `jni/<abi>/libonnxruntime.so`, copied
+through install/lib into the AAR Jumi downloads), NOT built by
+sherpa; its internal OpenMP linkage is NOT determinable from source
+texts (the ort-libs HEAD android workflow also greps zero but does
+not exist at v1.17.1, so it proves nothing about the shipped
+binary) — later-build readelf DT_NEEDED/nm check on the actual AAR
+libonnxruntime.so owed, claimed neither way; sherpa root CMake
+max-page-size=16384 covers sherpa targets only, not the prebuilt.
+Part C (armeabi-v7a, NO decision implemented, NO flavor change):
+matrix lite arm64-v8a clean intersection vs full arm64+armeabi (sherpa
+ships armeabi-v7a, Chaquopy 3.11 supports it, llama example
+FATAL_ERRORs elsewhere and all 7 ggml variants are armv8+); options
+prepared only — keep full armeabi-v7a without llama / drop
+armeabi-v7a from the full / llama arm64-only both flavors via splits
+/ port ggml armeabi — with an audit recommendation (labeled
+recommendation only) to choose between the first two in the
+integration slice; Pixel 6 is arm64, lite path unaffected, stated
+plainly; product decision stays with Rizvi/later slice. Carried
+unchanged: slice-24 abort design (callback+data BEFORE decode, flip
+the Jumi atomic deadline, per-node poll, return 2 = abandonment,
+never fatal ggml_abort; condition (a) else no-go, not satisfied
+here); slice-21 unclamped-ctx bug to avoid; sampler defaults top_k =
+40 / top_p = 0.95 / min_p = 0.05 / temp = 0.80 silently inherited
+(later slice sets full sampling explicit); KleidiAI Apache-2.0 +
+BSD-3-Clause with shipped split undetermined + GGML_CPU_KLEIDIAI OFF
+fallback (condition c from the real build); GGUF-internal chat
+template, real Jumi-1 GGUF unproven (condition b); slice-25
+obligations narrowed but standing (APK .so listing all three stacks,
+readelf/nm duplicates, DT_NEEDED incl libonnxruntime OpenMP check,
+16 KB every .so, zero-INTERNET merged manifest, sequential thread
+proof, APK delta vs lite baseline 93337893 bytes at slice-25 CI
+49169514046). Verdict in `docs/OPEN_SOURCE_REUSE_AUDIT.md` slice-26
+section: **rank 1 remains, GO-WITH-CONDITIONS stands** — above
+LiteRT-LM (rank 2, .litertlm-only, slice-19 pin
+`61c2248d536c4f7519490df43dae367baf0c38ef`) and ONNX Runtime GenAI
+(rank 3, ONNX-only, slice-20 pin
+`13c2f68d48ef6df293a54e16dee0622545dbfdd5`); MediaPipe remains NO-GO
+(slice 18), sherpa-onnx remains NO-GO as runner (it remains Jumi's
+ASR/KWS runtime via fetch_deps, not newly integrated this slice).
+Precise wording: this slice is an audit only; slot still honestly
+empty (loaded=False), loaded requires the model file present
+(slice 17); no runner/weights added; still only smolagents 1.23.0 is
+actually reused as a library in Jumi; no candidate is vendored;
+coexistence still NOT proven; `THIRD_PARTY_NOTICES.md` untouched;
+slice-11 EN exclusion, slice-17 loaded semantics and the frozen wire
+unchanged. Honest test-maintenance note: the scope-header assertions
+in `test_beast_slice13.py`, `test_beast_slice14.py`,
+`test_beast_slice15.py`, `test_beast_slice16.py`,
+`test_beast_slice17.py`, `test_beast_slice18.py`,
+`test_beast_slice19.py`, `test_beast_slice20.py`,
+`test_beast_slice21.py`, `test_beast_slice22.py`,
+`test_beast_slice23.py`, `test_beast_slice24.py` and
+`test_beast_slice25.py` were minimally bumped (`6bc5738` slice 24 ->
+`6b4d09c` slice 25) for this header move, guards preserved. Not a
+device claim. Guarded by `test_beast_slice26.py`.
+
+
 ---
 
 ## 5. Notice obligations for a shipped APK
@@ -1547,6 +1655,29 @@ integrating, building or downloading anything, that slice-17 loaded semantics, t
 frozen wire, the slice-11 EN exclusion and the notices SHA-256 are unchanged, and that
 no llama.cpp dependency or token entered the Gradle, fetch, workflow or runtime
 surfaces and no model/runner binary is tracked.
+
+
+Since slice 26, `test_beast_slice26.py` additionally checks that this audit-only slice
+evidenced Chaquopy packaged-.so names at the exact pinned plugin 16.0.0 (chaquo/chaquopy
+tag 16.0.0 = 8f02c3d6e1a68c8b960e31908e6a5e65e971180d, LICENSE.txt MIT blob
+d1d406923181acdce84d3d98939ad30d5e3865fa 1076B; libpython3.11.so, libchaquopy_java.so,
+libcrypto_chaquopy.so/libcrypto_python.so, libssl_chaquopy.so/libssl_python.so,
+libsqlite3_chaquopy.so/libsqlite3_python.so per ABI with no evidenced overlap vs
+libsherpa-onnx-jni.so/libonnxruntime.so or the llama/ggml set; chaquopy.so and stdlib
+lib-dynload in assets bootstrap-native/stdlib- zips, pip .so inside requirements- asset
+zips; supportedAbis for Python 3.11 includes armeabi-v7a; max-page-size=16384 and
+ANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON for Chaquopy's own libs), narrowed sherpa OpenMP
+to the external prebuilt libonnxruntime.so 1.17.1 binary check (sherpa tag v1.12.14 still
+26aa2fa93210376a89de3a65a1a4dd320c37f5e9 delta none, zero OpenMP hits in sherpa build
+files read, internal linkage unproven either way), prepared the armeabi-v7a option
+matrix without implementing any decision or flavor change (Pixel 6 arm64, lite path
+unaffected), kept llama pin 261cd49cda06bcecb74380acc9c6565a22fd0a79 unchanged with the
+fresh-HEAD delta 5e2a182d83913362371493031fe8f3a0c3aa1d82 noted, and left APK delta vs
+lite baseline 93337893 bytes owed (rank-1 GO-WITH-CONDITIONS remains, coexistence NOT
+proven) without integrating, building or downloading anything, that slice-17 loaded
+semantics, the frozen wire, the slice-11 EN exclusion and the notices SHA-256 are
+unchanged, and that no Chaquopy/sherpa/llama .so token entered the Gradle, fetch,
+workflow or runtime surfaces and no model/runner binary is tracked.
 
 
 ---
