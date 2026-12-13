@@ -426,3 +426,340 @@ separate later slices.
   exclusion intact); no Jumi-1 weights/training/runner.
 - No device-verified claim. Phone proof still requires Rizvi's
   Pixel 6 install of the newest CI lite APK plus screenshot/log.
+
+## Slice 13 — Hermes `skills/` content-format comparison vs Jumi `skills.py` (2026-12-14)
+
+Scope: the one unfalsified Hermes follow-up left by slice 12. Slice 12
+deferred `skills/` because at its pin it is a bundled **content
+library**, not code comparable line-by-line to
+`jumi_runtime/skills.py`. Slice 13 therefore compares **format** —
+file layout, frontmatter/metadata schema, activation, tool/permission
+declarations, versioning, body structure, and the index mechanism —
+against Jumi's current declarative `Skill` record. Audit/comparison
+only: **no Hermes skill content or code is vendored, copied, or
+adapted in this slice, and there is no runtime change.** Under the
+license caveat below (MIT text + appended Third-Party Credentials and
+Fork Notice, GitHub SPDX still `NOASSERTION`), **no sample skill
+content may be copied into Jumi in this slice**; this is a comparison
+of format only, no content reuse. OpenClaw, Goose, and Hermes
+`approval/` were not re-audited.
+
+### Fresh pin and license re-verification
+
+Hermes main HEAD was re-pinned live at audit time via the GitHub API:
+
+- `8638d83597e89a1f14c18b5059e7dafa42a9cc1b`, committer date
+  `2026-12-13T19:10:44Z`,
+  https://github.com/NousResearch/hermes-agent/commit/8638d83597e89a1f14c18b5059e7dafa42a9cc1b
+- Delta: this is **unchanged from the slice-12 pin**
+  `8638d83597e89a1f14c18b5059e7dafa42a9cc1b` (same SHA, same date — no
+  new Hermes commit landed between the slice-12 and slice-13 audits),
+  and it differs from the slice-10 pin
+  `b12615d9a6c6962bc055b3de92dc1a5b65e8155d`.
+
+LICENSE re-verified at that exact SHA via the GitHub API at
+`?ref=8638d83597e89a1f14c18b5059e7dafa42a9cc1b`: still 1540 bytes, MIT
+text (Copyright (c) 2025 Nous Research) plus the appended
+Third-Party Credentials and Fork Notice; GitHub SPDX is still
+`NOASSERTION` (the caveat persists, confirmed via
+`gh api repos/NousResearch/hermes-agent/license?ref=<sha>` →
+`spdx_id: NOASSERTION`, `size: 1540`).
+
+### `skills/` structure at the pin
+
+Method: no clone (repo ~1.7 GB, disk critically low); GitHub API
+recursive tree (streamed through a counting script, `truncated=
+False`, 32751 total repo entries) plus raw reads of `skills/` files
+only, one file at a time, piped — nothing saved to the worktree.
+
+- `skills/` tree entries: **388**; blobs (files): **300**.
+- Skills (`SKILL.md` files): **43**, in 43 distinct
+  `skills/<category>/<skill>/` directories.
+- Category directories (12) plus `AGENTS.md` (6053 bytes, the governing
+  authoring doc, read in full) plus `index-cache/` (3 json files).
+  Blob counts by top-level directory (includes each skill's support
+  files): `creative` 153 (9 skills), `productivity` 59 (8 skills),
+  `autonomous-ai-agents` 27 (4 skills), `software-development` 26
+  (8 skills), `research` 9 (3 skills), `apple` 5 (4 skills), `email`
+  5 (2 skills), `media` 4 (1 skill), `web` 3 (1 skill),
+  `social-media` 2 (1 skill), `note-taking` 2 (1 skill), `devops` 1
+  (1 skill), `index-cache` 3, `AGENTS.md` 1. Sum of skill counts:
+  4+4+9+1+2+1+1+8+3+1+8+1 = 43.
+- File extensions across the 300 blobs: `.md` 237, `.py` 46, `.sh` 5,
+  `.json` 3 (all in `index-cache/`), `.js` 2, `.html` 2, `.mjs` 1,
+  `.yaml` 1, extensionless 3 (per-skill `LICENSE` files). There is
+  **no JSON schema file** in `skills/`; the only `.json` files are the
+  three `index-cache/` hub caches.
+- Per-skill layout: `skills/<category>/<skill>/SKILL.md` is the entry
+  point. Optional sibling support directories follow the loader's
+  support-dir set (`references/`, `templates/`, `assets/`, `scripts/`
+  — `SKILL_SUPPORT_DIRS` in the loader): e.g. `github` carries
+  `references/*.md`, `scripts/gh-env.sh`, `templates/`; `p5js`
+  carries `scripts/*.js|sh` + `templates/viewer.html`; `maps` carries
+  `scripts/maps_client.py`; `microsoft-office` and `pdf` carry
+  `scripts/` + `tests/` + a per-skill `LICENSE`. Some skills are
+  markdown-only (`obsidian`, `arxiv`).
+
+### Format schema (from `skills/AGENTS.md`, samples, and the one loader)
+
+Governing doc: `skills/AGENTS.md` states the frontmatter fields and
+authoring standards (a `tests/skills/test_authoring_standards.py`
+enforces them in Hermes CI — that test file was **not** read in this
+slice; the standard is taken from `AGENTS.md` wording only).
+
+Frontmatter (YAML between `---` markers at the top of `SKILL.md`).
+Present in **all 12 samples** read (core set):
+
+- `name` (string; equals the skill directory name in every sample)
+- `description` (string; AGENTS authoring standard: ≤60 chars, one
+  sentence, ends with a period, capability not implementation, no
+  marketing words)
+- `version` (string, semver-style, e.g. `1.0.1`, `2.2.1`)
+- `author` (string; AGENTS: human contributor first, "Hermes Agent"
+  second)
+- `license` (string; `MIT` in all 12 samples)
+- `platforms` (list of OS strings, e.g. `[macos]`, `[linux, macos]`,
+  `[linux, macos, windows]` — an OS gate; loader: absent = all
+  platforms)
+- `metadata.hermes.tags` (list of strings — the discovery keywords)
+
+Optional `metadata.hermes.*` subfields, observed across samples:
+`category` (string; AGENTS: top-level `tags:`/`category:` are also
+accepted and mirrored from `metadata.hermes.*` by the loader),
+`related_skills` (list of skill names), `homepage` (string),
+`upstream_skill` (URL string, e.g. `xurl` credits an OpenClaw
+upstream), `requires_toolsets` (list, e.g. `[terminal]`, `[kanban]`),
+`supersedes` (list, e.g. `maps` supersedes `find-nearby`), `config`
+(AGENTS-documented: `config.yaml` settings stored under
+`skills.config.<key>`, prompted at setup, injected at load — **not
+observed in the 12 sample heads**, recorded as documented-only).
+
+Other top-level fields observed in samples: `prerequisites.commands`
+(list of external CLI names, e.g. `[memo]`, `[himalaya]`, `[xurl]`),
+`environments` (list, e.g. `[kanban]` on `sdlc-review`). The loader
+additionally supports `requires_apps` (offer-time filter; **not
+observed in samples**).
+
+Body structure: `# <Skill>` heading, a 2–3 sentence intro, then the
+AGENTS "modern section order": `## When to Use`, `## Prerequisites`,
+`## How to Run`, `## Quick Reference`, `## Procedure`, `## Pitfalls`,
+`## Verification` (~200 lines complex, ~100 simple). Samples vary the
+order in practice (e.g. `obsidian` opens with vault-path resolution,
+`claude-code` with Prerequisites), so the section order is an
+authoring standard, not a loader-enforced schema. Prose references
+native Hermes tools in backticks (`terminal`, `read_file`,
+`search_files`, `web_extract`, `browser_exec`, `delegate_task`, …);
+third-party CLIs and pipelines are supposed to live inside `scripts/`
+files, not as the headline surface.
+
+Activation / triggers: **there is no explicit trigger field** in any
+sample frontmatter. A skill becomes active by semantic matching: the
+agent matches the request against `description` + `metadata.hermes.tags`
++ the `When to Use` prose, then loads the full `SKILL.md` body into
+context (AGENTS: no pagination on skill-loading tools — the agent must
+read a skill fully; `skill_view` refuses names in the disabled list).
+`platforms` / `environments` / `requires_apps` are offer-time gates
+applied by the loader before a skill is offered, not triggers.
+
+Tool / permission declarations: **frontmatter declares no permission
+allowlist.** Authority comes from (a) prose convention — backticked
+native tool names the body expects the agent to call, (b)
+`prerequisites.commands` naming external CLIs the agent shells out to
+via the `terminal` tool, (c) `requires_toolsets` naming Hermes
+toolsets, and (d) Hermes's runtime approval layer (audited in
+slice 12), which is not part of the skill format. Scripts under
+`scripts/` are executed through the terminal tool; nothing in the
+format restricts which tools a skill's prose may invoke — the gate is
+whatever the Hermes runtime enforces at call time.
+
+Versioning: per-skill `version` string in frontmatter; no lockfile or
+registry manifest inside `skills/`. Lifecycle beyond versioning (the
+curator: usage telemetry in `~/.hermes/skills/.usage.json`,
+auto-archive of stale **agent-created** skills, pin/pause/resume CLI)
+lives in `agent/curator.py` + `tools/skill_usage.py` per `AGENTS.md`
+— lifecycle machinery outside the format, not read in this slice
+beyond the `AGENTS.md` summary.
+
+Index / cache mechanism — two different things that must not be
+confused:
+
+1. **Bundled-skill discovery is filesystem-based, not index-based.**
+   The one loader file read for the format contract is
+   `agent/skill_utils.py` (918 lines; grep-scanned plus heads of
+   `parse_frontmatter`, `skill_matches_platform/environment/apps`
+   read — honestly **not** read line-by-line in full). It parses YAML
+   frontmatter via a shared safe loader with a `key:value` fallback
+   (`parse_frontmatter`), applies the `platforms` gate (absent = all),
+   `environments` and `requires_apps` offer-time filters, reads the
+   disabled-skill names from `config.yaml`, and discovers skills by
+   walking search roots (`get_skill_search_roots` /
+   `get_all_skills_dirs`: local `~/.hermes/skills/` first, then
+   external dirs) with `rglob` for `SKILL.md`, excluding support dirs.
+   It lazily imports `hermes_constants` / `hermes_yaml` /
+   `hermes_cli` config modules and is shared by Hermes's prompt
+   builder and skills tool — runtime-coupled, like everything else in
+   slice 12. No `index-cache` reference appears in `skill_utils.py`
+   (grep-verified); which file builds/reads the cache was **not**
+   pursued (one-loader scope).
+2. **`skills/index-cache/` is a cache of external skill-hub indexes,
+   not an index of the 43 bundled skills.** Its 3 files are
+   `anthropics_skills_skills_.json` (9858 bytes; trusted GitHub
+   entries from `anthropics/skills`), `lobehub_index.json` (251446
+   bytes; `schemaVersion: 1` agent catalog), and
+   `openai_skills_skills_.json` (2 bytes, `[]` — empty). Heads of the
+   first two were read to establish this; bodies were not copied
+   anywhere.
+
+### Sampling (honest limits)
+
+12 of the 43 `SKILL.md` files were sampled — their frontmatter plus
+heads (~38 lines each) — covering **all 12 categories**: `apple-notes`
+(apple), `claude-code` (autonomous-ai-agents), `p5js` (creative),
+`sdlc-review` (devops), `himalaya` (email), `youtube-content`
+(media), `obsidian` (note-taking), `maps` (productivity), `arxiv`
+(research), `xurl` (social-media), `github` (software-development),
+`blocked-page-recovery` (web). The remaining 31 `SKILL.md` bodies were
+**not** read; sample bodies were not read in full; no `scripts/`,
+`references/`, `templates/`, or `tests/` content-file bodies were
+read (existence/sizes come from the tree listing only); the
+`apps/docs/.../creating-skills.md` long-form guide and the
+authoring-standards test were not read; `optional-skills/` (mentioned
+in `AGENTS.md` as the heavier, not-active surface) is out of scope and
+was not audited; the other skill-adjacent loader files
+(`agent/skill_commands.py`, `agent/skill_preprocessing.py`,
+`agent/skill_bundles.py`, `agent/skills_index_delta.py`, desktop
+`frontmatter.ts`) were identified by name in the tree listing only —
+exactly one loader file, `agent/skill_utils.py`, was read for the
+format contract, and even it was grep-scanned rather than read
+line-by-line in full. Schema claims rest on `skills/AGENTS.md` (read
+in full) + the 12 sample frontmatters + that loader scan; coverage
+beyond the 12 samples is claimed only for tree-level structure
+(counts, layout, extensions), which the untruncated recursive tree
+establishes for all 300 blobs.
+
+### Jumi's current surface (read first)
+
+`jumi_runtime/skills.py` (the whole file was read): a frozen `Skill`
+dataclass — `name: str`, `version: str`, `description: str`,
+`tools: tuple[str, ...]` (required, non-empty), `bangla_first: bool =
+False`, `enabled: bool = False`, `examples: tuple[str, ...] = ()`.
+`SkillRegistry` caps at `MAX_SKILLS = 64`, requires a simple
+identifier name, and **refuses to register any skill whose `tools`
+are not already in the caller-supplied allowlist** — a skill cannot
+widen the tool surface. Lifecycle is manual `register` / `enable` /
+`disable` / `active` / `all` / `tools_for`; enabling makes tools
+*eligible to be proposed* only — the permission layer still gates
+every call. `as_dict()` emits name/version/description (redacted via
+`redact()`)/tools/`bangla_first`/`enabled` — note honestly:
+**`examples` is set on the shipped defaults but is not emitted by
+`as_dict()` and is consumed by nothing in `skills.py`** (grep-verified
+across the runtime: `orchestrator.py` only constructs the registry
+and registers `default_skills()`, i.e. `text_stats` with
+`word_count` and `notes` with `send_note`, both `bangla_first=True`,
+enabled). The module docstring already states the design intent
+plainly: "the Hermes 'procedural skill' idea reduced to … a small
+declarative record, no code loading, no dynamic import, no eval", and
+"A skill is NOT executable on its own." There is **no file format**:
+no `SKILL.md` loader, no `skill.json` parser anywhere in this branch
+(grep-verified; the old unrelated-history Kotlin `SkillCreator` is not
+present in the feature branch), no frontmatter, no tags/category/
+author/license/`platforms`/`related_skills`/`prerequisites` fields,
+no `scripts/`/`references/`/`templates/` support dirs, and no
+index/cache — the registry is an in-memory dict, `SkillRegistry`
+being duplicated as a typing `Protocol` in `contracts.py` with the
+same register/get/enable/disable/active contract.
+
+### Field-by-field comparison
+
+Verdict key: **already covered** = Jumi has the element (same or
+stricter); **pattern worth adapting** = declarative, gate-safe element
+Jumi lacks, candidate for a later explicit slice; **content-only, not
+applicable** = meaningful only inside Hermes's bundled library/hub
+machinery; **conflict with Jumi gates** = adapting it would breach
+Jumi's chain (model only proposes → typed plan → allowlisted
+permission → local execution → postcondition verification → JSONL
+log; no arbitrary shell, unrestricted paths, or silent network).
+
+| Hermes element | Jumi equivalent | Verdict |
+|---|---|---|
+| `name` / `version` / `description` core trio | `name`, `version`, `description` fields; Jumi name is stricter (simple-identifier validation) | **already covered** |
+| `tools` binding as prose backtick references + `requires_toolsets` | `tools: tuple[str, ...]` typed names, register **refuses** any tool outside the allowlist — stricter than Hermes prose convention | **already covered** (Jumi stronger) |
+| Enable/disable lifecycle (`skills.disabled` in config; `skill_view` refuses disabled) | `enabled` flag + `enable()`/`disable()`; eligibility only, permission layer still gates | **already covered** (different mechanism, same invariant) |
+| `metadata.hermes.tags` discovery keywords | none — but `examples: tuple[str, ...]` exists on the record/defaults and is dropped by `as_dict()` and consumed by nothing | **pattern worth adapting**: surface discovery metadata honestly (tags and/or emit `examples`); declarative string tuples, no gate impact |
+| Body guidance (`# Title`, intro, `When to Use` / `Procedure` / `Verification` sections loaded into model context) | `description` is a one-liner; no instructions/when-to-use text field exists | **pattern worth adapting**: a declarative `instructions` text field, redacted on output like `description`, usable only as proposal hint — never execution (Jumi's slice-3 shadow-hint precedent) |
+| `author` + per-skill `license` fields | missing (Jumi is sole author; nothing external is bundled) | **content-only, not applicable now** — provenance fields matter only if external skills are ever imported, which slice 13 forbids |
+| `category` (directory nesting + `metadata.hermes.category`) | flat in-memory dict, `MAX_SKILLS = 64` cap | **content-only, not applicable** at Jumi's scale (2 shipped defaults); flat registry is deliberate |
+| `platforms` OS gate | missing; Jumi is Android-only by design (Windows later) | **content-only, not applicable** now |
+| `related_skills` / `supersedes` | missing | **content-only, not applicable** — no library to relate or supersede |
+| `prerequisites.commands` (external CLIs to shell out to) + `scripts/` helper code run via `terminal` | none, by design: skills are NOT executable, no code loading/eval; tools are typed allowlisted `ToolSpec`s | **conflict with Jumi gates** — shell/CLI prerequisites and skill scripts would bypass the typed-plan → permission → verify chain; do not adapt |
+| `requires_apps` / `environments` offer-time filters + Hermes config plumbing (`skills.config.*`, curator usage telemetry/auto-archive) | `bangla_first` flag is Jumi's only context marker; no config file, no telemetry, manual lifecycle | **conflict / not applicable** — auto-lifecycle driven by an LLM review ("curator") contradicts Jumi's no-silent-action gate; config-file plumbing has no Jumi surface |
+| Activation by semantic description/tag matching + full-body load (`skill_view`) | no matcher; skills are registered defaults whose tools become proposal-eligible when enabled | **pattern partially noted, not directly adaptable** — Jumi activation is intentionally narrower (nothing is offered that was not registered); the adaptable residue is the two declarative rows above |
+| `skills/index-cache/*.json` external hub caches | none; in-memory dict, no network at runtime by design | **content-only, not applicable** (and a hub/cache would need silent-network exceptions Jumi forbids) |
+| Description ≤60-char authoring standard + authoring-standards test | no length rule; shipped descriptions happen to be short sentences | **pattern worth adapting as convention only** — cheap authoring discipline if a loader ever lands; not code in this slice |
+
+### Overall verdict
+
+**The Hermes `skills/` format does not justify vendoring or copying
+any skill content or code into Jumi, and its executable/network half
+conflicts with Jumi's gates.** The declarative core Hermes and Jumi
+share — named, versioned, described, tool-mapped, enable/disable —
+Jumi already implements, and Jumi's tool binding is stricter
+(register-time allowlist refusal vs Hermes prose convention). What
+Hermes has that Jumi lacks is (a) model-facing *guidance text* (body
+sections, tags, when-to-use prose) and (b) a large *content library*
+plus hub/curator machinery. (a) contains two small declarative
+elements worth adapting in a later explicit slice (below); (b) is
+content-only for Jumi: its skills shell out to CLIs, run helper
+scripts through a terminal tool, call external APIs, and are
+discovered/matched/curated by runtime machinery Jumi's design
+excludes (no shell, no silent network, model only proposes). The
+license caveat reinforces the no-copy line independently: MIT text
+plus Fork Notice, SPDX `NOASSERTION` — and in this slice **no sample
+skill content may be copied into Jumi** (comparison of format only).
+Nothing was vendored; the only library actually reused in Jumi
+remains **smolagents 1.23.0**. `THIRD_PARTY_NOTICES.md` is untouched
+by this slice (nothing new is bundled), and the slice-11
+English-whisper exclusion from all CI APK builds is intact.
+
+### Slice-14 recommendation
+
+**Slice 14 (recommended, one concrete adaptation): declarative
+guidance fields in `jumi_runtime/skills.py` only.** Add (i) an
+`instructions: str = ""` field — when-to-use/procedure prose in the
+spirit of Hermes's body sections, emitted redacted by `as_dict()`
+exactly like `description`, and consumed only as a read-only proposal
+hint (the slice-3 shadow-mode precedent), never as execution; and
+(ii) discovery metadata parity: a `tags: tuple[str, ...] = ()` field
+**and** emit the existing `examples` from `as_dict()` (today they are
+set on defaults and then dropped — an internal inconsistency slice 13
+found). Gate implications: `SkillRegistry.register` validation is
+unchanged (name identifier rule, non-empty tools, allowlist refusal,
+`MAX_SKILLS = 64` cap); the new fields are plain redacted strings/
+tuples that cannot widen the tool surface, load code, or reach the
+network; `enable`/`disable` constructors must carry the new fields;
+the two shipped defaults keep their current tools/`bangla_first`/
+enabled state. Explicitly **not** slice 14: any `SKILL.md`/`skill.json`
+file loader, `scripts/`/`references/` support dirs,
+`prerequisites.commands`, `platforms`, hub/index-cache, or curator —
+each is either conflict or not-applicable per the table above. If
+Main/Rizvi prefers zero runtime change until Pixel proof, the honest
+alternative is slice 14 = none; the audit's judgement is that the
+declarative-only adaptation above is justified on its own merits and
+is the sole element of the Hermes format worth carrying over.
+
+### Explicit non-goals of slice 13
+
+- No vendored/copied Hermes skill content or code; no runtime,
+  architecture, build, or APK behaviour change. The frozen
+  `spoken`/`status`/`pending_token` wire and the honestly empty
+  Jumi-1 slot (`loaded=False`, no runner, no weights) are unchanged.
+- No file-level audit of the 31 unsampled `SKILL.md` files, of any
+  skill body beyond sample heads, of `scripts/`/`references/`/
+  `templates/`/`tests/` contents, of `optional-skills/`, or of any
+  loader file other than `agent/skill_utils.py` (grep-scanned, not
+  read line-by-line in full).
+- No `approval/`, OpenClaw, or Goose re-audit (verdicts unchanged).
+- No English whisper re-inclusion or conversion (slice-11 build
+  exclusion intact); no Jumi-1 weights/training/runner.
+- No device-verified claim. Phone proof still requires Rizvi's
+  Pixel 6 install of the newest CI lite APK plus screenshot/log.

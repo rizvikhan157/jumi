@@ -1,8 +1,8 @@
 # Jumi — Dependency & License Inventory
 
 **Scope:** `platform/android-voice/app/src/main/python/jumi_runtime/` on
-branch `feat/jumi-beast-architecture` at commit `01668f6` (slice 11), updated
-in slice 12 on 2026-12-14. License identifiers were verified at `f4440a0`
+branch `feat/jumi-beast-architecture` at commit `c061132` (slice 12), updated
+in slice 13 on 2026-12-14. License identifiers were verified at `f4440a0`
 (slice 4); slice 5 added the in-app notices screen on top of `50691f6`;
 slice 6 pinned all 22 pip versions on top of `bda9e05`; slice 7 bundled
 the full license texts of the 22 pinned pip packages on top of `043d0c3`;
@@ -15,7 +15,9 @@ section 4 and `docs/OPEN_SOURCE_REUSE_AUDIT.md`); slice 11 excluded the
 unverified English whisper-small.en asset from all CI APK builds on top
 of `958fb61` (see the slice-11 record in section 4); slice 12 added the
 Hermes `approval/` module file-level audit on top of `01668f6` (see the
-slice-12 record in section 4 and `docs/OPEN_SOURCE_REUSE_AUDIT.md`).
+slice-12 record in section 4 and `docs/OPEN_SOURCE_REUSE_AUDIT.md`); slice 13 added the
+Hermes `skills/` content-format comparison against `jumi_runtime/skills.py`
+on top of `c061132` (see the slice-13 record in section 4).
 Companion file: root `THIRD_PARTY_NOTICES.md` (created in slice 4).
 
 ---
@@ -434,6 +436,58 @@ smolagents 1.23.0 remains the only library actually reused;
 English-whisper build exclusion intact; OpenClaw/Goose verdicts
 unchanged. Guarded by `test_beast_slice12.py`.
 
+**Slice 13 record (2026-12-14):** a Hermes `skills/` content-format
+comparison against Jumi's `skills.py` on top of `c061132`, at fresh main
+HEAD `8638d83597e89a1f14c18b5059e7dafa42a9cc1b` (2026-12-13T19:10:44Z,
+https://github.com/NousResearch/hermes-agent/commit/8638d83597e89a1f14c18b5059e7dafa42a9cc1b),
+**unchanged from the slice-12 pin** and differing from the slice-10 pin
+`b12615d9a6c6962bc055b3de92dc1a5b65e8155d`. The LICENSE was re-verified
+at that exact SHA via the GitHub API at `?ref=8638d83597e89a1f14c18b5059e7dafa42a9cc1b`:
+still 1540 bytes, MIT text plus the appended Third-Party Credentials
+and Fork Notice, GitHub SPDX still `NOASSERTION` (the caveat persists;
+**no Hermes sample skill content may be copied into Jumi** under it in
+this slice — format comparison only). Method: no clone; GitHub API
+recursive tree (`truncated=False`) + raw reads piped, nothing saved;
+`skills/` = 388 tree entries / 300 blobs / 43 `SKILL.md` skills in
+43 directories across 12 categories + `AGENTS.md` + `index-cache/`
+(3 external-hub cache json files, not an index of the bundled 43;
+bundled discovery is filesystem `rglob` in the one loader read,
+`agent/skill_utils.py`, grep-scanned not read line-by-line in full).
+Schema sampled honestly: frontmatter+heads of 12 of 43 `SKILL.md`
+files covering all 12 categories were read; the other 31 bodies, all
+sample bodies beyond heads, and all `scripts/`/`references/`/
+`templates/`/`tests/` contents were **not** read. Format found:
+YAML frontmatter (`name`, `description` ≤60 chars, `version`,
+`author`, `license`, `platforms` OS gate, `metadata.hermes.tags`,
+optional `category`/`related_skills`/`homepage`/`upstream_skill`/
+`requires_toolsets`/`supersedes`/`config`, `prerequisites.commands`,
+`environments`), body guidance sections loaded whole into model
+context, semantic activation (no trigger field), no permission
+allowlist in frontmatter (prose tool references + terminal-run
+scripts), per-skill `version` string, filesystem discovery.
+Comparison vs Jumi `skills.py` (`Skill` frozen dataclass:
+name/version/description/tools/bangla_first/enabled/examples;
+`SkillRegistry` MAX_SKILLS=64, register refuses non-allowlisted tools,
+manual enable/disable; `as_dict()` drops the set-but-unused
+`examples`; no file loader/`skill.json` parser in this branch):
+core trio + tool binding + lifecycle **already covered** (tool
+binding stricter); `tags`/discovery parity and a declarative
+`instructions` body field are the two **pattern-worth-adapting**
+elements; author/license/category/platforms/related_skills/hub
+index-cache are **content-only, not applicable**; `prerequisites.
+commands`, `scripts/` execution, `requires_apps`/curator auto-
+lifecycle are **conflict with Jumi gates** (no shell/scripts, no
+silent network, model only proposes). Verdict: no vendoring/copying
+justified; nothing vendored; smolagents 1.23.0 remains the only
+library actually reused; `THIRD_PARTY_NOTICES.md` untouched (nothing
+new bundled); slice-11 English-whisper build exclusion intact;
+slice-12 `approval/` verdicts and OpenClaw/Goose verdicts unchanged.
+Slice-14 recommendation (see `docs/OPEN_SOURCE_REUSE_AUDIT.md`
+slice-13 section): one declarative-only adaptation in
+`jumi_runtime/skills.py` (`instructions` field + `tags` field + emit
+`examples` in `as_dict()`), or honestly none if runtime stays frozen
+until Pixel proof. Guarded by `test_beast_slice13.py`.
+
 ---
 
 ## 5. Notice obligations for a shipped APK
@@ -495,7 +549,16 @@ carry no English fetch, that no workflow/Gradle step re-adds the
 English assets, that the notices state the excluded-from-builds gate
 with the Bangla/KWS texts and the pip (22) and platform (4) appendices
 intact, that no model file is tracked, and that the frozen wire and
-empty slot are unchanged.
+empty slot are unchanged. Since slice 13, `test_beast_slice13.py`
+additionally checks that `docs/OPEN_SOURCE_REUSE_AUDIT.md` pins Hermes
+main HEAD at the fresh full SHA with the `NOASSERTION` caveat, records
+the `skills/` structure counts (388 entries / 300 blobs / 43 SKILL.md)
+and the format schema, compares field-by-field against
+`jumi_runtime/skills.py` with the recorded verdicts, that no Hermes
+skill content/code is vendored in this repo (no copied `skills/`
+library paths, no `SKILL.md`, no `index-cache`), that the slice-12
+`approval/` verdicts are unchanged, and that the frozen wire and
+empty slot are unchanged by the audit.
 
 ---
 
