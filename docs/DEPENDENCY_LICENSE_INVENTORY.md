@@ -1,8 +1,8 @@
 # Jumi — Dependency & License Inventory
 
 **Scope:** `platform/android-voice/app/src/main/python/jumi_runtime/` on
-branch `feat/jumi-beast-architecture` at commit `ff06c73` (slice 16), updated
-in slice 17 on 2026-12-14. License identifiers were verified at `f4440a0`
+branch `feat/jumi-beast-architecture` at commit `15ff92d` (slice 17), updated
+in slice 18 on 2026-12-14. License identifiers were verified at `f4440a0`
 (slice 4); slice 5 added the in-app notices screen on top of `50691f6`;
 slice 6 pinned all 22 pip versions on top of `bda9e05`; slice 7 bundled
 the full license texts of the 22 pinned pip packages on top of `043d0c3`;
@@ -29,7 +29,10 @@ runner/weights) on top of `b6651db` (see the slice-16 record in
 section 4 and `docs/OPEN_SOURCE_REUSE_AUDIT.md`); slice 17 closed the
 loaded/file-presence gap in `jumi_runtime/on_device_llm.py` only (no
 runner/weights, no manifest expansion) on top of `ff06c73` (see the
-slice-17 record in section 4 and `docs/OPEN_SOURCE_REUSE_AUDIT.md`).
+slice-17 record in section 4 and `docs/OPEN_SOURCE_REUSE_AUDIT.md`). slice 18 added the
+MediaPipe LlmInference pin-level audit (audit only, no
+runner/integration) on top of `15ff92d` (see the slice-18 record in
+section 4 and `docs/OPEN_SOURCE_REUSE_AUDIT.md`).
 Companion file: root `THIRD_PARTY_NOTICES.md` (created in slice 4).
 
 ---
@@ -687,6 +690,54 @@ assertions were minimally bumped (`b6651db` slice 15 -> `ff06c73`
 slice 16) for this header move, guards preserved. Not a device claim.
 Guarded by `test_beast_slice17.py`.
 
+**Slice 18 record (2026-12-14):** audit only, on top of `15ff92d` —
+closed slice 16's unranked MediaPipe loose end with a pin-level audit
+of the LlmInference Java API in google-ai-edge/mediapipe. Fresh HEAD
+at audit time is still `d94719827cf7103eea9af86968f8112acfba0251`
+(2026-12-12T01:32:04Z), no delta from slice 16; LICENSE re-verified at
+that pin (blob `0e03e3911e0ac02c72ed527b34efe250f0fb9bef`, 12331
+bytes, SPDX Apache-2.0). Actual bodies read via GitHub API/raw, one
+file at a time into own temp, deleted after summarizing, no clone
+and no model download: LlmInference.java (307 lines) and
+PromptTemplates.java read in full, LlmInferenceSession.java core
+bodies plus signature grep, LlmTaskRunner.java by signature/native-
+declaration grep, the genai AndroidManifest.xml and BUILD in full,
+and the smaller option/listener files directly; the native C++
+engine, any model bundle and the LiteRT-LM successor repo were NOT
+read. Findings: the whole Java API is @Deprecated ("Migrate to
+LiteRT LM instead"); generation is text-in/text-out
+(generateResponse / generateResponseAsync with partial-result
+listener, sessions, sampler options, caller-supplied PromptTemplates
+prefix/suffix strings) with a real cancellation surface
+(cancelGenerateResponseAsync) and a one-generation-at-a-time lock;
+vision/audio surfaces exist but default off; the library manifest
+declares no uses-permission (no INTERNET) and the Java layer shows
+no telemetry/network tokens, with native-library behavior explicitly
+not proven. Decisive mismatches vs the Jumi slot: modelPath is a
+tflite model file with a native-owned SentencePiece tokenizer (no
+tokenizer/chat-template file surface in the Java options), so
+adopting it replaces the GGUF-shaped manifest contract and needs a
+Jumi-1 TFLite artifact that does not exist; packaging at the pin is
+a Bazel-built AAR plus JNI library with no Gradle/Maven route
+evidenced in the repo. Verdict in `docs/OPEN_SOURCE_REUSE_AUDIT.md`
+slice-18 section: **NO-GO for MediaPipe LlmInference as the Jumi-1
+runner** — ranked below llama.cpp (still rank-1 GO-WITH-CONDITIONS
+for a later explicit slice only) and ONNX Runtime GenAI (still
+rank 2, ONNX artifact only); LiteRT-LM itself is unaudited and would
+need its own slice. Precise wording: this slice is an audit only;
+slot still honestly empty (loaded=False), loaded now requires the
+model file to be present (slice 17); no runner/weights added; still
+only smolagents 1.23.0 is actually reused as a library in Jumi; no
+candidate is vendored; `THIRD_PARTY_NOTICES.md` untouched; slice-11
+EN exclusion, slice-14 skills behavior, slice-15 verdict and
+slice-17 loaded semantics unchanged. Honest test-maintenance note:
+the scope-header assertions in `test_beast_slice13.py`,
+`test_beast_slice14.py`, `test_beast_slice15.py`,
+`test_beast_slice16.py` and `test_beast_slice17.py` were minimally
+bumped (`ff06c73` slice 16 -> `15ff92d` slice 17) for this header
+move, guards preserved. Not a device claim. Guarded by
+`test_beast_slice18.py`.
+
 ---
 
 ## 5. Notice obligations for a shipped APK
@@ -793,7 +844,18 @@ slice-17 records match (shipped slot still empty, no runner/weights,
 still only smolagents 1.23.0 actually reused as a library, llama.cpp
 still rank-1 GO-WITH-CONDITIONS for a later explicit slice only), and
 that the frozen wire, the slice-11 EN exclusion and the notices
-SHA-256 are unchanged.
+SHA-256 are unchanged. Since slice 18,
+`test_beast_slice18.py` additionally checks that this audit-only slice
+closed the MediaPipe loose end without integrating anything (audit
+doc's slice-18 section records the re-verified pin with no delta,
+the Apache-2.0 license, the deprecated/LiteRT-LM surface, the
+tflite + SentencePiece model format and PromptTemplates, and the
+NO-GO verdict below llama.cpp rank 1 / ONNX Runtime GenAI rank 2),
+that slice-17 loaded semantics, the frozen wire, the slice-11 EN
+exclusion and the notices SHA-256 are unchanged, and that no
+MediaPipe dependency or token (.task/.litertlm/native runner
+library) entered the Gradle, fetch, workflow or runtime surfaces
+and no model/runner binary is tracked.
 
 ---
 

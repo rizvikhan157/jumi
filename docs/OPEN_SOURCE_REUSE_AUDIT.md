@@ -1432,3 +1432,164 @@ the scope-header assertions in `test_beast_slice13.py`,
 `ff06c73` slice 16) for the inventory header move, guards preserved.
 Baseline exact-CI-list suite re-run before edits: 276 passed. Guarded
 by `test_beast_slice17.py`.
+
+## Slice 18 — MediaPipe LlmInference pin-level audit (2026-12-14)
+
+Audit only. This slice closes slice 16's unranked MediaPipe loose end
+by reading the actual LlmInference Java API bodies at a pin. No SDK or
+model was downloaded, no candidate is vendored or integrated in this
+slice, no Gradle/notices/fetch change was made, and no runner exists
+in the shipped app: the slot is still honestly empty (loaded=False)
+at filesDir/models/jumi-1.gguf, loaded now requires the model file to
+be present (slice 17), and still only smolagents 1.23.0 is actually
+reused as a library in Jumi. Not a device claim: nothing here ran on
+a phone.
+
+### Pin re-verification, no delta
+
+Fresh HEAD of google-ai-edge/mediapipe at audit time is still
+`d94719827cf7103eea9af86968f8112acfba0251` (2026-12-12T01:32:04Z),
+the same commit slice 16 recorded — no delta. LICENSE at that pin
+(re-verified via the license API at `?ref=<sha>` and the raw file
+head): blob `0e03e3911e0ac02c72ed527b34efe250f0fb9bef`, 12331 bytes,
+SPDX Apache-2.0, clean (no NOASSERTION-style caveat like Hermes).
+
+### Sampling honesty: what was actually read
+
+Via GitHub API/raw only, one file at a time into own temp, deleted
+immediately after summarizing; no clone, no model files. Read in
+full: `LlmInference.java` (307 lines), `PromptTemplates.java`
+(74 lines), the genai `AndroidManifest.xml`, and the genai `BUILD`.
+Read core bodies plus a full signature grep:
+`LlmInferenceSession.java` (466 lines). Read by signature/native-
+declaration grep plus lock and predict/cancel bodies:
+`LlmTaskRunner.java` (400 lines). Read directly:
+`GraphOptions.java`, `AudioModelOptions.java`,
+`VisionModelOptions.java`, `ProgressListener.java`,
+`ErrorListener.java`, `LlmTaskRunnerDelegate.java`. Directory
+listings at the pin for the llminference Java dir and its `jni/`
+subdir, and a recursive-tree path filter over the whole repo.
+Not read: the native C++ inference engine behind the JNI
+declarations, any model file or bundle, the LiteRT-LM successor
+repository, and any Maven Central packaging page (no in-repo
+evidence for one was found; see Packaging below).
+
+### Findings at the pin
+
+- **Deprecated upstream.** Every Java file read carries the same
+  class-level notice: `@Deprecated` with javadoc "Migrate to
+  LiteRT LM instead" (google-ai-edge/LiteRT-LM). The MediaPipe
+  LlmInference Java API is a dead-end surface upstream.
+- **Text generation surface (evidenced).** `LlmInference.createFromOptions(Context, options)`
+  takes modelPath, maxTokens (builder default 512), maxTopK
+  (default 40), maxNumImages (default 0), supported LoRA ranks,
+  optional vision/audio model options, and a preferred backend
+  enum (DEFAULT/CPU/GPU). Generation is text-in/text-out:
+  `generateResponse(String)` synchronously returns a String, and
+  `generateResponseAsync` returns a Guava ListenableFuture with an
+  optional ProgressListener for partial results. Sessions support
+  multiple `addQueryChunk(String)` calls, `cloneSession()`,
+  `updateSessionOptions` (LoRA path and graph config immutable
+  after creation), sampler options (topK/topP/temperature/
+  randomSeed), an opaque optional `constraintHandle` (not
+  investigated further here; left unset it does nothing), and
+  `close()` (AutoCloseable). No tool-call or grammar API appears
+  in the Java layer read.
+- **Threading and cancellation (evidenced).** Only one generation
+  may run at a time per engine: an internal lock is acquired for
+  async generation and released on done, `validateState()` throws
+  while a previous invocation is processing, and the javadoc
+  states simultaneous calls on sessions from the same engine are
+  not allowed. `cancelGenerateResponseAsync()` exists and maps to
+  the native pending-process cancellation — a real cancellation
+  surface, unlike slice 16's llama.cpp unknown. The sync call
+  blocks in native predict, so any Jumi bridge would need its own
+  threading/timeout design around it.
+- **Model format and tokenizer.** `modelPath` is documented in
+  the Java API as "the path that points to the tflite model
+  file". No `.task` or `.litertlm` literal appears in the Java
+  bodies read: the Java layer passes one filesystem path to the
+  native engine, and whatever bundle/tokenizer packaging lives
+  inside that model file was not read here. Tokenization is
+  native-side: `sizeInTokens` and a SentencePiece processor handle
+  owned by the engine (`nativeGetSentencePieceProcessor`). There
+  is no separate tokenizer-file setting in the Java options. The
+  chat-template equivalent is caller-supplied strings:
+  PromptTemplates user/model/system prefix and suffix (all default
+  empty). So a MediaPipe route needs a TFLite-format Jumi-1
+  artifact, a SentencePiece tokenizer embedded with it, and the
+  right PromptTemplates strings recorded — none of which exists
+  today.
+- **Vision/audio surfaces exist but default off.** addImage /
+  addAudio, VisionModelOptions (encoder/adapter paths),
+  AudioModelOptions (max audio sequence length, default 0), and
+  GraphOptions modality flags (vision/audio default false) are
+  present. A text-only Jumi use would leave all of them off, as
+  conditions, not by assumption.
+- **Packaging.** The genai BUILD at the pin defines a Bazel
+  android_library exporting the library manifest plus
+  `mediapipe_build_aar_with_jni(name = "tasks_genai")`, a JNI
+  binary `llm_inference_engine_jni` loaded via
+  System.loadLibrary, with protobuf-javalite, Guava and AutoValue
+  deps. No Gradle or Maven Android sample exists in the repo at
+  this pin (recursive-tree filter: no llm_inference Android
+  example path; code search for the Maven-style coordinate found
+  only the web TypeScript README's npm line). For Jumi the only
+  evidenced route is therefore: obtain or Bazel-build the
+  tasks-genai AAR, drop it in app/libs like the existing
+  sherpa-onnx AAR (implementation(files("libs/sherpa-onnx.aar"))),
+  and wrap it from Kotlin — mechanically plausible, but AAR
+  provenance, version pinning and APK-size delta are all unproven
+  in this slice.
+- **Manifest, permissions, network.** The library manifest
+  (package com.google.mediapipe.tasks.genai, minSdk 21,
+  targetSdk 34) declares no uses-permission at all — no INTERNET —
+  and only optional uses-native-library declarations for
+  libOpenCL variants (required=false). Across the Java files read
+  there are no telemetry/analytics/http/download tokens (grep;
+  only documentation links matched). Honest limit: the native
+  engine binary/source was not read, so absence of network or
+  telemetry inside the native library is NOT proven here; the
+  Java layer does pass context.getCacheDir() into the native
+  model settings as its engine cache dir.
+- **Model license/size/download.** Nothing was downloaded. No
+  size figure for any model is evidenced by the files read, and
+  no Jumi-1 TFLite artifact exists to license or measure. Recorded
+  as unknown, not estimated.
+
+### Gate compatibility vs the Jumi slot contract
+
+| Jumi slot need | MediaPipe LlmInference at pin |
+| --- | --- |
+| text-only runner -> answer-only Proposal | possible via generateResponse(String) behind a Kotlin wrapper; vision/audio/constraint surfaces must stay off by construction |
+| typed plan -> allowlisted permission -> execution -> verification -> JSONL log | downstream of the runner, untouched either way |
+| cancellation | evidenced: cancelGenerateResponseAsync -> native cancellation |
+| model artifact | TFLite model file + embedded SentencePiece tokenizer + caller PromptTemplates; Jumi's slot is GGUF-shaped (manifest model_id/path/quant/backend, Q4_K_M-family labels, filesDir/models/jumi-1.gguf) — adopting MediaPipe means replacing the artifact format and expanding the manifest (context/maxTokens, backend enum CPU/GPU vs Jumi BACKENDS labels, tokenizer/template location) |
+| packaging | Bazel AAR + JNI in-repo; no Gradle/Maven route evidenced at pin; sherpa-AAR-style libs/ route unproven for this AAR |
+| upstream health | whole Java API @Deprecated, migrate to LiteRT LM |
+
+### Verdict: NO-GO for MediaPipe LlmInference as the Jumi-1 runner
+
+MediaPipe LlmInference is now ranked, and ranked out: **NO-GO** as
+a Jumi-1 runner integration target. Three independent reasons,
+any one sufficient: (1) the entire Java API at the pin is
+@Deprecated in favor of the separate LiteRT-LM project, so
+integrating it builds on a surface upstream has already left;
+(2) its model format is a TFLite model file with an embedded
+SentencePiece tokenizer, which replaces Jumi's GGUF-shaped slot
+contract and requires a Jumi-1 TFLite artifact that does not
+exist; (3) no Gradle/Maven packaging route is evidenced in the
+repo at the pin, so even the AAR provenance would be new unproven
+work. This closes slice 16's unranked loose end: MediaPipe sits
+below llama.cpp (still rank 1, GO-WITH-CONDITIONS for a later
+explicit slice only, pin
+`261cd49cda06bcecb74380acc9c6565a22fd0a79`) and below ONNX Runtime
+GenAI (still rank 2, only if the artifact is ONNX). The successor
+LiteRT-LM is a different repository and format and was not
+audited here; any future interest in that lineage needs its own
+pin-level audit slice. Nothing in this verdict changes the build:
+no MediaPipe dependency, native library or model asset entered
+the Gradle, fetch or workflow configuration, the frozen wire and
+slice-17 loaded semantics are unchanged, and the slice-11 English
+exclusion and `THIRD_PARTY_NOTICES.md` are untouched. Guarded by
+`test_beast_slice18.py`.
