@@ -858,3 +858,194 @@ Guarded by `test_beast_slice14.py`. One honest test-maintenance
 note: `test_beast_slice13.py`'s inventory scope-header assertion was
 minimally bumped (`c061132` slice 12 → `37012a0` slice 13) because
 slice 14 moves that header; its guards are otherwise preserved.
+
+## Slice 15 — English ASR licensed-conversion feasibility audit (2026-12-14)
+
+This slice is **audit only**. It studies whether Jumi can later ship
+English ASR through its *own* licensed conversion of the upstream
+OpenAI Whisper weights, instead of the slice-9/11 asset
+(`csukuangfj/sherpa-onnx-whisper-small.en`, revision
+`d9533f69affd85061aee349af7fea5cb2996dbbe`) whose license remains
+unverified at its exact source and which slice 11 excluded from all
+CI APK builds. **No asset was downloaded, no conversion was run, no
+file was re-included, and `THIRD_PARTY_NOTICES.md` /
+`scripts/fetch_deps.sh` / `ASSET_SHA256SUMS.txt` are untouched.**
+English ASR is still absent from every CI APK. The only library
+actually reused in Jumi remains **smolagents 1.23.0**.
+
+### Upstream license evidence (OpenAI Whisper weights are MIT)
+
+- Repository pinned at main HEAD
+  `86098128c0b4f24f0e2aa2994de830614b474227` (2026-08-31,
+  https://github.com/openai/whisper/commit/86098128c0b4f24f0e2aa2994de830614b474227).
+- Its `LICENSE` file (blob `d25552598bb9c5400612159ed4bab92ce12a5ce5`,
+  1063 bytes) is the MIT text, GitHub SPDX `MIT`, "Copyright (c) 2022
+  OpenAI".
+- Decisively, the README at that pin states: **"Whisper's code and
+  model weights are released under the MIT License."** The MIT grant
+  therefore expressly covers the `small.en` checkpoint itself, not
+  only the code — the exact point slice 9 could not establish at the
+  csukuangfj source.
+- The checkpoint is distributed from the pinned code's `_MODELS`
+  table: `small.en` -> `https://openaipublic.azureedge.net/main/whisper/models/f953ad0fd29cacd07d5a9eda5624af0f6bcf2258be67c92b79389873d91e0872/small.en.pt`
+  (HEAD request only in this audit: HTTP 200,
+  `content-length: 483615683`; the file was **not** downloaded).
+  The multilingual `small` checkpoint in the same table is
+  `9ecf779972d90ba49c06d968637d720dd632c55bbf19d441fb42bf17a411e794/small.pt`;
+  the choice between them is treated under Practical gates below.
+
+### sherpa-onnx conversion path (same tag Jumi pins)
+
+- Jumi pins the sherpa-onnx **1.12.14** AAR; the conversion tooling
+  was read at the matching tag `v1.12.14`, commit
+  `26aa2fa93210376a89de3a65a1a4dd320c37f5e9`. The repository `LICENSE`
+  at that tag is Apache-2.0 (11358 bytes, SPDX `Apache-2.0`) — the
+  same text Appendix 2 already bundles for the AAR.
+- Conversion entry point: `scripts/whisper/export-onnx.py` at that
+  tag (21259 bytes, 643 lines, sha256
+  `7597ca162a14b5348677f7afc340e621d1806d9470fa11040a5315739d6452e9`).
+  Its header records "Copyright 2023 Xiaomi Corp. (authors: Fangjun
+  Kuang)" and that the code is modified from
+  `TadaoYamaoka/whisper`'s `to_onnx.py`; that source repository's
+  `LICENSE` is likewise MIT (1063 bytes, SPDX `MIT`), checked in
+  this audit. The script takes `--model small.en` (an argparse
+  choice), loads the checkpoint via `whisper.load_model(name)` for
+  non-distil models — i.e. the openai-whisper package downloads the
+  Azure checkpoint above — writes `{name}-tokens.txt` from the
+  package's `gpt2.tiktoken` asset for English-only models
+  (`convert_tokens`), exports encoder/decoder ONNX at opset 13 via
+  `torch.onnx.export`, and then generates int8 models with
+  `onnxruntime.quantization.quantize_dynamic` over MatMul weights.
+- The sherpa workflow `.github/workflows/export-whisper-to-onnx.yaml`
+  at the same tag is the reference conversion run: its matrix
+  includes `small.en` (and `small`); it installs
+  `torch==1.13.0`/`torchaudio==0.13.0` (CPU) plus unpinned
+  `openai-whisper`, `onnxruntime`, `onnx`, `soundfile`, `librosa`;
+  runs `python3 ./export-onnx.py --model small.en`; tests the float
+  and int8 outputs with `scripts/whisper/test.py`; and its Publish
+  step uploads the converted files to the
+  `csukuangfj/sherpa-onnx-whisper-<model>` Hugging Face repos. That
+  publish step explains the *provenance* of the slice-9 asset — it
+  does not cure its license statement problem, because the HF repo
+  itself still states no license (slices 9/11, unchanged).
+- `scripts/whisper/requirements.txt` at the tag is the single line
+  `openai-whisper`; `scripts/whisper/README.md` (427 bytes) only
+  points at the sherpa export documentation page. That HTML docs
+  page was not separately fetched/parsed in this audit — the
+  script and workflow at the pinned tag are the primary evidence.
+
+### Own conversion vs copying csukuangfj files
+
+| Route | License evidence | Verdict |
+|---|---|---|
+| Copy `csukuangfj/sherpa-onnx-whisper-small.en` files | No license at the exact source (slice 9/11 re-checks stand: no card, no LICENSE, `cardData` null at rev `d9533f69...`). Sherpa's workflow publish step documents provenance, not a license grant at that repo. | **NO-GO for copying csukuangfj files** without new license evidence at that exact source. |
+| Jumi converts upstream weights itself | Weights: MIT expressly including model weights (pinned README + LICENSE above). Tooling: sherpa Apache-2.0 at `v1.12.14`, script's acknowledged source MIT. Runtime already expects the output names (below). | **GO-WITH-CONDITIONS** for a later explicit conversion slice (conditions below). This audit does not execute it. |
+
+Expected output file set from the script for `small.en`:
+`small.en-encoder.onnx`, `small.en-decoder.onnx`,
+`small.en-tokens.txt`, plus int8 variants
+`small.en-encoder.int8.onnx` / `small.en-decoder.int8.onnx` from
+`quantize_dynamic`. Jumi historically fetched only the int8 pair +
+tokens and renamed them to `asr/en/encoder.onnx`, `decoder.onnx`,
+`tokens.txt` (git history before slice 11, names only — not license
+evidence). That matches the runtime contract still in code:
+`JumiAsr.kt`'s whisper spec expects `dir = "asr/en"` with files
+`encoder.onnx`, `decoder.onnx`, `tokens.txt`. A later slice would
+therefore restore the same destination names with *new* recorded
+hashes from Jumi's own conversion output, never the historical
+csukuangfj hashes (encoder
+`8bdac288f369aa94ee2194059238c465ed82ea9d47ee8fa4a8c0a891873e462f`,
+decoder `710ccf890e10f3faa15f51ec346081a2723c9f3adb6e4da81c6573a5a6f877fb`,
+tokens `306cd27f03c1a714eca7108e03d66b7dc042abe8c258b44c199a7ed9838dd930`,
+retained in Appendix 3 as history only).
+
+### Practical gates
+
+- **Size / APK impact (evidenced, not estimated from downloads):**
+  Hugging Face *metadata only* for the csukuangfj repo lists
+  `small.en-encoder.int8.onnx` at 112442483 bytes,
+  `small.en-decoder.int8.onnx` at 262223042 bytes and
+  `small.en-tokens.txt` at 835554 bytes (375501079 bytes raw for the
+  shipped trio; the float pair at 409528992 + 559124757 bytes was
+  never shipped by Jumi). Jumi's own CI history prices the APK
+  effect: full debug was 330606641 bytes with the EN trio fetched
+  (slice 10) vs 108008697 bytes without it (slice 11) — roughly
+  +223 MB compressed in the full debug APK if the int8 trio returns;
+  the lite APK historically excluded EN (`rm -rf asr/en` step still
+  in the workflow). Whether that size is acceptable is a product
+  decision for the later slice, recorded here as a condition.
+- **Runtime compatibility:** conversion script and workflow come
+  from the same `v1.12.14` tag as the AAR Jumi pins, and that
+  toolchain's outputs are exactly what pre-slice-11 builds shipped
+  to the same `JumiAsr` whisper spec. Compatibility risk is
+  therefore low, but a later slice must still prove it by build +
+  tests, not by this audit.
+- **`small.en` vs multilingual `small`:** keep `small.en`. It is
+  the historically integrated asset, its English-only tokenizer path
+  (`gpt2.tiktoken`) is the one the script takes for `.en` models,
+  and Jumi's design already falls back to Bangla when EN assets are
+  missing. Switching to multilingual `small` would change tokens,
+  metadata and language-token behaviour for no recorded need.
+- **Hash / reproducibility:** sherpa's workflow pins only torch
+  (`torch==1.13.0`, python 3.8); `openai-whisper`, `onnxruntime`,
+  `onnx` are unpinned there. Byte-reproducible conversion therefore
+  cannot be claimed from that workflow. A later Jumi slice must pin
+  the conversion environment exactly, record the full SHA-256 of
+  the downloaded input checkpoint (483615683 bytes at the Azure URL
+  above) before converting, record output SHA-256s into
+  `ASSET_SHA256SUMS.txt`, and rely on the existing verify-on-fetch
+  pattern — hashes recorded from the actual run, not assumed
+  reproducible.
+- **Test audio provenance:** sherpa's workflow tests with
+  `test_wavs/0.wav` fetched from a csukuangfj HF repo — the same
+  unstated-license problem in miniature. A later slice must use
+  Jumi-owned or clearly licensed test audio, not copy those wavs.
+- **Build resources:** conversion needs the ~484 MB checkpoint plus
+  a CPU torch/onnxruntime environment; that is a later-slice
+  logistics decision (this audit machine had ~366 MB disk free and
+  deliberately downloaded nothing).
+
+### Recommendation: GO-WITH-CONDITIONS (later slice only)
+
+A later explicit conversion slice may proceed **only if** all of
+these hold: (1) it converts the upstream OpenAI `small.en`
+checkpoint itself (pinned Azure URL + recorded full SHA-256),
+never copies csukuangfj files; (2) conversion tooling is the
+pinned sherpa `v1.12.14` script run externally — not vendored into
+Jumi — with the conversion environment versions pinned and logged;
+(3) Appendix 3 is then updated in that slice to bundle the MIT
+license text (1063 bytes, Copyright 2022 OpenAI, weights expressly
+MIT at the pin above) and record the sherpa Apache-2.0 tooling
+provenance (Appendix 2 already bundles sherpa's Apache text) plus
+the MIT-licensed TadaoYamaoka script source credit; (4) outputs
+shipped are only the int8 pair + tokens renamed to `asr/en/*` with
+fresh hashes in `ASSET_SHA256SUMS.txt`, and the APK-size product
+decision above is accepted explicitly; (5) `fetch_deps.sh` fetches
+only Jumi's own converted outputs (hosted by Jumi) with hash
+verification, restoring the EN block only in that slice; (6) test
+audio is Jumi-owned/licensed, and no device claim is made without
+Pixel evidence. Until that later slice exists and passes, the
+verdict of this audit changes nothing in the build: **English ASR
+remains excluded, no English license text is bundled, and the
+slice-9 unverified exception for the csukuangfj files stands.**
+
+### Sampling limits and explicit non-goals of slice 15
+
+- Read at pins: OpenAI LICENSE + README license line + `_MODELS`
+  small.en/small entries at `86098128...`; sherpa LICENSE at
+  `v1.12.14`; `scripts/whisper/export-onnx.py` header, args,
+  `convert_tokens` and `main` input/output/quantize path (wrapper
+  forward bodies grep-scanned, not read line-by-line in full);
+  the export workflow's install/export/publish/test steps;
+  `scripts/whisper/{README.md,requirements.txt}` in full.
+  Not read: `scripts/whisper/test.py` body (identified by workflow
+  usage only), the linked HTML docs page, any model file (only
+  HF/Azure metadata: sibling sizes and a HEAD content-length).
+- No repo was cloned; GitHub API/raw reads were one file at a time
+  into own temp and deleted immediately.
+- No `THIRD_PARTY_NOTICES.md` change, no `fetch_deps.sh` change, no
+  weights/models downloaded or committed, no conversion executed,
+  no EN re-inclusion, no runner/training, no main/merge, no
+  Pixel/device claim. Frozen wire, empty slot, slice-11 exclusion,
+  slice-12/13/14 verdicts and records remain intact. Guarded by
+  `test_beast_slice15.py`.

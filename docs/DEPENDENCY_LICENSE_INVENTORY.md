@@ -1,8 +1,8 @@
 # Jumi — Dependency & License Inventory
 
 **Scope:** `platform/android-voice/app/src/main/python/jumi_runtime/` on
-branch `feat/jumi-beast-architecture` at commit `37012a0` (slice 13), updated
-in slice 14 on 2026-12-14. License identifiers were verified at `f4440a0`
+branch `feat/jumi-beast-architecture` at commit `2df8eb9` (slice 14), updated
+in slice 15 on 2026-12-14. License identifiers were verified at `f4440a0`
 (slice 4); slice 5 added the in-app notices screen on top of `50691f6`;
 slice 6 pinned all 22 pip versions on top of `bda9e05`; slice 7 bundled
 the full license texts of the 22 pinned pip packages on top of `043d0c3`;
@@ -20,7 +20,10 @@ Hermes `skills/` content-format comparison against `jumi_runtime/skills.py`
 on top of `c061132` (see the slice-13 record in section 4); slice 14 added the
 declarative `instructions`/`tags`/`examples` adaptation in `jumi_runtime/skills.py`,
 patterned on the Hermes skills format, on top of `37012a0` (see the slice-14 record
-in section 4 and `docs/OPEN_SOURCE_REUSE_AUDIT.md`).
+in section 4 and `docs/OPEN_SOURCE_REUSE_AUDIT.md`); slice 15 added the
+English ASR licensed-conversion feasibility audit (audit only, no
+download/conversion) on top of `2df8eb9` (see the slice-15 record in
+section 4 and `docs/OPEN_SOURCE_REUSE_AUDIT.md`).
 Companion file: root `THIRD_PARTY_NOTICES.md` (created in slice 4).
 
 ---
@@ -534,6 +537,54 @@ slice-13 format verdicts unchanged. Honest test-maintenance note:
 bumped (`c061132` slice 12 -> `37012a0` slice 13) for this header
 move, guards preserved. Guarded by `test_beast_slice14.py`.
 
+
+**Slice 15 record (2026-12-14):** audit only, on top of `2df8eb9` —
+feasibility of a later Jumi-owned licensed conversion for English
+ASR. No asset was downloaded, no conversion was run, and English
+whisper-small.en remains excluded from all CI APK builds under the
+unchanged slice-11 gate (`fetch_deps.sh` still carries no EN fetch,
+`ASSET_SHA256SUMS.txt` still has 9 entries, BN+KWS only).
+Evidence read at pins (GitHub API/raw, HF/Azure metadata only — a
+HEAD content-length and API sibling sizes, no model files):
+upstream OpenAI Whisper at `86098128c0b4f24f0e2aa2994de830614b474227`
+(2026-08-31) — its 1063-byte LICENSE is MIT (SPDX `MIT`) and its
+README at that pin states "Whisper's code and model weights are
+released under the MIT License", expressly covering the `small.en`
+checkpoint (Azure URL segment
+`f953ad0fd29cacd07d5a9eda5624af0f6bcf2258be67c92b79389873d91e0872`,
+content-length 483615683). Conversion tooling: sherpa-onnx at the
+tag Jumi pins, `v1.12.14` commit
+`26aa2fa93210376a89de3a65a1a4dd320c37f5e9` — repository LICENSE
+Apache-2.0 (11358 bytes); `scripts/whisper/export-onnx.py` (21259
+bytes, sha256
+`7597ca162a14b5348677f7afc340e621d1806d9470fa11040a5315739d6452e9`,
+header crediting Xiaomi/Fangjun Kuang and modified from the
+MIT-licensed TadaoYamaoka script) loads the checkpoint via
+`whisper.load_model`, writes tokens, exports encoder/decoder ONNX
+(opset 13) and int8 variants via `quantize_dynamic`; sherpa's
+`export-whisper-to-onnx.yaml` workflow (matrix includes `small.en`,
+torch==1.13.0 pinned, the rest unpinned) runs it and publishes
+outputs to the csukuangfj HF repos — provenance documented there,
+license still unstated at that HF source. Verdict in
+`docs/OPEN_SOURCE_REUSE_AUDIT.md` slice-15 section:
+**GO-WITH-CONDITIONS** for a later explicit Jumi-owned conversion
+slice (pin env + record input/output SHA-256s, bundle the MIT text
+in Appendix 3 only in that slice, ship int8 pair + tokens renamed
+to `asr/en/*` with fresh hashes, accept the evidenced APK growth —
+full debug 330606641 bytes with the trio at slice 10 vs 108008697
+without at slice 11 — use licensed test audio, no device claim),
+and **NO-GO for copying csukuangfj files** without new license
+evidence at their exact source (rev `d9533f69affd85061aee349af7fea5cb2996dbbe`);
+the slice-9 unverified exception for those files stands. Precise wording: this slice is an audit
+only; EN still excluded from builds; still only smolagents 1.23.0
+is actually reused as a library in Jumi; `THIRD_PARTY_NOTICES.md`
+untouched; slice-12/13/14 verdicts unchanged. Honest
+test-maintenance note: `test_beast_slice13.py` and
+`test_beast_slice14.py` scope-header assertions were minimally
+bumped (`37012a0` slice 13 -> `2df8eb9` slice 14) for this header
+move, guards preserved. Not a device claim. Guarded by
+`test_beast_slice15.py`.
+
 ---
 
 ## 5. Notice obligations for a shipped APK
@@ -615,7 +666,14 @@ guards; the `contracts.py` registry Protocol surface is unchanged),
 that both docs' slice-14 records match (Hermes pattern pin + the
 `NOASSERTION` caveat, no Hermes content/code vendored, smolagents
 1.23.0 still the only library actually reused), and that the frozen
-wire and empty slot are unchanged by the adaptation.
+wire and empty slot are unchanged by the adaptation. Since slice 15,
+`test_beast_slice15.py` additionally checks that this audit-only slice left
+the English exclusion intact (no EN fetch in `fetch_deps.sh`, the 9-entry
+manifest, and `THIRD_PARTY_NOTICES.md` unchanged by SHA-256), that the audit
+doc's slice-15 section records the pinned upstream MIT weights evidence and
+the sherpa `v1.12.14` conversion path with the GO-WITH-CONDITIONS
+recommendation, that no model file is tracked, and that the frozen wire and
+empty slot are unchanged.
 
 ---
 
