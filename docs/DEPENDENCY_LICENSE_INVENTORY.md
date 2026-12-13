@@ -1,8 +1,8 @@
 # Jumi — Dependency & License Inventory
 
 **Scope:** `platform/android-voice/app/src/main/python/jumi_runtime/` on
-branch `feat/jumi-beast-architecture` at commit `6e3921e` (slice 26), updated
-in slice 27 on 2026-12-14. License identifiers were verified at `f4440a0`
+branch `feat/jumi-beast-architecture` at commit `03cf950` (slice 27), updated
+in slice 28 on 2026-12-14. License identifiers were verified at `f4440a0`
 (slice 4); slice 5 added the in-app notices screen on top of `50691f6`;
 slice 6 pinned all 22 pip versions on top of `bda9e05`; slice 7 bundled
 the full license texts of the 22 pinned pip packages on top of `043d0c3`;
@@ -60,6 +60,10 @@ slice-26 record in section 4 and `docs/OPEN_SOURCE_REUSE_AUDIT.md`);
 slice 27 added the llama.cpp pin-vs-fresh-HEAD delta assessment
 (audit only, pin NOT moved, KEEP-PIN verdict) on top of `6e3921e`
 (see the slice-27 record in section 4 and
+`docs/OPEN_SOURCE_REUSE_AUDIT.md`); slice 28 added the onnxruntime
+prebuilt provenance/source-level OpenMP evidence audit (audit only,
+no binary fetched, chain ends at the missing Android recipe) on top
+of `03cf950` (see the slice-28 record in section 4 and
 `docs/OPEN_SOURCE_REUSE_AUDIT.md`).
 Companion file: root `THIRD_PARTY_NOTICES.md` (created in slice 4).
 
@@ -1544,6 +1548,105 @@ bumped (`6b4d09c` slice 25 -> `6e3921e` slice 26) for this header
 move, guards preserved. Not a device claim. Guarded by
 `test_beast_slice27.py`.
 
+**Slice 28 record (2026-12-14):** audit only, on top of `03cf950` —
+onnxruntime prebuilt provenance/source-level OpenMP evidence,
+closing the one source-auditable hop slice 26 left (the prebuilt
+`libonnxruntime.so` 1.17.1 internal linkage) as far as texts allow,
+without downloading any binary/tarball, cloning, building or
+integrating anything. Step 0 (sherpa pin evidence, not assumed):
+at sherpa pin `26aa2fa93210376a89de3a65a1a4dd320c37f5e9` (tag
+v1.12.14 re-verified, LICENSE Apache-2.0 blob
+`d645695673349e3947e8e5ae42332d0ac3164cd7`, 11358 bytes), both
+`build-android-arm64-v8a.sh` (8180 bytes, blob
+`7de2e6815206da9f5b68d0386fcc75f1675f5e5d`) and
+`build-android-armv7-eabi.sh` (6549 bytes, blob
+`e08b8855207e5d4cb3f2a05523e898d2be77ac95`) set
+`onnxruntime_version=1.17.1` and download
+`https://github.com/csukuangfj/onnxruntime-libs/releases/download/v${onnxruntime_version}/onnxruntime-android-${onnxruntime_version}.zip`
+when `BUILD_SHARED_LIBS=ON` (script default), exporting
+`jni/<abi>/` as `SHERPA_ONNXRUNTIME_LIB_DIR`;
+`cmake/onnxruntime.cmake` (8620 bytes, blob
+`801133f36246cb5de9a1b10f4884c4c0e98ae5ac`) consumes it as an
+IMPORTED shared library. Part A (csukuangfj/onnxruntime-libs at
+that exact ref, GitHub API/raw metadata + small texts only): tag
+`v1.17.1` = commit `067e50a187992178764cf66faa38b79bdb92c71b`
+(2024-02-16T13:28:26Z, "disable auto build"); recursive tree
+8 entries, truncated false — `README.md` 225 bytes (blob
+`972a8749a7d531bc28f8a1ff3f9a6eb4c26ceafb`) + exactly five
+workflows (arm-linux-gnueabihf 7524, ios 25227, macos-static 7647,
+windows-x64 7052, windows-x86 7072 bytes); NO LICENSE file at the
+ref (license endpoint 404, repo license null; carried
+`libonnxruntime.so` binaries are release assets, not committed —
+`onnxruntime-android-1.17.1.zip` 25166852 bytes metadata only, NOT
+downloaded, plus static zips and text `deps.txt` 6846 bytes read).
+OpenMP-token grep across all 5 workflow files at the tag: zero hits
+every file; `android` mentions: zero in all 5 — there is no Android
+build recipe in the v1.17.1 tree (later-HEAD `android-shared.yaml`
+is not the 1.17.1 recipe). The non-Android workflows evidence the
+upstream hop pattern (checkout `microsoft/onnxruntime` at
+`v${ONNXRUNTIME_VERSION}`, then `tools/ci_build/build.py`, no
+OpenMP flag). Part B (one upstream hop, microsoft/onnxruntime
+`v1.17.1` = `8f5c79cb63f09ef1302e85081093a3fe4da1bc7d`, LICENSE MIT
+blob `48bc6bb4996ac924359e8e28b9ae88970e5ed3fc`, 1073 bytes, SPDX
+MIT): `tools/ci_build/build.py` (125965 bytes, blob
+`31f242cce1a2397256fe0b38844f823b158c1731`) has 0 openmp hits and no
+`--use_openmp` argument (Android = `--android`/`--android_abi`
+default arm64-v8a/`--android_api` default 27 + NDK toolchain only);
+`cmake/CMakeLists.txt` (81968 bytes, blob
+`94d650f6852357786e0e669c6d1140fc18948e50`) has 4 openmp-word hits
+only (`DNNL_OPENMP` under default-OFF DNNL, TVM-only `USE_OPENMP gnu`
+string, openmpi paths) and no `onnxruntime_USE_OPENMP` option;
+`cmake/onnxruntime.cmake` + `adjust_global_compile_flags.cmake`
+zero openmp hits each; threadpool option
+`onnxruntime_USE_LOCK_FREE_QUEUE` default OFF; MLAS threading.cpp
+normal build dispatches via ORT threadpool. Docs at the pin mention
+`--use_openmp` while pinned build.py has no such argument —
+recorded, unresolved. Answer at source level: no OpenMP enable
+switch/default evidenced in upstream files read, BUT the shipped
+Android zip's build command is not determinable — the evidence
+chain ends at the missing Android build recipe hop in
+csukuangfj/onnxruntime-libs v1.17.1. Not binary-proven: readelf
+DT_NEEDED/nm on the actual AAR `libonnxruntime.so` still owed.
+Part C (sherpa runtime settings, 6 csrc files read at pin):
+`session.cc` `GetSessionOptionsImpl` sets BOTH
+`SetIntraOpNumThreads(num_threads)` and
+`SetInterOpNumThreads(num_threads)` to the one caller value; Jumi
+callers pass ASR numThreads=2 (THREADS=2, `JumiAsr.kt`) and KWS
+numThreads=1 (`KwsEngine.kt`) — code-evidenced only, no runtime
+claim. Part D (attribution check, read-only, nothing edited):
+`THIRD_PARTY_NOTICES.md` has zero hits for `libonnxruntime` /
+`onnxruntime-libs` / `1.17.1` (sherpa Apache-2.0 full text only);
+this inventory records the prebuilt provenance in prose but no MIT
+attribution — the prebuilt's license attribution is missing in both
+files and becomes a later-integration-slice obligation (bundle
+upstream ORT MIT blob above + table row when the shipped `.so`
+listing is confirmed). Carried unchanged: rankings (llama.cpp
+rank 1 GO-WITH-CONDITIONS at pin
+`261cd49cda06bcecb74380acc9c6565a22fd0a79`, KEEP-PIN stands, fresh
+HEAD delta only NEVER float HEAD, pin NOT moved; LiteRT-LM rank 2
+pin `61c2248d536c4f7519490df43dae367baf0c38ef`; ORT GenAI rank 3
+pin `13c2f68d48ef6df293a54e16dee0622545dbfdd5`; MediaPipe/
+sherpa-as-runner NO-GO); slice-24 abort BEFORE decode, condition
+(a) still owed; slice-21 ctx bug to avoid; sampler top_k = 40
+silently inherited, later explicit; KleidiAI condition (c);
+file-lock with download trim; chat-template condition (b);
+slice-26 armeabi options, no decision implemented; slice-25/26
+coexistence obligations narrowed but standing, coexistence still
+NOT proven, readelf/nm incl. libonnxruntime.so owed, APK delta vs
+lite baseline 93337881 bytes (slice-27 CI run 49172428939);
+sherpa-onnx not newly integrated this slice (already ASR/KWS
+runtime via fetch_deps at v1.12.14). Precise wording: this slice is
+an audit only; slot still honestly empty (loaded=False), loaded
+requires the model file present (slice 17); no runner/weights
+added; still only smolagents 1.23.0 is actually reused as a library
+in Jumi; no candidate is vendored; `THIRD_PARTY_NOTICES.md`
+untouched; slice-11 EN exclusion, slice-17 loaded semantics and the
+frozen wire unchanged. Honest test-maintenance note: the
+scope-header assertions in `test_beast_slice13.py` through
+`test_beast_slice27.py` were minimally bumped (`6e3921e` slice 26 ->
+`03cf950` slice 27) for this header move, guards preserved. Not a
+device claim. Guarded by `test_beast_slice28.py`.
+
 
 ---
 
@@ -1807,6 +1910,29 @@ downloading anything beyond small API texts, that slice-17 loaded semantics, the
 frozen wire, the slice-11 EN exclusion and the notices SHA-256 are unchanged, and that
 no llama.cpp/OpenCL dependency or token entered the Gradle, fetch, workflow or runtime
 surfaces and no model/runner binary is tracked.
+
+Since slice 28, `test_beast_slice28.py` additionally checks that this audit-only slice
+traced the sherpa pin download of the prebuilt onnxruntime 1.17.1 (`onnxruntime_version=1.17.1`
+in both Android scripts at pin `26aa2fa93210376a89de3a65a1a4dd320c37f5e9`, URL
+csukuangfj/onnxruntime-libs v1.17.1) to csukuangfj/onnxruntime-libs tag v1.17.1 commit
+`067e50a187992178764cf66faa38b79bdb92c71b` (tree 8 entries truncated false: README 225B +
+5 workflows, NO LICENSE file, NO committed .so, release-asset zip 25166852B metadata only
+NOT downloaded; OpenMP tokens zero in all 5 workflows; no Android recipe at the tag, chain
+ends at the missing Android build recipe hop) and one upstream hop to microsoft/onnxruntime
+v1.17.1 commit `8f5c79cb63f09ef1302e85081093a3fe4da1bc7d` LICENSE MIT blob
+`48bc6bb4996ac924359e8e28b9ae88970e5ed3fc` 1073B (build.py 125965B zero openmp hits no
+--use_openmp arg; root CMake no onnxruntime_USE_OPENMP option, DNNL_OPENMP/TVM hits only;
+threadpool option onnxruntime_USE_LOCK_FREE_QUEUE OFF; MLAS via ORT threadpool) without
+overstating source-level OpenMP wording to binary-proven (readelf/nm owed regardless), that
+sherpa session.cc sets BOTH SetIntraOpNumThreads and SetInterOpNumThreads to the caller
+num_threads (Jumi ASR 2, KWS 1, code-evidenced only), that the prebuilt MIT attribution gap
+in notices/inventory is recorded as a later obligation with THIRD_PARTY_NOTICES.md untouched,
+that rankings + KEEP-PIN (llama pin `261cd49cda06bcecb74380acc9c6565a22fd0a79` NOT moved,
+fresh HEAD delta only NEVER float HEAD) and coexistence NOT proven are intact, APK delta vs
+lite baseline 93337881 bytes owed, and that slice-17 loaded semantics, the frozen wire, the
+slice-11 EN exclusion and the notices SHA-256 are unchanged, and that no onnxruntime-libs
+dependency or token entered the Gradle, fetch, workflow or runtime surfaces and no
+model/runner binary is tracked.
 
 
 ---
