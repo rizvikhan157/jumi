@@ -247,7 +247,7 @@ def test_audit_and_inventory_slice20_records():
     assert "test_beast_slice19.py" in record
 
     inventory = _inventory(root)
-    assert "at commit `6b4d09c` (slice 25), updated" in inventory
+    assert "at commit `6e3921e` (slice 26), updated" in inventory
     assert (
         "Since slice 20, `test_beast_slice20.py` additionally checks"
         in _norm(inventory)

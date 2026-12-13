@@ -1,8 +1,8 @@
 # Jumi — Dependency & License Inventory
 
 **Scope:** `platform/android-voice/app/src/main/python/jumi_runtime/` on
-branch `feat/jumi-beast-architecture` at commit `6b4d09c` (slice 25), updated
-in slice 26 on 2026-12-14. License identifiers were verified at `f4440a0`
+branch `feat/jumi-beast-architecture` at commit `6e3921e` (slice 26), updated
+in slice 27 on 2026-12-14. License identifiers were verified at `f4440a0`
 (slice 4); slice 5 added the in-app notices screen on top of `50691f6`;
 slice 6 pinned all 22 pip versions on top of `bda9e05`; slice 7 bundled
 the full license texts of the 22 pinned pip packages on top of `043d0c3`;
@@ -56,7 +56,11 @@ section 4 and `docs/OPEN_SOURCE_REUSE_AUDIT.md`); slice 26 added the
 Chaquopy packaged-.so evidence + sherpa-side OpenMP evidence +
 armeabi-v7a decision-preparation audit (audit only, no
 runner/integration, no flavor change) on top of `6b4d09c` (see the
-slice-26 record in section 4 and `docs/OPEN_SOURCE_REUSE_AUDIT.md`).
+slice-26 record in section 4 and `docs/OPEN_SOURCE_REUSE_AUDIT.md`);
+slice 27 added the llama.cpp pin-vs-fresh-HEAD delta assessment
+(audit only, pin NOT moved, KEEP-PIN verdict) on top of `6e3921e`
+(see the slice-27 record in section 4 and
+`docs/OPEN_SOURCE_REUSE_AUDIT.md`).
 Companion file: root `THIRD_PARTY_NOTICES.md` (created in slice 4).
 
 ---
@@ -1437,6 +1441,109 @@ in `test_beast_slice13.py`, `test_beast_slice14.py`,
 `6b4d09c` slice 25) for this header move, guards preserved. Not a
 device claim. Guarded by `test_beast_slice26.py`.
 
+**Slice 27 record (2026-12-14):** audit only, on top of `6e3921e` —
+llama.cpp pin-vs-fresh-HEAD delta assessment, closing the fresh-HEAD
+delta noted since slice 25 without moving the pin, adopting HEAD, or
+re-running the full audits. Fresh re-verification via GitHub API
+only (no clone, no candidate build, no SDK/plugin/model/binary
+download, own temp deleted): pin
+`261cd49cda06bcecb74380acc9c6565a22fd0a79` still exists unchanged
+(2026-12-13T19:20:51Z), LICENSE MIT blob
+`e7dca554bcb802f98408383a864404e3aa4eacca`, 1078 bytes, at both pin
+and fresh HEAD; fresh HEAD at audit time re-verified as
+`5e2a182d83913362371493031fe8f3a0c3aa1d82` (2026-12-13T21:49:22Z),
+recorded as a delta only, NEVER float HEAD, never the audit target.
+Compare API pin...HEAD: ahead_by 3, behind_by 0, total_commits 3,
+files 5 — commits `539e713d69f5551e4babf0959c5745b798f59366`
+(opencl fused-norm width check), `9e3fbd30fd3a8d5e4d09049115a1a2289b29d168`
+(opencl A7 DP4A GEMM) and `5e2a182d83913362371493031fe8f3a0c3aa1d82`
+(opencl q4_K gate/up GLU fuse); changed files all OpenCL backend:
+`ggml/src/ggml-opencl/ggml-opencl.cpp`,
+`ggml/src/ggml-opencl/kernels/gemv_noshuffle_q4_k_f32.cl`,
+`ggml/src/ggml-opencl/kernels/quant_a_q8_1.cl`,
+`ggml/src/ggml-opencl/ops.h`,
+`ggml/src/ggml-opencl/ops/mul_mat_adreno.cpp`. No truncation cap
+reached (3 commits / 5 files), corroborated by recursive-tree blob
+diff: 5675 entries both sides, truncated false both, exactly those
+5 blob files changed plus 5 parent tree objects. Jumi-relevant
+surfaces blob-identical pin vs HEAD, key blobs: `include/llama.h`
+`b4a6ee628e7ced63793a28911ad9ea01cb47c234`,
+`ggml/src/ggml-cpu/ggml-cpu.c`
+`2dcb345ae7ac9bb1ba68a41dd44c5b6b9d7afdb0`,
+`ggml/src/ggml-cpu/ggml-cpu.cpp`
+`4c6499dfea3236cf8d8823d75e05b08890267163`,
+`ggml/include/ggml-cpu.h`
+`dc6453c6eaa16667f720f987659ad42d03a403a2`,
+`ggml/include/ggml-backend.h`
+`d5f7a9d83fa260bf43d0b8c40f090d0b0ad2eacb`,
+`ggml/src/ggml-backend.cpp`
+`560dc94d66a9943b86c9db309c692f2f5d054b58`,
+`common/sampling.cpp`
+`078bfd984f424573199841633a7fb419ea5d5591`,
+`common/chat.cpp`
+`6420652ef3b2eca3d99fa830eaf3b1215c553a2d`,
+`examples/llama.android/lib/src/main/cpp/ai_chat.cpp`
+`33151203577657cf09a1aa2272260873670ec10d`,
+`examples/llama.android/lib/src/main/cpp/CMakeLists.txt`
+`20c9e3b2c1fdf5bcac0c5a1d5615e60352d00a98`,
+`ggml/src/ggml-cpu/CMakeLists.txt`
+`172789bd70fa474948fadb67edf7af365a093d9f`,
+`common/file-lock.cpp`
+`553a06687f9e19b86af741f7caeda0fd7bec1674`; all 98 files under
+`examples/llama.android/` blob-unchanged, likewise common
+download/hf-cache/http/file-lock/sampling/chat files, root and
+common CMakeLists, and ggml-cpu kleidiai files. Answers per
+surface: abort/timeout unchanged (llama.h + ggml-cpu poll +
+backend blobs identical, no new timeout/cancel API in the delta,
+slice-24 design carries, condition (a) still owed); sampling
+unchanged (top_k = 40 / top_p = 0.95 / min_p = 0.05 / temp = 0.80
+still silently inherited); chat template unchanged (condition b);
+Android example unchanged (armeabi FATAL_ERROR still present,
+GGML_OPENMP ON unchanged, thread clamp unchanged, slice-21
+unclamped ctx bug still present in the example bridge, not fixed
+by this delta); shipped surface unchanged (download/http/file-lock
+trim list, 7 backend-DL CPU variants, KleidiAI FetchContent block,
+root/common CMake all blob-identical); licenses unchanged (root
+LICENSE plus licenses/LICENSE-jsonhpp and vendor license
+candidates cpp-httplib/sha256/xxhash/rotate-bits/wuffs
+blob-unchanged); no slice 21-26 condition invalidated — the delta
+touches only the OpenCL backend, which is not on Jumi's Android
+CPU route (a future OpenCL/Adreno surface would need its own
+re-audit). Explicit not-read list: no file bodies at fresh HEAD
+were read (changed OpenCL bodies NOT read; unchanged files NOT
+re-read, blob identity is the evidence; KleidiAI tarball NOT
+downloaded; no clone/build beyond API texts). Carried unchanged:
+rankings (llama.cpp rank 1 GO-WITH-CONDITIONS at the pin,
+LiteRT-LM rank 2 .litertlm-only pin
+`61c2248d536c4f7519490df43dae367baf0c38ef`, ORT GenAI rank 3
+ONNX-only pin `13c2f68d48ef6df293a54e16dee0622545dbfdd5`,
+MediaPipe/sherpa-as-runner NO-GO); slice-24 abort BEFORE decode;
+slice-21 ctx bug to avoid; sampler explicit later; KleidiAI
+condition c; file-lock with download trim; slice-25/26 coexistence
+obligations narrowed but standing, coexistence still NOT proven,
+APK delta vs lite baseline 93337922 bytes (slice-26 CI run
+49171177160); sherpa-onnx not newly integrated this slice
+(already ASR/KWS runtime via fetch_deps at v1.12.14). Verdict in
+`docs/OPEN_SOURCE_REUSE_AUDIT.md` slice-27 section: **KEEP-PIN** —
+pin NOT moved regardless of verdict, fresh HEAD delta only.
+Precise wording: this slice is an audit only; slot still honestly
+empty (loaded=False), loaded requires the model file present
+(slice 17); no runner/weights added; still only smolagents 1.23.0
+is actually reused as a library in Jumi; no candidate is vendored;
+`THIRD_PARTY_NOTICES.md` untouched; slice-11 EN exclusion,
+slice-17 loaded semantics and the frozen wire unchanged. Honest
+test-maintenance note: the scope-header assertions in
+`test_beast_slice13.py`, `test_beast_slice14.py`,
+`test_beast_slice15.py`, `test_beast_slice16.py`,
+`test_beast_slice17.py`, `test_beast_slice18.py`,
+`test_beast_slice19.py`, `test_beast_slice20.py`,
+`test_beast_slice21.py`, `test_beast_slice22.py`,
+`test_beast_slice23.py`, `test_beast_slice24.py`,
+`test_beast_slice25.py` and `test_beast_slice26.py` were minimally
+bumped (`6b4d09c` slice 25 -> `6e3921e` slice 26) for this header
+move, guards preserved. Not a device claim. Guarded by
+`test_beast_slice27.py`.
+
 
 ---
 
@@ -1678,6 +1785,28 @@ proven) without integrating, building or downloading anything, that slice-17 loa
 semantics, the frozen wire, the slice-11 EN exclusion and the notices SHA-256 are
 unchanged, and that no Chaquopy/sherpa/llama .so token entered the Gradle, fetch,
 workflow or runtime surfaces and no model/runner binary is tracked.
+
+
+Since slice 27, `test_beast_slice27.py` additionally checks that this audit-only slice
+assessed the llama.cpp pin-vs-fresh-HEAD delta at exact pin
+`261cd49cda06bcecb74380acc9c6565a22fd0a79` without moving the pin (KEEP-PIN verdict;
+fresh HEAD `5e2a182d83913362371493031fe8f3a0c3aa1d82` recorded as delta only, never
+float HEAD, never the audit target; LICENSE MIT blob
+`e7dca554bcb802f98408383a864404e3aa4eacca` 1078B identical at pin and HEAD; compare API
+ahead_by 3 / behind_by 0 / total_commits 3 / files 5, all OpenCL backend files
+ggml-opencl.cpp/gemv_noshuffle_q4_k_f32.cl/quant_a_q8_1.cl/ops.h/mul_mat_adreno.cpp;
+recursive-tree blob diff 5675 entries both sides truncated false with zero
+Jumi-relevant changed paths including all 98 examples/llama.android/ files and the
+llama.h/ggml-cpu abort-poll, common sampling/chat/download/http/file-lock, backend-DL
+and KleidiAI CMake blobs identical, so abort/timeout, sampling top_k = 40 silently
+inherited, chat-template condition b, armeabi FATAL_ERROR still present, slice-21
+unclamped ctx bug still present, trim surface and licenses unchanged, no slice 21-26
+condition invalidated; rankings intact, coexistence still NOT proven, APK delta vs
+lite baseline 93337922 bytes owed) without integrating, building, cloning or
+downloading anything beyond small API texts, that slice-17 loaded semantics, the
+frozen wire, the slice-11 EN exclusion and the notices SHA-256 are unchanged, and that
+no llama.cpp/OpenCL dependency or token entered the Gradle, fetch, workflow or runtime
+surfaces and no model/runner binary is tracked.
 
 
 ---
