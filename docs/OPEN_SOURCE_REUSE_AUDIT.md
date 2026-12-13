@@ -1593,3 +1593,244 @@ the Gradle, fetch or workflow configuration, the frozen wire and
 slice-17 loaded semantics are unchanged, and the slice-11 English
 exclusion and `THIRD_PARTY_NOTICES.md` are untouched. Guarded by
 `test_beast_slice18.py`.
+
+## Slice 19 — LiteRT-LM pin-level audit (2026-12-14)
+
+Audit only. This slice closes slice 18's loose end (the MediaPipe
+Java API at its pin is @Deprecated in favor of LiteRT-LM) with a
+pin-level audit of that successor repository. Precise wording: no
+candidate is vendored or integrated, no SDK, model or AAR was
+downloaded, the shipped Jumi slot is still honestly empty
+(loaded=False), loaded now requires the model file to be present
+(slice 17), and still only smolagents 1.23.0 is actually reused as
+a library in Jumi. Not a device claim.
+
+### Pin and license (re-verified 2026-12-14)
+
+Canonical repo resolved from evidence, not assumed: slice 18
+recorded MediaPipe's deprecation text naming LiteRT-LM
+(google-ai-edge/LiteRT-LM), and the GitHub API verifies
+`google-ai-edge/LiteRT-LM` (default branch `main`, SPDX
+Apache-2.0, pushed_at 2026-12-13T20:18:20Z). Fresh HEAD at audit
+time is `61c2248d536c4f7519490df43dae367baf0c38ef`
+(2026-12-13T13:14:36Z, "Make Tokenizer::TextToTokenIds const.").
+LICENSE re-verified at that pin: blob
+`261eeb9e9f8b2b4b0d119366dda99c6fd7d35c64`, 11357 bytes, SPDX
+Apache-2.0.
+
+### What was read (sampling honesty)
+
+The recursive tree at the pin was streamed (2445 paths); counts
+include 664 .cc, 429 .h, 22 .kt, 31 .tflite and 22 .litertlm
+paths. Read in full: Engine.kt (287 lines), ResponseFormat.kt
+(70), NativeLibraryLoader.kt (173), example/Main.kt (48), the
+Kotlin BUILD (41 lines), jni/BUILD (104),
+prebuilt/android_arm64/BUILD (24),
+agents/skills/create-litert-lm-android-demo-app/references/dependency_maven_integration.md
+(73), and kotlin/README.md (1-line redirect). Core bodies plus
+signature greps: Conversation.kt (1204 lines;
+sendMessage/sendMessageStream/sendMessageAsync overload
+signatures, the handleToolCalls and cancelProcess cores read; not
+every overload body line-by-line), Session.kt (619;
+generateContent/runDecode/cancelProcess/clone cores plus
+signatures), Config.kt (422; Backend, EngineConfig,
+ConversationConfig, SamplerConfig, SessionConfig fields),
+Message.kt (411; Role/Message/Contents/Content shapes by
+signature and heads), Tool.kt (425; ToolProvider, OpenApiTool,
+ToolManager core), LiteRtLmJni.kt (803; external-fun signature
+grep only), docs/api/kotlin/getting_started.md (623; Gradle,
+model-delivery, tool sections). Not read: the native C++
+runtime/schema/support tokenizer bodies, jni/litertlm.cc and
+jni_utils.*, models/*/README, *.pbtext and *.jinja bodies,
+python/litert_lm_builder, bodies of ModelSync.kt,
+EmbeddingEngine.kt, Benchmark.kt, JsonConverters.kt,
+ExperimentalFlags.kt, ToolChoice.kt, and the published Maven
+artifact itself (coordinate below evidenced only by in-repo
+docs). No clone; small text files fetched one at a time via raw
+URLs into own temp, deleted after summarizing. Nothing else
+downloaded: no weights, SDK, AAR or .so.
+
+### API surface at the pin
+
+- **Engine lifecycle.** `Engine(EngineConfig(modelPath = ...))`,
+  then `engine.initialize()` (docs: can take ~10 seconds depending
+  on model size/hardware; call on a background thread), then
+  `createConversation(...)` / `createSession(...)`, then
+  `close()`. EngineConfig.modelPath: "The file path to the
+  LiteRT-LM model"; backend null lets the engine choose (CPU on
+  Android/desktop per config docs).
+- **Backends.** Sealed Backend: CPU(threadCount), GPU,
+  NPU(nativeLibraryDir), GOOGLE_TENSOR (name
+  "GOOGLE_TENSOR_ARTISAN"); optional vision/audio backends (null =
+  executor not initialized). Jumi BACKENDS labels (android NNAPI,
+  ios CoreML, windows DirectML, linux CPU) do not match this
+  vocabulary; a mapping belongs to an integration slice.
+- **Generation + bounds.** Conversation: sendMessage (sync),
+  sendMessageStream (Flow/callback; sendMessageAsync is the
+  pre-rename name), cancelProcess(), clone(), getTokenCount().
+  Session: generateContent (+stream), runPrefill/runDecode
+  (+stream/async), cancelProcess(), clone(). No timeout parameter
+  appears in the Kotlin files read (grep timeout: zero hits);
+  bounds are SamplerConfig(topK, topP, temperature, seed),
+  ConversationConfig.maxOutputToken, SessionConfig.maxOutputTokens
+  and EngineConfig.maxNumTokens (KV-cache size). Any wall-clock
+  timeout would be new caller wrapper code around cancelProcess().
+- **Constrained decoding.** ResponseFormat REGEX / JSON_OBJECT
+  (`ResponseFormat.json(schema)` / `regex(pattern)`), gated by
+  ConversationConfig.enableResponseFormat and
+  ExperimentalFlags.enableConversationConstrainedDecoding.
+- **Multimodal.** Message/Contents carry Text, Image, Audio,
+  VideoFrame; text-only use must be enforced by construction
+  (Text contents only, vision/audio backends null).
+
+### Tool calling — the gate-relevant finding
+
+ConversationConfig.automaticToolCalling defaults to **true**
+(Conversation's own default parameter is also true). In automatic
+mode the library itself closes the tool loop: model tool_calls go
+through `handleToolCalls`, which calls
+`toolManager.execute(functionName, arguments)` — ToolManager.execute
+in Tool.kt dispatches registered ToolProvider / OpenApiTool /
+@Tool-annotated reflection tools by name and feeds the result back
+as a tool response within the same turn. If real tools were
+registered that way, model-named function execution would happen
+inside the library, bypassing Jumi's typed plan -> allowlisted
+permission -> local execution -> postcondition verification ->
+JSONL log entirely. That default configuration is incompatible
+with the Jumi slot contract.
+
+The evidenced safe configuration is documented in-repo:
+`automaticToolCalling = false` with an empty tools list. The turn
+then ends with toolCalls carried as data on the Message; the
+caller decides what runs and sends a Message.tool(...) response
+back (getting_started.md tool sections). Under Jumi that caller
+step is proposal extraction only: toolCalls would enter the
+typed-plan/allowlist/permission pipeline like any other model
+output, and ToolManager.execute would never be wired to real
+tools. A toolChoice parameter also exists on sendMessage
+(signature evidence; ToolChoice.kt body not read).
+
+### Model format, tokenizer, chat template
+
+modelPath is a single `.litertlm` file path (getting started uses
+"/path/to/model.litertlm"; models sit in the HuggingFace
+litert-community org and are "often hundreds of MB"). No tokenizer
+file parameter exists in EngineConfig, ConversationConfig or
+SessionConfig as read; test fixture names evidence the tokenizer
+traveling inside the .litertlm (runtime/testdata:
+test_hf_tokenizer.litertlm,
+test_lm_deepseek_metadata_tokenizer.litertlm,
+test_tokenizer_tflite.litertlm; schema/testdata siblings) —
+native loader behavior was not read, so this is
+fixture-evidenced, not proven. All 22 .litertlm paths in the tree
+are test fixtures (runtime/testdata/, schema/testdata/). models/
+holds per-family LlmMetadataProto *.pbtext and chat_template.jinja
+used when building artifacts (families: gemma4, granite4_2,
+qwen2_5, qwen3, qwen3_5, qwen4, embeddinggemma2, inkling2, lfm2,
+minicpm5, prem_1b_sql); support for a brand-new Jumi-1
+architecture is NOT evidenced by that list. Chat template:
+embedded in model metadata by default; override is
+ConversationConfig.chatTemplate (a String? passed to
+nativeCreateConversation, falling back to
+ExperimentalFlags.overwritePromptTemplate);
+SessionConfig.applyPromptTemplate (Boolean?) governs the Session
+path. No MediaPipe-style caller PromptTemplates pair exists here.
+
+### Packaging route evidenced in-repo
+
+In-repo primary build is Bazel: kt_android_library
+"litertlm-android" plus kt_jvm_library "litertlm-jvm" (JVM target
+carries the jni resource), cc_binary `litertlm_jni`
+(linkshared = 1) from jni/litertlm.cc. prebuilt/android_arm64/
+BUILD only exports libGemmaModelConstraintProvider.so and
+libwebgpu_dawn.so — the main JNI library is Bazel-built, not
+prebuilt in-tree. Unlike MediaPipe at its pin (slice 18), a
+Gradle/Maven route IS documented in-repo: getting_started.md
+("Getting Started with Gradle") gives
+`implementation("com.google.ai.edge.litertlm:litertlm-android:latest.release")`
+(and the -jvm twin) from maven.google.com, and
+dependency_maven_integration.md gives the same coordinate
+com.google.ai.edge.litertlm:litertlm-android:latest.release via
+rules_jvm_external/Bzlmod with pinned version-conflict policy.
+latest.release is floating — any Jumi slice must pin an exact
+version; docs warn 0.17.0/0.17.1/0.18.0/0.18.1 carry Kotlin
+metadata 2.4.0 with incompatibility warnings on older compilers.
+NativeLibraryLoader loads `litertlm_jni` (JNI_LIBNAME =
+"litertlm_jni") via System.loadLibrary first, falling back to
+extracting the .so from JAR resource
+com/google/ai/edge/litertlm/jni/ into a temp dir
+(litertlm_native_libraries-*) and System.load(). No
+AndroidManifest.xml exists anywhere in the 2445-path tree (only
+js/apps/*/public/manifest.json and a JS model_manifest.ts), and
+example/ is a JVM `suspend fun main` — no Android example app
+ships in-repo (samples/ holds only ios_and_mac). The library
+manifest/permissions are therefore NOT evidenced here; a Maven
+AAR would carry its own manifest, uninspected in this slice.
+
+### Manifest, permissions, network
+
+Covered above: no library AndroidManifest in-tree to declare (or
+withhold) permissions. Across the Kotlin files actually read,
+greps for http/url/telemetry/analytics/socket/OkHttp find zero
+hits besides license-header links. Honest limit: the native C++
+engine was not read, so absence of network/telemetry inside the
+native library is NOT proven here. The getting-started doc's
+model-delivery sections (Play asset packs, app-requested
+downloads) describe the app's own chosen delivery path, not a
+library default; nothing silent-network was evidenced in the
+Kotlin layer read.
+
+### Model license/size/download
+
+Nothing was downloaded. Docs state .litertlm models are often
+hundreds of MB and available via the HuggingFace litert-community
+org. No Jumi-1 .litertlm artifact exists to license or measure;
+per-model licenses were not audited (they would ride with the
+artifact). Recorded as unknown, not estimated.
+
+### Gate compatibility vs the Jumi slot contract
+
+| Jumi slot need | LiteRT-LM at pin |
+| --- | --- |
+| text-only runner -> answer-only Proposal | possible via sendMessage/sendMessageStream behind a Kotlin wrapper ONLY with tools empty, automaticToolCalling=false forced, Text contents only, vision/audio backends null |
+| typed plan -> allowlisted permission -> execution -> verification -> JSONL log | downstream and mandatory: default automaticToolCalling=true auto-executes model tool calls via ToolManager.execute in-library (incompatible as-is); manual mode returns toolCalls as data for the gates |
+| cancellation / bounds | cancelProcess() on Conversation and Session; maxOutputToken/maxOutputTokens/maxNumTokens + SamplerConfig; NO timeout API in Kotlin layer read (caller wrapper required) |
+| model artifact | single .litertlm file, tokenizer inside (fixture-evidenced), chatTemplate String override; Jumi slot is GGUF-shaped (filesDir/models/jumi-1.gguf, Q4 labels, manifest model_id/path/quant/backend) — adopting means a Jumi-owned .litertlm conversion + manifest expansion in a later slice; new-arch support unproven |
+| packaging | Bazel in-repo + documented Maven AAR com.google.ai.edge.litertlm:litertlm-android (pin exact version, never latest.release); JNI lib litertlm_jni via System.loadLibrary/JAR extraction; sherpa-AAR precedent shows a Kotlin-side native lib route in this app, APK delta unmeasured |
+| backends | CPU/GPU/NPU/GOOGLE_TENSOR_ARTISAN vs Jumi BACKENDS NNAPI/CoreML/DirectML/CPU — mapping undefined until an integration slice |
+
+### Verdict: GO-WITH-CONDITIONS, ranked 2 (.litertlm-only), below llama.cpp rank 1
+
+LiteRT-LM is a live, non-deprecated successor with a real Kotlin
+Android API and a documented Maven AAR route — materially ahead
+of MediaPipe, which stays NO-GO (slice 18). It is not rank 1:
+llama.cpp (pin `261cd49cda06bcecb74380acc9c6565a22fd0a79`) stays
+rank 1 GO-WITH-CONDITIONS because its GGUF artifact matches the
+existing slot path/shape natively and slice 16 evidenced a
+text-only JNI route with no in-library tool-execution loop.
+LiteRT-LM ranks 2 as a .litertlm-artifact-only alternative; the
+ONNX Runtime GenAI rank-2 position remains the alternative for
+an ONNX artifact, and LiteRT-LM is preferred over it only if
+Jumi-1 actually ships as .litertlm. Conditions for any later
+explicit integration slice (all required): (1) Pixel proof first,
+unchanged gate; (2) a real Jumi-1 .litertlm from Jumi-owned
+conversion with recorded SHA-256/size and
+tokenizer/chat-template provenance and license, with evidenced
+support for Jumi-1's architecture; (3) exact Maven version pinned
+(never latest.release) with Kotlin-metadata compatibility
+checked; (4) automaticToolCalling=false and empty tools by
+construction, toolCalls treated strictly as proposals through
+Jumi gates, ToolManager.execute never wired to real tools;
+(5) bounded generation plus a caller wrapper timeout using
+cancelProcess() (no in-API timeout evidenced); (6) backend
+mapping vs the manifest defined, manifest expansion only in
+that slice; (7) THIRD_PARTY_NOTICES Appendix gains the LiteRT-LM
+Apache-2.0 text plus shipped transitive deps, and CI measures
+the APK delta against the lite baseline; (8) sherpa ASR/KWS
+coexistence proven by build + tests + Pixel. Nothing here
+changes the build: no LiteRT-LM/MediaPipe dependency, native
+library or model asset entered the Gradle, fetch or workflow
+configuration, the frozen wire and slice-17 loaded semantics are
+unchanged, and the slice-11 English exclusion and
+`THIRD_PARTY_NOTICES.md` are untouched. Guarded by
+`test_beast_slice19.py`.
