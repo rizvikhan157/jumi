@@ -1,8 +1,8 @@
 # Jumi — Dependency & License Inventory
 
 **Scope:** `platform/android-voice/app/src/main/python/jumi_runtime/` on
-branch `feat/jumi-beast-architecture` at commit `5c6661b` (slice 28), updated
-in slice 29 on 2026-12-14. License identifiers were verified at `f4440a0`
+branch `feat/jumi-beast-architecture` at commit `5d60e1c` (slice 29), updated
+in slice 30 on 2026-12-14. License identifiers were verified at `f4440a0`
 (slice 4); slice 5 added the in-app notices screen on top of `50691f6`;
 slice 6 pinned all 22 pip versions on top of `bda9e05`; slice 7 bundled
 the full license texts of the 22 pinned pip packages on top of `043d0c3`;
@@ -67,7 +67,10 @@ of `03cf950` (see the slice-28 record in section 4 and
 `docs/OPEN_SOURCE_REUSE_AUDIT.md`); slice 29 added the prebuilt ONNX
 Runtime MIT attribution to the bundled notices (license attribution
 only, no new component integrated) on top of `5c6661b` (see the
-slice-29 record in section 4 and `docs/OPEN_SOURCE_REUSE_AUDIT.md`).
+slice-29 record in section 4 and `docs/OPEN_SOURCE_REUSE_AUDIT.md`); slice 30 added the
+LiteRT-LM pin-vs-fresh-HEAD delta assessment (audit only, pin NOT moved, KEEP-PIN
+verdict) on top of `5d60e1c` (see the slice-30 record in section 4 and
+`docs/OPEN_SOURCE_REUSE_AUDIT.md`).
 Companion file: root `THIRD_PARTY_NOTICES.md` (created in slice 4).
 
 ---
@@ -1688,6 +1691,73 @@ library; sherpa-onnx not newly integrated this slice. Not a device
 claim. Guarded by `test_beast_slice29.py`.
 
 
+
+**Slice 30 record (2026-12-14):** audit only, on top of `5d60e1c` —
+LiteRT-LM pin-vs-fresh-HEAD delta assessment, pin NOT moved regardless
+of verdict (KEEP-PIN verdict; NEVER float HEAD, fresh HEAD never the
+audit target). Exact pin `61c2248d536c4f7519490df43dae367baf0c38ef`
+re-verified unchanged (2026-12-13T13:14:36Z); LICENSE Apache-2.0 blob
+`261eeb9e9f8b2b4b0d119366dda99c6fd7d35c64` 11357 bytes identical at pin
+and HEAD. Fresh HEAD `4491d04ab93a83543d997944540b3a8f503eb712`
+(2026-12-13T22:20:47Z) recorded as delta only; compare API ahead_by 3 /
+behind_by 0 / total_commits 3 / files 50; commits
+`644308d784aed7e670f1705fbc8f407ed85938f0`,
+`73da6b250a1dbcf467a02ae22e055231b3110fea` and
+`4491d04ab93a83543d997944540b3a8f503eb712` (FST/GemmaModelConstraintProvider
+purge + --experimental_gpu_kernel_batch_size CLI flag). Recursive-tree
+blob diff: pin 2445 entries, HEAD 2424 entries, truncated false both;
+17 removed blobs + 33 modified blobs = 50 blob paths (matching compare
+files 50), including removed
+`cmake/patches/stubs/gemma_model_constraint_provider.cc`,
+`prebuilt/android_arm64/libGemmaModelConstraintProvider.so`,
+`prebuilt/android_x86_64/libGemmaModelConstraintProvider.so` and
+`runtime/components/constrained_decoding/gemma_model_constraint_provider.h`
+and modified `runtime/engine/engine_settings.cc`,
+`runtime/conversation/model_data_processor/gemma4_data_processor.cc`,
+`runtime/conversation/model_data_processor/function_gemma_data_processor.cc`,
+`runtime/components/constrained_decoding/BUILD` and
+`runtime/components/constrained_decoding/constraint_provider_config.h`.
+Zero Jumi-relevant Kotlin/LICENSE/doc changes: all 22 `.kt` files
+blob-identical (Engine.kt blob
+`ed56d517d44cc50f5b19913c0e76eadd28771c37`, Conversation.kt blob
+`aa4a9d38b06014f15c185fdb28ab6323ccf381c1`, Session.kt blob
+`a6aebfdb76a22c19d6e47e998b50af524d40f6d1`, Config.kt blob
+`3f9953b5c893da36c591349263c254409927cb07`, Message.kt blob
+`e59fab0e6942876d34bfed611026428f1139e242`, Tool.kt blob
+`13c1bbe319579f2d8d631ffaa7ff71c2191ecc1a`, ResponseFormat.kt blob
+`61c859faaa227706c5e146f5dcf0b3e61487055c`, NativeLibraryLoader.kt blob
+`3516b25c55ec6a2c30c79a0d8280750db662f759`), getting_started.md blob
+`fb1722e1422c801eba12ad3a55af11c3be5f7390` and Kotlin BUILD blob
+`bfe625b2377258b3a72793042879bb0a5f5c2004` identical, so
+automaticToolCalling still defaults true (force false + empty tools
+condition stands), cancelProcess still exists with still no Kotlin
+timeout API evidenced (wrapper timeout condition stands), Maven
+coordinate com.google.ai.edge.litertlm:litertlm-android unchanged
+(pin exact version, never latest.release), .litertlm single-file +
+chatTemplate override unchanged, SamplerConfig bounds unchanged, and
+Kotlin network/telemetry greps from slice 19 carry over by blob
+identity (native bodies NOT read, still not proven). No file bodies
+at fresh HEAD were read; changed native bodies NOT read. Rankings
+intact (llama.cpp rank 1 GO-WITH-CONDITIONS at
+`261cd49cda06bcecb74380acc9c6565a22fd0a79`, LiteRT-LM rank 2
+.litertlm-only, ORT GenAI rank 3 at
+`13c2f68d48ef6df293a54e16dee0622545dbfdd5`, MediaPipe/sherpa-as-runner
+NO-GO); coexistence still NOT proven; APK delta vs lite baseline
+93339862 bytes owed; sampler top_k = 40 silently inherited later
+explicit, chat-template condition (b), KleidiAI condition (c) and the
+slice-21 ctx unclamped bug to avoid unchanged; slice-24 abort BEFORE
+decode condition (a) still owed. No candidate vendored/integrated,
+nothing cloned or downloaded beyond small API texts; slot still
+honestly empty (loaded=False); still only smolagents 1.23.0 is actually
+reused as a library; sherpa-onnx not newly integrated this slice.
+`THIRD_PARTY_NOTICES.md` untouched (271097 bytes, SHA-256
+`ad0869f57f48987c6ef71c58d5bfb4da8498eb0de5adf4bbab3aacd2deb2fdf5`,
+root==asset). Honest test-maintenance note: scope-header assertions in
+`test_beast_slice13.py` through `test_beast_slice29.py` were minimally
+bumped (`5c6661b` slice 28 -> `5d60e1c` slice 29) for this header move,
+guards preserved. Not a device claim. Guarded by
+`test_beast_slice30.py`.
+
 ---
 
 ## 5. Notice obligations for a shipped APK
@@ -1991,6 +2061,29 @@ onnxruntime-libs/libonnxruntime dependency or token entered the
 Gradle, fetch, workflow or runtime surfaces and no model/runner
 binary is tracked.
 
+
+
+Since slice 30, `test_beast_slice30.py` additionally checks that this audit-only slice
+assessed the LiteRT-LM pin-vs-fresh-HEAD delta at exact pin
+`61c2248d536c4f7519490df43dae367baf0c38ef` without moving the pin (KEEP-PIN verdict;
+fresh HEAD `4491d04ab93a83543d997944540b3a8f503eb712` recorded as delta only, never
+float HEAD, never the audit target; LICENSE Apache-2.0 blob
+`261eeb9e9f8b2b4b0d119366dda99c6fd7d35c64` 11357B identical at pin and HEAD; compare API
+ahead_by 3 / behind_by 0 / total_commits 3 / files 50, the 3 commits being the
+FST/GemmaModelConstraintProvider purge and the --experimental_gpu_kernel_batch_size CLI
+flag; recursive-tree blob diff pin 2445 entries / HEAD 2424 entries truncated false both,
+17 removed blobs + 33 modified blobs = 50 blob paths, with all 22 Kotlin files, LICENSE,
+getting_started.md, dependency_maven_integration.md and the Kotlin/JNI BUILD blobs
+identical, so automaticToolCalling still defaults true (force false + empty tools), still
+no Kotlin timeout API evidenced (wrapper timeout via cancelProcess), Maven coordinate
+com.google.ai.edge.litertlm:litertlm-android unchanged (pin exact, never latest.release),
+.litertlm + chatTemplate and SamplerConfig bounds unchanged, Kotlin network/telemetry
+greps carried by blob identity with native bodies NOT read; rankings intact, coexistence
+still NOT proven, APK delta vs lite baseline 93339862 bytes owed) without integrating,
+cloning or downloading anything beyond small API texts, that slice-17 loaded semantics, the
+frozen wire, the slice-11 EN exclusion and the notices SHA-256 are unchanged, and that
+no LiteRT-LM dependency or token entered the Gradle, fetch, workflow or runtime surfaces
+and no model/runner binary is tracked.
 
 ---
 

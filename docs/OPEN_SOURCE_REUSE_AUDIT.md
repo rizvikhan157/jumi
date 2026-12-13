@@ -4659,3 +4659,300 @@ nm check on the actual `libonnxruntime.so`. Guarded by
 `test_beast_slice29.py`. Not a device claim: no Pixel
 install/screenshot/log exists for any of this; phone operation
 remains unproven until Rizvi's Pixel step.
+## Slice 30 — AUDIT-ONLY LiteRT-LM pin-vs-fresh-HEAD delta assessment (2026-12-14)
+
+Audit only. This slice applies the slice-27 pin-vs-fresh-HEAD delta
+method to the rank-2 alternative LiteRT-LM. Precise wording: no
+candidate is vendored or integrated, no SDK, model, AAR, tarball or
+`.so` was downloaded, nothing was built beyond the existing CI, and
+sherpa-onnx did not newly integrate — sherpa remains Jumi's existing
+ASR/KWS runtime via `fetch_deps.sh`, not a newly integrated runner.
+The shipped Jumi slot is still honestly empty (loaded=False;
+`filesDir/models/jumi-1.gguf`, Kotlin installs no runner, and loaded
+requires runner + valid manifest + file present per slice 17), and
+still only smolagents 1.23.0 is actually reused as a library. Not a
+device claim.
+
+### Pin and fresh HEAD (both re-verified 2026-12-14)
+
+Audit target remains the exact slice-19 pin
+`61c2248d536c4f7519490df43dae367baf0c38ef` (2026-12-13T13:14:36Z,
+"Make Tokenizer::TextToTokenIds const."), re-verified unchanged via
+the GitHub API at audit time. LICENSE at the pin: Apache-2.0 blob
+`261eeb9e9f8b2b4b0d119366dda99c6fd7d35c64`, 11357 bytes.
+
+Fresh `main` HEAD resolved at audit time (not assumed) is
+`4491d04ab93a83543d997944540b3a8f503eb712`
+(2026-12-13T22:20:47Z, "Remove the unused FST constraint provider,
+protos, testdata, and build flags."). Fresh HEAD is delta only,
+never the audit target: NEVER float HEAD, HEAD is never
+floated/adopted/targeted, and the pin is NOT moved in this slice
+regardless of the verdict (pin NOT moved).
+
+Compare API `pin...HEAD`: status ahead, ahead_by 3, behind_by 0,
+total_commits 3, files 50 (compare files 50, no truncation state
+reported beyond the file list itself; corroborated by the
+recursive-tree diff below, whose blob delta is also exactly 50).
+The 3 commits are:
+`644308d784aed7e670f1705fbc8f407ed85938f0`
+(2026-12-13T21:45:44Z, "Purge legacy GemmaModelConstraintProvider
+prebuilt binaries and FST provider paths."),
+`73da6b250a1dbcf467a02ae22e055231b3110fea`
+(2026-12-13T22:11:43Z, "Add --experimental_gpu_kernel_batch_size to
+litert_lm_main and litert_lm_advanced_main to configure periodic GPU
+flushes."), and
+`4491d04ab93a83543d997944540b3a8f503eb712` (HEAD, above).
+
+### Recursive-tree blob diff (corroboration)
+
+Recursive tree at the pin: 2445 entries, truncated false.
+Recursive tree at fresh HEAD: 2424 entries, truncated false
+(truncated false both). Blob delta: 17 removed blobs and 33 modified
+blobs (50 blob paths total, matching compare files 50 exactly), plus
+21 removed tree entries and 24 changed common tree objects. Zero
+entries exist only at HEAD.
+
+Removed blobs (17, all FST/GemmaModelConstraintProvider purge):
+`cmake/patches/stubs/gemma_model_constraint_provider.cc`,
+`prebuilt/android_arm64/libGemmaModelConstraintProvider.so`,
+`prebuilt/android_x86_64/libGemmaModelConstraintProvider.so`,
+`prebuilt/ios_arm64/BUILD`,
+`prebuilt/ios_arm64/libGemmaModelConstraintProvider.dylib`,
+`prebuilt/ios_sim_arm64/BUILD`,
+`prebuilt/ios_sim_arm64/libGemmaModelConstraintProvider.dylib`,
+`prebuilt/linux_arm64/libGemmaModelConstraintProvider.so`,
+`prebuilt/linux_x86_64/libGemmaModelConstraintProvider.so`,
+`prebuilt/macos_arm64/libGemmaModelConstraintProvider.dylib`,
+`prebuilt/windows_arm64/libGemmaModelConstraintProvider.dll`,
+`prebuilt/windows_arm64/libGemmaModelConstraintProvider.lib`,
+`prebuilt/windows_x86_64/libGemmaModelConstraintProvider.dll`,
+`prebuilt/windows_x86_64/libGemmaModelConstraintProvider.lib`,
+`runtime/components/constrained_decoding/fst_constraint_config.h`,
+`runtime/components/constrained_decoding/gemma_model_constraint_provider.h`,
+`runtime/components/constrained_decoding/proto/BUILD`.
+
+Modified blobs (33, native C++/build/test only):
+`.github/workflows/ml-ci-build.yml`, `build_config/BUILD`,
+`c/engine_test.cc`, `cmake/packages/litert_lm/CMakeLists.txt`,
+`python/litert_lm/BUILD`,
+`runtime/components/constrained_decoding/BUILD`,
+`runtime/components/constrained_decoding/CMakeLists.txt`,
+`runtime/components/constrained_decoding/constrained_decoder_test.cc`,
+`runtime/components/constrained_decoding/constraint_provider_config.h`,
+`runtime/components/constrained_decoding/external_constraint_provider_test.cc`,
+`runtime/conversation/BUILD`,
+`runtime/conversation/conversation_test.cc`,
+`runtime/conversation/model_data_processor/BUILD`,
+`runtime/conversation/model_data_processor/function_gemma_data_processor.cc`,
+`runtime/conversation/model_data_processor/function_gemma_data_processor.h`,
+`runtime/conversation/model_data_processor/gemma3_data_processor.cc`,
+`runtime/conversation/model_data_processor/gemma3_data_processor.h`,
+`runtime/conversation/model_data_processor/gemma3_data_processor_test.cc`,
+`runtime/conversation/model_data_processor/gemma4_data_processor.cc`,
+`runtime/conversation/model_data_processor/gemma4_data_processor.h`,
+`runtime/conversation/model_data_processor/gemma4_data_processor_config.h`,
+`runtime/conversation/model_data_processor/gemma4_data_processor_test.cc`,
+`runtime/conversation/model_data_processor/gemma_data_processor.bzl`,
+`runtime/engine/engine_settings.cc`,
+`runtime/engine/engine_settings.h`,
+`runtime/engine/engine_settings_test.cc`,
+`runtime/engine/litert_lm_advanced_main.cc`,
+`runtime/engine/litert_lm_lib.cc`, `runtime/engine/litert_lm_lib.h`,
+`runtime/engine/litert_lm_lib_test.cc`,
+`runtime/engine/litert_lm_main.cc`, `runtime/engine/shared_flags.cc`,
+`runtime/engine/shared_flags.h`.
+
+### Jumi-relevant paths: blob-identical pin vs HEAD
+
+Every Jumi-relevant path from slice 19 is blob-unchanged
+(blob-identical pin vs HEAD; unchanged files evidenced by blob
+identity, NOT re-read):
+
+- LICENSE blob `261eeb9e9f8b2b4b0d119366dda99c6fd7d35c64` (11357 bytes,
+  SPDX Apache-2.0 also at HEAD; contents API at HEAD returns the same
+  sha/size).
+- Kotlin `Engine.kt` blob
+  `ed56d517d44cc50f5b19913c0e76eadd28771c37`.
+- Kotlin `Conversation.kt` blob
+  `aa4a9d38b06014f15c185fdb28ab6323ccf381c1`.
+- Kotlin `Session.kt` blob
+  `a6aebfdb76a22c19d6e47e998b50af524d40f6d1`.
+- Kotlin `Config.kt` blob
+  `3f9953b5c893da36c591349263c254409927cb07`.
+- Kotlin `Message.kt` blob
+  `e59fab0e6942876d34bfed611026428f1139e242`.
+- Kotlin `Tool.kt` blob
+  `13c1bbe319579f2d8d631ffaa7ff71c2191ecc1a`.
+- Kotlin `ResponseFormat.kt` blob
+  `61c859faaa227706c5e146f5dcf0b3e61487055c`.
+- Kotlin `NativeLibraryLoader.kt` blob
+  `3516b25c55ec6a2c30c79a0d8280750db662f759` (litertlm_jni naming
+  unchanged: JNI_LIBNAME "litertlm_jni" surface is in this unchanged
+  file and in `LiteRtLmJni.kt` blob
+  `d2bfa01a9cb8f71b8679cdf200d740cedd19bf88`).
+- All 22 `.kt` files in the pin tree are blob-identical at HEAD
+  (including `ExperimentalFlags.kt` blob
+  `87548c1709ad8e54dea1beb7a6c565ed7917bee1` and `ToolChoice.kt` blob
+  `5cc037481d1e11dbd3ef5ce6b3d5842cf460d48d`): zero `.kt` paths in the
+  compare file list.
+- `docs/api/kotlin/getting_started.md` blob
+  `fb1722e1422c801eba12ad3a55af11c3be5f7390` (Maven coordinate
+  com.google.ai.edge.litertlm:litertlm-android, .litertlm format and
+  tool-calling guidance unchanged by blob identity).
+- `agents/skills/create-litert-lm-android-demo-app/references/dependency_maven_integration.md`
+  blob `c52ec2475f74c5dca7c6a5d2108114362ee99aae`.
+- Kotlin `BUILD` blob `bfe625b2377258b3a72793042879bb0a5f5c2004` and
+  `jni/BUILD` blob `bde2ce031d43431d17408171479d32fe462f01ab`
+  (both unchanged; the changed BUILD files listed above are native
+  `runtime/`, `build_config/`, `cmake/` and `python/` BUILD files,
+  not the Kotlin/JNI BUILD files).
+- `prebuilt/android_arm64/BUILD` blob
+  `99ac1acde9865618a02b77679f4f29142650f606` (736 bytes) is itself
+  unchanged, even though the `libGemmaModelConstraintProvider.so`
+  beside it was removed at HEAD. Slice 19 read that BUILD at the pin
+  (it exported that lib plus libwebgpu_dawn.so); its body was NOT
+  re-read at HEAD in this slice. Recorded honestly: the in-repo
+  Bazel prebuilt route at HEAD is therefore not evidenced as working
+  by this delta — one more reason never to float HEAD — while the
+  documented Maven route below is unchanged by blob identity.
+
+### Per-surface answers vs slice-19 conditions
+
+- automaticToolCalling default risk: unchanged. `Config.kt` and
+  `Conversation.kt` are blob-identical, so automaticToolCalling still
+  defaults to true and still auto-executes model tool calls via
+  ToolManager.execute in-library in the default configuration. The
+  slice-19 gate condition stands exactly: any later integration must
+  force automaticToolCalling=false with an empty tools list by
+  construction, treat toolCalls strictly as proposals through Jumi
+  gates, and never wire ToolManager.execute to real tools.
+- cancel/timeout surface: unchanged. `Conversation.kt`/`Session.kt`
+  are blob-identical (cancelProcess still exists; generate/stream
+  signatures unchanged by blob identity). Still no Kotlin timeout API
+  is evidenced in the delta (no new timeout/cancel API): slice 19
+  grepped the Kotlin files read for timeout with zero hits, and blob
+  identity means that evidence carries to HEAD. A wall-clock timeout
+  remains caller wrapper code around cancelProcess() (slice-19
+  condition 5 stands).
+- Maven exact-pin route: unchanged. Both Maven docs are
+  blob-identical, so the documented coordinate
+  com.google.ai.edge.litertlm:litertlm-android (and -jvm twin) from
+  maven.google.com is unchanged, still documented with floating
+  latest.release upstream. For Jumi the slice-19 condition stands:
+  pin an exact version, never latest.release, and check
+  Kotlin-metadata compatibility then. The published Maven artifact
+  itself was not read or downloaded in this slice (unchanged from
+  slice 19's limit).
+- .litertlm single-file + chatTemplate override: unchanged.
+  `Engine.kt`/`Config.kt`/`Message.kt` and getting_started.md are
+  blob-identical: modelPath is still a single .litertlm file
+  (tokenizer inside, fixture-evidenced per slice 19), and
+  ConversationConfig.chatTemplate (String override) /
+  SessionConfig.applyPromptTemplate are unchanged by blob identity.
+- SamplerConfig bounds: unchanged. `Config.kt` blob-identical:
+  SamplerConfig(topK, topP, temperature, seed),
+  ConversationConfig.maxOutputToken, SessionConfig.maxOutputTokens
+  and EngineConfig.maxNumTokens carry over exactly; no new bounds
+  surface in the delta.
+- LICENSE/SPDX: unchanged. LICENSE blob
+  `261eeb9e9f8b2b4b0d119366dda99c6fd7d35c64`, 11357 bytes, identical
+  at pin and HEAD; SPDX Apache-2.0 at HEAD per the license API.
+- Network/telemetry tokens in Kotlin files read: unchanged for the
+  Kotlin layer. Slice 19 grepped the Kotlin files actually read
+  (http/url/telemetry/analytics/socket/OkHttp: zero hits besides
+  license-header links; files searched are the slice-19 read list).
+  All 22 `.kt` files are blob-identical at HEAD, so no new Kotlin
+  network/telemetry token can have entered the Kotlin layer in this
+  delta. Honest limit unchanged: native C++ bodies were NOT read in
+  slice 19 or here, so absence of network/telemetry inside the native
+  library is NOT proven.
+
+### What the delta actually changed (native only)
+
+The 3-commit delta is a native purge plus a CLI flag: (a) removal of
+the legacy GemmaModelConstraintProvider prebuilt binaries, FST
+constraint provider headers/proto/stub and related build flags
+(commits 1 and 3, including the Gemma3/Gemma4/FunctionGemma data
+processor and constrained-decoding BUILD/CMake/test changes listed
+above); (b) `--experimental_gpu_kernel_batch_size` added to the
+native CLI mains `litert_lm_main`/`litert_lm_advanced_main` via
+`engine_settings`/`shared_flags`/`litert_lm_lib` (commit 2). None of
+these paths is a Kotlin API, the LICENSE, or the Maven/getting-started
+docs, and none changes any slice-19 per-surface answer above. The
+Kotlin constrained-decoding surface (`ResponseFormat.kt`, `Config.kt`,
+`ExperimentalFlags.kt`) is blob-identical, so the Kotlin API gate is
+unchanged; if a later integration slice wanted the removed native
+FST/Gemma constraint-provider route specifically, that route changed
+and would need its own re-audit then — Jumi's slice-19 rank-2
+conditions do not depend on it (text-only, automaticToolCalling=false,
+bounded generation, no FST provider required). No slice-19 condition
+is invalidated by this delta, and no slice-19 statement is
+contradicted by it: no correction to slice 19 is needed beyond this
+delta record (history is not rewritten).
+
+### Explicit not-read list
+
+No file bodies at fresh HEAD were read. Changed native bodies were
+NOT read (constrained_decoding, data processors, engine_settings,
+litert_lm_lib/main, shared_flags, BUILD/CMakeLists bodies at HEAD);
+unchanged relevant files were NOT re-read (blob identity is the
+evidence). Also not read/downloaded, unchanged from slice 19: native
+C++ runtime/schema/tokenizer bodies, jni/litertlm.cc, model files,
+the published Maven artifact/AAR, any .so/.dylib/.dll binary (the
+removed prebuilt binaries were listed by tree entry only, never
+fetched). Method: GitHub API/raw metadata only, no clone, own temp
+deleted immediately after use.
+
+### What did not change
+
+No notices edit: `THIRD_PARTY_NOTICES.md` is untouched at its
+slice-29 state (271097 bytes, SHA-256
+`ad0869f57f48987c6ef71c58d5bfb4da8498eb0de5adf4bbab3aacd2deb2fdf5`,
+root==asset). No runtime, Kotlin, Gradle or `fetch_deps.sh` change;
+no LiteRT-LM dependency or token entered the Gradle, fetch, workflow
+or runtime surfaces (baseline grep at slice start: zero hits for
+litertlm/LiteRtLmJni/com.google.ai.edge-style tokens in those
+surfaces); no pin moved (llama.cpp pin
+`261cd49cda06bcecb74380acc9c6565a22fd0a79` KEEP-PIN from slice 27
+stands, LiteRT-LM pin `61c2248d536c4f7519490df43dae367baf0c38ef`
+unchanged). The frozen spoken/status/pending_token wire, slice-17
+loaded semantics (loaded=False shipped slot), slice-24 abort wording
+(callback+data installed BEFORE decode, condition (a) timeout/abort
+must be proven in the later integration slice else no-go; this audit
+does not satisfy it), slice-11 EN exclusion and the 9-entry
+`ASSET_SHA256SUMS.txt` are all unchanged. Carried llama.cpp
+conditions also unchanged: sampler top_k = 40 silently inherited
+(later explicit), chat-template condition (b), KleidiAI
+condition (c), and the slice-21 ctx unclamped bug to avoid. APK
+delta measurement vs the lite baseline 93339862 bytes (slice 29) is
+still owed in any later integration slice.
+
+### Verdict: KEEP-PIN
+
+KEEP-PIN. The pin-vs-HEAD delta (ahead_by 3, files 50) has zero
+Jumi-relevant Kotlin, LICENSE, Maven-doc or Kotlin-BUILD changes:
+all 22 `.kt` blobs, LICENSE, getting_started.md,
+dependency_maven_integration.md and the Kotlin/JNI BUILD blobs are
+blob-identical pin vs HEAD, and every slice-19 per-surface answer
+(automaticToolCalling default risk, cancel/no-timeout surface, Maven
+exact-pin route, .litertlm + chatTemplate, SamplerConfig bounds,
+LICENSE/SPDX, Kotlin network/telemetry greps) carries over exactly.
+The changed surface is native-only (FST/Gemma constraint-provider
+purge + `--experimental_gpu_kernel_batch_size` CLI flag) and
+invalidates no slice-19 condition; NEW-PIN-CANDIDATE-NEEDS-REAUDIT is
+not triggered. Pin NOT moved regardless of verdict; fresh HEAD
+`4491d04ab93a83543d997944540b3a8f503eb712` is never floated/adopted/
+targeted, and adopting it (or any newer HEAD) later would still need
+its own re-audit, including the native constrained-decoding and
+Bazel-prebuilt changes recorded above. Rankings unchanged:
+llama.cpp remains rank 1 GO-WITH-CONDITIONS at exact pin
+`261cd49cda06bcecb74380acc9c6565a22fd0a79`, LiteRT-LM remains rank 2
+GO-WITH-CONDITIONS .litertlm-only at pin
+`61c2248d536c4f7519490df43dae367baf0c38ef` (automaticToolCalling=false
+condition stands), ORT GenAI rank 3 ONNX-only at pin
+`13c2f68d48ef6df293a54e16dee0622545dbfdd5` unchanged; MediaPipe and
+sherpa-onnx-as-runner NO-GO unchanged. Coexistence is NOT proven;
+that still needs the later integration build. Guarded by
+`test_beast_slice30.py`. Not a device claim: no Pixel
+install/screenshot/log exists for any of this; phone operation
+remains unproven until Rizvi's Pixel step.
