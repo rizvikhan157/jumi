@@ -763,3 +763,98 @@ is the sole element of the Hermes format worth carrying over.
   exclusion intact); no Jumi-1 weights/training/runner.
 - No device-verified claim. Phone proof still requires Rizvi's
   Pixel 6 install of the newest CI lite APK plus screenshot/log.
+
+## Slice 14 — declarative instructions/tags adaptation in `skills.py` (2026-12-14)
+
+This slice implements the ONE adaptation recommended at the end of the
+slice-13 section: the two declarative elements of the Hermes `skills/`
+format that are gate-safe — guidance text and discovery tags — plus
+emitting the `examples` Jumi already stored but dropped. It is an own
+implementation patterned on that format: **no Hermes content or code
+is copied or vendored here**, and the only library actually reused in
+Jumi remains **smolagents 1.23.0**.
+
+Pattern source and license caveat (unchanged from slices 12–13): Hermes
+main HEAD `8638d83597e89a1f14c18b5059e7dafa42a9cc1b`
+(2026-12-13T19:10:44Z,
+https://github.com/NousResearch/hermes-agent/commit/8638d83597e89a1f14c18b5059e7dafa42a9cc1b),
+unchanged from the slice-12/13 pin and differing from the slice-10 pin
+`b12615d9a6c6962bc055b3de92dc1a5b65e8155d`. The LICENSE was verified
+in slice 13 at `?ref=8638d83597e89a1f14c18b5059e7dafa42a9cc1b`:
+1540 bytes, MIT text plus the appended Third-Party Credentials and
+Fork Notice, GitHub SPDX still `NOASSERTION`. That caveat is recorded
+here again because it is the reason this slice adapts a *pattern* in
+Jumi's own words/code instead of copying any Hermes skill content or
+code.
+
+### What changed (`jumi_runtime/skills.py` only)
+
+- `instructions: str = ""` — when-to-use/procedure guidance text in
+  the spirit of the Hermes body sections. It is emitted by `as_dict()`
+  through the existing `redact()` helper from `security.py`, exactly
+  like `description`, and it is a proposal-hint only: a read-only hint
+  the runtime may one day surface to a proposal (the slice-3
+  shadow-mode precedent), never execution. The stored field itself is
+  unchanged (redaction happens on output, as with `description`).
+- `tags: tuple[str, ...] = ()` — discovery metadata in the spirit of
+  `metadata.hermes.tags`. Normalized deterministically in
+  `__post_init__`: strip whitespace, drop empties, dedupe preserving
+  first-seen order; a non-string tag raises `SkillError`. Emitted by
+  `as_dict()` as a list, like `tools`.
+- `examples` — the field already existed and was set on both shipped
+  defaults, but `as_dict()` silently dropped it (found in slice 13).
+  `as_dict()` now emits `examples` as a list, redacting each entry
+  through the same `redact()` helper as `description`/`instructions`.
+- Both new fields sit **after** `examples` with defaults, so every
+  existing `Skill(...)` call site (positional calls in the tests and
+  the two shipped defaults) works unchanged. The shipped defaults
+  (`text_stats`, `notes`) keep their tools, `bangla_first`, enabled
+  state and examples exactly; the new fields default empty on them.
+- `SkillRegistry.enable()` / `disable()` reconstructions now carry
+  `instructions` and `tags` through (they previously reconstructed
+  every field explicitly, so omitting the new ones would have
+  silently dropped them on the first toggle).
+
+### What deliberately did not change
+
+- **Register validation is unchanged**: simple-identifier name rule,
+  tools required and non-empty, refusal of any tool outside the
+  caller-supplied allowlist, and the `MAX_SKILLS = 64` cap. A skill
+  whose `instructions`/`tags` merely *name* a forbidden tool (e.g.
+  `rm_rf`) still registers with only its allowlisted `tools` —
+  guarded by a slice-14 test, because metadata must never widen the
+  tool surface.
+- **`contracts.py` is unchanged.** Its `SkillRegistry` Protocol
+  mirrors the registry lifecycle only (`register` / `get` / `enable`
+  / `disable` / `active`); it does not mirror the `Skill` record or
+  `as_dict()`, so no signature moves. The concrete registry still
+  satisfies the Protocol (guarded by the slice-14 tests).
+- The two shipped defaults, the frozen `spoken`/`status`/
+  `pending_token` wire, and the honestly empty Jumi-1 slot
+  (`loaded=False`, no runner, no weights) are unchanged.
+  `THIRD_PARTY_NOTICES.md` is untouched (nothing new is bundled),
+  and the slice-11 English-whisper exclusion from all CI APK builds
+  is intact. The slice-12 `approval/` verdict and the slice-13
+  overall format verdict are unchanged.
+
+### Explicit non-goals of slice 14
+
+- No `SKILL.md` / `skill.json` file loader or parser, no frontmatter.
+- No `scripts/` support dirs or helper-code execution, no
+  `prerequisites` commands, no shell/network execution paths.
+- No `platforms` / environments gates, no hub / `index-cache`, no
+  curator or any auto-lifecycle, no related-skills/supersedes graph.
+- No vendored/copied Hermes skill content or code (pattern only,
+  own implementation, NOASSERTION caveat above); no English whisper
+  re-inclusion or conversion; no Jumi-1 weights/training/runner.
+- No device-verified claim. Phone proof still requires Rizvi's
+  Pixel 6 install of the newest CI lite APK plus screenshot/log.
+
+The new fields stay declarative metadata behind Jumi's existing
+chain — model only proposes → typed plan → allowlisted permission →
+local execution → postcondition verification → JSONL log — and
+cannot load code, reach the network, or widen the tool surface.
+Guarded by `test_beast_slice14.py`. One honest test-maintenance
+note: `test_beast_slice13.py`'s inventory scope-header assertion was
+minimally bumped (`c061132` slice 12 → `37012a0` slice 13) because
+slice 14 moves that header; its guards are otherwise preserved.

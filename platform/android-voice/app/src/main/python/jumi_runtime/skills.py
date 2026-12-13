@@ -12,6 +12,16 @@ a skill can never introduce a tool name that is absent from the allowlist -
 
 This is the Hermes "procedural skill" idea reduced to what a phone can hold:
 a small declarative record, no code loading, no dynamic import, no eval.
+
+Slice 14 (2026-12-14) adds the two declarative elements the slice-13
+format comparison found worth adapting from the Hermes skills format
+(pattern source pin and license caveat are recorded in
+docs/OPEN_SOURCE_REUSE_AUDIT.md; no Hermes content or code is copied
+here): `instructions` guidance text and `tags` discovery metadata,
+plus emitting `examples` from `as_dict()`. These fields are metadata
+only - a proposal hint at most, never execution. Enabling a skill
+still grants no permission, and no field here can widen the tool
+surface, load code, or reach the network.
 """
 
 from __future__ import annotations
@@ -37,6 +47,27 @@ class Skill:
     bangla_first: bool = False
     enabled: bool = False
     examples: tuple[str, ...] = field(default_factory=tuple)
+    # Slice 14: declarative guidance/discovery metadata only (see the
+    # module docstring). Both default empty and sit last, so every
+    # existing Skill(...) call site keeps working unchanged.
+    instructions: str = ""
+    tags: tuple[str, ...] = field(default_factory=tuple)
+
+    def __post_init__(self) -> None:
+        # Deterministic tag normalization: strip, drop empties, dedupe
+        # preserving first-seen order. Tags are plain metadata strings;
+        # normalizing them cannot widen the tool surface (register()
+        # still gates `tools` against the allowlist).
+        seen: set[str] = set()
+        cleaned: list[str] = []
+        for tag in self.tags:
+            if not isinstance(tag, str):
+                raise SkillError("skill tags must be strings")
+            clean = tag.strip()
+            if clean and clean not in seen:
+                seen.add(clean)
+                cleaned.append(clean)
+        object.__setattr__(self, "tags", tuple(cleaned))
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -46,6 +77,9 @@ class Skill:
             "tools": list(self.tools),
             "bangla_first": self.bangla_first,
             "enabled": self.enabled,
+            "instructions": redact(self.instructions),
+            "tags": list(self.tags),
+            "examples": [redact(example) for example in self.examples],
         }
 
 
@@ -89,6 +123,8 @@ class SkillRegistry:
             bangla_first=skill.bangla_first,
             enabled=True,
             examples=skill.examples,
+            instructions=skill.instructions,
+            tags=skill.tags,
         )
         return True
 
@@ -104,6 +140,8 @@ class SkillRegistry:
             bangla_first=skill.bangla_first,
             enabled=False,
             examples=skill.examples,
+            instructions=skill.instructions,
+            tags=skill.tags,
         )
         return True
 

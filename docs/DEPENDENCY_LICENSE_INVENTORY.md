@@ -1,8 +1,8 @@
 # Jumi — Dependency & License Inventory
 
 **Scope:** `platform/android-voice/app/src/main/python/jumi_runtime/` on
-branch `feat/jumi-beast-architecture` at commit `c061132` (slice 12), updated
-in slice 13 on 2026-12-14. License identifiers were verified at `f4440a0`
+branch `feat/jumi-beast-architecture` at commit `37012a0` (slice 13), updated
+in slice 14 on 2026-12-14. License identifiers were verified at `f4440a0`
 (slice 4); slice 5 added the in-app notices screen on top of `50691f6`;
 slice 6 pinned all 22 pip versions on top of `bda9e05`; slice 7 bundled
 the full license texts of the 22 pinned pip packages on top of `043d0c3`;
@@ -17,7 +17,10 @@ of `958fb61` (see the slice-11 record in section 4); slice 12 added the
 Hermes `approval/` module file-level audit on top of `01668f6` (see the
 slice-12 record in section 4 and `docs/OPEN_SOURCE_REUSE_AUDIT.md`); slice 13 added the
 Hermes `skills/` content-format comparison against `jumi_runtime/skills.py`
-on top of `c061132` (see the slice-13 record in section 4).
+on top of `c061132` (see the slice-13 record in section 4); slice 14 added the
+declarative `instructions`/`tags`/`examples` adaptation in `jumi_runtime/skills.py`,
+patterned on the Hermes skills format, on top of `37012a0` (see the slice-14 record
+in section 4 and `docs/OPEN_SOURCE_REUSE_AUDIT.md`).
 Companion file: root `THIRD_PARTY_NOTICES.md` (created in slice 4).
 
 ---
@@ -488,6 +491,49 @@ slice-13 section): one declarative-only adaptation in
 `examples` in `as_dict()`), or honestly none if runtime stays frozen
 until Pixel proof. Guarded by `test_beast_slice13.py`.
 
+**Slice 14 record (2026-12-14):** the ONE declarative-only adaptation
+recommended in slice 13, implemented on top of `37012a0` in
+`jumi_runtime/skills.py` at Hermes pin
+`8638d83597e89a1f14c18b5059e7dafa42a9cc1b` (2026-12-13T19:10:44Z,
+https://github.com/NousResearch/hermes-agent/commit/8638d83597e89a1f14c18b5059e7dafa42a9cc1b;
+unchanged from the slice-12/13 pin, differing from the slice-10 pin
+`b12615d9a6c6962bc055b3de92dc1a5b65e8155d`). License caveat recorded
+again here: the slice-13-verified LICENSE at
+`?ref=8638d83597e89a1f14c18b5059e7dafa42a9cc1b` is 1540 bytes of MIT
+text plus the appended Third-Party Credentials and Fork Notice, with
+GitHub SPDX still `NOASSERTION` — so this slice is an own
+implementation of the *pattern* only, with no Hermes content/code
+vendored. Added, as trailing defaulted fields so every existing
+`Skill(...)` call site works unchanged: `instructions` (guidance
+text, redacted by `as_dict()` through the existing `security.redact`
+helper exactly like `description`, proposal-hint only, never
+execution) and `tags` (discovery metadata, normalized
+deterministically in `__post_init__` — strip, drop empties, dedupe
+preserving order, non-string raises `SkillError`). `as_dict()` now
+also emits the pre-existing `examples` (redacted per entry) instead
+of dropping it. `enable()`/`disable()` carry the new fields through
+their reconstructions. Register validation is unchanged (simple
+identifier name, non-empty allowlisted tools only, `MAX_SKILLS = 64`
+cap, manual lifecycle), so model only proposes -> typed plan ->
+allowlisted permission -> local execution -> postcondition
+verification -> JSONL log still gates every call, and metadata
+naming a forbidden tool cannot widen a skill's tools (test-guarded).
+`contracts.py` is unchanged: its `SkillRegistry` Protocol mirrors
+the registry lifecycle only, not the `Skill` record/`as_dict()`. The
+shipped defaults keep their tools/`bangla_first`/enabled/examples;
+the new fields default empty on them. Explicit non-goals: no
+SKILL.md/skill.json loader, no `scripts/`, no `prerequisites`
+commands, no `platforms` gates, no hub/`index-cache`, no curator.
+Precise provenance wording: the Hermes declarative pattern was
+adapted in `skills.py`; still only smolagents 1.23.0 is actually
+reused as a library in Jumi; no Hermes content/code vendored;
+`THIRD_PARTY_NOTICES.md` untouched (nothing new bundled); slice-11
+English-whisper build exclusion intact; slice-12 `approval/` and
+slice-13 format verdicts unchanged. Honest test-maintenance note:
+`test_beast_slice13.py`'s scope-header assertion was minimally
+bumped (`c061132` slice 12 -> `37012a0` slice 13) for this header
+move, guards preserved. Guarded by `test_beast_slice14.py`.
+
 ---
 
 ## 5. Notice obligations for a shipped APK
@@ -558,7 +604,18 @@ and the format schema, compares field-by-field against
 skill content/code is vendored in this repo (no copied `skills/`
 library paths, no `SKILL.md`, no `index-cache`), that the slice-12
 `approval/` verdicts are unchanged, and that the frozen wire and
-empty slot are unchanged by the audit.
+empty slot are unchanged by the audit. Since slice 14,
+`test_beast_slice14.py` additionally checks that `skills.py` carries
+the declarative `instructions`/`tags` fields with `examples` now
+emitted by `as_dict()` (redacted like `description`), that register
+validation and the `MAX_SKILLS` cap are unchanged and metadata
+cannot widen a skill's tools, that enable/disable preserve the new
+fields, that no loader/shell/network code entered `skills.py` (AST
+guards; the `contracts.py` registry Protocol surface is unchanged),
+that both docs' slice-14 records match (Hermes pattern pin + the
+`NOASSERTION` caveat, no Hermes content/code vendored, smolagents
+1.23.0 still the only library actually reused), and that the frozen
+wire and empty slot are unchanged by the adaptation.
 
 ---
 
