@@ -1,8 +1,8 @@
 # Jumi — Dependency & License Inventory
 
 **Scope:** `platform/android-voice/app/src/main/python/jumi_runtime/` on
-branch `feat/jumi-beast-architecture` at commit `5d60e1c` (slice 29), updated
-in slice 30 on 2026-12-14. License identifiers were verified at `f4440a0`
+branch `feat/jumi-beast-architecture` at commit `8045afd` (slice 30), updated
+in slice 31 on 2026-12-14. License identifiers were verified at `f4440a0`
 (slice 4); slice 5 added the in-app notices screen on top of `50691f6`;
 slice 6 pinned all 22 pip versions on top of `bda9e05`; slice 7 bundled
 the full license texts of the 22 pinned pip packages on top of `043d0c3`;
@@ -70,6 +70,10 @@ only, no new component integrated) on top of `5c6661b` (see the
 slice-29 record in section 4 and `docs/OPEN_SOURCE_REUSE_AUDIT.md`); slice 30 added the
 LiteRT-LM pin-vs-fresh-HEAD delta assessment (audit only, pin NOT moved, KEEP-PIN
 verdict) on top of `5d60e1c` (see the slice-30 record in section 4 and
+`docs/OPEN_SOURCE_REUSE_AUDIT.md`); slice 31 added the
+ONNX Runtime GenAI pin-vs-fresh-HEAD delta assessment
+(audit only, pin NOT moved, KEEP-PIN verdict) on top of `8045afd`
+(see the slice-31 record in section 4 and
 `docs/OPEN_SOURCE_REUSE_AUDIT.md`).
 Companion file: root `THIRD_PARTY_NOTICES.md` (created in slice 4).
 
@@ -1758,6 +1762,67 @@ bumped (`5c6661b` slice 28 -> `5d60e1c` slice 29) for this header move,
 guards preserved. Not a device claim. Guarded by
 `test_beast_slice30.py`.
 
+**Slice 31 record (2026-12-14):** audit only, on top of `8045afd` —
+ONNX Runtime GenAI pin-vs-fresh-HEAD delta assessment, pin NOT moved
+regardless of verdict (KEEP-PIN verdict; NEVER float HEAD, fresh HEAD
+is exactly the pin). Exact pin
+`13c2f68d48ef6df293a54e16dee0622545dbfdd5` re-verified unchanged
+(2026-12-13T06:08:22Z, "Add OgaLoadImagesFromPixels for decoded image
+input (#3022)"); LICENSE MIT blob
+`9e841e7a26e4eb057b24511e7b92d42b257a80e5` 1141 bytes identical at pin
+and HEAD; VERSION_INFO blob `10b5067180b8adb297628032ffb17d11a7b6bd4a`
+10 bytes body `0.20.0-dev`; latest release context `v0.20.0`
+(2026-11-14) recorded only, not targeted. Fresh HEAD of
+microsoft/onnxruntime-genai main at audit time is the identical
+commit `13c2f68d48ef6df293a54e16dee0622545dbfdd5`; compare API status
+identical, ahead_by 0 / behind_by 0 / total_commits 0 / files 0.
+Recursive-tree blob diff: pin 1968 entries, HEAD 1968 entries,
+truncated false both; 0 only-pin blobs, 0 only-HEAD blobs, 0 changed
+blobs. Zero Jumi-relevant changes because there is no delta: LICENSE,
+Model.java blob `558bb2593e486a320d740f2d009735dbdb7b6b2d`, Config.java
+blob `1b9aa83141e88ea411270c7544488010b57ecf51`, GeneratorParams.java
+blob `9e9f820ec1a43504104c16d6edb46e20077d8f1b`, Generator.java blob
+`946ed15d9f89b16dee69c7ad3eb4c6e0d364dde4`, Tokenizer.java blob
+`03f20f963b8ba8f930f902ff721ad475e9259ead`, GenAI.java blob
+`09f102ee5f97f7cd6daf0a2cd5896c5cdb9d4e18`, SimpleGenAI.java blob
+`8939dbea3d7c3159a0e6fb3314f857e089d3e4fd`, TelemetryInitializer.java
+blob `fc045295807ed9cd6f562d6893c23a30b10e1172`, both manifests,
+AndroidBuild.md, build-android.gradle, build_aar_package.py blob
+`682c86206e556a4e94819c6dbbc488789d6515ab` and the GenerationTest /
+GeneratorParamsTest blobs are all blob-identical (same commit), so
+still no cancel/abort/timeout API in the Java layer (zero hits in
+slice 20), still no grammar/tool-execution API beyond
+getBotTokenId/getEotTokenId token-id getters, telemetry-off route
+unchanged (--no_telemetry build flag plus GenAI.setTelemetry(false)
+plus no INTERNET/ACCESS_NETWORK_STATE in the empty library manifest,
+native default NOT proven), packaging still self-built AAR only
+evidenced with no published GenAI AAR Maven coordinate evidenced,
+model-directory + genai_config.json (56 paths each side) +
+Tokenizer.applyChatTemplate and max_length search-option behaviour
+(unknown option throws GenAIException) unchanged. No changed-path
+bodies exist to read and no unchanged relevant body was re-read at
+HEAD except the 10-byte VERSION_INFO check; native C++/JNI bodies,
+model files and AAR binaries NOT read/downloaded. Rankings intact
+(llama.cpp rank 1 GO-WITH-CONDITIONS at
+`261cd49cda06bcecb74380acc9c6565a22fd0a79`, LiteRT-LM rank 2
+.litertlm-only at `61c2248d536c4f7519490df43dae367baf0c38ef` KEEP-PIN from slice 30, ORT GenAI rank 3 ONNX-only at
+`13c2f68d48ef6df293a54e16dee0622545dbfdd5`, MediaPipe/sherpa-as-runner
+NO-GO); coexistence still NOT proven; APK delta vs lite baseline
+93339965 bytes owed; sampler top_k = 40 silently inherited later
+explicit, chat-template condition (b), KleidiAI condition (c) and the
+slice-21 ctx unclamped bug to avoid unchanged; slice-24 abort BEFORE
+decode condition (a) still owed. No candidate vendored/integrated,
+nothing cloned or downloaded beyond small API texts; slot still
+honestly empty (loaded=False); still only smolagents 1.23.0 is actually
+reused as a library; sherpa-onnx not newly integrated this slice.
+`THIRD_PARTY_NOTICES.md` untouched (271097 bytes, SHA-256
+`ad0869f57f48987c6ef71c58d5bfb4da8498eb0de5adf4bbab3aacd2deb2fdf5`,
+root==asset). Honest test-maintenance note: scope-header assertions in
+`test_beast_slice13.py` through `test_beast_slice30.py` were minimally
+bumped (`5d60e1c` slice 29 -> `8045afd` slice 30) for this header move,
+guards preserved. Not a device claim. Guarded by
+`test_beast_slice31.py`.
+
 ---
 
 ## 5. Notice obligations for a shipped APK
@@ -2084,6 +2149,28 @@ cloning or downloading anything beyond small API texts, that slice-17 loaded sem
 frozen wire, the slice-11 EN exclusion and the notices SHA-256 are unchanged, and that
 no LiteRT-LM dependency or token entered the Gradle, fetch, workflow or runtime surfaces
 and no model/runner binary is tracked.
+
+Since slice 31, `test_beast_slice31.py` additionally checks that this audit-only slice
+assessed the ONNX Runtime GenAI pin-vs-fresh-HEAD delta at exact pin
+`13c2f68d48ef6df293a54e16dee0622545dbfdd5` without moving the pin (KEEP-PIN verdict;
+fresh HEAD is exactly the pin, never float HEAD; LICENSE MIT blob
+`9e841e7a26e4eb057b24511e7b92d42b257a80e5` 1141 bytes identical at pin and HEAD;
+VERSION_INFO blob `10b5067180b8adb297628032ffb17d11a7b6bd4a` 10 bytes `0.20.0-dev`;
+compare API status identical, ahead_by 0 / behind_by 0 / total_commits 0 / files 0;
+recursive-tree blob diff pin 1968 entries / HEAD 1968 entries, truncated false both,
+0 only-pin blobs, 0 only-HEAD blobs, 0 changed blobs, with LICENSE, Model.java,
+Config.java, GeneratorParams.java, Generator.java, Tokenizer.java, GenAI.java,
+SimpleGenAI.java, TelemetryInitializer.java, both AndroidManifest.xml blobs,
+AndroidBuild.md, build-android.gradle and build_aar_package.py blobs identical, so
+still no cancel/abort/timeout API in the Java layer, still no grammar/tool-execution
+API beyond token-id getters, telemetry-off route unchanged (--no_telemetry plus
+GenAI.setTelemetry(false)), packaging still self-built AAR only evidenced, genai_config
+count 56 each side, max_length behaviour unchanged; rankings intact, coexistence
+still NOT proven, APK delta vs lite baseline 93339965 bytes owed) without integrating,
+cloning or downloading anything beyond small API texts, that slice-17 loaded semantics,
+the frozen wire, the slice-11 EN exclusion and the notices SHA-256 are unchanged, and that
+no ONNX Runtime GenAI dependency or token entered the Gradle, fetch, workflow or runtime
+surfaces and no model/runner binary is tracked.
 
 ---
 

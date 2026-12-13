@@ -4956,3 +4956,186 @@ that still needs the later integration build. Guarded by
 `test_beast_slice30.py`. Not a device claim: no Pixel
 install/screenshot/log exists for any of this; phone operation
 remains unproven until Rizvi's Pixel step.
+
+## Slice 31 — ONNX Runtime GenAI pin-vs-fresh-HEAD delta assessment (2026-12-14)
+
+Audit only. This slice repeats the slice-27 (llama.cpp) and slice-30
+(LiteRT-LM) pin-freshness check for the rank-3 runner alternative,
+ONNX Runtime GenAI. Precise wording: no candidate is vendored or
+integrated, no SDK, model or AAR was downloaded, the shipped Jumi
+slot is still honestly empty (loaded=False), loaded now requires
+the model file to be present (slice 17), and still only
+smolagents 1.23.0 is actually reused as a library in Jumi.
+Method: GitHub API/raw metadata only, no clone, own temp under
+/tmp/ort31 deleted after use.
+
+### Pin, fresh HEAD, and license (re-verified 2026-12-14)
+
+Fresh HEAD is exactly the pin. Canonical repo
+microsoft/onnxruntime-genai, default branch main: the branch
+commit at audit time is
+`13c2f68d48ef6df293a54e16dee0622545dbfdd5`
+(2026-12-13T06:08:22Z, "Add OgaLoadImagesFromPixels for decoded
+image input (#3022)"), which is exactly the slice-20 pin, so the
+delta is zero by construction. Pin re-verified unchanged: same
+SHA, same committer date and message as slice 20 recorded.
+LICENSE at the pin and at HEAD (the same commit): MIT blob
+`9e841e7a26e4eb057b24511e7b92d42b257a80e5`, 1141 bytes, SPDX MIT,
+identical at pin and HEAD. `VERSION_INFO` blob
+`10b5067180b8adb297628032ffb17d11a7b6bd4a`, 10 bytes, body
+`0.20.0-dev` with no trailing newline (the only body fetched in
+this slice, via raw at the pin/HEAD commit; a development HEAD,
+not a release tag). Latest release context at audit time:
+`v0.20.0` (published 2026-11-14T21:20:28Z), unchanged from slice
+20; recorded for context only, it is not targeted, adopted or
+floated.
+
+### Delta evidence: zero
+
+Compare API pin...HEAD: status identical, ahead_by 0,
+behind_by 0, total_commits 0, files 0, no commits, no truncation
+question arises. Recursive-tree blob diff corroborates:
+1968 entries at the pin and 1968 entries at HEAD, truncated
+false both; 0 only-pin blobs, 0 only-HEAD blobs, 0 changed
+blobs — the trees are the same tree because the commits are the
+same commit. There are therefore no changed paths to list and
+no slice-20 statement can have been contradicted by upstream
+movement. Jumi-relevant paths from slice 20 are blob-unchanged
+(blob-identical, not merely similar): LICENSE blob above; Model.java blob
+`558bb2593e486a320d740f2d009735dbdb7b6b2d`; Config.java blob
+`1b9aa83141e88ea411270c7544488010b57ecf51`; GeneratorParams.java
+blob `9e9f820ec1a43504104c16d6edb46e20077d8f1b`; Generator.java
+blob `946ed15d9f89b16dee69c7ad3eb4c6e0d364dde4`; Tokenizer.java
+blob `03f20f963b8ba8f930f902ff721ad475e9259ead`; GenAI.java blob
+`09f102ee5f97f7cd6daf0a2cd5896c5cdb9d4e18`; SimpleGenAI.java blob
+`8939dbea3d7c3159a0e6fb3314f857e089d3e4fd`; TelemetryInitializer.java
+blob `fc045295807ed9cd6f562d6893c23a30b10e1172`;
+android_telemetry_bridge.cpp blob
+`c2dcfb15d0c8008206ebe71fe92177091eafb911`; src/java/README.md
+blob `f02a92414ad3caeb560447a34f47a38739d40410`; the empty
+library manifest src/main/AndroidManifest.xml blob
+`94cbbcfc396aca20240417158bac4d52ba4e1a14` and the telemetry
+manifest src/main/android/AndroidManifest.xml blob
+`e6c9af9029f02793dec29c3a30767c19316e9c9f`; AndroidBuild.md blob
+`69a7521810a681f3ccbd6e46fdd190e4cb0f1d93`; build-android.gradle
+blob `d46a30d7e1dd0d5987e1b66dded924758d0a06f2`; src/java/build.gradle
+blob `a5c75bccec9ad50f8c20b4191cd627ad70d74304`; the test-android
+build.gradle blobs `b340b013a6b6cc04fb56805a72d463b87ead9e8c`
+(app) and `d7672e1e15a30278e2ff09701d32bab4cf2f7bd2` (root);
+build_aar_package.py blob
+`682c86206e556a4e94819c6dbbc488789d6515ab`; GenerationTest.java
+blob `f9a7ffe5e3d814026f79a6035afe1d314756be0e`;
+GeneratorParamsTest.java blob
+`3806b4775e2e1ae71f54b24e85bc55c30e539d74`. The tree still
+carries 56 genai_config.json paths at pin and HEAD (each side),
+unchanged.
+
+### Per-surface answers vs slice 20
+
+Because HEAD is the identical commit, every slice-20 answer
+carries over exactly by blob identity; nothing below was
+re-read at HEAD (see the not-read list).
+
+- Cancel/abort/timeout in the Java layer: still zero hits for
+  cancel/abort/timeout/interrupt across the Java API and tests
+  read in slice 20, and still no cancel/abort/timeout API in
+  that layer; any new API would have changed a blob, and none
+  changed.
+- Grammar/tool-execution API in the Java bodies: still none
+  beyond token-id getters — getBotTokenId()/getEotTokenId()
+  returning data ids (or -1) are still the only tool-related
+  tokens in the Java API read in slice 20; no grammar or
+  tool-execution surface appeared.
+- Telemetry-off route: unchanged — the --no_telemetry AAR build
+  flag in build_aar_package.py, no TelemetryInitializer
+  provider and no INTERNET or ACCESS_NETWORK_STATE in the empty
+  library manifest, plus runtime GenAI.setTelemetry(false) in
+  GenAI.java, all blob-unchanged; a later slice still needs
+  BOTH the build switch off and GenAI.setTelemetry(false), and
+  the native default remains NOT proven from slice 20's reads.
+- Packaging route: unchanged — self-built AAR only evidenced
+  in-repo (AndroidBuild.md + build_aar_package.py, default ABIs
+  arm64-v8a + x86_64, pinned onnxruntime-android AAR unzipped
+  as --ort_home); still no published GenAI AAR Maven coordinate
+  evidenced, so no exact-pin Maven guidance can be recorded
+  this slice.
+- Model input + search options: unchanged — a model directory
+  (genai_config.json + tokenizer files in-dir,
+  Tokenizer.applyChatTemplate) and stringly setSearchOption
+  with test-evidenced max_length/batch_size/early_stopping and
+  an unknown option throwing GenAIException, all blob-unchanged.
+- LICENSE/SPDX: unchanged, MIT blob above at pin and HEAD.
+
+### Explicit not-read list
+
+No changed-path bodies exist to read (delta zero), and no
+unchanged relevant body was re-read at HEAD: blob identity is
+the evidence, so the slice-20 full reads and greps stand as
+recorded there. The sole body fetched in this slice was the
+10-byte VERSION_INFO noted above. Also not read/downloaded,
+unchanged from slice 20: native C++/JNI bodies
+(src/java/src/main/native/*, src/engine/*), model files or
+weights, the onnxruntime-android AAR, any published GenAI AAR
+binary, MultiModal bodies beyond listing, and the C#/Python
+APIs. Method: GitHub API/raw small texts only, no clone, own
+temp deleted immediately after use.
+
+### What did not change
+
+No notices edit: `THIRD_PARTY_NOTICES.md` is untouched at its
+slice-29 state (271097 bytes, SHA-256
+`ad0869f57f48987c6ef71c58d5bfb4da8498eb0de5adf4bbab3aacd2deb2fdf5`,
+root==asset). No runtime, Kotlin, Gradle or `fetch_deps.sh`
+change; no ONNX Runtime GenAI dependency or token entered the
+Gradle, fetch, workflow or runtime surfaces (baseline grep at
+slice start: zero hits for the genai tokens guarded by
+test_beast_slice31.py in those surfaces); no pin moved
+(llama.cpp pin `261cd49cda06bcecb74380acc9c6565a22fd0a79`
+KEEP-PIN from slice 27 stands, LiteRT-LM pin
+`61c2248d536c4f7519490df43dae367baf0c38ef` KEEP-PIN from slice
+30 stands, ORT GenAI pin
+`13c2f68d48ef6df293a54e16dee0622545dbfdd5` unchanged because it
+is HEAD). The frozen spoken/status/pending_token wire,
+slice-17 loaded semantics (loaded=False shipped slot at
+filesDir/models/jumi-1.gguf), slice-24 abort wording
+(callback+data installed BEFORE decode, condition (a)
+timeout/abort must be proven in the later integration slice
+else no-go; this audit does not satisfy it), slice-11 EN
+exclusion and the 9-entry `ASSET_SHA256SUMS.txt` are all
+unchanged. Carried llama.cpp conditions also unchanged:
+sampler top_k = 40 silently inherited (later explicit),
+chat-template condition (b), KleidiAI condition (c), and the
+slice-21 ctx unclamped bug to avoid. APK delta measurement vs
+the lite baseline 93339965 bytes (slice 30) is still owed in
+any later integration slice. Sherpa-onnx was not newly
+integrated in this slice.
+
+### Verdict: KEEP-PIN
+
+KEEP-PIN. Fresh HEAD is exactly the pin
+`13c2f68d48ef6df293a54e16dee0622545dbfdd5`: compare status
+identical with ahead_by 0 and files 0, recursive trees
+1968 entries truncated false both with zero blob differences,
+and every slice-20 per-surface answer (no cancel/timeout API
+in the Java layer, no grammar/tool-execution API beyond
+token-id getters, telemetry-off build+runtime route,
+self-built-AAR-only packaging, model-directory inputs,
+max_length search-option behaviour, LICENSE/SPDX MIT) carries
+over exactly. NEW-PIN-CANDIDATE-NEEDS-REAUDIT is not triggered:
+there is no newer HEAD to adopt, and the pin is NOT moved in
+this slice regardless of the verdict; NEVER float HEAD — if a
+later slice wanted a released tag such as v0.20.0 instead of
+this development HEAD, that would be a different artifact
+needing its own re-audit including native/binary surfaces.
+Rankings unchanged: llama.cpp remains rank 1 GO-WITH-CONDITIONS
+at exact pin `261cd49cda06bcecb74380acc9c6565a22fd0a79`,
+LiteRT-LM remains rank 2 GO-WITH-CONDITIONS .litertlm-only at
+pin `61c2248d536c4f7519490df43dae367baf0c38ef` (slice-30
+KEEP-PIN stands), ORT GenAI remains rank 3 GO-WITH-CONDITIONS
+ONNX-only at pin `13c2f68d48ef6df293a54e16dee0622545dbfdd5`;
+MediaPipe and sherpa-onnx-as-runner NO-GO unchanged.
+Coexistence is NOT proven; that still needs the later
+integration build. Guarded by `test_beast_slice31.py`. Not a
+device claim: no Pixel install/screenshot/log exists for any
+of this; phone operation remains unproven until Rizvi's Pixel
+step.
