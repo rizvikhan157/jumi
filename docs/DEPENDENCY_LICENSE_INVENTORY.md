@@ -1,8 +1,8 @@
 # Jumi — Dependency & License Inventory
 
 **Scope:** `platform/android-voice/app/src/main/python/jumi_runtime/` on
-branch `feat/jumi-beast-architecture` at commit `317b255` (slice 22), updated
-in slice 23 on 2026-12-14. License identifiers were verified at `f4440a0`
+branch `feat/jumi-beast-architecture` at commit `2f1c191` (slice 23), updated
+in slice 24 on 2026-12-14. License identifiers were verified at `f4440a0`
 (slice 4); slice 5 added the in-app notices screen on top of `50691f6`;
 slice 6 pinned all 22 pip versions on top of `bda9e05`; slice 7 bundled
 the full license texts of the 22 pinned pip packages on top of `043d0c3`;
@@ -45,6 +45,10 @@ section 4 and `docs/OPEN_SOURCE_REUSE_AUDIT.md`); slice 23 added the
 KleidiAI license/provenance + llama-common download/http trim-surface
 audit (audit only, no runner/integration) on top of `317b255`
 (see the slice-23 record in section 4 and
+`docs/OPEN_SOURCE_REUSE_AUDIT.md`); slice 24 added the ggml
+abort-callback implementation + file-lock direction audit (audit
+only, no runner/integration) on top of `2f1c191` (see the
+slice-24 record in section 4 and
 `docs/OPEN_SOURCE_REUSE_AUDIT.md`).
 Companion file: root `THIRD_PARTY_NOTICES.md` (created in slice 4).
 
@@ -1132,6 +1136,103 @@ minimally bumped (`c6a13bc` slice 21 -> `317b255` slice 22)
 for this header move, guards preserved. Not a device claim.
 Guarded by `test_beast_slice23.py`.
 
+**Slice 24 record (2026-12-14):** audit only, on top of `2f1c191` —
+ggml abort-callback implementation + file-lock direction audit
+of llama.cpp in ggml-org/llama.cpp at pin
+`261cd49cda06bcecb74380acc9c6565a22fd0a79` (fresh HEAD
+re-verified, exactly the slice-16/slice-21/slice-22/slice-23
+pin, delta none; LICENSE blob
+`e7dca554bcb802f98408383a864404e3aa4eacca`, 1078 bytes, MIT),
+tracing the slice-22 header-only abort surface into its
+implementation and resolving the slice-23 unverified
+file-lock.cpp direction. Bodies read via raw URLs, one file
+at a time into own temp, deleted after summarizing; no clone,
+no candidate build and no SDK/model/binary download. Part A:
+two mechanisms separated — ggml_abort_callback
+`bool (*)(void *)` (ggml.h line 560, the timeout-relevant
+one) vs the fatal ggml_abort_callback_t/ggml_abort crash
+path (ggml.c lines 246-275). Trace: llama_context_params
+abort fields (llama.h lines 413-416, "currently works only
+with CPU execution") -> constructor llama_set_abort_callback
+(src/llama-context.cpp line 547) ->
+llama_context::set_abort_callback plain stores + per-backend
+ggml_backend_set_abort_callback proc lookup (lines
+1444-1456) -> ggml_backend_cpu_set_abort_callback plain
+stores (ggml-cpu.cpp lines 272-278) -> snapshot into
+ggml_cplan at compute start (lines 186-187) ->
+ggml_graph_compute_thread polls per computed graph node on
+ith==0 only (ggml-cpu.c lines 3258-3331: NOP/non-COMPUTE
+nodes skipped unchecked, fused groups count once, atomic
+tp->abort + GGML_STATUS_ABORTED on true, all threads exit
+at the next node boundary/barrier; OpenMP and non-OpenMP
+routes both funnel here, n_threads==1 runs on the calling
+thread). ggml-backend.cpp scheduler carries no abort check
+(ZERO abort_callback tokens) and propagates the first
+non-success status, skipping remaining splits. Return: 2
+(aborted) from the decode loop after removing the aborted
+ubatch's memory positions (seq_rm), llama_decode DEPRECATED
+for llama_process re-confirmed (llama.h lines 1015-1018),
+ai_chat treats every non-zero as failure and exposes ZERO
+abort/timeout tokens. Thread-safety caveat evidenced:
+setters are plain stores, no lock/atomic, and the cplan is
+a snapshot — install before decode with Jumi-owned atomic
+deadline data; flipping the atomic stops one in-flight CPU
+graph (prompt processing included) at the next node
+boundary, never mid-op. Design bound: max tokens primary,
+callback deadline backstop, return 2 = abandon generation.
+Condition (a) exact: timeout/abort must be proven in the
+later integration slice else no-go — this audit informs
+that proof, it does not satisfy it. Part B: common_file_lock
+(file-lock.h 36 lines, file-lock.cpp 179 lines, read in
+full) is a cross-process exclusive lock (POSIX flock /
+Windows LockFileEx, lazy open, 100 ms keep_waiting poll,
+lock file never deleted). Callers bounded by code search
+at the pin + bodies read: common/download.cpp:301
+(common_download_file_single_online, cache race guard),
+common/hf-cache.cpp:465 (finalize_file, lock shared with
+huggingface_hub), tools/server/server-service.cpp:53,170
+(probe + process-lifetime mutex, server OFF surface);
+ZERO file-lock tokens in common.cpp/chat.cpp/sampling.cpp
+and ai_chat.cpp (local llama_model_load_from_file, no
+lock). Trim instruction: file-lock.cpp GOES WITH the
+download trim (exclude with download.cpp/hf-cache.cpp/
+http.h, no stub needed; stays if any caller retained),
+still to be symbol-proven in the real later build.
+Carried: slice-21 unclamped ctx bug to avoid; sampler
+defaults top_k = 40 / top_p = 0.95 / min_p = 0.05 /
+temp = 0.80 silently inherited; llama_model_chat_template
+GGUF-internal with CHATML fallback, real Jumi-1 GGUF
+unproven (condition b); grammar samplers unwired;
+KleidiAI v1.32.0 Apache-2.0 + BSD-3-Clause texts,
+shipped split undetermined, GGML_CPU_KLEIDIAI OFF
+fallback (condition c, from the real later build);
+7 Android CPU variants; zero telemetry tokens in files
+read so far (native not proven). Verdict in
+`docs/OPEN_SOURCE_REUSE_AUDIT.md` slice-24 section: **rank 1
+remains, GO-WITH-CONDITIONS stands** — above LiteRT-LM
+(rank 2, .litertlm-only, slice-19 pin
+`61c2248d536c4f7519490df43dae367baf0c38ef`) and ONNX Runtime
+GenAI (rank 3, ONNX-only, slice-20 pin
+`13c2f68d48ef6df293a54e16dee0622545dbfdd5`); MediaPipe
+remains NO-GO (slice 18), sherpa-onnx remains NO-GO as
+runner. Precise wording: this slice is an audit only;
+slot still honestly empty (loaded=False), loaded requires
+the model file present (slice 17); no runner/weights added;
+still only smolagents 1.23.0 is actually reused as a library in Jumi;
+no candidate is vendored;
+`THIRD_PARTY_NOTICES.md` untouched; slice-11 EN exclusion,
+slice-17 loaded semantics and the frozen wire unchanged.
+Honest test-maintenance note: the scope-header assertions
+in `test_beast_slice13.py`, `test_beast_slice14.py`,
+`test_beast_slice15.py`, `test_beast_slice16.py`,
+`test_beast_slice17.py`, `test_beast_slice18.py`,
+`test_beast_slice19.py`, `test_beast_slice20.py`,
+`test_beast_slice21.py`, `test_beast_slice22.py` and
+`test_beast_slice23.py` were minimally bumped (`317b255`
+slice 22 -> `2f1c191` slice 23) for this header move,
+guards preserved. Not a device claim.
+Guarded by `test_beast_slice24.py`.
+
 
 
 ---
@@ -1321,6 +1422,19 @@ remains) without integrating or downloading anything, that slice-17 loaded seman
 the frozen wire, the slice-11 EN exclusion and the notices SHA-256 are unchanged, and
 that no llama.cpp/KleidiAI dependency or token entered the Gradle, fetch, workflow or
 runtime surfaces and no model/runner binary is tracked.
+
+Since slice 24, `test_beast_slice24.py` additionally checks that this audit-only slice
+traced the ggml abort callback at pin
+`261cd49cda06bcecb74380acc9c6565a22fd0a79` from llama.h through llama-context and the
+CPU backend into the per-node ith==0 poll in ggml-cpu.c (return 2 = aborted, ubatch
+positions rolled back, setters plain stores with a cplan snapshot, condition (a)
+timeout/abort must be proven in the later integration slice else no-go) and resolved
+file-lock.cpp as going with the slice-23 download trim (evidenced callers only in
+download.cpp/hf-cache.cpp/server-service; rank-1 GO-WITH-CONDITIONS remains) without
+integrating or downloading anything, that slice-17 loaded semantics, the frozen wire,
+the slice-11 EN exclusion and the notices SHA-256 are unchanged, and that no
+llama.cpp dependency or token entered the Gradle, fetch, workflow or runtime
+surfaces and no model/runner binary is tracked.
 
 
 ---

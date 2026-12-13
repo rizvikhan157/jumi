@@ -3079,3 +3079,404 @@ tarball was not downloaded. Guarded by
 `test_beast_slice23.py`. Not a device claim: no Pixel
 install/screenshot/log exists for any of this; phone
 operation remains unproven until Rizvi's Pixel step.
+
+## Slice 24 — ggml abort-callback implementation + file-lock direction audit (2026-12-14)
+
+Audit only. Slice 22 found the ggml abort surface at header
+level only (`llama_context_params` ggml_abort_callback +
+`llama_set_abort_callback`, comment "currently works only with
+CPU execution", not exposed by the example bridge), and
+slice 21 found the bridge itself has no timeout API, cancel
+only between tokens, native decode synchronous per token.
+Slice 23 put download.cpp/hf-cache.cpp/http.h on the trim
+list and left file-lock.cpp's direction explicitly NOT
+verified. This slice traces the abort callback through the
+implementation bodies that actually consume it at the same
+pin, and resolves the file-lock direction from its callers,
+before any later integration prep. No candidate is vendored
+or integrated, nothing was downloaded beyond small text
+files, no candidate code was built or cloned, and no runner
+or weights were added. The shipped Jumi slot is still
+honestly empty (loaded=False, Kotlin installs no runner at
+filesDir/models/jumi-1.gguf), loaded now requires the model
+file to be present (slice 17), and still only smolagents
+1.23.0 is actually reused as a library in Jumi.
+
+### Pin and license, re-verified
+
+Canonical repo verified via the GitHub API (not assumed):
+ggml-org/llama.cpp, default branch master, SPDX MIT,
+pushed_at 2026-12-13T19:49:33Z. Fresh HEAD at audit time is
+`261cd49cda06bcecb74380acc9c6565a22fd0a79`
+(2026-12-13T19:20:51Z) — exactly the slice-16/slice-21/
+slice-22/slice-23 pin, delta none. LICENSE re-verified at
+that pin: blob `e7dca554bcb802f98408383a864404e3aa4eacca`,
+1078 bytes, MIT. The audit pin chosen for this slice is
+explicitly `261cd49cda06bcecb74380acc9c6565a22fd0a79`. A
+later integration slice must re-check its exact pin then
+and never float master. Baseline grep before wiring: zero
+llama.cpp tokens (llama.cpp, llama_cpp, ggml, ai_chat,
+com.arm.aichat, InferenceEngine, llama.android, KLEIDIAI,
+KleidiAI, kleidiai, GGML_, abort_callback, file-lock,
+common_file_lock) in the Gradle, fetch, workflow or runtime
+executable surfaces; those tokens appear only in the audit
+docs and guard tests.
+
+### Bodies read, and sampling honesty
+
+Method: no clone; GitHub API/raw reads one file at a time
+into own temp (/tmp/llama24), deleted after summarizing;
+nothing beyond small text files was fetched. Read (full
+files, relevant sections, or greps as stated):
+include/llama.h abort/process sections (1777 lines total;
+llama_context_params abort fields, deprecated
+llama_decode/llama_encode vs llama_process,
+llama_set_abort_callback declaration), ggml/include/ggml.h
+abort typedefs and ggml_status (relevant sections),
+ggml/include/ggml-backend.h abort typedef,
+ggml/include/ggml-cpu.h struct ggml_cplan and the CPU
+setter declaration, src/llama-context.h abort fields,
+src/llama-context.cpp set_abort_callback body, the
+constructor's initial llama_set_abort_callback call,
+process_ubatch, the decode abort return path and
+graph_compute (relevant sections of 5292 lines),
+ggml/src/ggml-backend.cpp sched compute-splits bodies plus
+a full-file grep showing ZERO abort_callback tokens (3194
+lines), ggml/src/ggml-cpu/ggml-cpu.cpp CPU setter, cplan
+snapshot copies and the proc-address registration
+(relevant sections of 815 lines),
+ggml/src/ggml-cpu/ggml-cpu.c ggml_graph_compute_thread
+polling loop, the ggml_threadpool abort field and
+ggml_graph_compute dispatch (relevant sections of 4100
+lines), ggml/src/ggml.c fatal ggml_abort body only
+(lines 246-278) plus grep, common/file-lock.h and
+common/file-lock.cpp in full (36 and 179 lines),
+common/download.cpp and common/hf-cache.cpp caller
+contexts plus greps, tools/server/server-service.cpp/.h
+caller contexts plus greps, common/CMakeLists.txt
+file-lock lines, and examples/llama.android/lib/src/main/
+cpp/ai_chat.cpp by grep (565 lines; correct path — the
+short examples/llama.android/ai_chat.cpp path does not
+exist at this pin). Caller reachability was also checked
+with GitHub code search at the pin. Not read: ggml-alloc.c
+bodies, any ggml-threading.cpp, per-op CPU kernel bodies,
+Vulkan/Metal/SYCL backend bodies (Metal abort hits are
+code-search path listings only, bodies NOT read),
+ggml.c beyond the fatal-abort body and grep, the quantize
+abort path, server bodies beyond the caller contexts
+above, model graph-build internals, and model files.
+Native behavior beyond what was read is NOT proven, and
+Android CPU device behavior is NOT proven by anything
+here.
+
+### Part A — abort callback: storage, polling, return path
+
+Two different things are both called "abort callback" and
+must not be conflated. (1) The Jumi-relevant mechanism:
+`ggml_abort_callback` is `typedef bool (*)(void * data)`
+(ggml/include/ggml.h line 560; its typedef comment says
+"called before ggml computation" — the implementation
+below polls more often than that comment suggests).
+(2) The fatal mechanism: `ggml_abort_callback_t`
+(`void (*)(const char *)`), `ggml_set_abort_callback` and
+`GGML_ABORT`/`ggml_abort` in ggml/src/ggml.c lines
+246-275 format a message, run the fatal callback or print
+a backtrace, then call abort(). That is a crash path, not
+a timeout mechanism, and no Jumi design may use it as one.
+
+Storage and propagation, traced end to end:
+llama_context_params carries abort_callback +
+abort_callback_data (include/llama.h lines 413-416, comment
+"if it returns true, execution of llama_decode() will be
+aborted; currently works only with CPU execution"). The
+llama context constructor installs them via
+llama_set_abort_callback(this, params.abort_callback,
+params.abort_callback_data) (src/llama-context.cpp line
+547). llama_context::set_abort_callback (lines 1444-1456)
+plain-stores both fields on the context, then for every
+backend looks up the "ggml_backend_set_abort_callback"
+proc address on the backend registration and calls it if
+present — a silent no-op for backends that do not export
+it. The public llama_set_abort_callback (llama.h line
+1139; src/llama-context.cpp lines 4762-4763) is exactly
+that method. The CPU backend's setter
+ggml_backend_cpu_set_abort_callback
+(ggml/src/ggml-cpu/ggml-cpu.cpp lines 272-278, registered
+for the proc name at lines 763-764) plain-stores both
+fields into the CPU backend context. At graph compute
+time the CPU backend snapshots those two fields into the
+ggml_cplan it builds for the call (ggml-cpu.cpp lines
+186-187 in ggml_backend_cpu_graph_compute; lines 146-147
+in the plan-create path); struct ggml_cplan itself is
+ggml/include/ggml-cpu.h lines 12-24. The scheduler in
+ggml/src/ggml-backend.cpp carries NO abort field and
+performs NO abort check (full-file grep: ZERO
+abort_callback tokens); ggml_backend_set_abort_callback_t
+(ggml/include/ggml-backend.h line 240) is only the
+proc-address contract. The scheduler instead propagates
+status: ggml_backend_sched_compute_splits returns the
+first non-success backend status immediately (lines
+2398-2402), skipping remaining splits, and its
+graph_compute_async entry is ggml_backend_sched_graph_compute_async (lines 2674-2687).
+
+Polling — where and how often (ggml/src/ggml-cpu/
+ggml-cpu.c, ggml_graph_compute_thread lines 3258-3331):
+the loop walks graph nodes; empty NOPs and nodes without
+the COMPUTE flag are skipped with continue BEFORE any
+check; a fused-op group counts as one step (node_n
+advances by n_fused). After each actually computed node
+(ggml_compute_forward, or the fused group), thread ith==0
+ONLY evaluates `cplan->abort_callback &&
+cplan->abort_callback(cplan->abort_callback_data)`; on
+true it atomic-stores node_n + 1 into the threadpool's
+atomic abort field (struct ggml_threadpool line 506,
+reset to -1/-SUCCESS per graph at lines 3487 and 3572)
+and sets tp->ec = GGML_STATUS_ABORTED. Every thread then
+barriers, and the loop-top condition
+`atomic_load(&tp->abort) != node_n` exits all threads at
+the next node boundary. Both dispatch routes funnel into
+this same thread function: the OpenMP route (lines
+3576-3598, one OpenMP thread per worker slot, ith from
+the worker slot) and the non-OpenMP route (kickoff plus
+the calling thread running workers[0], line 3610); with
+n_threads == 1 the check runs on the calling thread.
+Answer, bounded exactly by this evidence: yes — flipping
+the user flag does stop a single in-flight CPU graph
+compute (one llama_process DECODE ubatch graph, including
+prompt processing), promptly at the next computed-node
+boundary, not only between llama_process calls, and not
+only between tokens. The promptness bound is the longest
+single op (or fused group) on the Android CPU backend:
+there is no mid-op interruption anywhere in the code
+read. Worker threads other than ith==0 never invoke the
+callback; they observe the atomic abort at the next
+node boundary/barrier.
+
+Return path and partial state: ggml_graph_compute
+returns threadpool->ec (GGML_STATUS_ABORTED == 1,
+ggml.h ggml_status); the scheduler returns it at once;
+llama_context::process_ubatch reports it as ret with a
+null result; the decode loop (llama-context.cpp lines
+2453-2482) removes the aborted ubatch's positions from
+the memory module (memory->seq_rm(s, pos_min[s], -1),
+with a warn log) and returns 2; the encode path likewise
+returns 2 (lines 2028-2037). include/llama.h re-confirmed:
+llama_decode is DEPRECATED in favour of llama_process
+with LLAMA_PROCESS_TYPE_DECODE (lines 1015-1018),
+llama_process "Return values are the same as
+llama_decode()" (line 1110), return 2 means aborted with
+already-processed ubatches remaining in memory (query
+llama_memory_seq_pos_min/max), and the example bridge
+treats every non-zero llama_process result as a decode
+failure log (ai_chat.cpp lines 178, 195, 344, 511) — a
+Jumi bridge must special-case 2 as timeout/abandon, not
+fatal error. ai_chat.cpp carries ZERO abort_callback and
+ZERO timeout tokens (grep, correct path above), so the
+slice-21/22 finding stands: nothing in the example bridge
+exposes this surface.
+
+Thread-safety caveats, evidenced in code: both setters
+are PLAIN stores with no mutex, lock or atomic
+(llama_context::set_abort_callback and
+ggml_backend_cpu_set_abort_callback above), and the
+in-flight cplan holds a SNAPSHOT of the callback/data
+pair taken at compute start. Therefore calling
+llama_set_abort_callback concurrently with an in-flight
+decode races on those plain fields and, snapshot or
+not, does not reliably change the in-flight graph — the
+evidenced safe design is: install the callback and its
+Jumi-owned data pointer BEFORE decode (context params
+preferred), flip only an atomic bool/deadline inside
+that data (the callback may itself compare a monotonic
+deadline), and keep the callback cheap, lock-free and
+free of llama API calls — it runs on compute thread
+ith==0. Data lifetime stays the caller's problem; the
+library stores the raw pointer.
+
+What a later Jumi bridge could and could not prove from
+this: it could build bounded generation as max tokens
+(primary bound) plus an abort callback reading a Jumi
+atomic deadline, abandoning the whole generation on
+return 2 — including during prompt processing, before
+any token is sampled. It could NOT claim a native
+timeout API (none exists; the deadline logic would be
+Jumi's own callback code), mid-op interruption, any
+non-CPU backend (the llama.h comment says CPU execution
+only; Metal bodies were NOT read), or Android CPU
+promptness on a real phone. Condition (a) wording stays
+exact: timeout/abort must be proven in the later
+integration slice else no-go — this audit informs that
+proof (an implementation exists and polls per computed
+node on CPU), it does not satisfy it.
+
+### Part B — file-lock direction: go with the download trim
+
+common/file-lock.h (36 lines, read in full) declares
+common_file_lock: a cross-process exclusive lock — flock
+on POSIX, LockFileEx on Windows — lazy (acquire() opens
+the lock file, so a read-only cache works if the lock is
+never acquired); acquire(keep_waiting) polls the callback
+before each 100 ms retry and returns false when locking
+is unavailable; copy is deleted. common/file-lock.cpp
+(179 lines, read in full): POSIX open with
+O_RDWR|O_CREAT|O_CLOEXEC|O_NOFOLLOW mode 0664,
+flock(fd, LOCK_EX|LOCK_NB), EWOULDBLOCK/EAGAIN/EACCES
+count as busy contention, other errors (the comment
+names some NFS/FUSE mounts) are an error rather than a
+race; acquire() creates the lock file's parent directory
+first; close() unlocks and closes but NEVER deletes the
+lock file (comment lines 154-155: another process could
+then create a fresh file at the same path and lock that).
+The Windows LockFileEx branch exists in the same file and
+is irrelevant on Android.
+
+Callers, bounded by GitHub code search at the pin for
+common_file_lock (exactly: common/file-lock.h/.cpp,
+common/download.cpp, common/hf-cache.cpp,
+tools/server/server-service.h/.cpp, plus a README-dev.md
+mention) and by the bodies read: (1) common/download.cpp
+line 301 inside common_download_file_single_online —
+common_file_lock lock(path + ".lock") (or the caller's
+lock_path), acquired before touching the download cache
+("take the lock before touching the cache, so two
+processes cannot race on the same file") with
+keep_waiting wired to the download callback's
+is_cancelled(), and a finish() lambda that closes the
+lock on every exit because the completion callback may
+itself take the same lock. (2) common/hf-cache.cpp line
+465 inside finalize_file — lock(get_lock_path(repo_id,
+oid)), explicitly shared with huggingface_hub ("another
+process may be finalizing the same blob"), throwing if
+the lock cannot be acquired or the wait is cancelled
+under the lock. (3) tools/server/server-service.cpp
+lines 53 and 170 — a probe in server_service_running()
+and a process-lifetime mutex ("held until the process
+exits", server-service.h line 75) making the process the
+only service of its config directory; server tools are
+the OFF-by-default surface from slices 22-23. Zero
+file-lock tokens this slice (full-file greps):
+common/common.cpp (2535 lines), common/chat.cpp (2245
+lines), common/sampling.cpp (1099 lines) and
+examples/llama.android/lib/src/main/cpp/ai_chat.cpp
+(565 lines), whose local load path is
+llama_model_load_from_file (line 67) with no lock.
+common/CMakeLists.txt lines 83-84 still compile
+file-lock.cpp/.h into llama-common unconditionally,
+alongside download.cpp (line 79) and hf-cache.cpp
+(line 85).
+
+Concrete instruction for the later trim: file-lock.cpp
+GOES WITH the download trim — exclude file-lock.cpp and
+file-lock.h together with download.cpp, hf-cache.cpp and
+http.h in the Jumi text-only bridge, and no stub is
+needed for that bridge, because every evidenced caller
+is exactly one of the trimmed/OFF surfaces (download,
+hf-cache, server-service). If a later build retains any
+of those callers, file-lock.cpp stays. This direction is
+bounded by the code search at the pin plus the files
+read/searched above — it is not claimed beyond that
+search — and the real later build must still prove it
+with symbols (zero common_file_lock/download/http/hf
+symbols, zero INTERNET in the merged manifest,
+cpp-httplib unlinked), per slice 23.
+
+### Carried slice-21/22/23 findings and the Jumi contract
+
+Carried forward unchanged: the slice-21 ctx-clamp bridge
+bug (example init_context logs enforcing trained ctx but
+assigns unclamped n_ctx — Jumi imposes its own clamped
+recorded bounds, never that bug); the slice-22 sampler
+correction (common defaults top_k = 40, top_p = 0.95,
+min_p = 0.05, temp = 0.80 plus the full default chain are
+silently inherited via common_sampler_init — a later
+slice sets and records the FULL sampling parameters
+explicitly); chat template is GGUF-internal at bridge
+level (llama_model_chat_template path, CHATML fallback,
+use_jinja=false legacy) with the real Jumi-1 GGUF
+artifact still unproven (condition (b) unchanged);
+grammar samplers (llama_sampler_init_grammar) must stay
+unwired; KleidiAI v1.32.0 has both LICENSES texts
+(Apache-2.0.txt and BSD-3-Clause.txt) at
+ARM-software/kleidiai with the shipped split undetermined
+and the GGML_CPU_KLEIDIAI OFF fallback existing
+(condition (c), from the real later build); the slice-23
+trim list (download.cpp/hf-cache.cpp/http.h excluded or
+stubbed, arg.cpp/preset.cpp download sections removed)
+NOW with file-lock.cpp resolved as going with that trim;
+7 Android CPU backend variants evidenced in slice 22;
+and zero telemetry tokens in the files read so far, with
+native behavior NOT proven. Against the Jumi slot
+contract (text-only runner -> answer-only Proposal ->
+typed plan -> allowlisted permission -> local execution
+-> postcondition verification -> JSONL log; GGUF path
+filesDir/models/jumi-1.gguf; manifest fields
+model_id/path/quant/backend; slice-17 loaded semantics:
+runner + valid manifest + model file present), the
+abort callback fits only as a Jumi-owned deadline guard
+around the text-only runner: it proposes nothing, calls
+no tools, and its return-2 outcome must map to abandoning
+that generation, never to executing anything.
+
+### Updated conditions and verdict
+
+Rankings are unchanged by this slice: llama.cpp remains
+rank 1 GO-WITH-CONDITIONS at pin
+`261cd49cda06bcecb74380acc9c6565a22fd0a79` (fresh HEAD
+exactly that pin this slice, delta none), LiteRT-LM
+remains rank 2 for a .litertlm artifact only (slice-19
+pin `61c2248d536c4f7519490df43dae367baf0c38ef`), ONNX
+Runtime GenAI remains rank 3 for an ONNX artifact only
+(slice-20 pin `13c2f68d48ef6df293a54e16dee0622545dbfdd5`),
+and MediaPipe and sherpa-onnx remain NO-GO as the Jumi-1
+runner. Updated llama.cpp conditions for a later explicit
+integration slice: (1) Pixel proof first; (2) a real
+Jumi-1 GGUF with recorded SHA-256/size/quant/
+tokenizer+chat-template/license and an evidenced arm64
+load; (3) the exact pin re-checked then, never floating
+master; (4) a CI arm64-v8a NDK/CMake build with the
+armeabi-v7a question explicit, the backend-DL variant .so
+set counted, and the APK delta measured against the lite
+baseline; (5) a minimal text-only bridge with
+grammar/tool/server unwired, recorded clamped bounds
+(never the example unclamped ctx), FULL sampling
+parameters set explicitly (never silently inherited
+common defaults), and the llama-common trim list executed
+with symbol-level proof (no download/http/hf symbols, no
+common_file_lock symbols, zero INTERNET in the merged
+manifest, cpp-httplib unlinked) — file-lock.cpp goes
+with that trim per Part B; (a) TIMEOUT/ABORT: a timeout
+design must be proven in that slice — the traced design
+is callback installed before decode with Jumi-owned
+atomic deadline data, polled per computed graph node on
+ith==0 in the CPU backend (this slice's evidence), with
+return 2 handled as abandonment and max tokens as the
+primary bound; if a single decode (prompt processing
+included) cannot be bounded on the real Android CPU
+build then, that is a no-go at that point; (b) CHAT
+TEMPLATE: a usable chat template and tokenizer must be
+evidenced inside the real Jumi-1 GGUF artifact itself
+(llama_model_chat_template path), not assumed;
+(c) APPENDIX 2: THIRD_PARTY_NOTICES gains the llama.cpp
+MIT text plus the actually-shipped subtree licenses
+determined from that build — including KleidiAI from that
+build: both LICENSES texts (Apache-2.0.txt and
+BSD-3-Clause.txt) as shipped in the fetched tarball with
+per-file SPDX, the BSD un-filled template caveat resolved
+from the shipped files, the FetchContent MD5
+05f1953428ffe8e8c7f585dc6d508887 verified at fetch time
+(or the tarball vendored/cached, or GGML_CPU_KLEIDIAI OFF
+recorded with its unproven performance cost) — plus
+nlohmann/sheredom/cpp-httplib only if the real trimmed
+build still ships them; (6) manifest/backend mapping
+defined in that slice with slice-17 loaded semantics
+preserved (no runner => loaded=False); (7) sherpa ASR/KWS
+coexistence proven by build + tests + Pixel. Nothing
+here changes the build: no llama.cpp dependency, native
+library or model asset entered the Gradle, fetch or
+workflow configuration, the frozen wire and slice-17
+loaded semantics are unchanged, the slice-11 English
+exclusion and `THIRD_PARTY_NOTICES.md` are untouched, and
+no candidate tarball, SDK or model was downloaded. Guarded
+by `test_beast_slice24.py`. Not a device claim: no Pixel
+install/screenshot/log exists for any of this; phone
+operation remains unproven until Rizvi's Pixel step.
