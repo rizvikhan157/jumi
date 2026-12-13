@@ -1,8 +1,8 @@
 # Jumi — Dependency & License Inventory
 
 **Scope:** `platform/android-voice/app/src/main/python/jumi_runtime/` on
-branch `feat/jumi-beast-architecture` at commit `958fb61` (slice 10), updated
-in slice 11 on 2026-12-14. License identifiers were verified at `f4440a0`
+branch `feat/jumi-beast-architecture` at commit `01668f6` (slice 11), updated
+in slice 12 on 2026-12-14. License identifiers were verified at `f4440a0`
 (slice 4); slice 5 added the in-app notices screen on top of `50691f6`;
 slice 6 pinned all 22 pip versions on top of `bda9e05`; slice 7 bundled
 the full license texts of the 22 pinned pip packages on top of `043d0c3`;
@@ -13,7 +13,9 @@ in section 4 and section 5); slice 10 added the Hermes/OpenClaw/Goose
 exact-commit reuse audit on top of `ebdac0d` (see the slice-10 record in
 section 4 and `docs/OPEN_SOURCE_REUSE_AUDIT.md`); slice 11 excluded the
 unverified English whisper-small.en asset from all CI APK builds on top
-of `958fb61` (see the slice-11 record in section 4).
+of `958fb61` (see the slice-11 record in section 4); slice 12 added the
+Hermes `approval/` module file-level audit on top of `01668f6` (see the
+slice-12 record in section 4 and `docs/OPEN_SOURCE_REUSE_AUDIT.md`).
 Companion file: root `THIRD_PARTY_NOTICES.md` (created in slice 4).
 
 ---
@@ -398,6 +400,39 @@ Guarded by `test_beast_slice11.py`; `test_beast_slice9.py` was
 minimally updated where slice-11 reality changed its assertions
 (script enumeration, manifest destinations, inclusion wording),
 preserving its Bangla/KWS/no-tracked-models guards.
+
+
+**Slice 12 record (2026-12-14):** a file-level audit of exactly one
+Hermes module, `approval/`, on top of `01668f6`, at fresh main HEAD
+`8638d83597e89a1f14c18b5059e7dafa42a9cc1b` (2026-12-13T19:10:44Z,
+https://github.com/NousResearch/hermes-agent/commit/8638d83597e89a1f14c18b5059e7dafa42a9cc1b),
+which differs from the slice-10 pin
+`b12615d9a6c6962bc055b3de92dc1a5b65e8155d`. The LICENSE was
+re-verified at that exact SHA via the GitHub API at `?ref=8638d83597e89a1f14c18b5059e7dafa42a9cc1b`:
+still 1540 bytes, MIT text plus the appended Third-Party Credentials
+and Fork Notice, GitHub SPDX still `NOASSERTION` (the caveat
+persists). Method: no clone; API tree/contents + raw reads of
+`approval/` only, one file at a time into own temp, deleted
+immediately; all 42 files scanned programmatically, heads
+close-read for `gate.py`, `prompt.py`, `floors.py`,
+`detection/patterns.py`, and all of `provenance.py` (`gate.py` 1634
+lines and `patterns.py` 1897 lines not read line-by-line in full —
+stated honestly in the audit doc). `skills/` is explicitly deferred:
+at the pin it is a bundled content library (category directories +
+`index-cache` + `AGENTS.md`), not code comparable to
+`jumi_runtime/skills.py`. Verdict: **no adaptation justified** —
+23 files inseparable from the Hermes `agent`/`gateway`/`tools`/
+terminal-backends runtime, 17 `detection/` files are shell-text
+classifiers for a surface Jumi excludes by design (no shell; typed
+allowlisted tools), and the 2 pure files (`provenance.py`,
+`threat_patterns.py`) duplicate Jumi's existing `Outcome`/`Status`,
+`ToolPolicyTable` DENY, and `redact()` in `policy.py`/`security.py`.
+Slice-13 recommendation: honestly none from `approval/` (see
+`docs/OPEN_SOURCE_REUSE_AUDIT.md` slice-12 section). Nothing vendored;
+smolagents 1.23.0 remains the only library actually reused;
+`THIRD_PARTY_NOTICES.md` untouched (nothing new bundled); slice-11
+English-whisper build exclusion intact; OpenClaw/Goose verdicts
+unchanged. Guarded by `test_beast_slice12.py`.
 
 ---
 
