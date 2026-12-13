@@ -1049,3 +1049,281 @@ slice-9 unverified exception for the csukuangfj files stands.**
   Pixel/device claim. Frozen wire, empty slot, slice-11 exclusion,
   slice-12/13/14 verdicts and records remain intact. Guarded by
   `test_beast_slice15.py`.
+
+## Slice 16 — on-device Jumi-1 runner feasibility audit (2026-12-14)
+
+Audit only. No runner was integrated, no weights were downloaded,
+no training was run, and no runtime integration was attempted in
+this slice. The question was narrow: if a real Jumi-1 GGUF artifact
+exists later, which evidenced open-source runner could fill the
+empty on-device slot on Android arm64 without breaking Jumi's
+gates, and what must a later explicit integration slice prove
+first? Until that later slice exists, still only smolagents 1.23.0
+is actually reused as a library in Jumi, and the slot is still
+honestly empty (loaded=False).
+
+### Current slot behavior, read locally before auditing anyone
+
+Read in this repo at `b6651db` (slice 15): `jumi_runtime/on_device_llm.py`,
+`install_on_device_slot` in `jumi_runtime/android_bridge.py`, and
+`ChaquopyVoiceTransport.configure()` in Kotlin.
+
+- `ModelManifest` carries exactly four fields: `model_id`, `path`,
+  `quant`, `backend`. `validate()` returns `unknown_model`,
+  `bad_quant` (only `Q4_K_M`, `Q4_0`, `Q8_0` allowed) or
+  `bad_backend` (only the label values `NNAPI`, `CoreML`,
+  `DirectML`, `CPU`). The `jumi-1` family row records 4 params
+  (B), a 3.0 GB footprint and `Q4_K_M`. The backend names are
+  labels only — nothing in the repo implements NNAPI/CoreML/
+  DirectML today.
+- `OnDeviceLLM.loaded` is true only when a runner callable is
+  handed in AND the manifest validates. With no runner the status
+  reason is `not_loaded` and `propose()` returns an empty answer.
+  Honest gap recorded, not fixed in this audit slice: `loaded`
+  does not check file presence. The `file_present()` helper
+  exists in the same module, but `loaded`, `status()` and
+  `propose()` never call it — a fake runner plus a nonexistent
+  path reports `loaded=True` (that is exactly what the slice-1
+  fake-runner test does with `model.gguf`). A later integration
+  slice must close this: loaded should require the real artifact
+  file to exist (and ideally match a recorded size/hash), or the
+  status must surface a missing file honestly instead of `ok`.
+- `propose(prompt, tools)` ignores the tools list entirely. The
+  runner is a plain `prompt -> str` callable and can only ever
+  produce `Proposal(kind="answer")`, never a tool call. That is
+  the correct gate shape and any candidate below must preserve
+  it: the runner generates text only; Jumi retains the whole
+  chain instruction -> typed plan -> allowlisted permission ->
+  local execution -> postcondition verification -> JSONL log.
+  The runner gets no shell, no network and no tools.
+- `install_on_device_slot(model_id, path, runner=None)` installs
+  that slot as the bridge model. Kotlin `configure(context)`
+  installs `jumi-1` at `$filesDir/models/jumi-1.gguf` with NO
+  runner, in its own best-effort try/catch, and logs that the
+  slot is empty until runner + weights exist. The frozen
+  `spoken`/`status`/`pending_token` wire is untouched by all of
+  this.
+- Slot contract gaps a later slice must define: there is no
+  tokenizer field, no chat-template field, no context-size,
+  thread-count, max-tokens or timeout field, and no
+  artifact size/checksum field anywhere in the manifest or
+  `status()` (status keys are `model_id`, `loaded`, `backend`,
+  `footprint_gb`, `valid`, `reason`). There is also a backend
+  label mismatch waiting to happen: an arm64 CPU/KleidiAI native
+  engine is not NNAPI, so the manifest's backend value must be
+  reconciled with whatever engine actually loads the model.
+
+### Candidate 1 — llama.cpp (`ggml-org/llama.cpp`), ranked first
+
+Evidence read at a fresh pin via GitHub API/raw (no clone): master
+HEAD `261cd49cda06bcecb74380acc9c6565a22fd0a79`, commit date
+2026-12-13T19:20:51Z (pushed 2026-12-13T19:49:33Z, not archived,
+139124 stars, 3097 open issues — a daily-moving upstream, which
+is precisely why a later slice must pin, never track master).
+LICENSE blob `e7dca554bcb802f98408383a864404e3aa4eacca`, 1078
+bytes, SPDX `MIT`, "Copyright (c) 2023-2026 The ggml authors".
+The latest release at audit time was `v1.1.1` (published
+2026-12-04): a later integration slice should re-pin an exact
+release tag or full SHA then, and record which one it used.
+
+Android arm64 routes, evidenced at that pin:
+
+- `examples/llama.android` is a full Android Studio/Gradle JNI
+  example. Its `lib/src/main/cpp/CMakeLists.txt` builds a SHARED
+  `ai_chat` library from `ai_chat.cpp`, links `llama` +
+  `llama-common` + `android` + `log`, and for `arm64-v8a` sets
+  `GGML_SYSTEM_ARCH=ARM`, `GGML_CPU_KLEIDIAI=ON` and
+  `GGML_OPENMP=ON` (x86_64 is the other supported ABI in the
+  example; anything else is a fatal error there). The Kotlin
+  layer is `com.arm.aichat`: `AiChat.getInferenceEngine(context)`
+  returns an `InferenceEngine` with `loadModel(pathToModel)`,
+  `setSystemPrompt(...)`, `sendUserPrompt(message,
+  predictLength): Flow<String>`, `bench(pp, tg, pl, nr)`,
+  `cleanUp()`/`destroy()`, plus a `GgufMetadataReader` that
+  parses GGUF metadata from a `ContentResolver` Uri or an
+  app-private `File` — the same app-private shape as Jumi's
+  `$filesDir/models/jumi-1.gguf` slot path.
+- `docs/android.md` also documents an NDK CMake cross-compile
+  (`ANDROID_ABI=arm64-v8a`, toolchain file, `LLAMA_OPENSSL=OFF`)
+  producing a portable arm64-v8a CLI. That proves the NDK/CMake
+  route but a CLI binary is not an APK integration; the JNI
+  example above is the integration-shaped evidence. The Termux
+  CLI route in the same doc is recorded only to exclude it: it
+  is not an in-app runner.
+- `.github/workflows/build-android.yml` exists upstream, so an
+  upstream Android build is maintained — but Jumi's CI has no
+  NDK/CMake step today, and adding one is a later-slice cost.
+
+Format fit: the slot already expects a single `.gguf` file path
+with quant `Q4_K_M`, which is llama.cpp's native format. A real
+Jumi-1 artifact must additionally ship/declare its tokenizer
+and chat template (in GGUF metadata or a sidecar the later
+slice defines — the example's metadata reader is the evidenced
+place to verify them on the actual artifact), its license, and
+its recorded SHA-256/size. System prompt stays Jumi-supplied
+(`setSystemPrompt` is the evidenced hook). Context size is
+evidenced as a CLI `-c` knob in the docs read; thread/RAM
+controls were not evidenced in the files read here and must be
+pinned down in the later slice, not assumed.
+
+Gate fit: the evidenced `InferenceEngine` surface only loads a
+model file and streams generated tokens back. No shell, network
+or tool surface appears in the API read. The integration work
+is the bridge shape: Jumi's runner is a synchronous Python
+`prompt -> str` callable behind Chaquopy, while this engine is
+Kotlin coroutines/`Flow`. A later slice must design that bridge
+(Kotlin-side synchronous generate with timeout/cancellation and
+bounded max-tokens/context, called from Python, or a Kotlin-side
+runner registration) and prove it cannot deadlock the voice
+session, cannot outlive its invocation, and still returns only
+answer text into the typed-plan pipeline. Any grammar/tool-
+calling surface llama.cpp offers must stay off by design.
+
+Risks specific to Jumi's current pins: the native `.so` lands
+inside the APK (the GGUF weights themselves stay in `filesDir`,
+outside the APK, by the current slot design), so APK growth must
+be measured in the later slice — this audit ran no build and
+claims no byte figure; at slice 15 the lite APK was 93337704
+bytes and the full debug APK 108009438 bytes with no runner.
+Coexistence with the sherpa-onnx AAR's bundled native libraries
+(ABI/symbol collisions) can only be settled by that later build
+plus a device proof. The 4B `Q4_K_M` footprint recorded in the
+family table (3.0 GB) says nothing about Pixel 6 RAM, thread
+counts or thermals until measured on the phone. License work
+for later: bundle llama.cpp's MIT text (1078 bytes at the pin
+above) as a new platform component in `THIRD_PARTY_NOTICES.md`
+Appendix 2, and check the vendored subtrees actually compiled
+(`ggml/`, `common/`, any `vendor/` code) for their own license
+files — those subtree LICENSE files were not read in this slice.
+
+### Candidate 2 — sherpa-onnx LLM path at Jumi's pin, NO-GO
+
+Jumi already depends on sherpa-onnx `v1.12.14` (commit
+`26aa2fa93210376a89de3a65a1a4dd320c37f5e9`, 2025-09-18, LICENSE
+Apache-2.0, Appendix 2 of the notices), so its LLM path was the
+natural first candidate to check. At that exact pinned tag the
+full recursive tree contains zero paths matching llm/qwen/gemma.
+At current master HEAD `bac966d783e45b7661235bae406a0a38232cb3c4`
+(2026-12-12) the count of paths matching offline-llm/llm is
+still zero; the qwen paths that do exist are Qwen3-ASR speech
+recognition (`offline-qwen3-asr-*`), not a general text LLM.
+Verdict: **NO-GO for sherpa-onnx as the Jumi-1 runner at the
+pinned v1.12.14** — sherpa loads ONNX ASR/KWS graphs, the slot
+expects a GGUF, and even upstream master evidences no general
+chat-LLM runner here. Sherpa's role in Jumi stays ASR/KWS only.
+A sherpa upgrade slice would not change this verdict on the
+evidence read.
+
+### Candidate 3 — ONNX Runtime GenAI, contrast only
+
+Evidence at HEAD `13c2f68d48ef6df293a54e16dee0622545dbfdd5`
+(2026-12-13T06:08:22Z), LICENSE blob
+`9e841e7a26e4eb057b24511e7b92d42b257a80e5`, 1141 bytes, SPDX
+`MIT`, Copyright Microsoft Corporation. Android is a first-class
+route upstream: `src/java/AndroidBuild.md` builds with the
+Android SDK/NDK (`--android_abi` arm64-v8a for a device), needs
+the `onnxruntime-android` AAR from Maven as `--ort_home`, and
+`tools/ci_build/github/android/build_aar_package.py` builds an
+AAR with arm64-v8a libraries. Two honesty flags: the AAR
+manifest declares INTERNET/ACCESS_NETWORK_STATE when telemetry
+is enabled, so Jumi would have to build it without telemetry to
+keep the no-silent-network rule; and the README advertises
+grammar specification for tool calling, a surface Jumi's design
+must keep off. Format fit is the deciding mismatch: this runner
+consumes ONNX model directories with a tokenizer object
+(`og.Tokenizer(model)` in the README), not a single GGUF file,
+so adopting it means changing the slot contract and exporting
+Jumi-1 to ONNX instead of GGUF. Viable alternate only if the
+model artifact is ONNX; ranked below llama.cpp for the current
+GGUF-shaped slot. Its Java API bodies were not read in this
+slice (metadata + build doc + README lines only).
+
+### Candidate 4 — MediaPipe LLM Inference, metadata level only
+
+Evidence at HEAD `d94719827cf7103eea9af86968f8112acfba0251`
+(2026-12-12T01:32:04Z), LICENSE blob
+`0e03e3911e0ac02c72ed527b34efe250f0fb9bef`, 12331 bytes, SPDX
+Apache-2.0. A GitHub code search for `LlmInference` returned 20
+hits, headed by the Java tasks API under
+`mediapipe/tasks/java/com/google/mediapipe/tasks/genai/llminference/`
+(`LlmInference.java`, `LlmInferenceSession.java`,
+`PromptTemplates.java`, listeners/options). That is all this
+slice evidences: no Java API body, model packaging format,
+Android distribution route or size figure was read, so none is
+claimed. Ranked last: interesting upstream surface, insufficient
+evidence in this slice to recommend it over anything.
+
+### Gate-compatibility summary
+
+| Candidate | Runner surface (evidenced) | Tools/shell/network | Jumi chain preserved? |
+| --- | --- | --- | --- |
+| llama.cpp JNI | load GGUF path, system prompt, token Flow | none in API read | yes, if bridge returns answer text only |
+| sherpa-onnx @v1.12.14 | ONNX ASR/KWS graphs only | none | n/a — no LLM runner at pin |
+| ORT GenAI | ONNX LLM loop + tokenizer | telemetry network unless built off; tool grammar exists upstream | only with telemetry off + grammar unused + slot contract change |
+| MediaPipe LLM | Java tasks API names only | not read | unknown until API/model packaging are read at a pin |
+
+### Recommendation: GO-WITH-CONDITIONS (later slice only)
+
+Rank 1, conditions first: **GO-WITH-CONDITIONS** for a later
+explicit llama.cpp runner-integration slice, and only if all of
+these hold: (1) the Pixel 6 proof of the current APK exists
+first — no runner work is device-verified by CI, and the phone
+step is still open at slice 15's run; (2) a real Jumi-1 GGUF
+artifact exists with recorded SHA-256, size, quant, tokenizer
+and chat-template location, and license — this audit invents no
+Jumi-1 specs beyond the repo's 4B/`Q4_K_M`/3.0 GB family row;
+(3) the integration slice pins an exact llama.cpp release/SHA
+(the audit pin `261cd49cda06bcecb74380acc9c6565a22fd0a79` or
+release `v1.1.1` are the candidates to re-check then, never
+floating master), builds the arm64-v8a JNI library through
+NDK/CMake in CI, and measures the APK-size delta against the
+93337704-byte lite baseline before claiming it acceptable;
+(4) the `loaded` file-presence gap above is closed and the
+manifest gains whatever tokenizer/template/context/thread/
+checksum fields the real artifact needs; (5) the Kotlin->Python
+runner bridge is synchronous-safe with timeout/cancellation and
+bounded generation, returns answer text only, and keeps every
+tool/grammar/network surface off; (6) `THIRD_PARTY_NOTICES.md`
+gains the llama.cpp MIT text plus any subtree licenses actually
+compiled, in that slice only; (7) sherpa-onnx ASR/KWS still
+loads alongside the new native library, proven by build, tests
+and the Pixel install — not by this audit. Rank 2 is ONNX
+Runtime GenAI only if Jumi-1 ships as ONNX instead of GGUF.
+MediaPipe stays unranked until its Java API and model packaging
+are read at a pin. Sherpa-onnx is NO-GO as the Jumi-1 runner.
+Until that later slice exists and passes, nothing changes in
+the build: **no runner is integrated or bundled, no native
+library is added, the slot stays honestly empty (loaded=False)
+at filesDir/models/jumi-1.gguf, and still only smolagents
+1.23.0 is actually reused as a library.**
+
+### Sampling limits and explicit non-goals of slice 16
+
+- Read locally: `on_device_llm.py` and `install_on_device_slot`
+  in full, Kotlin `configure()` and its KDoc, `build.gradle.kts`
+  (Chaquopy 16.0.0, CPython 3.11, 22 pinned pip entries, sherpa
+  AAR line, abiFilters), `fetch_deps.sh` pins. Baseline
+  exact-CI-list suite re-run before edits: 267 passed.
+- Read at pins via GitHub API/raw only (no clone, no model
+  files): repo metadata + HEAD commits + LICENSE blobs for all
+  four candidates; llama.cpp recursive-tree path filters for
+  android, `docs/android.md` key lines, the llama.android lib
+  `CMakeLists.txt`, and the `AiChat`/`InferenceEngine` Kotlin
+  API lines; sherpa-onnx recursive-tree llm/qwen/gemma filters
+  at both the pinned tag and master HEAD; ORT GenAI android
+  tree paths, `AndroidBuild.md` and README key lines; MediaPipe
+  code-search result paths only.
+- Not read: llama.cpp core inference, chat-template or
+  tokenizer code; the `ai_chat.cpp` JNI body; ggml/common/vendor
+  subtree licenses; ORT GenAI Java API bodies; MediaPipe
+  `LlmInference.java` body or any model packaging; any release
+  binary. No Android build was attempted, so APK size, RAM,
+  threads and sherpa-coexistence are all unmeasured unknowns,
+  recorded as later-slice proof obligations above.
+- No `THIRD_PARTY_NOTICES.md` change, no `fetch_deps.sh` or
+  Gradle/Chaquopy dependency change, no EN conversion (slice-15
+  GO-WITH-CONDITIONS still needs its own later explicit slice),
+  no runner/weights/training, no main/merge, no Pixel/device
+  claim. Frozen wire, empty slot, slice-11 EN exclusion,
+  slice-14 skills behavior and slice-15 verdict remain intact.
+  Guarded by `test_beast_slice16.py`.

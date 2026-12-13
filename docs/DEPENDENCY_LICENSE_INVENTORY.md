@@ -1,8 +1,8 @@
 # Jumi — Dependency & License Inventory
 
 **Scope:** `platform/android-voice/app/src/main/python/jumi_runtime/` on
-branch `feat/jumi-beast-architecture` at commit `2df8eb9` (slice 14), updated
-in slice 15 on 2026-12-14. License identifiers were verified at `f4440a0`
+branch `feat/jumi-beast-architecture` at commit `b6651db` (slice 15), updated
+in slice 16 on 2026-12-14. License identifiers were verified at `f4440a0`
 (slice 4); slice 5 added the in-app notices screen on top of `50691f6`;
 slice 6 pinned all 22 pip versions on top of `bda9e05`; slice 7 bundled
 the full license texts of the 22 pinned pip packages on top of `043d0c3`;
@@ -23,6 +23,9 @@ patterned on the Hermes skills format, on top of `37012a0` (see the slice-14 rec
 in section 4 and `docs/OPEN_SOURCE_REUSE_AUDIT.md`); slice 15 added the
 English ASR licensed-conversion feasibility audit (audit only, no
 download/conversion) on top of `2df8eb9` (see the slice-15 record in
+section 4 and `docs/OPEN_SOURCE_REUSE_AUDIT.md`); slice 16 added the
+on-device Jumi-1 runner feasibility audit (audit only, no
+runner/weights) on top of `b6651db` (see the slice-16 record in
 section 4 and `docs/OPEN_SOURCE_REUSE_AUDIT.md`).
 Companion file: root `THIRD_PARTY_NOTICES.md` (created in slice 4).
 
@@ -585,6 +588,58 @@ bumped (`37012a0` slice 13 -> `2df8eb9` slice 14) for this header
 move, guards preserved. Not a device claim. Guarded by
 `test_beast_slice15.py`.
 
+**Slice 16 record (2026-12-14):** audit only, on top of `b6651db` —
+feasibility of a later on-device Jumi-1 runner for the empty model
+slot. No runner was integrated, no weights were downloaded, no
+training was run, and no runtime integration was attempted; the
+slot is still honestly empty (loaded=False) at
+filesDir/models/jumi-1.gguf with no runner, and the frozen
+`spoken`/`status`/`pending_token` wire is unchanged. Local slot
+evidence read first: `ModelManifest` carries only
+model_id/path/quant/backend, `propose()` ignores the tools list
+and can only return an answer, and — honest gap recorded, not
+fixed here — `loaded` does not check file presence (`file_present()`
+exists but is never called by loaded/status/propose), plus backend
+labels are labels only and no tokenizer/chat-template/context/
+threads/checksum fields exist yet. Candidate evidence at fresh
+pins (GitHub API/raw only, no clone, no model files): llama.cpp
+at `261cd49cda06bcecb74380acc9c6565a22fd0a79` (2026-12-13) —
+LICENSE MIT (blob `e7dca554bcb802f98408383a864404e3aa4eacca`,
+1078 bytes), latest release `v1.1.1` (2026-12-04) at audit time,
+Android JNI example `examples/llama.android` (CMake ai_chat
+library, arm64-v8a KleidiAI/OpenMP, Kotlin AiChat/InferenceEngine
+loadModel/setSystemPrompt/sendUserPrompt, GgufMetadataReader)
+and NDK CMake arm64-v8a route in `docs/android.md`; sherpa-onnx
+at Jumi's pin `26aa2fa93210376a89de3a65a1a4dd320c37f5e9`
+(v1.12.14) — zero llm/qwen/gemma tree paths at the pin and zero
+offline-llm paths at master `bac966d783e45b7661235bae406a0a38232cb3c4`
+(qwen paths there are Qwen3-ASR speech only); ONNX Runtime GenAI
+at `13c2f68d48ef6df293a54e16dee0622545dbfdd5` (MIT) — Android
+AAR/NDK route evidenced, telemetry-off condition required, ONNX
+model+tokenizer format instead of GGUF; MediaPipe at
+`d94719827cf7103eea9af86968f8112acfba0251` (Apache-2.0) —
+LlmInference Java API paths by code search only, bodies/packaging
+not read. Verdict in `docs/OPEN_SOURCE_REUSE_AUDIT.md` slice-16
+section: **GO-WITH-CONDITIONS** for a later explicit llama.cpp
+runner-integration slice only (Pixel proof first, real Jumi-1
+GGUF artifact with recorded SHA-256/tokenizer/chat template/
+license, exact upstream pin, arm64-v8a NDK/CMake build in CI with
+measured APK-size delta, loaded/file-presence gap closed,
+text-only runner bridge, notices updated in that slice), rank 2
+ONNX Runtime GenAI only for an ONNX artifact, MediaPipe unranked
+on this evidence, and **NO-GO for sherpa-onnx as the Jumi-1 runner
+at the pinned v1.12.14**. Precise wording: this slice is an audit
+only; slot still honestly empty (loaded=False); no runner/weights
+added; still only smolagents 1.23.0 is actually reused as a library
+in Jumi; no candidate is vendored; `THIRD_PARTY_NOTICES.md`
+untouched; slice-11 EN exclusion, slice-14 skills behavior and
+slice-15 verdict unchanged. Honest test-maintenance note:
+`test_beast_slice13.py`, `test_beast_slice14.py` and
+`test_beast_slice15.py` scope-header assertions were minimally
+bumped (`2df8eb9` slice 14 -> `b6651db` slice 15) for this header
+move, guards preserved. Not a device claim. Guarded by
+`test_beast_slice16.py`.
+
 ---
 
 ## 5. Notice obligations for a shipped APK
@@ -673,7 +728,14 @@ manifest, and `THIRD_PARTY_NOTICES.md` unchanged by SHA-256), that the audit
 doc's slice-15 section records the pinned upstream MIT weights evidence and
 the sherpa `v1.12.14` conversion path with the GO-WITH-CONDITIONS
 recommendation, that no model file is tracked, and that the frozen wire and
-empty slot are unchanged.
+empty slot are unchanged. Since slice 16,
+`test_beast_slice16.py` additionally checks that this audit-only slice left
+the model slot honestly empty (loaded=False, no runner/weights), that the
+audit doc's slice-16 section records the pinned llama.cpp/sherpa-onnx/
+ONNX Runtime GenAI/MediaPipe evidence with the GO-WITH-CONDITIONS
+recommendation, that no runner binary or model file is tracked and no
+native runner dependency entered the Gradle/Chaquopy/fetch configuration,
+and that the frozen wire and empty slot are unchanged.
 
 ---
 
