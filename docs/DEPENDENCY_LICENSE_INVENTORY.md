@@ -1,15 +1,17 @@
 # Jumi — Dependency & License Inventory
 
 **Scope:** `platform/android-voice/app/src/main/python/jumi_runtime/` on
-branch `feat/jumi-beast-architecture` at commit `9f2211b` (slice 8), updated
-in slice 9 on 2026-12-14. License identifiers were verified at `f4440a0`
+branch `feat/jumi-beast-architecture` at commit `ebdac0d` (slice 9), updated
+in slice 10 on 2026-12-14. License identifiers were verified at `f4440a0`
 (slice 4); slice 5 added the in-app notices screen on top of `50691f6`;
 slice 6 pinned all 22 pip versions on top of `bda9e05`; slice 7 bundled
 the full license texts of the 22 pinned pip packages on top of `043d0c3`;
 slice 8 bundled the full license texts of the four platform components on
 top of `ef586ee`; slice 9 added the ASR/KWS model-asset license record
 (Appendix 3 to the notices) on top of `9f2211b` (see the slice-9 record
-in section 4 and section 5).
+in section 4 and section 5); slice 10 added the Hermes/OpenClaw/Goose
+exact-commit reuse audit on top of `ebdac0d` (see the slice-10 record in
+section 4 and `docs/OPEN_SOURCE_REUSE_AUDIT.md`).
 Companion file: root `THIRD_PARTY_NOTICES.md` (created in slice 4).
 
 ---
@@ -126,10 +128,13 @@ file from any of them is vendored, copied, or linked.
 | Agent Zero | MIT | **No** | No |
 
 **Caveat, stated plainly:** these license values are recorded from the projects'
-published license files at audit time. They were **not** re-verified against a
-pinned commit in this run, because no source was vendored — so no license
-obligation attaches. If any of these is later vendored, its license must be
-re-audited at the exact pinned commit before merge.
+published license files at audit time. For Hermes Agent, OpenClaw and Goose
+they have now been re-verified at exact pinned commits in slice 10 (see the
+slice-10 record below and `docs/OPEN_SOURCE_REUSE_AUDIT.md`); for the other
+pattern sources they were **not** re-verified against a pinned commit,
+because no source was vendored — so no license obligation attaches. If any
+of these is later vendored, its license must be re-audited at the exact
+pinned commit before merge.
 
 **Slice 3 reuse record (2026-12-12):** the one component actually reused
 as a library is **smolagents 1.23.0 (Apache-2.0)**, pulled by Chaquopy pip
@@ -313,6 +318,45 @@ slice; fetched content is pinned by `ASSET_SHA256SUMS.txt`.
   (identical file to the Appendix 2 sherpa-onnx text, SHA-256
   `cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30`).
 
+
+**Slice 10 record (2026-12-14):** Hermes/OpenClaw/Goose exact-commit reuse
+audit, on top of `ebdac0d` (full: `docs/OPEN_SOURCE_REUSE_AUDIT.md`). No
+code was vendored, copied or imported in this slice, and no runtime
+behaviour changed; the only library actually reused so far remains
+smolagents 1.23.0 (§2). Pinned snapshots (`main` HEAD at audit time,
+licenses read at that exact SHA):
+
+- **Hermes Agent** — https://github.com/NousResearch/hermes-agent at
+  `b12615d9a6c6962bc055b3de92dc1a5b65e8155d` (2026-12-13T18:53:12Z):
+  **MIT (license-file text; GitHub SPDX NOASSERTION)** — the `LICENSE`
+  file at that SHA is the MIT text (Copyright (c) 2025 Nous Research)
+  plus an appended Third-Party Credentials and Fork Notice, which is why
+  GitHub detection reports NOASSERTION/Other. Verdict: **pattern-only**
+  (its declarative procedural-skill record is already reimplemented in
+  `jumi_runtime/skills.py`; its terminal-backends/gateway/browser/cron
+  loop would break Jumi's gates if imported). No component is proposed
+  for vendoring yet; a later slice would need a file-level audit first.
+- **OpenClaw** — https://github.com/openclaw/openclaw at
+  `1d87327f74b72c7d976b35a80071b09a7f3e9e18` (2026-12-13T18:54:51Z):
+  **MIT** (Copyright (c) 2026 OpenClaw Foundation). Verdict:
+  **incompatible** as a Jumi component — TypeScript/Node gateway/daemon
+  core with external channels and plugin execution, opposite to Jumi's
+  phone-local, no-silent-network design. Only the session/event/plugin
+  vocabulary already recorded in `docs/ARCHITECTURE.md` §5 was taken.
+- **Goose** — https://github.com/aaif-goose/goose at
+  `b87aff279222ebf269f228651120043023c749bf` (2026-12-11T22:58:45Z;
+  `block/goose` now resolves to this repo): **Apache-2.0**. Verdict:
+  **incompatible** as a Jumi component — Rust desktop/terminal agent
+  workspace whose MCP/tool execution belongs to its own loop, not to
+  Jumi's allowlist → approval → verifier chain, and not runnable in the
+  Chaquopy Python phone runtime. Only the extensible-tool/MCP shape
+  already recorded in `docs/ARCHITECTURE.md` §5 was taken.
+
+Guarded by `test_beast_slice10.py`. The English whisper-small.en license
+gate from slice 9 is unchanged by this slice (separate item; still
+unverified, in full debug APK via `fetch_deps.sh`, excluded from lite,
+must not ship in a public APK until resolved).
+
 ---
 
 ## 5. Notice obligations for a shipped APK
@@ -363,7 +407,12 @@ destination and license identifier or explicit exception, that no
 model file is tracked in git, that notices/inventory wording matches
 the verified APK inclusion status with no bundled claim for the
 English exception, and that the frozen wire and empty slot are
-unchanged.
+unchanged. Since slice 10, `test_beast_slice10.py` additionally checks
+that `docs/OPEN_SOURCE_REUSE_AUDIT.md` pins Hermes Agent, OpenClaw and
+Goose to exact full SHAs with their licenses and verdicts matching this
+section's slice-10 record, that no code from those three projects is
+vendored in this repo, and that the frozen wire and empty slot are
+unchanged by the audit.
 
 ---
 
