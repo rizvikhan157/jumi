@@ -94,34 +94,37 @@ chaquopy {
             // lazy-imports. So the full transitive closure is listed by hand.
             //
             // This list was computed from the installed metadata, not guessed:
-            // 24 packages in the closure, minus hf-xet = 23 below.
+            // 22 install(...) entries below (7 roots + 15 transitive), all
+            // pinned to exact versions in slice 6 (see
+            // docs/DEPENDENCY_LICENSE_INVENTORY.md). An earlier comment here
+            // incorrectly claimed 23; the count was reconciled in slice 6.
             options("--no-deps")
 
             // --- the 7 declared roots -------------------------------------
             install("smolagents==1.23.0")
-            install("pillow")
-            install("pyyaml")          // undeclared upstream; agents.py imports it
-            install("rich")
-            install("jinja2")
-            install("requests")
-            install("huggingface_hub")
+            install("pillow==11.0.0")
+            install("pyyaml==6.0.3")          // undeclared upstream; agents.py imports it
+            install("rich==15.0.0")
+            install("jinja2==3.1.6")
+            install("requests==2.34.2")
+            install("huggingface_hub==2.7.0")
 
             // --- transitive closure (required because of --no-deps) -------
-            install("certifi")
-            install("charset_normalizer")
-            install("colorama")
-            install("filelock")
-            install("fsspec")
-            install("idna")
-            install("markdown-it-py")
-            install("markupsafe")
-            install("mdurl")
-            install("packaging")
-            install("pygments")
-            install("python-dotenv")
-            install("tqdm")
-            install("typing-extensions")
-            install("urllib3")
+            install("certifi==2026.11.20")
+            install("charset_normalizer==3.5.3")
+            install("colorama==0.4.6")
+            install("filelock==4.5.3")
+            install("fsspec==2026.9.0")
+            install("idna==3.22")
+            install("markdown-it-py==4.3.0")
+            install("markupsafe==3.0.3")
+            install("mdurl==0.1.2")
+            install("packaging==26.4")
+            install("pygments==2.21.0")
+            install("python-dotenv==1.2.4")
+            install("tqdm==4.70.1")
+            install("typing-extensions==4.16.0")
+            install("urllib3==2.8.0")
             // hf-xet: EXCLUDED on purpose (see above).
             // numpy:  EXCLUDED - not imported by smolagents at all.
         }

@@ -1,9 +1,11 @@
 # Jumi — Dependency & License Inventory
 
 **Scope:** `platform/android-voice/app/src/main/python/jumi_runtime/` on
-branch `feat/jumi-beast-architecture` at commit `50691f6` (slice 4), updated
-in slice 5 on 2026-12-14. License identifiers were verified at `f4440a0`
-(slice 4); slice 5 added the in-app notices screen on top of `50691f6`.
+branch `feat/jumi-beast-architecture` at commit `bda9e05` (slice 5), updated
+in slice 6 on 2026-12-14. License identifiers were verified at `f4440a0`
+(slice 4); slice 5 added the in-app notices screen on top of `50691f6`;
+slice 6 pinned all 22 pip versions on top of `bda9e05` (see the slice-6
+record in §4 and §6).
 Companion file: root `THIRD_PARTY_NOTICES.md` (created in slice 4).
 
 ---
@@ -56,7 +58,7 @@ and the full PSF text must still ship in the APK before a public release.
 
 | Field | Value |
 |---|---|
-| Package | `smolagents` **1.23.0** (the only version-pinned pip entry) |
+| Package | `smolagents` **1.23.0** (pinned since slice 3; all 22 pip entries pinned since slice 6) |
 | Used in | `jumi_runtime/smolagents_model.py` only |
 | Import style | **Guarded** — `try/except`, sets `ToolCallingAgent = None` / `available() == False` |
 | Runtime requirement | **No, in a desktop/test interpreter** — the adapter degrades honestly. **Yes, in the APK** — Chaquopy pip-installs it into the phone build |
@@ -76,8 +78,8 @@ only way to keep the `hf-xet` native wheel out), `build.gradle.kts` lists the
 closure by hand: 7 roots (`smolagents==1.23.0`, `pillow`, `pyyaml`, `rich`,
 `jinja2`, `requests`, `huggingface_hub`) + 15 transitive packages = **22
 `install(...)` entries** at `f4440a0`, each with its verified license in
-`THIRD_PARTY_NOTICES.md`. Only `smolagents` is pinned; the other 21 are
-unpinned (see §6).
+`THIRD_PARTY_NOTICES.md`. All 22 entries are now pinned to exact versions
+(slice 6; see the slice-6 record in §4 and §6).
 
 ---
 
@@ -156,6 +158,22 @@ because 21 of the 22 pip entries are unpinned and their exact bundled
 wheels' license files were not verifiably collected. That remains open
 work before a public release (§5).
 
+**Slice 6 record (2026-12-14):** all 22 pip `install(...)` entries pinned
+to exact versions: `smolagents==1.23.0`, `pillow==11.0.0`, `pyyaml==6.0.3`,
+`rich==15.0.0`, `jinja2==3.1.6`, `requests==2.34.2`,
+`huggingface_hub==2.7.0`, `certifi==2026.11.20`,
+`charset_normalizer==3.5.3`, `colorama==0.4.6`, `filelock==4.5.3`,
+`fsspec==2026.9.0`, `idna==3.22`, `markdown-it-py==4.3.0`,
+`markupsafe==3.0.3`, `mdurl==0.1.2`, `packaging==26.4`, `pygments==2.21.0`,
+`python-dotenv==1.2.4`, `tqdm==4.70.1`, `typing-extensions==4.16.0`,
+`urllib3==2.8.0`. These are the exact versions Chaquopy downloaded in CI
+run 49145716980 (2026-12-13, both APK jobs succeeded; native entries via
+Chaquopy cp311 Android wheels, the rest as `py3-none-any` wheels), and each
+version's PyPI license metadata was re-verified on 2026-12-14 and matches
+the slice-4 identifiers in `THIRD_PARTY_NOTICES.md` — no license changed,
+no version was invented, and no entry needed an unpinned exception.
+Pinning does not itself bundle the full license texts (§5).
+
 ---
 
 ## 5. Notice obligations for a shipped APK
@@ -176,11 +194,15 @@ MainActivity) shows a bundled copy of that file from
 repo-root file by test. That closes the screen itself, but **not** this
 section: the full license texts are still **not bundled** in the APK (the
 screen shows license identifiers only) and must ship inside any public APK
-before release. Tests guard both halves: `test_beast_slice4.py` checks every
-pip `install(...)` entry in `build.gradle.kts` is named in
-`THIRD_PARTY_NOTICES.md`, and `test_beast_slice5.py` checks the bundled copy
-is identical, the activity/manifest/MainActivity wiring exists, and neither
-document claims the full texts are bundled.
+before release. Slice 6 pinned all 22 pip versions (see the §4 slice-6
+record), which makes collecting each pinned wheel's license files
+verifiable, but pinning alone does not bundle them. Tests guard both
+halves: `test_beast_slice4.py` checks every pip `install(...)` entry in
+`build.gradle.kts` is named in `THIRD_PARTY_NOTICES.md`,
+`test_beast_slice5.py` checks the bundled copy is identical, the
+activity/manifest/MainActivity wiring exists, and neither document claims
+the full texts are bundled, and `test_beast_slice6.py` checks every entry
+is pinned to the recorded version and the build comment count is true.
 
 ---
 
@@ -191,16 +213,22 @@ document claims the full texts are bundled.
   `--no-deps`. Earlier revisions of this section claimed "zero packages /
   zero transitive risk"; that was true before slice 3 and is false of the
   current APK. Recorded, not hidden.
-- **Count discrepancy (found 2026-12-14):** the comment in `build.gradle.kts`
-  claims "24 packages in the closure, minus hf-xet = 23 below", but only 22
-  `install(...)` entries are actually present at `f4440a0`. The closure was
-  computed from installed metadata at build-authoring time and depends on
-  resolved versions; reconciling the missing/extra entry is open work tied
-  to pinning (next bullet), not silently "fixed" here.
-- **Mostly unpinned versions.** Only `smolagents==1.23.0` is pinned; the other
-  21 pip entries resolve to whatever Chaquopy/pip selects at APK-build time.
-  Pinning every entry to a version verified to ship a cp311 Android wheel is
-  required before a public release.
+- **Count discrepancy (found 2026-12-14, reconciled in slice 6):** the
+  comment in `build.gradle.kts` previously claimed "24 packages in the
+  closure, minus hf-xet = 23 below", but only 22 `install(...)` entries
+  were actually present. Slice 6 corrected the comment to the true count
+  (22 entries: 7 roots + 15 transitive), and `test_beast_slice6.py` guards
+  that the stated count matches the actual entries, so it cannot drift
+  again silently.
+- **All pip versions pinned (slice 6).** All 22 entries are pinned to exact
+  versions (see the pin list in the §4 slice-6 record): the versions
+  Chaquopy downloaded in the successful CI run 49145716980, re-verified
+  against PyPI (license metadata unchanged from slice 4; pure-Python
+  `py3-none-any` wheels, and cp311 Android wheels from Chaquopy for the
+  native entries). Before slice 6 only `smolagents==1.23.0` was pinned and
+  the other 21 resolved at APK-build time. The next step is collecting
+  each pinned wheel's full license text/`NOTICE` into the APK — pinning
+  alone does not bundle those texts (§5).
 - **Deliberate exclusions:** `hf-xet` (11.5 MB native Rust wheel, lazy-imported
   only) and `numpy` (not imported by smolagents) are kept out by `--no-deps`
   plus the hand-listed closure.

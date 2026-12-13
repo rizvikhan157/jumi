@@ -3,8 +3,11 @@
 Date of license verification: **2026-12-14** (slice 4, branch
 `feat/jumi-beast-architecture`, base commit `f4440a0`). The in-app notices
 screen described in limit 1 below was added in slice 5 (base commit
-`50691f6`, 2026-12-14); the license identifiers above remain the slice-4
-verification.
+`50691f6`, 2026-12-14). Pip versions were pinned in slice 6 (base commit
+`bda9e05`, 2026-12-14) to the exact versions downloaded in CI run
+49145716980 and re-verified against PyPI on 2026-12-14; the license
+identifiers below are the slice-4 verification, re-checked for the pinned
+versions in slice 6.
 
 This file lists the third-party components bundled into the Android APK and
 the license identifier verified for each. It is maintained alongside
@@ -22,19 +25,22 @@ present and which open-source projects contributed patterns only (no code).
    in the APK yet and must ship inside a public APK before release — see
    `docs/DEPENDENCY_LICENSE_INVENTORY.md` §5. Nothing here claims otherwise:
    the screen being implemented does not mean the full texts are bundled.
-2. **Only `smolagents` is version-pinned** in
-   `platform/android-voice/app/build.gradle.kts`
-   (`smolagents==1.23.0`). Every other pip entry below is **unpinned** in the
-   build file, so the version Chaquopy resolves at APK-build time may differ
-   from the latest PyPI version checked on 2026-12-14. The license identifier
-   is per-package; pinning versions and re-verifying each bundled wheel's
-   `LICENSE`/`NOTICE` inside the APK is still open work before a public
-   release. Do not read the "checked" versions below as the APK's versions.
-3. **22 `install(...)` entries** exist in `build.gradle.kts` at `f4440a0`
-   (7 roots + 15 transitive, listed below). The build-file comment there
-   claims "23 below" (24-package closure minus `hf-xet`); that count does not
-   match the 22 entries actually present. The discrepancy is recorded in the
-   inventory (§6) rather than papered over.
+2. **All 22 pip entries are version-pinned** in
+   `platform/android-voice/app/build.gradle.kts` (slice 6, base commit
+   `bda9e05`). The pinned versions are the exact versions Chaquopy
+   downloaded in CI run 49145716980 (2026-12-13; APK jobs succeeded for
+   arm64 and armeabi-v7a) and re-verified against PyPI on 2026-12-14:
+   pure-Python entries ship `py3-none-any` wheels, and the native entries
+   (`pillow`, `pyyaml`, `markupsafe`) downloaded Chaquopy's cp311 Android
+   wheels in that run. Pinning makes the bundled set reproducible, but it
+   does **not** by itself bundle the full license texts: collecting each
+   pinned wheel's `LICENSE`/`NOTICE` into the APK is still open work
+   before a public release.
+3. **22 `install(...)` entries** exist in `build.gradle.kts` (7 roots +
+   15 transitive, listed below). The build-file comment previously claimed
+   "23 below", which did not match the 22 entries actually present; that
+   count discrepancy was reconciled in slice 6 and the comment now states
+   the true count (guarded by `test_beast_slice6.py`).
 4. **No model weights are bundled by this slice.** The on-device LLM slot is
    empty until a real Jumi-1 runner and weights exist. ASR/KWS model assets
    fetched by `platform/android-voice/scripts/fetch_deps.sh` are not committed
@@ -51,27 +57,27 @@ source was checked instead and is noted.
 | Package | Role in build file | License (verified 2026-12-14) |
 |---|---|---|
 | `smolagents` **1.23.0** (pinned) | Root. Used only via `jumi_runtime/smolagents_model.py` (`ToolCallingAgent` only, never `CodeAgent`) | **Apache-2.0** — PyPI metadata has no license field; verified in upstream `LICENSE` at tag `v1.23.0` |
-| `pillow` (unpinned) | Root | MIT-CMU (PyPI `license_expression`) |
-| `pyyaml` (unpinned) | Root, listed explicitly because smolagents 1.23.0 omits it from `Requires-Dist` while `agents.py` imports `yaml` | MIT |
-| `rich` (unpinned) | Root | MIT |
-| `jinja2` (unpinned) | Root | BSD-3-Clause — upstream `LICENSE.txt` is the 3-clause BSD text (PyPI classifier: BSD License) |
-| `requests` (unpinned) | Root | Apache-2.0 |
-| `huggingface_hub` (unpinned) | Root | Apache-2.0 |
-| `certifi` (unpinned) | Transitive (manual closure, `--no-deps`) | MPL-2.0 |
-| `charset_normalizer` (unpinned) | Transitive | MIT |
-| `colorama` (unpinned) | Transitive | BSD — PyPI classifier "BSD License"; upstream `LICENSE.txt` (master) governs |
-| `filelock` (unpinned) | Transitive | MIT (PyPI `license_expression`) |
-| `fsspec` (unpinned) | Transitive | BSD-3-Clause (PyPI `license_expression`) |
-| `idna` (unpinned) | Transitive | BSD-3-Clause (PyPI `license_expression`) |
-| `markdown-it-py` (unpinned) | Transitive | MIT (PyPI classifier; ships `LICENSE` + `LICENSE.markdown-it`) |
-| `markupsafe` (unpinned) | Transitive | BSD-3-Clause (PyPI `license_expression`) |
-| `mdurl` (unpinned) | Transitive | MIT |
-| `packaging` (unpinned) | Transitive | Apache-2.0 OR BSD-2-Clause (PyPI `license_expression`) |
-| `pygments` (unpinned) | Transitive | BSD-2-Clause (PyPI `license_expression`) |
-| `python-dotenv` (unpinned) | Transitive (also a base `Requires-Dist` of smolagents 1.23.0) | BSD-3-Clause |
-| `tqdm` (unpinned) | Transitive | MPL-2.0 AND MIT |
-| `typing-extensions` (unpinned) | Transitive | PSF-2.0 (PyPI `license_expression`) |
-| `urllib3` (unpinned) | Transitive | MIT (PyPI `license_expression`) |
+| `pillow` **11.0.0** (pinned) | Root | MIT-CMU (PyPI `license_expression`) |
+| `pyyaml` **6.0.3** (pinned) | Root, listed explicitly because smolagents 1.23.0 omits it from `Requires-Dist` while `agents.py` imports `yaml` | MIT |
+| `rich` **15.0.0** (pinned) | Root | MIT |
+| `jinja2` **3.1.6** (pinned) | Root | BSD-3-Clause — upstream `LICENSE.txt` is the 3-clause BSD text (PyPI classifier: BSD License) |
+| `requests` **2.34.2** (pinned) | Root | Apache-2.0 |
+| `huggingface_hub` **2.7.0** (pinned) | Root | Apache-2.0 |
+| `certifi` **2026.11.20** (pinned) | Transitive (manual closure, `--no-deps`) | MPL-2.0 |
+| `charset_normalizer` **3.5.3** (pinned) | Transitive | MIT |
+| `colorama` **0.4.6** (pinned) | Transitive | BSD — PyPI classifier "BSD License"; upstream `LICENSE.txt` (master) governs |
+| `filelock` **4.5.3** (pinned) | Transitive | MIT (PyPI `license_expression`) |
+| `fsspec` **2026.9.0** (pinned) | Transitive | BSD-3-Clause (PyPI `license_expression`) |
+| `idna` **3.22** (pinned) | Transitive | BSD-3-Clause (PyPI `license_expression`) |
+| `markdown-it-py` **4.3.0** (pinned) | Transitive | MIT (PyPI classifier; ships `LICENSE` + `LICENSE.markdown-it`) |
+| `markupsafe` **3.0.3** (pinned) | Transitive | BSD-3-Clause (PyPI `license_expression`) |
+| `mdurl` **0.1.2** (pinned) | Transitive | MIT |
+| `packaging` **26.4** (pinned) | Transitive | Apache-2.0 OR BSD-2-Clause (PyPI `license_expression`) |
+| `pygments` **2.21.0** (pinned) | Transitive | BSD-2-Clause (PyPI `license_expression`) |
+| `python-dotenv` **1.2.4** (pinned) | Transitive (also a base `Requires-Dist` of smolagents 1.23.0) | BSD-3-Clause |
+| `tqdm` **4.70.1** (pinned) | Transitive | MPL-2.0 AND MIT |
+| `typing-extensions` **4.16.0** (pinned) | Transitive | PSF-2.0 (PyPI `license_expression`) |
+| `urllib3` **2.8.0** (pinned) | Transitive | MIT (PyPI `license_expression`) |
 
 Deliberately **excluded** (not bundled, therefore no notice obligation):
 `hf-xet` (native Rust wheel, lazy-imported only) and `numpy` (not imported by
