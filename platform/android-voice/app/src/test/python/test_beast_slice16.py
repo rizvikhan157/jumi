@@ -66,10 +66,13 @@ SHERPA_COMMIT = "26aa2fa93210376a89de3a65a1a4dd320c37f5e9"
 SHERPA_MASTER = "bac966d783e45b7661235bae406a0a38232cb3c4"
 ORT_GENAI_SHA = "13c2f68d48ef6df293a54e16dee0622545dbfdd5"
 MEDIAPIPE_SHA = "d94719827cf7103eea9af86968f8112acfba0251"
+# Slice 29 supersedes the prior notices hash/size guard with the
+# new recorded state (prebuilt ONNX Runtime MIT attribution);
+# that guard only — all other guards unchanged.
 NOTICES_SHA256 = (
-    "c0845c0a41e44af46aa0c7cbb4bc0dd6c8aa6facfe57abc4103974c8a35cbda4"
+    "ad0869f57f48987c6ef71c58d5bfb4da8498eb0de5adf4bbab3aacd2deb2fdf5"
 )
-NOTICES_BYTES = 268170
+NOTICES_BYTES = 271097
 
 
 def _repo_root() -> Path:
@@ -258,7 +261,7 @@ def test_inventory_slice16_record_and_header():
 
     # Scope header bumped by slice 17 (prior slice scope assertions in
     # test_beast_slice13/14/15 were minimally bumped to match, guards kept).
-    assert "at commit `03cf950` (slice 27), updated" in _inventory(root)
+    assert "at commit `5c6661b` (slice 28), updated" in _inventory(root)
     # Section-5 guard sentence added by slice 16.
     assert (
         "Since slice 16, `test_beast_slice16.py` additionally checks"

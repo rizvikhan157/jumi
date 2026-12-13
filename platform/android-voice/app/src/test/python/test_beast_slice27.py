@@ -82,10 +82,13 @@ SAMPLING_BLOB = "078bfd984f424573199841633a7fb419ea5d5591"
 CHAT_BLOB = "6420652ef3b2eca3d99fa830eaf3b1215c553a2d"
 LITERTLM_PIN = "61c2248d536c4f7519490df43dae367baf0c38ef"
 ORT_PIN = "13c2f68d48ef6df293a54e16dee0622545dbfdd5"
+# Slice 29 supersedes the prior notices hash/size guard with the
+# new recorded state (prebuilt ONNX Runtime MIT attribution);
+# that guard only — all other guards unchanged.
 NOTICES_SHA256 = (
-    "c0845c0a41e44af46aa0c7cbb4bc0dd6c8aa6facfe57abc4103974c8a35cbda4"
+    "ad0869f57f48987c6ef71c58d5bfb4da8498eb0de5adf4bbab3aacd2deb2fdf5"
 )
-NOTICES_BYTES = 268170
+NOTICES_BYTES = 271097
 OPENCL_CHANGED = (
     "ggml/src/ggml-opencl/ggml-opencl.cpp",
     "ggml/src/ggml-opencl/kernels/gemv_noshuffle_q4_k_f32.cl",
@@ -325,7 +328,7 @@ def test_audit_and_inventory_slice27_records():
     assert "test_beast_slice26.py" in record
 
     inventory = _inventory(root)
-    assert "at commit `03cf950` (slice 27), updated" in inventory
+    assert "at commit `5c6661b` (slice 28), updated" in inventory
     assert (
         "Since slice 27, `test_beast_slice27.py` additionally checks"
         in _norm(inventory)

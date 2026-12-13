@@ -4555,3 +4555,107 @@ c0845c0a41e44af46aa0c7cbb4bc0dd6c8aa6facfe57abc4103974c8a35cbda4,
 root==asset) are untouched. Guarded by `test_beast_slice28.py`.
 Not a device claim: no Pixel install/screenshot/log exists for any
 of this; phone operation remains unproven until Rizvi's Pixel step.
+
+## Slice 29 — IMPLEMENTATION prebuilt ONNX Runtime MIT attribution in bundled notices (2026-12-14)
+
+Implementation (license attribution only). No new component is
+integrated, no runtime/Kotlin/Gradle/fetch configuration changes, no
+`.zip`/`.so`/model/tarball was downloaded, nothing was built beyond
+the existing CI, and sherpa-onnx is not newly integrated (already
+Jumi's ASR/KWS runtime via `fetch_deps.sh` at v1.12.14). This slice
+closes only the slice-28 Part D attribution gap for a prebuilt Jumi
+already ships. The shipped slot is still honestly empty
+(loaded=False; `filesDir/models/jumi-1.gguf`, Kotlin installs no
+runner), and still only smolagents 1.23.0 is actually reused as a
+library. Not a device claim.
+
+### Scope
+
+Bundle the upstream ONNX Runtime MIT license text for the prebuilt
+1.17.1 `libonnxruntime.so` that the sherpa-onnx pin consumes, in root
+`THIRD_PARTY_NOTICES.md` (Platform components table row + Appendix 2
+section after the sherpa-onnx Apache-2.0 record, kept intact and
+distinct) and in the byte-identical bundled asset
+`platform/android-voice/app/src/main/assets/third_party_notices.md`.
+Record the same attribution in `docs/DEPENDENCY_LICENSE_INVENTORY.md`
+(section 3 prebuilt row + slice-29 record + section 5 guard). Guard it
+with `test_beast_slice29.py`, wired into CI after slice 28. This slice
+does NOT re-audit provenance beyond the slice-28 evidence reused
+below, integrate any component, convert English ASR, move any pin, or
+claim coexistence or device operation.
+
+### Exact fetch verification
+
+Fetched ONLY the single upstream LICENSE text at exact
+microsoft/onnxruntime v1.17.1 commit `8f5c79cb63f09ef1302e85081093a3fe4da1bc7d` via raw GitHub (slice 28
+evidence reused, not redone: sherpa pin `26aa2fa93210376a89de3a65a1a4dd320c37f5e9` scripts set
+`onnxruntime_version=1.17.1` and download
+`onnxruntime-android-1.17.1.zip` from csukuangfj/onnxruntime-libs tag
+v1.17.1 commit `067e50a187992178764cf66faa38b79bdb92c71b`; that tag tree has no LICENSE, no
+committed `.so` and no Android build recipe — the chain ends there).
+Fetched bytes verified before bundling: 1073 bytes, git blob SHA-1
+`48bc6bb4996ac924359e8e28b9ae88970e5ed3fc` (matches the required blob exactly), SHA-256
+`2f07c72751aed99790b8a4869cf2311df85a860b22ded05fa22803587a48922c`. No other file was fetched.
+
+### Notices change
+
+Root `THIRD_PARTY_NOTICES.md` gained (a) a Platform components table
+row identifying the prebuilt ONNX Runtime 1.17.1 `libonnxruntime.so`
+as consumed by the sherpa-onnx pin via the csukuangfj/onnxruntime-libs
+v1.17.1 release, MIT upstream, and (b) an Appendix 2 section
+"Full license text: prebuilt ONNX Runtime 1.17.1 `libonnxruntime.so`"
+immediately after the sherpa-onnx 1.12.14 Apache-2.0 full text and
+before Appendix 3, reproducing the upstream MIT text verbatim. The
+entry states the evidenced facts only: upstream MIT text bundled for
+the prebuilt as consumed; the ort-libs tag itself has no LICENSE/
+Android recipe (slice 28); binary-internal provenance of the shipped
+`.so` is still unproven (readelf/nm still owed in the later
+integration build). It does NOT claim the csukuangfj/onnxruntime-libs
+repository is MIT-licensed as a repo. The bundled asset was rewritten
+byte-identical from the root file (root==asset, `cmp` clean). New
+notices size 271097 bytes, SHA-256 `ad0869f57f48987c6ef71c58d5bfb4da8498eb0de5adf4bbab3aacd2deb2fdf5` (was
+268170 bytes before this slice; historical slice records keep their
+then-current hashes). Prior notices-hash guards in
+`test_beast_slice15.py` through `test_beast_slice28.py` were minimally
+updated to the new recorded state with a slice-29-supersedes comment
+for that hash guard only; no other prior guard was weakened, and all
+prior verdict wording (coexistence NOT proven, EN excluded, OpenMP
+binary proof owed, KEEP-PIN) stands.
+
+### What did not change
+
+No runtime, Kotlin, Gradle or `fetch_deps.sh` change; no new
+dependency, `.so`, `.gguf` or runner token entered the Gradle, fetch,
+workflow or runtime surfaces (baseline grep at slice start: zero hits
+for onnxruntime-libs/libonnxruntime-style tokens in those surfaces);
+no pin moved (llama.cpp pin `261cd49cda06bcecb74380acc9c6565a22fd0a79` KEEP-PIN stands, sherpa pin
+unchanged); the frozen spoken/status/pending_token wire, slice-17
+loaded semantics (loaded=False shipped slot; loaded requires runner +
+valid manifest + file present), slice-24 abort wording (callback+data
+BEFORE decode, condition (a) still owed), slice-11 EN exclusion and
+the 9-entry `ASSET_SHA256SUMS.txt`, and the sherpa-onnx Apache-2.0
+Appendix 2 record are all unchanged.
+Carried conditions also unchanged: sampler top_k = 40 silently
+inherited (later explicit), chat-template condition (b), KleidiAI
+condition (c), and the slice-21 ctx unclamped bug to avoid.
+
+### Verdict
+
+Attribution closed, integration unchanged. The bundled notices now
+attribute the already-shipped prebuilt ONNX Runtime 1.17.1
+`libonnxruntime.so` to upstream microsoft/onnxruntime MIT (commit
+`8f5c79cb63f09ef1302e85081093a3fe4da1bc7d`, LICENSE blob `48bc6bb4996ac924359e8e28b9ae88970e5ed3fc`, 1073 bytes, SHA-256 `2f07c72751aed99790b8a4869cf2311df85a860b22ded05fa22803587a48922c`),
+with the ort-libs repo itself not claimed MIT-licensed and
+binary-internal provenance still unproven. Rankings unchanged:
+llama.cpp remains rank 1 GO-WITH-CONDITIONS at exact pin
+`261cd49cda06bcecb74380acc9c6565a22fd0a79` (KEEP-PIN stands; pin NOT moved, NEVER float HEAD),
+LiteRT-LM rank 2 (pin `61c2248d536c4f7519490df43dae367baf0c38ef`,
+.litertlm-only, automaticToolCalling=false) and ORT GenAI rank 3
+(pin `13c2f68d48ef6df293a54e16dee0622545dbfdd5`, ONNX-only,
+telemetry-off) unchanged; MediaPipe and
+sherpa-onnx-as-runner NO-GO unchanged. Coexistence is NOT proven;
+that still needs the later integration build, including the readelf/
+nm check on the actual `libonnxruntime.so`. Guarded by
+`test_beast_slice29.py`. Not a device claim: no Pixel
+install/screenshot/log exists for any of this; phone operation
+remains unproven until Rizvi's Pixel step.

@@ -60,10 +60,13 @@ EN_REVISION = "d9533f69affd85061aee349af7fea5cb2996dbbe"
 LITERTLM_PIN = "61c2248d536c4f7519490df43dae367baf0c38ef"
 LITERTLM_LICENSE_BLOB = "261eeb9e9f8b2b4b0d119366dda99c6fd7d35c64"
 LLAMA_SHA = "261cd49cda06bcecb74380acc9c6565a22fd0a79"
+# Slice 29 supersedes the prior notices hash/size guard with the
+# new recorded state (prebuilt ONNX Runtime MIT attribution);
+# that guard only — all other guards unchanged.
 NOTICES_SHA256 = (
-    "c0845c0a41e44af46aa0c7cbb4bc0dd6c8aa6facfe57abc4103974c8a35cbda4"
+    "ad0869f57f48987c6ef71c58d5bfb4da8498eb0de5adf4bbab3aacd2deb2fdf5"
 )
-NOTICES_BYTES = 268170
+NOTICES_BYTES = 271097
 
 
 def _repo_root() -> Path:
@@ -235,7 +238,7 @@ def test_audit_and_inventory_slice19_records():
     assert "test_beast_slice18.py" in record
 
     inventory = _inventory(root)
-    assert "at commit `03cf950` (slice 27), updated" in inventory
+    assert "at commit `5c6661b` (slice 28), updated" in inventory
     assert (
         "Since slice 19, `test_beast_slice19.py` additionally checks"
         in _norm(inventory)

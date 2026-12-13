@@ -1,8 +1,8 @@
 # Jumi — Dependency & License Inventory
 
 **Scope:** `platform/android-voice/app/src/main/python/jumi_runtime/` on
-branch `feat/jumi-beast-architecture` at commit `03cf950` (slice 27), updated
-in slice 28 on 2026-12-14. License identifiers were verified at `f4440a0`
+branch `feat/jumi-beast-architecture` at commit `5c6661b` (slice 28), updated
+in slice 29 on 2026-12-14. License identifiers were verified at `f4440a0`
 (slice 4); slice 5 added the in-app notices screen on top of `50691f6`;
 slice 6 pinned all 22 pip versions on top of `bda9e05`; slice 7 bundled
 the full license texts of the 22 pinned pip packages on top of `043d0c3`;
@@ -64,7 +64,10 @@ slice 27 added the llama.cpp pin-vs-fresh-HEAD delta assessment
 prebuilt provenance/source-level OpenMP evidence audit (audit only,
 no binary fetched, chain ends at the missing Android recipe) on top
 of `03cf950` (see the slice-28 record in section 4 and
-`docs/OPEN_SOURCE_REUSE_AUDIT.md`).
+`docs/OPEN_SOURCE_REUSE_AUDIT.md`); slice 29 added the prebuilt ONNX
+Runtime MIT attribution to the bundled notices (license attribution
+only, no new component integrated) on top of `5c6661b` (see the
+slice-29 record in section 4 and `docs/OPEN_SOURCE_REUSE_AUDIT.md`).
 Companion file: root `THIRD_PARTY_NOTICES.md` (created in slice 4).
 
 ---
@@ -156,6 +159,7 @@ architecture milestone's additions.
 | Kotlin standard library + kotlinx-coroutines | Apache-2.0 | Yes |
 | Chaquopy plugin 16.0.0 (Python-for-Android) | MIT (plugin, verified 2026-12-14) + PSF-2.0 (CPython) | Yes — both |
 | sherpa-onnx AAR 1.12.14 (pinned SHA-256, fetched by `scripts/fetch_deps.sh`) | Apache-2.0 (verified in upstream `LICENSE`, 2026-12-14) | Yes |
+| Prebuilt ONNX Runtime 1.17.1 `libonnxruntime.so` (consumed by the sherpa-onnx pin via csukuangfj/onnxruntime-libs v1.17.1 release; upstream microsoft/onnxruntime v1.17.1 commit `8f5c79cb63f09ef1302e85081093a3fe4da1bc7d`, LICENSE MIT blob `48bc6bb4996ac924359e8e28b9ae88970e5ed3fc`, 1073 bytes) | MIT (upstream; ort-libs tag itself has no LICENSE — slice 28) | Yes — full text in Appendix 2 to `THIRD_PARTY_NOTICES.md` and in the APK asset copy (slice 29); binary-internal provenance still unproven |
 | Android SDK / platform APIs | Android SDK License | Yes |
 
 Note: sherpa-onnx was missing from earlier revisions of this table; it is a
@@ -1647,6 +1651,42 @@ scope-header assertions in `test_beast_slice13.py` through
 `03cf950` slice 27) for this header move, guards preserved. Not a
 device claim. Guarded by `test_beast_slice28.py`.
 
+**Slice 29 record (2026-12-14):** implementation (license
+attribution only) on top of `5c6661b` — prebuilt ONNX Runtime MIT
+attribution in the bundled notices, closing the slice-28 Part D gap.
+Fetched ONLY the microsoft/onnxruntime v1.17.1 LICENSE (commit `8f5c79cb63f09ef1302e85081093a3fe4da1bc7d`,
+blob `48bc6bb4996ac924359e8e28b9ae88970e5ed3fc`, 1073 bytes, SHA-256 `2f07c72751aed99790b8a4869cf2311df85a860b22ded05fa22803587a48922c`, blob SHA-1 verified);
+no zip/.so/model/tarball downloaded. Root `THIRD_PARTY_NOTICES.md` gained a
+Platform components table row for prebuilt ONNX Runtime 1.17.1
+`libonnxruntime.so` as consumed by the sherpa-onnx pin (`26aa2fa93210376a89de3a65a1a4dd320c37f5e9`)
+via the csukuangfj/onnxruntime-libs v1.17.1 release (tag commit
+`067e50a187992178764cf66faa38b79bdb92c71b`), plus an Appendix 2 section after the sherpa-onnx
+Apache-2.0 record with the verbatim upstream MIT text; the entry states
+the ort-libs tag itself has no LICENSE/Android recipe (slice 28), does
+NOT claim that repo is MIT-licensed as a repo, and binary-internal
+provenance is still unproven (readelf/nm still owed). Bundled asset copy
+byte-identical (root==asset, cmp clean); new notices 271097 bytes
+SHA-256 `ad0869f57f48987c6ef71c58d5bfb4da8498eb0de5adf4bbab3aacd2deb2fdf5`. Section 3 table row above carries the MIT
+attribution + upstream pin/blob/text location for the prebuilt. No new
+component integrated; no runtime/Kotlin/Gradle/fetch_deps change;
+sherpa-onnx Apache-2.0 record intact and distinct; rankings + llama
+KEEP-PIN (pin `261cd49cda06bcecb74380acc9c6565a22fd0a79` NOT moved, NEVER float HEAD) unchanged;
+coexistence still NOT proven; slice-11 EN exclusion + 9-entry manifest,
+slice-17 loaded semantics (loaded=False shipped slot) and the frozen
+wire unchanged; slice-24 abort BEFORE decode condition (a) still owed,
+sampler top_k = 40 silently inherited later explicit, chat-template
+condition (b), KleidiAI condition (c) and the slice-21 ctx unclamped
+bug to avoid unchanged. Honest test-maintenance note: prior
+notices-hash guards in `test_beast_slice15.py` through
+`test_beast_slice28.py` were minimally updated to the new recorded
+size/hash with a slice-29-supersedes comment (that guard only, no other
+guard weakened), and scope-header assertions in
+`test_beast_slice13.py` through `test_beast_slice28.py` were minimally
+bumped (`03cf950` slice 27 -> `5c6661b` slice 28) for this header move,
+guards preserved. Still only smolagents 1.23.0 is actually reused as a
+library; sherpa-onnx not newly integrated this slice. Not a device
+claim. Guarded by `test_beast_slice29.py`.
+
 
 ---
 
@@ -1933,6 +1973,23 @@ lite baseline 93337881 bytes owed, and that slice-17 loaded semantics, the froze
 slice-11 EN exclusion and the notices SHA-256 are unchanged, and that no onnxruntime-libs
 dependency or token entered the Gradle, fetch, workflow or runtime surfaces and no
 model/runner binary is tracked.
+
+Since slice 29, `test_beast_slice29.py` additionally checks that the
+bundled notices carry the verbatim upstream ONNX Runtime v1.17.1 MIT
+text (commit `8f5c79cb63f09ef1302e85081093a3fe4da1bc7d`, LICENSE blob `48bc6bb4996ac924359e8e28b9ae88970e5ed3fc`, 1073 bytes, SHA-256
+`2f07c72751aed99790b8a4869cf2311df85a860b22ded05fa22803587a48922c`) in BOTH root and asset with root==asset at the new
+recorded size/hash (271097 bytes, SHA-256 `ad0869f57f48987c6ef71c58d5bfb4da8498eb0de5adf4bbab3aacd2deb2fdf5`),
+that the sherpa-onnx Apache-2.0 text remains present and distinct, that
+the entry does not claim csukuangfj/onnxruntime-libs is MIT-licensed as
+a repo (no LICENSE/Android recipe at tag v1.17.1, binary-internal
+provenance still unproven, readelf/nm owed), that rankings + KEEP-PIN
+(llama pin `261cd49cda06bcecb74380acc9c6565a22fd0a79` NOT moved, NEVER float HEAD) and coexistence
+NOT proven are intact, and that slice-17 loaded semantics, the frozen
+wire, slice-24 abort wording, and the slice-11 EN exclusion + 9-entry
+`ASSET_SHA256SUMS.txt` are unchanged, and that no
+onnxruntime-libs/libonnxruntime dependency or token entered the
+Gradle, fetch, workflow or runtime surfaces and no model/runner
+binary is tracked.
 
 
 ---

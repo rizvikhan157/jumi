@@ -139,6 +139,7 @@ smolagents). See the comments in `build.gradle.kts`.
 | AndroidX Core 1.13.1 / AppCompat 1.7.0 / Material 1.12.0 / Lifecycle 2.8.4 (versions in `build.gradle.kts`) | Apache-2.0 | Full text in Appendix 2 (slice 8), tied by each artifact's shipped POM license declaration; no NOTICE ships in the checked artifacts |
 | Kotlin standard library 1.9.24 + kotlinx-coroutines-android 1.8.1 | Apache-2.0 | Full texts + Kotlin NOTICE.txt in Appendix 2 (slice 8), from JetBrains/kotlin v1.9.24 and Kotlin/kotlinx.coroutines 1.8.1 |
 | sherpa-onnx Android AAR 1.12.14 (pinned SHA-256 in `scripts/fetch_deps.sh`) | Apache-2.0 | Full text in Appendix 2 (slice 8), from k2-fsa/sherpa-onnx tag v1.12.14 `LICENSE`; AAR is a build input fetched by `fetch_deps.sh`, not committed |
+| Prebuilt ONNX Runtime 1.17.1 `libonnxruntime.so` (consumed by the sherpa-onnx pin via the csukuangfj/onnxruntime-libs v1.17.1 release) | MIT (upstream microsoft/onnxruntime v1.17.1) | Full text in Appendix 2 (slice 29), from microsoft/onnxruntime commit `8f5c79cb63f09ef1302e85081093a3fe4da1bc7d` `LICENSE` blob `48bc6bb4996ac924359e8e28b9ae88970e5ed3fc` (1073 bytes); the ort-libs tag itself has no LICENSE/Android recipe (slice 28) and binary-internal provenance is still unproven |
 | Android SDK / platform APIs | Android SDK License | Accepted at build time; not redistributed |
 
 ## ASR/KWS model assets (fetched at build time, never committed)
@@ -4287,6 +4288,34 @@ Source: k2-fsa/sherpa-onnx repository LICENSE file at release tag v1.12.14 (http
    See the License for the specific language governing permissions and
    limitations under the License.
 
+
+
+### Full license text: prebuilt ONNX Runtime 1.17.1 `libonnxruntime.so` (MIT, upstream microsoft/onnxruntime)
+Source: microsoft/onnxruntime repository LICENSE file at release v1.17.1, commit `8f5c79cb63f09ef1302e85081093a3fe4da1bc7d` (`LICENSE` blob `48bc6bb4996ac924359e8e28b9ae88970e5ed3fc`, 1073 bytes, SHA-256 `2f07c72751aed99790b8a4869cf2311df85a860b22ded05fa22803587a48922c`; fetched 2026-12-14 and hash-verified, slice 29). This entry attributes only the already-shipped prebuilt ONNX Runtime 1.17.1 `libonnxruntime.so` as consumed by the sherpa-onnx pin (`26aa2fa93210376a89de3a65a1a4dd320c37f5e9` scripts set `onnxruntime_version=1.17.1` and download `onnxruntime-android-1.17.1.zip` from csukuangfj/onnxruntime-libs tag v1.17.1, commit `067e50a187992178764cf66faa38b79bdb92c71b`) to its upstream project, microsoft/onnxruntime. It does NOT claim the csukuangfj/onnxruntime-libs repository itself is MIT-licensed as a repo: at tag v1.17.1 that tree has no LICENSE, no committed `.so` and no Android build recipe (slice 28), and binary-internal provenance of the shipped `.so` is still unproven (readelf/nm on the actual `libonnxruntime.so` still owed in the later integration build). No new component is integrated by this entry; the sherpa-onnx Apache-2.0 record above remains intact and distinct.
+
+#### LICENSE (microsoft/onnxruntime v1.17.1, verbatim)
+
+MIT License
+
+Copyright (c) Microsoft Corporation
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
 
 ---
 
