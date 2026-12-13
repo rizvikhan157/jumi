@@ -9,8 +9,9 @@ Proves, with no network, no model weights and no device:
     "23 below" discrepancy stays reconciled and cannot silently drift),
   * the pin table is recorded in both THIRD_PARTY_NOTICES.md and
     docs/DEPENDENCY_LICENSE_INVENTORY.md, the root notices and the bundled
-    asset stay byte-identical, and neither document claims the full license
-    texts are bundled (pinning alone does not bundle them),
+    asset stay byte-identical, and both documents state the slice-7
+    reality that the full pip license texts are now bundled while the
+    platform-component texts remain identifier-only,
   * the frozen spoken/status/pending_token wire contract and the honest
     empty on-device slot are unchanged.
 
@@ -144,9 +145,11 @@ def test_root_notices_and_bundled_asset_identical_and_honest():
     assert "all 22 pip entries are version-pinned" in notices.lower()
     for text in (notices, inventory):
         lowered = text.lower()
-        # Pinning makes the set reproducible; it does not bundle the texts.
+        # Slice 7 bundled the pinned wheels' texts; platform texts remain open.
         assert "full license texts" in lowered
-        assert "not bundled" in lowered
+    assert "shows the full license texts for the" in notices.lower()
+    assert "their full license texts are not bundled in this slice" in notices.lower()
+    assert "remain identifier-only" in inventory.lower()
 
 
 def test_frozen_wire_and_empty_slot_unchanged():

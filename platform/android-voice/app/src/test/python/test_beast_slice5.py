@@ -9,11 +9,11 @@ Proves, with no network, no model weights and no device:
   * ThirdPartyNoticesActivity reads that asset (with an honest missing-file
     fallback), is registered in the manifest, and is reachable from
     MainActivity via its string-resource button,
-  * the notices file and the dependency inventory describe slice-5 reality:
-    the in-app screen is implemented, but the full per-package license texts
-    are still NOT bundled (identifiers only) - neither file may claim
-    otherwise, and the slice-4 wording that the screen was not yet
-    implemented must not come back as a live claim,
+  * the notices file and the dependency inventory describe slice-7 reality:
+    the in-app screen is implemented and shows the full license texts of
+    the 22 pinned pip packages (bundled in slice 7); platform-component
+    texts remain identifier-only, and the slice-4 wording that the screen
+    was not yet implemented must not come back as a live claim,
   * the frozen spoken/status/pending_token wire contract and the honest
     empty on-device slot are unchanged by this read-only screen.
 
@@ -120,12 +120,15 @@ def test_notices_and_inventory_honest_about_full_texts():
 
     for text in (notices, inventory):
         lowered = text.lower()
-        # Slice-5 reality, stated in both places: the screen exists...
+        # Slice-7 reality, stated in both places: the screen exists...
         assert "thirdpartynoticesactivity" in lowered
         assert "in-app" in lowered
-        # ...but it shows identifiers only; full texts are not bundled yet.
+        # ...and shows the full license texts of the pinned pip packages,
+        # while platform-component texts stay identifier-only.
         assert "full license texts" in lowered
-        assert "not bundled" in lowered
+    assert "shows the full license texts for the" in notices.lower()
+    assert "their full license texts are not bundled in this slice" in notices.lower()
+    assert "remain identifier-only" in inventory.lower()
 
     # The slice-4 live claim "the in-app screen is not yet implemented"
     # must not survive as a present-tense statement after slice 5.

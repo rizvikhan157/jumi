@@ -1,11 +1,12 @@
 # Jumi — Dependency & License Inventory
 
 **Scope:** `platform/android-voice/app/src/main/python/jumi_runtime/` on
-branch `feat/jumi-beast-architecture` at commit `bda9e05` (slice 5), updated
-in slice 6 on 2026-12-14. License identifiers were verified at `f4440a0`
+branch `feat/jumi-beast-architecture` at commit `043d0c3` (slice 6), updated
+in slice 7 on 2026-12-14. License identifiers were verified at `f4440a0`
 (slice 4); slice 5 added the in-app notices screen on top of `50691f6`;
-slice 6 pinned all 22 pip versions on top of `bda9e05` (see the slice-6
-record in §4 and §6).
+slice 6 pinned all 22 pip versions on top of `bda9e05`; slice 7 bundled
+the full license texts of the 22 pinned pip packages on top of `043d0c3`
+(see the slice-7 record in section 4 and section 5).
 Companion file: root `THIRD_PARTY_NOTICES.md` (created in slice 4).
 
 ---
@@ -138,7 +139,8 @@ at a pinned commit for compatibility with Jumi's model-only-proposes gate.
 Their exact-commit license re-audit (per the caveat above) remains required
 before any future vendoring. License text + upstream NOTICE for smolagents
 must ship with any public APK (see section 5; the in-app notices screen
-was added in slice 5, but the full license texts are still not bundled).
+was added in slice 5, and smolagents' full Apache-2.0 text was bundled
+from its pinned wheel in slice 7).
 
 **Slice 4 record (2026-12-14):** root `THIRD_PARTY_NOTICES.md` created with
 PyPI-verified license identifiers for all 22 pip `install(...)` entries in
@@ -174,6 +176,43 @@ the slice-4 identifiers in `THIRD_PARTY_NOTICES.md` — no license changed,
 no version was invented, and no entry needed an unpinned exception.
 Pinning does not itself bundle the full license texts (§5).
 
+**Slice 7 record (2026-12-14):** the full license text(s) of each of the
+22 pinned pip packages were collected from the exact pinned wheel on PyPI
+(2026-12-14; each wheel's SHA-256 verified against its PyPI digest; one
+package at a time, wheels deleted after extraction, no wheel committed)
+and bundled verbatim in the appendix to `THIRD_PARTY_NOTICES.md` and in
+the APK asset copy, so `ThirdPartyNoticesActivity` now displays them.
+Per package (wheel -> dist-info license file(s) reproduced):
+- `smolagents==1.23.0` - bundled from PyPI wheel `smolagents-1.23.0-py3-none-any.whl` (`licenses/LICENSE`).
+- `pillow==11.0.0` - bundled from PyPI wheel `pillow-11.0.0-cp311-cp311-manylinux_2_17_x86_64.manylinux2014_x86_64.whl` (`LICENSE`).
+- `pyyaml==6.0.3` - bundled from PyPI wheel `pyyaml-6.0.3-cp311-cp311-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl` (`licenses/LICENSE`).
+- `rich==15.0.0` - bundled from PyPI wheel `rich-15.0.0-py3-none-any.whl` (`licenses/LICENSE`).
+- `jinja2==3.1.6` - bundled from PyPI wheel `jinja2-3.1.6-py3-none-any.whl` (`licenses/LICENSE.txt`).
+- `requests==2.34.2` - bundled from PyPI wheel `requests-2.34.2-py3-none-any.whl` (`licenses/LICENSE`, `licenses/NOTICE`).
+- `huggingface_hub==2.7.0` - bundled from PyPI wheel `huggingface_hub-2.7.0-py3-none-any.whl` (`licenses/LICENSE`).
+- `certifi==2026.11.20` - bundled from PyPI wheel `certifi-2026.11.20-py3-none-any.whl` (`licenses/LICENSE`).
+- `charset_normalizer==3.5.3` - bundled from PyPI wheel `charset_normalizer-3.5.3-cp311-cp311-manylinux1_x86_64.manylinux_2_28_x86_64.manylinux_2_5_x86_64.whl` (`licenses/LICENSE`).
+- `colorama==0.4.6` - bundled from PyPI wheel `colorama-0.4.6-py2.py3-none-any.whl` (`licenses/LICENSE.txt`).
+- `filelock==4.5.3` - bundled from PyPI wheel `filelock-4.5.3-py3-none-any.whl` (`licenses/LICENSE`).
+- `fsspec==2026.9.0` - bundled from PyPI wheel `fsspec-2026.9.0-py3-none-any.whl` (`licenses/LICENSE`).
+- `idna==3.22` - bundled from PyPI wheel `idna-3.22-py3-none-any.whl` (`licenses/LICENSE.md`).
+- `markdown-it-py==4.3.0` - bundled from PyPI wheel `markdown_it_py-4.3.0-py3-none-any.whl` (`licenses/LICENSE`, `licenses/LICENSE.markdown-it`).
+- `markupsafe==3.0.3` - bundled from PyPI wheel `markupsafe-3.0.3-cp311-cp311-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl` (`licenses/LICENSE.txt`).
+- `mdurl==0.1.2` - bundled from PyPI wheel `mdurl-0.1.2-py3-none-any.whl` (`LICENSE`).
+- `packaging==26.4` - bundled from PyPI wheel `packaging-26.4-py3-none-any.whl` (`licenses/LICENSE`, `licenses/LICENSE.APACHE`, `licenses/LICENSE.BSD`).
+- `pygments==2.21.0` - bundled from PyPI wheel `pygments-2.21.0-py3-none-any.whl` (`licenses/LICENSE`).
+- `python-dotenv==1.2.4` - bundled from PyPI wheel `python_dotenv-1.2.4-py3-none-any.whl` (`licenses/LICENSE`).
+- `tqdm==4.70.1` - bundled from PyPI wheel `tqdm-4.70.1-py3-none-any.whl` (`licenses/LICENCE`).
+- `typing-extensions==4.16.0` - bundled from PyPI wheel `typing_extensions-4.16.0-py3-none-any.whl` (`licenses/LICENSE`).
+- `urllib3==2.8.0` - bundled from PyPI wheel `urllib3-2.8.0-py3-none-any.whl` (`licenses/LICENSE.txt`).
+No package needed an exception: every pinned wheel ships at least one
+license file under `.dist-info`. `requests` also ships a `NOTICE` file,
+bundled in its section; no other pinned wheel lists a NOTICE license
+file in its dist-info metadata. Platform components (CPython PSF-2.0,
+Chaquopy plugin, AndroidX/Kotlin, sherpa-onnx) remain identifier-only
+and their full texts still must ship before a public release (section 5).
+Guarded by `test_beast_slice7.py`.
+
 ---
 
 ## 5. Notice obligations for a shipped APK
@@ -191,18 +230,24 @@ bundled component and its verified license identifier. Since slice 5, the
 in-app notices screen (`ThirdPartyNoticesActivity`, opened from
 MainActivity) shows a bundled copy of that file from
 `app/src/main/assets/third_party_notices.md`, kept byte-identical to the
-repo-root file by test. That closes the screen itself, but **not** this
-section: the full license texts are still **not bundled** in the APK (the
-screen shows license identifiers only) and must ship inside any public APK
-before release. Slice 6 pinned all 22 pip versions (see the §4 slice-6
-record), which makes collecting each pinned wheel's license files
-verifiable, but pinning alone does not bundle them. Tests guard both
-halves: `test_beast_slice4.py` checks every pip `install(...)` entry in
+repo-root file by test. That closes the screen itself and, since slice 7, the pip-package half
+of this section: the full license text(s) of all 22 pinned pip packages
+are bundled in the APK (appendix to `THIRD_PARTY_NOTICES.md`, collected
+2026-12-14 from the exact pinned PyPI wheels, SHA-256 verified against
+PyPI digests; see the section 4 slice-7 record), including the one
+wheel-shipped `NOTICE` file (`requests`). What remains open is the
+platform half: the full texts for CPython (PSF-2.0), the Chaquopy
+plugin, AndroidX/Kotlin and sherpa-onnx are still identifier-only and
+must ship inside any public APK before release. Tests guard both halves:
+`test_beast_slice4.py` checks every pip `install(...)` entry in
 `build.gradle.kts` is named in `THIRD_PARTY_NOTICES.md`,
-`test_beast_slice5.py` checks the bundled copy is identical, the
-activity/manifest/MainActivity wiring exists, and neither document claims
-the full texts are bundled, and `test_beast_slice6.py` checks every entry
-is pinned to the recorded version and the build comment count is true.
+`test_beast_slice5.py` checks the bundled copy is identical and the
+activity/manifest/MainActivity wiring exists,
+`test_beast_slice6.py` checks every entry is pinned to the recorded
+version and the build comment count is true, and
+`test_beast_slice7.py` checks every pinned pip package has a full-text
+section in the bundled notices (or a recorded exception - currently
+none) and that neither document over-claims the platform texts.
 
 ---
 
@@ -226,9 +271,10 @@ is pinned to the recorded version and the build comment count is true.
   against PyPI (license metadata unchanged from slice 4; pure-Python
   `py3-none-any` wheels, and cp311 Android wheels from Chaquopy for the
   native entries). Before slice 6 only `smolagents==1.23.0` was pinned and
-  the other 21 resolved at APK-build time. The next step is collecting
-  each pinned wheel's full license text/`NOTICE` into the APK — pinning
-  alone does not bundle those texts (§5).
+  the other 21 resolved at APK-build time. Slice 7 collected each pinned wheel's full license text/`NOTICE`
+  into the APK (§5); the platform-component texts (CPython PSF-2.0,
+  Chaquopy plugin, AndroidX/Kotlin, sherpa-onnx) remain identifier-only
+  and are the next notice step before a public release.
 - **Deliberate exclusions:** `hf-xet` (11.5 MB native Rust wheel, lazy-imported
   only) and `numpy` (not imported by smolagents) are kept out by `--no-deps`
   plus the hand-listed closure.

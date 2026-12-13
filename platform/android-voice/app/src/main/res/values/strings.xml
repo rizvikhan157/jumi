@@ -47,5 +47,5 @@
     <string name="battery_fix">Allow Jumi to run in the background</string>
     <string name="third_party_notices_title">Third-party notices</string>
     <string name="third_party_notices_button">Open third-party notices</string>
-    <string name="third_party_notices_missing">Third-party notices could not be loaded: the bundled notices file is missing from this build. This screen shows license identifiers only; the full per-package license texts are not bundled in this build.</string>
+    <string name="third_party_notices_missing">Third-party notices could not be loaded: the bundled notices file is missing from this build.</string>
 </resources>
