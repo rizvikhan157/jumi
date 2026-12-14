@@ -206,6 +206,7 @@ jobs:
             app/src/test/python/test_beast_slice43.py \
             app/src/test/python/test_beast_slice44.py \
             app/src/test/python/test_beast_slice45.py \
+            app/src/test/python/test_beast_slice46.py \
             app/src/test/python/test_architecture.py \
             app/src/test/python/test_runtime_s2.py \
             app/src/test/python/tests/test_m5_bridge.py \
@@ -214,12 +215,40 @@ jobs:
             app/src/test/python/tests/test_m5_unification.py \
             2>&1 | tee /tmp/python-tests.log
 
+      # Beast slice 46: host runtime proof (conditions (a)-runtime + (b))
+      # over the shared core extracted from the JNI bridge. The pinned
+      # test GGUF is downloaded to runner temp ONLY (never tracked,
+      # never shipped, never slotted as Jumi weights), size+sha256
+      # verified before use, and deleted with the runner. The stripped
+      # template-absent copy is likewise temp-only (stdlib script).
+      - name: Host runtime proof (beast slice 46)
+        run: |
+          set -euo pipefail
+          GGUF="$RUNNER_TEMP/SmolLM2-135M-Instruct-Q4_K_M.gguf"
+          curl -fsSL --retry 3 -o "$GGUF" \
+            "https://huggingface.co/bartowski/SmolLM2-135M-Instruct-GGUF/resolve/main/SmolLM2-135M-Instruct-Q4_K_M.gguf"
+          test "$(stat -c%s "$GGUF")" = "105454432"
+          echo "2e8040ceae7815abe0dcb3540b9995eaa1fa0d2ca9e797d0a635ae4433c68c2d  $GGUF" | sha256sum -c -
+          cmake -S app/src/main/cpp/host_test -B "$RUNNER_TEMP/jumi-host-build" -DCMAKE_BUILD_TYPE=Release
+          cmake --build "$RUNNER_TEMP/jumi-host-build" -j"$(nproc)"
+          python3 app/src/main/cpp/host_test/strip_chat_template.py "$GGUF" "$RUNNER_TEMP/SmolLM2-no-template.gguf"
+          "$RUNNER_TEMP/jumi-host-build/jumi_host_proof" "$GGUF" "$RUNNER_TEMP/SmolLM2-no-template.gguf" 2>&1 | tee /tmp/host-runtime-proof.log
+
       - name: Upload Python test log
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: python-test-logs
           path: /tmp/python-tests.log
+          if-no-files-found: warn
+          retention-days: 7
+
+      - name: Upload host runtime proof log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: host-runtime-proof-log
+          path: /tmp/host-runtime-proof.log
           if-no-files-found: warn
           retention-days: 7
 

@@ -42,7 +42,7 @@ if(ANDROID_ABI STREQUAL "arm64-v8a")
 
     add_subdirectory(third_party/llama.cpp build-llama)
 
-    add_library(jumi_llama_jni SHARED jumi_llama_jni.cpp)
+    add_library(jumi_llama_jni SHARED jumi_llama_jni.cpp jumi_llama_core.cpp)
     target_include_directories(jumi_llama_jni PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/third_party/llama.cpp/include
         ${CMAKE_CURRENT_SOURCE_DIR}/third_party/llama.cpp/ggml/include)
