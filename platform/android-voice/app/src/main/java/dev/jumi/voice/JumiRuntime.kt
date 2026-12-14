@@ -248,6 +248,53 @@ object JumiRuntime {
         ): JumiCoreBridge.SharedProjectReply =
             sharedCall("shared_project_status", flowId)
 
+        // -- Slice 58: pairing / signed-envelope passthroughs ------------------
+        //
+        // Typed wrappers over the slice-58 bridge pairing functions, reached by
+        // the same call-by-name pattern as the lifecycle wrappers above.
+        // Host-invoked only: the host hands envelope text in (QR/file/copy)
+        // and shows the returned envelope for handoff; nothing here is
+        // triggered from transcript text, and no network surface exists -
+        // pairing transport is manual handoff, all gates downstream in
+        // Python. The returned `envelope` is the one payload a pairing
+        // reply carries; everything else stays content-free ids/state.
+
+        fun createPairingInvite(
+            peerJumi: String? = null,
+            ttlSeconds: Int? = null,
+            pairingId: String? = null,
+            nonce: String? = null,
+        ): JumiCoreBridge.SharedProjectReply =
+            sharedCall("create_pairing_invite", peerJumi, ttlSeconds, pairingId, nonce)
+
+        fun acceptPairingInvite(
+            envelopeText: String? = null,
+            nonce: String? = null,
+        ): JumiCoreBridge.SharedProjectReply =
+            sharedCall("accept_pairing_invite", envelopeText, nonce)
+
+        fun confirmPairing(
+            envelopeText: String? = null,
+        ): JumiCoreBridge.SharedProjectReply =
+            sharedCall("confirm_pairing", envelopeText)
+
+        fun exportSharedEnvelope(
+            kind: String? = null,
+            flowId: String? = null,
+            text: String? = null,
+            entryId: Int? = null,
+            grantId: String? = null,
+            ttlSeconds: Int? = null,
+        ): JumiCoreBridge.SharedProjectReply =
+            sharedCall(
+                "export_shared_envelope", kind, flowId, text, entryId, grantId, ttlSeconds
+            )
+
+        fun importSharedEnvelope(
+            envelopeText: String? = null,
+        ): JumiCoreBridge.SharedProjectReply =
+            sharedCall("import_shared_envelope", envelopeText)
+
         private fun sharedCall(
             fn: String,
             vararg args: Any?,
@@ -282,6 +329,9 @@ object JumiRuntime {
                 .equals("true", ignoreCase = true),
             entryId = map["entry_id"]?.toString()?.toIntOrNull(),
             grantId = map["grant_id"]?.toString(),
+            pairingId = map["pairing_id"]?.toString().orEmpty(),
+            kind = map["kind"]?.toString().orEmpty(),
+            envelope = map["envelope"]?.toString(),
         )
 
         private fun sharedFailure(reason: String) =

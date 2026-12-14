@@ -27,6 +27,9 @@ Architecture layers (this milestone, composed on top):
   shared_books.py   host-supplied shared books + SQLite snapshot seam
                     (slice 52: scoped/ledger/flow survive fresh
                     Orchestrator instances only when a host supplies them)
+  pairing.py        signed-envelope pairing/transport book (slice 58:
+                    manual QR/file/copy handoff only - no sockets,
+                    no relay; replay/expiry fail closed)
 
 Security invariant across every layer: the model only proposes. The gate,
 approval ledger and verifier all live outside it, and `Verifier` refuses to
@@ -100,7 +103,16 @@ from .shared_books import (
     SqliteSharedBookStore,
     export_shared_books,
     import_shared_books,
+    import_shared_books_with_pairing,
     make_shared_books,
+)
+from .pairing import (
+    ENVELOPE_KINDS,
+    PAIR_ACCEPT,
+    PAIR_CONFIRM,
+    PAIR_INVITE,
+    PairingBook,
+    PairingRecord,
 )
 
 __all__ = [
@@ -173,5 +185,12 @@ __all__ = [
     "SqliteSharedBookStore",
     "export_shared_books",
     "import_shared_books",
+    "import_shared_books_with_pairing",
     "make_shared_books",
+    "ENVELOPE_KINDS",
+    "PAIR_ACCEPT",
+    "PAIR_CONFIRM",
+    "PAIR_INVITE",
+    "PairingBook",
+    "PairingRecord",
 ]

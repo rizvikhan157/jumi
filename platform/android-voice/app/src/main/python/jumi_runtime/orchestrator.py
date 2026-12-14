@@ -41,6 +41,11 @@ Founder decisions enforced:
     durable books (never from transcript text); approve now resolves
     its flow id exactly like the other verbs (explicit > instance >
     latest active, explicit blank/wrong stays fail-closed)
+  * slice 58: optional host-supplied pairing book adds manual
+    signed-envelope transport (pairing handshake + application
+    envelopes delegated to PairingBook/flow receive_*); with no
+    pairing book the transport entry points fail closed and
+    `handle()` stays check-only over local books
 """
 
 from __future__ import annotations
@@ -63,8 +68,14 @@ from .memory import (
     build_context,
 )
 from .micro_agents import route as route_micro_agent
-from .network import NetworkPermissionLedger
+from .network import NetworkPermissionLedger, ResourceKind
 from .network_flow import SharedProjectFlow
+from .pairing import (
+    ENVELOPE_KINDS,
+    PAIR_ACCEPT,
+    PAIR_CONFIRM,
+    PAIR_INVITE,
+)
 from .policy import CONFIRM, DENY, ToolPolicyTable
 from .router import JumiRouter, RouteDecision, RouteIntent
 from .shadow_mode import ShadowMode
@@ -128,6 +139,7 @@ class Orchestrator:
         scoped_memory: Any | None = None,
         network_ledger: Any | None = None,
         shared_project_flow: Any | None = None,
+        pairing_book: Any | None = None,
     ) -> None:
         self.owner = owner
         self.notes = notes or NoteStore()
@@ -169,6 +181,11 @@ class Orchestrator:
                 self.network_ledger, self.scoped_memory, clock=clock
             )
         )
+        # Slice 58: host-supplied pairing book (identity/sequence/
+        # replay for signed envelopes). None keeps the pre-58
+        # behaviour: transport entry points fail closed with
+        # `no_pairing_book` and local books stay the whole story.
+        self.pairing_book = pairing_book
         self._active_flow_id = ""
         self.last_shared_check: dict[str, Any] = {
             "flow_id": "",
@@ -673,6 +690,453 @@ class Orchestrator:
                 self.owner if by is None else by,
             )
         )
+
+    # -- pairing / signed envelopes (slice 58, manual handoff) --------
+    # Delegation only: the PairingBook owns identity, sequence and
+    # replay; the flow/ledger own every project gate; this layer wires
+    # verified envelopes to the flow's receive_* methods. With no
+    # pairing book configured every entry point fails closed
+    # (`no_pairing_book`). Nothing here is reachable from transcript
+    # text: `handle()` stays check-only. Returns are
+    # (payload|None, reason, meta) / (ok, reason, meta) with
+    # content-free meta ids only - the envelope text itself is the
+    # host's handoff payload (QR/file/copied text), shown by the host.
+
+    @staticmethod
+    def _pairing_clean(value: Any) -> str:
+        return value.strip() if isinstance(value, str) else ""
+
+    def _pairing_now(self, now_epoch: Any) -> float:
+        if now_epoch is not None:
+            try:
+                return float(now_epoch)
+            except (TypeError, ValueError):
+                pass
+        book = self.pairing_book
+        clock = getattr(book, "_clock", None)
+        if callable(clock):
+            try:
+                return float(clock())
+            except Exception:  # noqa: BLE001 - clock fault degrades below
+                pass
+        import time as _time
+
+        return float(_time.time())
+
+    @staticmethod
+    def _pairing_ttl(ttl_seconds: Any) -> float | None:
+        try:
+            ttl = float(ttl_seconds)
+        except (TypeError, ValueError):
+            return None
+        if ttl != ttl or ttl in (float("inf"), float("-inf")) or ttl <= 0:
+            return None
+        return ttl
+
+    def create_pairing_invite(
+        self, peer_jumi: Any, ttl_seconds: Any = 600, *,
+        pairing_id: Any = None, nonce: Any = None, now_epoch: Any = None,
+    ) -> tuple[str | None, str, str]:
+        if self.pairing_book is None:
+            return None, "no_pairing_book", ""
+        book = self.pairing_book
+        peer = self._pairing_clean(peer_jumi)
+        if not peer or peer == self.owner:
+            return None, "peer_required", ""
+        ttl = self._pairing_ttl(ttl_seconds)
+        if ttl is None:
+            return None, "bad_expiry", ""
+        now = self._pairing_now(now_epoch)
+        pid = self._pairing_clean(pairing_id) or book.fresh_pairing_id()
+        nonce_a = self._pairing_clean(nonce) or book.fresh_nonce()
+        record, reason = book.begin_invite(
+            self.owner, peer, pid, nonce_a, now + ttl, now_epoch=now
+        )
+        if record is None:
+            return None, reason, pid
+        envelope = book.make_handshake_envelope(
+            record, PAIR_INVITE, {"nonce_a": nonce_a}, now_epoch=now
+        )
+        return book.envelope_to_text(envelope), "ok", pid
+
+    def accept_pairing_invite(
+        self, invite_text: Any, nonce: Any = None, now_epoch: Any = None,
+    ) -> tuple[str | None, str, str]:
+        if self.pairing_book is None:
+            return None, "no_pairing_book", ""
+        book = self.pairing_book
+        envelope, reason = book.parse_envelope(invite_text)
+        if envelope is None:
+            return None, reason, ""
+        pid = self._pairing_clean(envelope.get("pairing_id"))
+        if envelope.get("kind") != PAIR_INVITE:
+            return None, "unknown_kind", pid
+        if self._pairing_clean(envelope.get("recipient_jumi")) != self.owner:
+            return None, "wrong_recipient", pid
+        now = self._pairing_now(now_epoch)
+        expires = envelope.get("expires_at_epoch")
+        if not isinstance(expires, (int, float)) or isinstance(expires, bool) or expires < now:
+            return None, "expired", pid
+        body = envelope.get("body") or {}
+        nonce_a = self._pairing_clean(body.get("nonce_a"))
+        if not nonce_a:
+            return None, "bad_envelope", pid
+        nonce_b = self._pairing_clean(nonce) or book.fresh_nonce()
+        record, reason = book.accept_invite(
+            self.owner,
+            self._pairing_clean(envelope.get("sender_jumi")),
+            pid, nonce_a, nonce_b, expires, now_epoch=now,
+        )
+        if record is None:
+            return None, reason, pid
+        accept = book.make_handshake_envelope(
+            record, PAIR_ACCEPT, {"nonce_b": nonce_b}, now_epoch=now
+        )
+        return book.envelope_to_text(accept), "ok", pid
+
+    def confirm_pairing(
+        self, accept_text: Any, now_epoch: Any = None,
+    ) -> tuple[str | None, str, str]:
+        if self.pairing_book is None:
+            return None, "no_pairing_book", ""
+        book = self.pairing_book
+        envelope, reason = book.parse_envelope(accept_text)
+        if envelope is None:
+            return None, reason, ""
+        pid = self._pairing_clean(envelope.get("pairing_id"))
+        if envelope.get("kind") != PAIR_ACCEPT:
+            return None, "unknown_kind", pid
+        if self._pairing_clean(envelope.get("recipient_jumi")) != self.owner:
+            return None, "wrong_recipient", pid
+        now = self._pairing_now(now_epoch)
+        expires = envelope.get("expires_at_epoch")
+        if not isinstance(expires, (int, float)) or isinstance(expires, bool) or expires < now:
+            return None, "expired", pid
+        body = envelope.get("body") or {}
+        nonce_b = self._pairing_clean(body.get("nonce_b"))
+        if not nonce_b:
+            return None, "bad_envelope", pid
+        record, reason = book.confirm_local(
+            pid, nonce_b,
+            self._pairing_clean(envelope.get("sender_jumi")),
+            now_epoch=now,
+        )
+        if record is None:
+            return None, reason, pid
+        confirm_env = book.make_confirm_envelope(record, now_epoch=now)
+        return book.envelope_to_text(confirm_env), "ok", pid
+
+    def make_shared_envelope(
+        self, kind: Any, flow_id: Any = None, *,
+        text: Any = None, entry_id: Any = None, grant_id: Any = None,
+        ttl_seconds: Any = 600, now_epoch: Any = None,
+    ) -> tuple[str | None, str, dict[str, Any]]:
+        """Maker side: one signed application envelope for a local flow.
+
+        Every local gate is re-checked HERE before signing (sender
+        role, flow state, the stored entry/grant row), so an envelope
+        this device would refuse locally is never put on the wire;
+        the receiver then re-checks everything again on its own books.
+        `text` is accepted for host symmetry but never trusted: sync
+        bodies are read from the stored entry by id.
+        """
+        meta: dict[str, Any] = {
+            "pairing_id": "", "kind": "", "flow_id": "",
+            "entry_id": 0, "grant_id": "",
+        }
+        if self.pairing_book is None:
+            return None, "no_pairing_book", meta
+        book = self.pairing_book
+        clean_kind = self._pairing_clean(kind)
+        meta["kind"] = clean_kind
+        if (
+            clean_kind not in ENVELOPE_KINDS
+            or clean_kind in (PAIR_INVITE, PAIR_ACCEPT, PAIR_CONFIRM)
+        ):
+            return None, "unknown_kind", meta
+        resolved = self._resolve_flow_id(flow_id)
+        run = self.shared_project_flow.get_run(resolved) if resolved else None
+        if run is None:
+            return None, "no_local_flow", meta
+        meta["flow_id"] = run.flow_id
+        participants = {run.owner_jumi, run.peer_jumi}
+        if self.owner not in participants:
+            return None, "wrong_actor", meta
+        other = run.peer_jumi if self.owner == run.owner_jumi else run.owner_jumi
+        now = self._pairing_now(now_epoch)
+        record = book.find_pairing(self.owner, other, now_epoch=now)
+        if record is None or record.state != "paired":
+            return None, "pairing_not_paired", meta
+        meta["pairing_id"] = record.pairing_id
+        state = run.state
+        body: dict[str, Any] = {}
+        is_owner_side = self.owner == run.owner_jumi
+        is_peer_side = self.owner == run.peer_jumi
+        if clean_kind == "invite":
+            if not is_owner_side:
+                return None, "wrong_actor", meta
+            if state.value not in ("invited", "permission_checked"):
+                return None, "state_denied", meta
+        elif clean_kind == "check":
+            if state.value in ("declined", "expired", "revoked"):
+                return None, "state_denied", meta
+        elif clean_kind == "check_result":
+            if state.value in ("declined", "expired", "revoked"):
+                return None, "state_denied", meta
+            body = {"present": bool(run.grant_present)}
+        elif clean_kind == "approve":
+            if not is_peer_side:
+                return None, "wrong_actor", meta
+            if state.value not in (
+                "permission_checked", "approved",
+                "shared_space_created", "synced",
+            ):
+                return None, "state_denied", meta
+        elif clean_kind == "decline":
+            if not is_peer_side:
+                return None, "wrong_actor", meta
+            if state.value not in ("invited", "permission_checked", "declined"):
+                return None, "state_denied", meta
+        elif clean_kind == "create":
+            if not is_owner_side:
+                return None, "wrong_actor", meta
+            if state.value not in (
+                "approved", "shared_space_created", "synced",
+            ):
+                return None, "state_denied", meta
+        elif clean_kind == "grant":
+            gid = self._pairing_clean(grant_id)
+            meta["grant_id"] = gid
+            if not gid:
+                return None, "grant_id_required", meta
+            getter = getattr(self.network_ledger, "get_grant", None)
+            grant = getter(gid) if callable(getter) else None
+            if grant is None:
+                return None, "unknown_grant", meta
+            if grant.kind is not ResourceKind.PROJECT:
+                return None, "bad_scope", meta
+            if grant.resource_id != run.project_id:
+                return None, "foreign_grant", meta
+            if grant.grantor != self.owner or grant.grantee != other:
+                return None, "foreign_grant", meta
+            if grant.revoked:
+                return None, "grant_denied", meta
+            body = {
+                "grant_id": gid, "grantor": grant.grantor,
+                "grantee": grant.grantee, "actions": list(grant.actions),
+            }
+        elif clean_kind == "sync":
+            eid = entry_id
+            if isinstance(eid, bool) or not isinstance(eid, int) or eid <= 0:
+                return None, "entry_id_required", meta
+            meta["entry_id"] = eid
+            lookup = getattr(self.scoped_memory, "entry_by_id", None)
+            entry = lookup(eid) if callable(lookup) else None
+            if entry is None:
+                return None, "unknown_entry", meta
+            if entry.scope is not MemoryScope.PROJECT:
+                return None, "bad_scope", meta
+            if entry.project_id != run.project_id:
+                return None, "foreign_entry", meta
+            if entry.owner != self.owner:
+                return None, "foreign_entry", meta
+            body = {
+                "text": entry.text, "scope": "project",
+                "entry_id": int(entry.id),
+            }
+        elif clean_kind == "revoke":
+            if not is_owner_side:
+                return None, "wrong_actor", meta
+            if state.value in ("declined", "expired"):
+                return None, "state_denied", meta
+        elif clean_kind == "revoke_grant":
+            gid = self._pairing_clean(grant_id)
+            meta["grant_id"] = gid
+            if not gid:
+                return None, "grant_id_required", meta
+            getter = getattr(self.network_ledger, "get_grant", None)
+            grant = getter(gid) if callable(getter) else None
+            if grant is None:
+                return None, "unknown_grant", meta
+            if grant.grantor != self.owner:
+                return None, "wrong_actor", meta
+            if not grant.revoked:
+                return None, "state_denied", meta
+            body = {"grant_id": gid}
+        elif clean_kind == "forget":
+            eid = entry_id
+            if isinstance(eid, bool) or not isinstance(eid, int) or eid <= 0:
+                return None, "entry_id_required", meta
+            meta["entry_id"] = eid
+            lookup = getattr(self.scoped_memory, "entry_by_id", None)
+            entry = lookup(eid) if callable(lookup) else None
+            if entry is None:
+                # Absent locally: only the flow owner may reference a
+                # peer entry id (the receiver mirrors/re-checks it);
+                # anyone else gets the content-free unknown_entry.
+                if not is_owner_side:
+                    return None, "unknown_entry", meta
+            else:
+                if entry.scope is not MemoryScope.PROJECT:
+                    return None, "bad_scope", meta
+                if entry.project_id != run.project_id:
+                    return None, "foreign_entry", meta
+                allowed = entry.owner == self.owner or (
+                    is_owner_side and entry.owner == run.peer_jumi
+                )
+                if not allowed:
+                    return None, "foreign_entry", meta
+            body = {"entry_id": eid}
+        envelope, reason = book.make_envelope(
+            record, clean_kind, body,
+            project_id=run.project_id, flow_id_hint=run.flow_id,
+            ttl_seconds=ttl_seconds, now_epoch=now,
+        )
+        if envelope is None:
+            return None, reason, meta
+        return book.envelope_to_text(envelope), "ok", meta
+
+    def import_shared_envelope(
+        self, envelope_text: Any, now_epoch: Any = None,
+    ) -> tuple[bool, str, dict[str, Any]]:
+        """Receiver side: verify one envelope, then route by kind.
+
+        Transport verification (pairing known, peer/recipient,
+        expiry, HMAC signature, replay, exact next sequence) runs
+        first. A verified application envelope is CONSUMED at the
+        transport layer even when the project gate then denies it -
+        the sender's sequence moves on, so a denied sync can be
+        followed by a grant envelope and a fresh sync. The local run
+        is resolved by (project_id, sender/recipient pair), never by
+        the sender's flow_id hint, and every receive_* re-checks its
+        gate on these books. pair_confirm completes a pending
+        pairing; pair_invite/pair_accept are refused here because the
+        dedicated handshake methods own them.
+        """
+        meta: dict[str, Any] = {
+            "pairing_id": "", "kind": "", "flow_id": "",
+            "entry_id": 0, "grant_id": "", "consumed": False,
+        }
+        if self.pairing_book is None:
+            return False, "no_pairing_book", meta
+        book = self.pairing_book
+        flow = self.shared_project_flow
+        envelope, reason = book.parse_envelope(envelope_text)
+        if envelope is None:
+            return False, reason, meta
+        meta["pairing_id"] = self._pairing_clean(envelope.get("pairing_id"))
+        meta["kind"] = self._pairing_clean(envelope.get("kind"))
+        kind = meta["kind"]
+        now = self._pairing_now(now_epoch)
+        if kind == PAIR_CONFIRM:
+            _verified, reason, _record = book.verify_envelope(
+                envelope, now_epoch=now
+            )
+            if _verified is None:
+                return False, reason, meta
+            _record2, reason2 = book.mark_paired_by_confirm(
+                meta["pairing_id"], now_epoch=now
+            )
+            if _record2 is None:
+                return False, reason2, meta
+            return True, "ok", meta
+        if kind in (PAIR_INVITE, PAIR_ACCEPT):
+            return False, "unknown_kind", meta
+        _verified, reason, _record = book.verify_envelope(
+            envelope, now_epoch=now
+        )
+        if _verified is None:
+            return False, reason, meta
+        book.consume_envelope(envelope)
+        meta["consumed"] = True
+        sender = self._pairing_clean(envelope.get("sender_jumi"))
+        recipient = self._pairing_clean(envelope.get("recipient_jumi"))
+        project_id = self._pairing_clean(envelope.get("project_id"))
+        if not project_id:
+            return False, "bad_envelope", meta
+        finder = getattr(flow, "find_run", None)
+        run = finder(project_id, sender, recipient) if callable(finder) else None
+        body = envelope.get("body") or {}
+
+        def _call(name, *args, **kwargs):
+            method = getattr(flow, name, None)
+            if not callable(method):
+                return False, "receive_unsupported", ""
+            return method(*args, **kwargs)
+
+        if kind == "invite":
+            # First contact: no local run exists yet, so the run is
+            # created from the verified sender/recipient pair itself
+            # (sender is the flow owner by the maker-side guard).
+            if run is not None and sender != run.owner_jumi:
+                return False, "wrong_actor", meta
+            ok, reason, _val = _call(
+                "receive_invite", project_id, sender, recipient
+            )
+            if ok:
+                meta["flow_id"] = _val or ""
+            return bool(ok), reason, meta
+        if run is None:
+            return False, "no_local_flow", meta
+        meta["flow_id"] = run.flow_id
+        if kind == "check":
+            ok, reason, _val = _call("receive_check", run.flow_id, sender)
+        elif kind == "check_result":
+            ok, reason, _val = _call(
+                "receive_check_result", run.flow_id, sender,
+                body.get("present") is True,
+            )
+        elif kind == "approve":
+            ok, reason, _val = _call("receive_approve", run.flow_id, sender)
+        elif kind == "decline":
+            ok, reason, _val = _call("receive_decline", run.flow_id, sender)
+        elif kind == "create":
+            ok, reason, _val = _call("receive_create_space", run.flow_id, sender)
+        elif kind == "grant":
+            grantor = self._pairing_clean(body.get("grantor"))
+            grantee = self._pairing_clean(body.get("grantee"))
+            if grantor != sender:
+                return False, "foreign_grant", meta
+            actions = body.get("actions")
+            if not isinstance(actions, (list, tuple)):
+                return False, "grant_denied", meta
+            ok, reason, _val = _call(
+                "receive_grant", run.flow_id, grantor, grantee, actions,
+                remote_grant_id=self._pairing_clean(body.get("grant_id")),
+            )
+            if ok:
+                meta["grant_id"] = _val or ""
+        elif kind == "sync":
+            scope = body.get("scope")
+            if scope != "project":
+                return False, "bad_scope", meta
+            sync_text = body.get("text")
+            if not isinstance(sync_text, str):
+                return False, "bad_envelope", meta
+            ok, reason, _val = _call(
+                "receive_sync", run.flow_id, sender, sync_text,
+                remote_entry_id=body.get("entry_id"), scope=scope,
+            )
+            if ok:
+                meta["entry_id"] = int(_val) if isinstance(_val, int) else 0
+        elif kind == "revoke":
+            ok, reason, _val = _call("receive_revoke", run.flow_id, sender)
+        elif kind == "revoke_grant":
+            remote_gid = self._pairing_clean(body.get("grant_id"))
+            ok, reason, _val = _call(
+                "receive_revoke_grant", run.flow_id, remote_gid, sender
+            )
+            if ok:
+                meta["grant_id"] = remote_gid
+        elif kind == "forget":
+            ok, reason, _val = _call(
+                "receive_forget", run.flow_id, sender, body.get("entry_id")
+            )
+            if ok:
+                meta["entry_id"] = int(_val) if isinstance(_val, int) else 0
+        else:
+            return False, "unknown_kind", meta
+        return bool(ok), reason, meta
 
     def _defer(self, tool: str, args: dict[str, Any]) -> str:
         return self._approvals.mint(tool, args)

@@ -278,6 +278,74 @@ class NetworkPermissionLedger:
         )
         return grant_id
 
+    def import_grant(
+        self,
+        grantor: Any,
+        grantee: Any,
+        kind: Any,
+        resource_id: Any,
+        actions: Any = ("read",),
+        *,
+        ttl_seconds: Any = None,
+        now: float | None = None,
+    ) -> str:
+        """Slice 58: import one mirrored PROJECT grant from a peer.
+
+        The receiving side of a signed `grant` envelope. Fails closed
+        (returns "") unless the kind is PROJECT, grantor/grantee are
+        distinct non-empty ids, the actions are valid and any TTL is
+        positive - the caller (the flow) additionally checks both
+        ids are the flow's participants and that the pairing binding
+        verified. The mirror row gets a LOCAL grant id; the flow
+        records the remote->local mapping so a later `revoke_grant`
+        envelope revokes exactly this row. Audited content-free as
+        `grant_imported`. No other ledger semantics change: the
+        mirror is an ordinary grant from here on (revocable by its
+        grantor, checked by `can_collaborate` like any other).
+        """
+        from_owner = _clean_id(grantor)
+        to_jumi = _clean_id(grantee)
+        resource = _clean_id(resource_id)
+        parsed_kind = _coerce_kind(kind)
+        parsed_actions = _clean_actions(actions)
+        if not from_owner or not to_jumi or from_owner == to_jumi:
+            return ""
+        if parsed_kind is not ResourceKind.PROJECT or not resource or parsed_actions is None:
+            return ""
+        ttl: float | None = None
+        if ttl_seconds is not None:
+            ttl = _finite_positive(ttl_seconds)
+            if ttl is None:
+                return ""
+        stamp = self._stamp(now)
+        self._grant_seq += 1
+        grant_id = f"grant-{self._grant_seq}"
+        self._grants[grant_id] = NetworkGrant(
+            grant_id=grant_id,
+            grantor=from_owner,
+            grantee=to_jumi,
+            kind=parsed_kind,
+            resource_id=resource,
+            actions=parsed_actions,
+            created_at=stamp,
+            expires_at=(stamp + ttl) if ttl is not None else None,
+        )
+        self._record(
+            "grant_imported",
+            actor=from_owner,
+            grantee=to_jumi,
+            resource_kind=parsed_kind.value,
+            resource_id=resource,
+            grant_id=grant_id,
+            project_id=resource,
+            at=stamp,
+        )
+        return grant_id
+
+    def get_grant(self, grant_id: Any) -> NetworkGrant | None:
+        """One grant row by local id, or None (slice 58 mirror lookup)."""
+        return self._grants.get(_clean_id(grant_id))
+
     def revoke(self, grant_id: Any, by: Any, *, now: float | None = None) -> bool:
         """Revoke one grant. Only its grantor may revoke it."""
         gid = _clean_id(grant_id)

@@ -87,7 +87,9 @@ class JumiCoreBridge(private val context: Context) {
      * never synced entry text or other private data. Field names
      * match the Python lifecycle dict keys (`ok`/`reason`/`flow_id`/
      * `project_id`/`state`/`grant_present`, plus `entry_id` on sync / owner-forget
-     * and `grant_id` on grant / single-grant revoke). The lifecycle runs only when a
+     * and `grant_id` on grant / single-grant revoke; slice-58 pairing replies add
+     * `pairing_id`/`kind`/`envelope`, where `envelope` is the signed-envelope
+     * handoff payload (QR/file/copy) and null elsewhere). The lifecycle runs only when a
      * Kotlin host invokes a wrapper by name; transcript text never
      * reaches it.
      */
@@ -100,6 +102,9 @@ class JumiCoreBridge(private val context: Context) {
         val grantPresent: Boolean = false,
         val entryId: Int? = null,
         val grantId: String? = null,
+        val pairingId: String = "",
+        val kind: String = "",
+        val envelope: String? = null,
     )
 
     private var transport: VoiceTransport? = null

@@ -10248,3 +10248,93 @@ Chaquopy 16.1.0 infrastructure, 25 pip entries).
 Guarded by `test_beast_slice57.py`. Not a device claim: no
 Pixel install/screenshot/log exists; phone operation
 remains unproven.
+
+## Slice 58
+
+Slice 58 (on top of slice 57,
+see the slice-57 section above) EXECUTES the signed-envelope
+pairing/transport implementation recorded as the slice-57 plan:
+**SIGNED-ENVELOPE-PAIRING** over the one approved channel,
+manual QR/code handoff of signed envelopes (the same envelope
+as file/copied text for long entries). No sockets, no LAN
+discovery, no cloud relay, no manifest permission change, no
+new dependency, no new UI and no transcript entry point.
+Baseline exact-CI-list before this slice: 654 passed / 62 files
+at `54697d0d1b24a4c1e5bdea4c39d82106a69b03bd`; main `5b5c83bf4427126755d8756a6f1edcd2cde2b079` untouched.
+
+### 1. What was added
+
+- `pairing.py` (new, Jumi-owned, stdlib only): `PairingBook`
+  with `begin_invite`/`accept_invite`/`confirm_local`/
+  `mark_paired_by_confirm`/`decline_pairing`, envelope making
+  (`make_handshake`/`make_confirm`/`make_envelope`,
+  `envelope_to_text`/`parse_envelope`) and verification
+  (`verify_signed_signature`/`verify_envelope`/
+  `consume_envelope`). The pairing secret is derived from both
+  nonces + both jumi ids + pairing id (HMAC-SHA256;
+  verification with `hmac.compare_digest`); every envelope is
+  one canonical JSON object with per-sender sequence, epoch
+  expiry, replay and exact-next-sequence enforcement. Audits
+  carry a fingerprint prefix only and stay content-free.
+  `has_network_surface` is False.
+- Flow receive surfaces (`network_flow.py`): `receive_invite`,
+  `receive_check`, `receive_check_result`, `receive_approve`,
+  `receive_decline`, `receive_create_space`, `receive_grant`,
+  `receive_sync`, `receive_revoke`, `receive_revoke_grant`,
+  `receive_forget` re-run every shipped single-device gate on
+  the receiving books - importing an envelope never skips a
+  gate, and only PROJECT-scope entries traverse. Ledger
+  `import_grant` imports PROJECT-only mirror grants.
+  `has_transport_surface` stays False.
+- Snapshot v2: `SNAPSHOT_VERSION` is now 2 and the shared-book
+  snapshot carries the pairing book; snapshot v2 still reads
+  v1 (slice 52-57 shape) as an empty pairing book, malformed
+  sub-books fail closed as `bad_shared_books_snapshot`, and
+  the 3-tuple import/load APIs stay compatible. SQLite reopen
+  through `load_with_pairing` carries pairing + flow + entries.
+- Orchestrator surfaces (`create_pairing_invite`,
+  `accept_pairing_invite`, `confirm_pairing`,
+  `make_shared_envelope`, `import_shared_envelope`) fail
+  closed with `no_pairing_book` when no pairing book is
+  installed; bridge host functions (`create_pairing_invite`,
+  `accept_pairing_invite`, `confirm_pairing`,
+  `export_shared_envelope`, `import_shared_envelope`) return
+  content-free replies (shared base keys plus pairing_id/
+  kind/envelope only when set) and fail closed
+  `no_pairing_book`/`no_shared_books`. Both Kotlin hosts add
+  the five passthrough wrappers; `JumiCoreBridge` reply gains
+  pairingId/kind/envelope fields. Host-invoked only: the
+  frozen three-key transcript wire dict starts nothing, and
+  `handle()` contains no pairing verb calls.
+- Two-book simulation tests in `test_beast_slice58.py` play
+  two devices through handshake, invite/check/approve/create,
+  grants both ways, sync, revoke, revoke_grant and forget,
+  plus replay/tamper/expiry/wrong-peer rejection. Slice-57's
+  pairing.py-absence assertion was flipped honestly: the file
+  now gets the same no-network token guard; guarding code
+  itself is unchanged and no shipped guard was weakened.
+
+### 2. Carried truths (unchanged)
+
+- Sensitive permissions (`contacts.read`, `photos.read`,
+  `location.precise`, `private_files.read/write`) are denied
+  by default with no tool mapping or policy pathway; no
+  manifest permission was added.
+- Tier names are labels, not weights; the real Jumi^2 slot
+  `filesDir/models/jumi-1.gguf` stays `loaded=False`, no
+  training, no weights download. EN ASR stays excluded
+  (~339MB acceptance still needed).
+- Android/device runtime still NOT PROVEN: slice-44 STL/ABI
+  caveat unchanged (1533 strong incl. 1103 STL/ABI, 1102 weak,
+  zero API collisions). Snapshot timestamps remain monotonic
+  clocks, not wall-clock promises across reboots.
+- Rankings/KEEP-PINs unchanged: llama.cpp `261cd49cda06bcecb74380acc9c6565a22fd0a79` KEEP-PIN;
+  LiteRT-LM `61c2248d536c4f7519490df43dae367baf0c38ef` KEEP-PIN; ORT GenAI `13c2f68d48ef6df293a54e16dee0622545dbfdd5` KEEP-PIN;
+  MediaPipe/sherpa-as-runner NO-GO. smolagents 1.23.0 remains
+  the only reused Python library (sherpa-onnx 2.0.4 ASR/KWS
+  runtime; Chaquopy 16.1.0 infrastructure). `THIRD_PARTY_NOTICES.md`
+  byte-identical.
+- Guarded by `test_beast_slice58.py`. Not a device claim: no
+  Pixel install/screenshot/log exists; phone operation
+  remains unproven, and no Pixel step is proposed or
+  requested here.

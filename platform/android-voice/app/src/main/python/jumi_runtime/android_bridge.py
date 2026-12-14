@@ -53,6 +53,16 @@ SESSION POLICY (slice 2, revised explicitly):
     entry must be that flow's registered peer sync entry, and
     owner/personal/shared/temporary or other-project entries are
     untouched. Grants and flow state are unchanged.
+  - slice 58: host-invoked pairing/transport functions
+    (`create_pairing_invite`, `accept_pairing_invite`,
+    `confirm_pairing`, `export_shared_envelope`,
+    `import_shared_envelope`) hand signed envelopes to the host for
+    manual QR/file/copy handoff over the installed books plus an
+    optional host-supplied pairing book. The envelope text is the
+    one payload a pairing reply carries; every other field stays
+    content-free, the frozen three-key wire dict is unchanged, and
+    nothing here is reachable from transcript/handle() text. With
+    no pairing book installed they fail closed (`no_pairing_book`).
   - with no `configure_storage` call the bridge behaves exactly as before:
     RAM-only memory, nothing written to disk. It never enables disk
     writes on its own, and invents no persistence path.
@@ -72,6 +82,7 @@ from .memory import ScopedMemoryStore, SqliteLongTermMemory
 from .network import NetworkPermissionLedger
 from .network_flow import FlowState, SharedProjectFlow
 from .orchestrator import Orchestrator, Turn
+from .pairing import PairingBook
 from .security import Status
 from .shadow_mode import ShadowMode
 from .shared_books import SqliteSharedBookStore, make_shared_books
@@ -107,6 +118,11 @@ _OWNER: str = "local"
 _SCOPED_MEMORY: Any | None = None
 _NETWORK_LEDGER: Any | None = None
 _SHARED_FLOW: Any | None = None
+# Slice 58: host-supplied pairing book (signed-envelope
+# identity/sequence/replay). None until supplied via
+# configure_storage/configure_shared_books or restored from
+# a v2 snapshot - pairing functions then fail closed.
+_PAIRING_BOOK: Any | None = None
 _SHARED_BOOKS_DB: Any | None = None
 
 # The last Turn, kept for observability and tests. Deliberately NOT part of the
@@ -171,10 +187,12 @@ def get_model() -> Any | None:
 def _drop_shared_books() -> None:
     """Drop shared-book globals and close the snapshot store, if any."""
     global _SCOPED_MEMORY, _NETWORK_LEDGER, _SHARED_FLOW, _SHARED_BOOKS_DB
+    global _PAIRING_BOOK
     db = _SHARED_BOOKS_DB
     _SCOPED_MEMORY = None
     _NETWORK_LEDGER = None
     _SHARED_FLOW = None
+    _PAIRING_BOOK = None
     _SHARED_BOOKS_DB = None
     if db is not None:
         try:
@@ -197,7 +215,9 @@ def persist_shared_books() -> bool:
         return False
     try:
         return bool(
-            _SHARED_BOOKS_DB.save(_SCOPED_MEMORY, _NETWORK_LEDGER, _SHARED_FLOW)
+            _SHARED_BOOKS_DB.save(
+                _SCOPED_MEMORY, _NETWORK_LEDGER, _SHARED_FLOW, _PAIRING_BOOK
+            )
         )
     except Exception:  # noqa: BLE001 - persistence fault never fails a turn
         return False
@@ -207,6 +227,7 @@ def configure_shared_books(
     scoped_memory: Any = None,
     network_ledger: Any = None,
     shared_project_flow: Any = None,
+    pairing_book: Any = None,
     *,
     sqlite_path: Any = None,
     clock: Any = None,
@@ -230,6 +251,7 @@ def configure_shared_books(
     all this returns False and the bridge stays per-invocation RAM.
     """
     global _SCOPED_MEMORY, _NETWORK_LEDGER, _SHARED_FLOW, _SHARED_BOOKS_DB
+    global _PAIRING_BOOK
     db: Any = None
     try:
         if sqlite_path is not None:
@@ -237,20 +259,30 @@ def configure_shared_books(
                 scoped_memory is not None
                 or network_ledger is not None
                 or shared_project_flow is not None
+                or pairing_book is not None
             ):
                 return False
             db = SqliteSharedBookStore(str(sqlite_path), clock=clock)
-            loaded = db.load()
+            loader = getattr(db, "load_with_pairing", None)
+            loaded = loader() if callable(loader) else db.load()
             if loaded is None:
                 candidate = make_shared_books(clock=clock)
-                db.save(candidate[0], candidate[1], candidate[2])
+                candidate_pairing = PairingBook(clock=clock)
+                db.save(
+                    candidate[0], candidate[1], candidate[2], candidate_pairing
+                )
+            elif len(loaded) == 4:
+                candidate = loaded[:3]
+                candidate_pairing = loaded[3]
             else:
                 candidate = loaded
+                candidate_pairing = PairingBook(clock=clock)
         else:
             if (
                 scoped_memory is None
                 and network_ledger is None
                 and shared_project_flow is None
+                and pairing_book is None
             ):
                 return False
             if shared_project_flow is not None:
@@ -273,6 +305,7 @@ def configure_shared_books(
                     network_ledger, scoped_memory, clock=clock
                 )
             candidate = (scoped_memory, network_ledger, shared_project_flow)
+            candidate_pairing = pairing_book
     except Exception:  # noqa: BLE001 - bad books must never break startup
         if db is not None:
             try:
@@ -284,6 +317,7 @@ def configure_shared_books(
     persist_shared_books()
     _drop_shared_books()
     _SCOPED_MEMORY, _NETWORK_LEDGER, _SHARED_FLOW = candidate
+    _PAIRING_BOOK = candidate_pairing
     _SHARED_BOOKS_DB = db
     return True
 
@@ -298,6 +332,7 @@ def configure_storage(
     shared_scoped_memory: Any = None,
     shared_network_ledger: Any = None,
     shared_project_flow: Any = None,
+    shared_pairing_book: Any = None,
 ) -> bool:
     """Install durable backends. Called once at startup by the host.
 
@@ -328,11 +363,13 @@ def configure_storage(
         or shared_scoped_memory is not None
         or shared_network_ledger is not None
         or shared_project_flow is not None
+        or shared_pairing_book is not None
     ):
         if not configure_shared_books(
             scoped_memory=shared_scoped_memory,
             network_ledger=shared_network_ledger,
             shared_project_flow=shared_project_flow,
+            pairing_book=shared_pairing_book,
             sqlite_path=shared_books_path,
         ):
             close_storage()
@@ -593,6 +630,7 @@ def _shared_lifecycle_orchestrator() -> Orchestrator | None:
         scoped_memory=_SCOPED_MEMORY,
         network_ledger=_NETWORK_LEDGER,
         shared_project_flow=_SHARED_FLOW,
+        pairing_book=_PAIRING_BOOK,
     )
 
 
@@ -1127,6 +1165,192 @@ def shared_project_status(flow_id: Any = None) -> dict[str, Any]:
         return _shared_result(False, "failed", orch)
 
 
+def _pairing_result(
+    ok: bool,
+    reason: str,
+    orch: Orchestrator | None = None,
+    flow_id: str = "",
+    *,
+    pairing_id: Any = "",
+    kind: Any = "",
+    envelope: Any = None,
+    entry_id: Any = None,
+    grant_id: Any = None,
+    consumed: Any = None,
+) -> dict[str, Any]:
+    """One content-free pairing/transport result (slice 58).
+
+    Same base keys as `_shared_result`, plus the pairing ids/kind
+    and - only when an envelope was made or handed in - the
+    envelope text itself, which is the host's handoff payload, not
+    a leak: QR/file/copy is how it travels. No entry text, grant
+    payload or secret ever rides this dict.
+    """
+    result = _shared_result(
+        ok, reason, orch, flow_id, entry_id=entry_id, grant_id=grant_id
+    )
+    result["pairing_id"] = pairing_id or ""
+    result["kind"] = kind or ""
+    result["envelope"] = envelope
+    if consumed is not None:
+        result["consumed"] = bool(consumed)
+    return result
+
+
+def create_pairing_invite(
+    peer_jumi: Any = None, ttl_seconds: Any = None,
+    pairing_id: Any = None, nonce: Any = None,
+) -> dict[str, Any]:
+    """Host-invoked pairing invite (slice 58). Manual handoff only.
+
+    The returned `envelope` is the unsigned pair_invite text the
+    host shows (QR/file/copy). The pending record + nonce are
+    flushed to the host snapshot before returning, so a reopened
+    book can still complete the handshake. Fail-closed with no
+    books / no pairing book. Never reached from transcript text.
+    """
+    orch = _shared_lifecycle_orchestrator()
+    if orch is None:
+        return _pairing_result(False, "no_shared_books")
+    try:
+        text, reason, pid = orch.create_pairing_invite(
+            peer_jumi,
+            600 if ttl_seconds is None else ttl_seconds,
+            pairing_id=pairing_id, nonce=nonce,
+        )
+        if text is None:
+            return _pairing_result(False, reason, orch, pairing_id=pid)
+        persist_shared_books()
+        return _pairing_result(
+            True, "ok", orch, pairing_id=pid, kind="pair_invite",
+            envelope=text,
+        )
+    except Exception:  # noqa: BLE001 - boundary never raises into Kotlin
+        return _pairing_result(False, "failed", orch)
+
+
+def accept_pairing_invite(
+    envelope_text: Any = None, nonce: Any = None
+) -> dict[str, Any]:
+    """Host-invoked pairing accept: hand in a pair_invite envelope.
+
+    Derives this side's pairing secret and returns the unsigned
+    pair_accept envelope for handoff back. Wrong-recipient,
+    expired or malformed invites fail closed before any record is
+    kept. The derived secret is flushed with the snapshot and
+    never returned or audited in clear.
+    """
+    orch = _shared_lifecycle_orchestrator()
+    if orch is None:
+        return _pairing_result(False, "no_shared_books")
+    try:
+        text, reason, pid = orch.accept_pairing_invite(
+            envelope_text, nonce=nonce
+        )
+        if text is None:
+            return _pairing_result(False, reason, orch, pairing_id=pid)
+        persist_shared_books()
+        return _pairing_result(
+            True, "ok", orch, pairing_id=pid, kind="pair_accept",
+            envelope=text,
+        )
+    except Exception:  # noqa: BLE001
+        return _pairing_result(False, "failed", orch)
+
+
+def confirm_pairing(envelope_text: Any = None) -> dict[str, Any]:
+    """Host-invoked pairing confirm: hand in a pair_accept envelope.
+
+    Marks this side paired and returns the signed pair_confirm
+    envelope for handoff to the responder, whose import completes
+    their side. Fail-closed on wrong-kind/wrong-recipient/expired
+    input or an unknown pairing.
+    """
+    orch = _shared_lifecycle_orchestrator()
+    if orch is None:
+        return _pairing_result(False, "no_shared_books")
+    try:
+        text, reason, pid = orch.confirm_pairing(envelope_text)
+        if text is None:
+            return _pairing_result(False, reason, orch, pairing_id=pid)
+        persist_shared_books()
+        return _pairing_result(
+            True, "ok", orch, pairing_id=pid, kind="pair_confirm",
+            envelope=text,
+        )
+    except Exception:  # noqa: BLE001
+        return _pairing_result(False, "failed", orch)
+
+
+def export_shared_envelope(
+    kind: Any = None, flow_id: Any = None, text: Any = None,
+    entry_id: Any = None, grant_id: Any = None, ttl_seconds: Any = None,
+) -> dict[str, Any]:
+    """Host-invoked maker: sign one application envelope for handoff.
+
+    Local gates run before signing (see
+    `Orchestrator.make_shared_envelope`); a successful make consumes
+    a per-sender sequence number, so the books are flushed before
+    returning. The returned `envelope` is the handoff payload.
+    """
+    orch = _shared_lifecycle_orchestrator()
+    if orch is None:
+        return _pairing_result(False, "no_shared_books")
+    eid = (
+        entry_id
+        if isinstance(entry_id, int) and not isinstance(entry_id, bool)
+        else None
+    )
+    try:
+        envelope_text, reason, meta = orch.make_shared_envelope(
+            kind, flow_id, text=text, entry_id=eid, grant_id=grant_id,
+            ttl_seconds=600 if ttl_seconds is None else ttl_seconds,
+        )
+        base = dict(meta or {})
+        if envelope_text is None:
+            return _pairing_result(
+                False, reason, orch, base.get("flow_id", ""),
+                pairing_id=base.get("pairing_id", ""),
+                kind=base.get("kind", ""),
+                entry_id=base.get("entry_id"), grant_id=base.get("grant_id"),
+            )
+        persist_shared_books()
+        return _pairing_result(
+            True, "ok", orch, base.get("flow_id", ""),
+            pairing_id=base.get("pairing_id", ""), kind=base.get("kind", ""),
+            envelope=envelope_text,
+            entry_id=base.get("entry_id"), grant_id=base.get("grant_id"),
+        )
+    except Exception:  # noqa: BLE001
+        return _pairing_result(False, "failed", orch)
+
+
+def import_shared_envelope(envelope_text: Any = None) -> dict[str, Any]:
+    """Host-invoked receiver: verify one handed-in envelope and route it.
+
+    Transport verification runs first; a verified envelope is
+    consumed even when the project gate denies it, and the books
+    are flushed whenever anything was consumed or applied, so
+    sequence/replay state survives a reopen. Returns ids/state
+    only - never the imported text.
+    """
+    orch = _shared_lifecycle_orchestrator()
+    if orch is None:
+        return _pairing_result(False, "no_shared_books")
+    try:
+        ok, reason, meta = orch.import_shared_envelope(envelope_text)
+        base = dict(meta or {})
+        if ok or base.get("consumed"):
+            persist_shared_books()
+        return _pairing_result(
+            bool(ok), reason, orch, base.get("flow_id", ""),
+            pairing_id=base.get("pairing_id", ""), kind=base.get("kind", ""),
+            entry_id=base.get("entry_id"), grant_id=base.get("grant_id"),
+            consumed=base.get("consumed", False),
+        )
+    except Exception:  # noqa: BLE001
+        return _pairing_result(False, "failed", orch)
+
 def handle(command: Any, locked: Any = False) -> dict[str, Any]:
     """Fresh invocation. No history carry-over, by design."""
     global _CURRENT, _LAST
@@ -1152,6 +1376,7 @@ def handle(command: Any, locked: Any = False) -> dict[str, Any]:
             scoped_memory=_SCOPED_MEMORY,
             network_ledger=_NETWORK_LEDGER,
             shared_project_flow=_SHARED_FLOW,
+            pairing_book=_PAIRING_BOOK,
         )
         turn = _CURRENT.handle(command, bool(locked))
         _LAST = turn

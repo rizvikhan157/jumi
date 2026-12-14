@@ -130,11 +130,9 @@ def test_no_transport_code_or_permissions_slice57():
         "android_bridge.py", "orchestrator.py", "shared_books.py",
         "memory.py", "network.py", "network_flow.py", "pairing.py",
     ):
-        p = _runtime() / name
-        if name == "pairing.py":
-            assert not p.exists(), "slice 57 is design only"
-            continue
-        text = p.read_text()
+        # pairing.py landed in slice 58; it now gets the same
+        # no-network token guard instead of the slice-57 absence assert.
+        text = (_runtime() / name).read_text()
         for token in ("import socket", "urllib", "http.client",
                       "websocket", "import ssl"):
             assert token not in text, (name, token)
@@ -275,8 +273,8 @@ def test_inventory_slice57_record_and_header():
     assert "contacts.read" in rec and "private_files" in rec
     assert "loaded=False" in rec and "339MB" in rec
     assert "test_beast_slice57.py" in rec
-    assert "at commit `b8e0562` (slice 56), updated" in inv
-    assert "in slice 57 on 2026-12-14" in inv
+    assert "at commit `54697d0` (slice 57), updated" in inv
+    assert "in slice 58 on 2026-12-14" in inv
     assert "slice 57 added pairing/transport MVP design" in _norm(inv)
     assert "at commit `8300d46` (slice 55), updated" not in inv
 

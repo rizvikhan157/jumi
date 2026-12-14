@@ -120,6 +120,13 @@ class SharedProjectFlow:
         self._audit_cap = max(1, int(audit_cap))
         self._runs: dict[str, SharedProjectFlowRun] = {}
         self._entry_owners: dict[str, dict[int, str]] = {}
+        # Slice 58 transport mirrors (additive, exported with the flow
+        # state): remote grant id -> local mirror grant id, and
+        # (flow_id, remote entry id) -> local mirror entry id. The
+        # remote ids are the SENDER-side ids carried in envelopes;
+        # local ids stay this book's own grant-<seq>/entry counters.
+        self._mirror_grants: dict[str, str] = {}
+        self._mirror_entries: dict[tuple[str, int], int] = {}
         self._audit: list[dict[str, Any]] = []
         self._seq = 0
         self._audit_seq = 0
@@ -432,6 +439,287 @@ class SharedProjectFlow:
         self._record("peer_entry_forgotten", updated, run.owner_jumi, stamp)
         return True
 
+
+    # -- slice 58: receiver side of signed-envelope transport -------------
+    # Each method re-runs the shipped state/participant/gate checks on
+    # THIS book set. Importing an envelope never skips a gate: sync
+    # still needs can_collaborate(write) here, grants still import
+    # PROJECT-only through the ledger, forget still re-checks the
+    # stored entry's author/scope/project. Returns are
+    # (ok, reason, local_value) tuples; reasons are content-free.
+
+    def find_run(self, project_id, jumi_a, jumi_b, *, now=None):
+        # Local-run resolution for a received envelope: the sender's
+        # flow_id is only a hint, so the run is found by (project,
+        # the {owner, peer} participant pair) on this side.
+        pid = _clean_id(project_id)
+        a = _clean_id(jumi_a)
+        b = _clean_id(jumi_b)
+        if not pid or not a or not b or a == b:
+            return None
+        stamp = self._stamp(now)
+        for flow_id in list(self._runs.keys()):
+            run = self._live(flow_id, stamp)
+            if (
+                run is not None
+                and run.project_id == pid
+                and {run.owner_jumi, run.peer_jumi} == {a, b}
+            ):
+                return run
+        return None
+
+    def receive_invite(self, project_id, owner_jumi, peer_jumi, *, now=None):
+        stamp = self._stamp(now)
+        pid = _clean_id(project_id)
+        owner = _clean_id(owner_jumi)
+        peer = _clean_id(peer_jumi)
+        existing = self.find_run(pid, owner, peer, now=stamp)
+        if existing is not None:
+            return True, "ok", existing.flow_id
+        flow_id = self.start(pid, owner, peer, now=stamp)
+        if not flow_id:
+            return False, "invite_denied", ""
+        run = self._live(flow_id, stamp)
+        if run is not None:
+            self._record("invite_received", run, owner, stamp)
+        return True, "ok", flow_id
+
+    def receive_check(self, flow_id, by, *, now=None):
+        stamp = self._stamp(now)
+        run = self._live(flow_id, stamp)
+        actor = _clean_id(by)
+        if run is None:
+            return False, "no_local_flow", ""
+        if actor not in (run.owner_jumi, run.peer_jumi):
+            return False, "wrong_actor", run.flow_id
+        if run.state in _TERMINAL:
+            return False, "state_denied", run.flow_id
+        if run.state is FlowState.INVITED:
+            self.check_permission(run.flow_id, now=stamp)
+            run = self._live(run.flow_id, stamp) or run
+        self._record("check_received", run, actor, stamp)
+        return True, "ok", run.flow_id
+
+    def receive_check_result(self, flow_id, by, present, *, now=None):
+        stamp = self._stamp(now)
+        run = self._live(flow_id, stamp)
+        actor = _clean_id(by)
+        if run is None:
+            return False, "no_local_flow", ""
+        if actor not in (run.owner_jumi, run.peer_jumi):
+            return False, "wrong_actor", run.flow_id
+        self._record("check_result_received", run, actor, stamp)
+        return True, "ok", run.flow_id
+
+    def receive_approve(self, flow_id, by, *, now=None):
+        stamp = self._stamp(now)
+        run = self._live(flow_id, stamp)
+        if run is None:
+            return False, "no_local_flow", ""
+        if _clean_id(by) != run.peer_jumi:
+            return False, "wrong_actor", run.flow_id
+        if run.state in (
+            FlowState.APPROVED,
+            FlowState.SHARED_SPACE_CREATED,
+            FlowState.SYNCED,
+        ):
+            return True, "ok", run.flow_id
+        if run.state is not FlowState.PERMISSION_CHECKED:
+            return False, "state_denied", run.flow_id
+        if not self.approve(run.flow_id, run.peer_jumi, now=stamp):
+            return False, "state_denied", run.flow_id
+        run = self._live(run.flow_id, stamp) or run
+        self._record("approve_received", run, run.peer_jumi, stamp)
+        return True, "ok", run.flow_id
+
+    def receive_decline(self, flow_id, by, *, now=None):
+        stamp = self._stamp(now)
+        run = self._live(flow_id, stamp)
+        if run is None:
+            return False, "no_local_flow", ""
+        if _clean_id(by) != run.peer_jumi:
+            return False, "wrong_actor", run.flow_id
+        if run.state is FlowState.DECLINED:
+            return True, "ok", run.flow_id
+        if run.state not in (FlowState.INVITED, FlowState.PERMISSION_CHECKED):
+            return False, "state_denied", run.flow_id
+        if not self.decline(run.flow_id, run.peer_jumi, now=stamp):
+            return False, "state_denied", run.flow_id
+        run = self._live(run.flow_id, stamp) or run
+        self._record("decline_received", run, run.peer_jumi, stamp)
+        return True, "ok", run.flow_id
+
+    def receive_create_space(self, flow_id, by, *, now=None):
+        stamp = self._stamp(now)
+        run = self._live(flow_id, stamp)
+        if run is None:
+            return False, "no_local_flow", ""
+        if _clean_id(by) != run.owner_jumi:
+            return False, "wrong_actor", run.flow_id
+        if run.state in (FlowState.SHARED_SPACE_CREATED, FlowState.SYNCED):
+            return True, "ok", run.flow_id
+        if run.state is not FlowState.APPROVED:
+            return False, "state_denied", run.flow_id
+        if not self.create_shared_space(run.flow_id, run.owner_jumi, now=stamp):
+            return False, "state_denied", run.flow_id
+        run = self._live(run.flow_id, stamp) or run
+        self._record("create_received", run, run.owner_jumi, stamp)
+        return True, "ok", run.flow_id
+
+    def receive_grant(
+        self, flow_id, grantor, grantee, actions, *,
+        remote_grant_id="", now=None,
+    ):
+        stamp = self._stamp(now)
+        run = self._live(flow_id, stamp)
+        if run is None:
+            return False, "no_local_flow", ""
+        from_jumi = _clean_id(grantor)
+        to_jumi = _clean_id(grantee)
+        if {from_jumi, to_jumi} != {run.owner_jumi, run.peer_jumi} or from_jumi == to_jumi:
+            return False, "foreign_grant", run.flow_id
+        if run.state not in (
+            FlowState.APPROVED,
+            FlowState.SHARED_SPACE_CREATED,
+            FlowState.SYNCED,
+        ):
+            return False, "grant_denied", run.flow_id
+        local_id = self._ledger.import_grant(
+            from_jumi, to_jumi, ResourceKind.PROJECT, run.project_id,
+            actions, now=stamp,
+        )
+        if not local_id:
+            return False, "grant_denied", run.flow_id
+        remote = _clean_id(remote_grant_id)
+        if remote:
+            self._mirror_grants[remote] = local_id
+        run = self._live(run.flow_id, stamp) or run
+        self._record("grant_received", run, from_jumi, stamp)
+        return True, "ok", local_id
+
+    def receive_sync(self, flow_id, by, text, *, remote_entry_id=None, scope=None, now=None):
+        # Only PROJECT-scope bodies ever traverse (slice-57 invariant
+        # 5): anything else is refused here even before the shipped
+        # sync gate runs. The gate itself (state + can_collaborate
+        # write on THIS book) still decides.
+        stamp = self._stamp(now)
+        parsed = scope if isinstance(scope, MemoryScope) else None
+        if parsed is None and isinstance(scope, str):
+            try:
+                parsed = MemoryScope(scope.strip().lower())
+            except ValueError:
+                parsed = None
+        if parsed is not None and parsed is not MemoryScope.PROJECT:
+            return False, "bad_scope", -1
+        if parsed is None and scope is not None:
+            return False, "bad_scope", -1
+        run = self._live(flow_id, stamp)
+        if run is None:
+            return False, "no_local_flow", -1
+        entry_id = self.sync(run.flow_id, by, text, now=stamp)
+        if entry_id == -1:
+            return False, "sync_denied", -1
+        if isinstance(remote_entry_id, int) and not isinstance(remote_entry_id, bool) and remote_entry_id > 0:
+            self._mirror_entries[(run.flow_id, remote_entry_id)] = entry_id
+        run = self._live(run.flow_id, stamp) or run
+        self._record("sync_received", run, _clean_id(by), stamp)
+        return True, "ok", entry_id
+
+    def receive_revoke(self, flow_id, by, *, now=None):
+        stamp = self._stamp(now)
+        run = self._live(flow_id, stamp)
+        if run is None:
+            return False, "no_local_flow", ""
+        if _clean_id(by) != run.owner_jumi:
+            return False, "wrong_actor", run.flow_id
+        if run.state is FlowState.REVOKED:
+            return True, "ok", run.flow_id
+        if run.state in _TERMINAL:
+            return False, "state_denied", run.flow_id
+        if not self.revoke(run.flow_id, run.owner_jumi, now=stamp):
+            return False, "state_denied", run.flow_id
+        run = self._live(run.flow_id, stamp) or run
+        self._record("revoke_received", run, run.owner_jumi, stamp)
+        return True, "ok", run.flow_id
+
+    def receive_revoke_grant(self, flow_id, remote_grant_id, by, *, now=None):
+        stamp = self._stamp(now)
+        run = self._live(flow_id, stamp)
+        if run is None:
+            return False, "no_local_flow", ""
+        remote = _clean_id(remote_grant_id)
+        local_id = self._mirror_grants.get(remote, "")
+        if not remote or not local_id:
+            return False, "unknown_grant", run.flow_id
+        grant = None
+        getter = getattr(self._ledger, "get_grant", None)
+        if callable(getter):
+            grant = getter(local_id)
+        if grant is None:
+            return False, "unknown_grant", run.flow_id
+        if grant.grantor != _clean_id(by):
+            return False, "revoke_denied", run.flow_id
+        if grant.revoked:
+            return True, "ok", run.flow_id
+        if not self._ledger.revoke(local_id, _clean_id(by), now=stamp):
+            return False, "revoke_denied", run.flow_id
+        run = self._live(run.flow_id, stamp) or run
+        self._record("revoke_grant_received", run, _clean_id(by), stamp)
+        return True, "ok", run.flow_id
+
+    def receive_forget(self, flow_id, by, remote_entry_id, *, now=None):
+        # Mirror of slice-56 forget over transport: the author may
+        # forget their own mirrored entry anywhere, and the flow
+        # owner may forget a peer-authored mirrored entry - but the
+        # stored entry is always re-checked (author/scope/project,
+        # registered sync entry, never the space entry) and deleted
+        # through the store's owner-only forget primitive.
+        stamp = self._stamp(now)
+        run = self._live(flow_id, stamp)
+        if run is None:
+            return False, "no_local_flow", -1
+        actor = _clean_id(by)
+        if not actor:
+            return False, "wrong_actor", -1
+        if isinstance(remote_entry_id, bool) or not isinstance(remote_entry_id, int) or remote_entry_id <= 0:
+            return False, "entry_id_required", -1
+        local_id = self._mirror_entries.get((run.flow_id, remote_entry_id), remote_entry_id)
+        lookup = getattr(self._memory, "entry_by_id", None)
+        entry = lookup(local_id, now=stamp) if callable(lookup) else None
+        if entry is None:
+            return False, "unknown_entry", -1
+        author = getattr(entry, "owner", "")
+        allowed = author == actor or (actor == run.owner_jumi and author == run.peer_jumi)
+        owners = self._entry_owners.get(run.flow_id, {})
+        if (
+            not allowed
+            or getattr(entry, "scope", None) is not MemoryScope.PROJECT
+            or getattr(entry, "project_id", "") != run.project_id
+            or local_id == run.space_entry_id
+            or owners.get(local_id) != author
+        ):
+            return False, "foreign_entry", -1
+        if not self._memory.forget(author, local_id, now=stamp):
+            return False, "forget_denied", -1
+        remaining_owners = dict(self._entry_owners.get(run.flow_id, {}))
+        remaining_owners.pop(local_id, None)
+        self._entry_owners[run.flow_id] = remaining_owners
+        for key in [k for k, v in self._mirror_entries.items() if v == local_id and k[0] == run.flow_id]:
+            del self._mirror_entries[key]
+        updated = replace(
+            run,
+            entry_ids=tuple(e for e in run.entry_ids if e != local_id),
+            updated_at=stamp,
+        )
+        self._save(updated)
+        kind = (
+            "peer_entry_forgotten"
+            if actor == run.owner_jumi and author == run.peer_jumi
+            else "entry_forgotten"
+        )
+        self._record(kind, updated, actor, stamp)
+        return True, "ok", local_id
+
     def get_run(self, flow_id, *, now=None):
         """Current snapshot after lazy expiry, or None for unknown ids."""
         stamp = self._stamp(now)
@@ -478,6 +766,11 @@ class SharedProjectFlow:
             "entry_owners": {
                 fid: {str(eid): owner for eid, owner in owners.items()}
                 for fid, owners in self._entry_owners.items()
+            },
+            "mirror_grants": dict(self._mirror_grants),
+            "mirror_entries": {
+                f"{fid}:{eid}": local
+                for (fid, eid), local in self._mirror_entries.items()
             },
             "audit": [dict(event) for event in self._audit],
         }
@@ -546,9 +839,31 @@ class SharedProjectFlow:
             if not isinstance(event, dict):
                 raise ValueError("bad_flow_state")
             audit.append(dict(event))
+        mirror_grants: dict[str, str] = {}
+        raw_mirror_grants = state.get("mirror_grants", {})
+        if not isinstance(raw_mirror_grants, dict):
+            raise ValueError("bad_flow_state")
+        for remote, local in raw_mirror_grants.items():
+            if not isinstance(remote, str) or not isinstance(local, str):
+                raise ValueError("bad_flow_state")
+            mirror_grants[remote] = local
+        mirror_entries: dict[tuple[str, int], int] = {}
+        raw_mirror_entries = state.get("mirror_entries", {})
+        if not isinstance(raw_mirror_entries, dict):
+            raise ValueError("bad_flow_state")
+        for key, local in raw_mirror_entries.items():
+            if not isinstance(key, str) or ":" not in key:
+                raise ValueError("bad_flow_state")
+            fid, _, eid_text = key.rpartition(":")
+            try:
+                mirror_entries[(fid, int(eid_text))] = int(local)
+            except (TypeError, ValueError) as exc:
+                raise ValueError("bad_flow_state") from exc
         flow = cls(ledger, memory_store, clock=clock, audit_cap=audit_cap)
         flow._runs = runs
         flow._entry_owners = entry_owners
+        flow._mirror_grants = mirror_grants
+        flow._mirror_entries = mirror_entries
         flow._seq = seq
         flow._audit_seq = audit_seq
         flow._audit = audit
