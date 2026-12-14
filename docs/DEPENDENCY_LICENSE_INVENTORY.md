@@ -1,8 +1,8 @@
 # Jumi — Dependency & License Inventory
 
 **Scope:** `platform/android-voice/app/src/main/python/jumi_runtime/` on
-branch `feat/jumi-beast-architecture` at commit `3b9aa69` (slice 36), updated
-in slice 37 on 2026-12-14. License identifiers were verified at `f4440a0`
+branch `feat/jumi-beast-architecture` at commit `ceabd6d` (slice 37), updated
+in slice 38 on 2026-12-14. License identifiers were verified at `f4440a0`
 (slice 4); slice 5 added the in-app notices screen on top of `50691f6`;
 slice 6 pinned all 22 pip versions on top of `bda9e05`; slice 7 bundled
 the full license texts of the 22 pinned pip packages on top of `043d0c3`;
@@ -87,7 +87,16 @@ section 4 and `docs/OPEN_SOURCE_REUSE_AUDIT.md`); slice 35 executed the
 sherpa-onnx upgrade to v2.0.4 (pin moved with recomputed SHA-256,
 sherpa AAR already-shipped runtime version-upgraded, not newly
 integrated) on top of `e94adef` (see the slice-35 record in section 4
-and `docs/OPEN_SOURCE_REUSE_AUDIT.md`).
+and `docs/OPEN_SOURCE_REUSE_AUDIT.md`); slice 36 added the English ASR
+licensed-conversion re-check vs shipped sherpa 2.0.4 (audit only, no
+download/conversion) on top of `fc688ac` (see the slice-36 record in
+section 4 and `docs/OPEN_SOURCE_REUSE_AUDIT.md`); slice 37 added the
+merged lite-APK binary/manifest inspection (audit only) on top of
+`3b9aa69` (see the slice-37 record in section 4 and
+`docs/OPEN_SOURCE_REUSE_AUDIT.md`); slice 38 added the
+pip-dependency-supply + 16KB-shim fix-feasibility audit (audit only,
+no Gradle/runtime change) on top of `ceabd6d` (see the slice-38 record
+in section 4 and `docs/OPEN_SOURCE_REUSE_AUDIT.md`).
 Companion file: root `THIRD_PARTY_NOTICES.md` (created in slice 4).
 
 ---
@@ -2324,6 +2333,73 @@ minimally bumped (`fc688ac` slice 35 -> `3b9aa69` slice 36) for
 this header move, guards preserved. Not a device claim. Guarded
 by `test_beast_slice37.py`.
 
+**Slice 38 record (2026-12-14):** audit only, on top of `ceabd6d` (`ceabd6dd852f3162eb8ceb5917502311a906ef50`) —
+pip-dependency-supply + 16KB-shim fix-feasibility. Chaquopy evidence
+at exact pin `8f02c3d6e1a68c8b960e31908e6a5e65e971180d` (tag 16.0.0,
+tree 3429 entries truncated false; small pin files via API/raw to
+own temp, deleted after inspection, no clone): `android-env.sh`
+exports `LDFLAGS` with `-Wl,-z,max-page-size=16384` but `CC` is a
+plain NDK clang driver that does not read `LDFLAGS`;
+`target/package-target.sh` generates the three `_chaquopy` shims
+with a link command that does not pass `$LDFLAGS` and does not
+pass `-Wl,-z,max-page-size=16384` explicitly — consistent with
+slice-37 align 0x1000 (mechanism evidenced, exact reason strongly
+evidenced inference); `AndroidPlatform.loadNativeLibs()` pre-loads
+both `chaquopy`/`python` suffixes via `System.loadLibrary`, so
+excluding the shims is rejected; `importer.py` supplies pip
+companion libs via `chaquopy/lib/<soname>` extraction
+(`extract_lib`/`load_needed`); `build-wheel.py` treats host
+companions as build-time only and records them as `Requires-Dist`;
+pin changelog tops at 15.0.1 with zero 16KB entries. Jumi local
+facts: Chaquopy 16.0.0, `targetSdk 34`, packaging block with no
+`extractPackages`/`jniLibs` options, `--no-deps` pip hand-list (22
+pins) deliberately excluding `hf-xet` and containing NO
+`chaquopy-libjpeg`/`chaquopy-freetype`/`chaquopy-libyaml` installs;
+zero direct `PIL`/`yaml`/`markupsafe` imports in `jumi_runtime/`;
+guarded smolagents import (`_SMOLAGENTS_AVAILABLE`). smolagents
+1.23.0 pinned wheel (own temp, deleted after): `__init__` ->
+`agent_types.py:23` unguarded `import PIL.Image` ->
+`PIL/_imaging.so`; `agents.py:33` unguarded `import yaml`.
+Merged-APK re-inspection of CI run `49186713724` lite (APK
+147096357 bytes, sha256
+`d8aac09d955cc94d21fd4876683c114252d4cd325a6d8157d208a63a283500f`,
+928 entries, own temp deleted after inspection, debug artifact
+not downloaded): DT_SONAME sweep of all 79 `.so` — no packaged
+`.so` has SONAME `libjpeg_chaquopy.so`, `libfreetype.so` or
+`libyaml-0.so` under any filename, and no `chaquopy/lib/` entries
+exist; METADATA declares `chaquopy-libjpeg (>=1.5.3)`,
+`chaquopy-freetype (>=2.9.1)`, `chaquopy-libyaml (>=0.2.5)`;
+`build.json` `"extract_packages": []`; shipped `yaml/__init__.py`
+pure-python fallback code-evidenced; markupsafe `_speedups.so`
+DT_NEEDED clean. Verdicts: PIL companion supply
+BROKEN-BY-EVIDENCE at static packaging level (expected path:
+smolagents import falls back unavailable), on-device import
+outcome UNPROVEN until a Pixel log; yaml companion absent but
+fallback expected to survive; shim fix options recorded for a
+later explicit build slice (newer pin check, else CI relink with
+explicit flag, else documented acceptance at targetSdk 34;
+exclusion rejected), pip fix recorded (exact-pinned companions
+under preserved `--no-deps`, license texts then; NOT currently
+in notices). Rankings unchanged (llama.cpp rank 1
+`261cd49cda06bcecb74380acc9c6565a22fd0a79` KEEP-PIN slice 27,
+LiteRT-LM rank 2 `61c2248d536c4f7519490df43dae367baf0c38ef`
+KEEP-PIN slice 30, ORT GenAI rank 3
+`13c2f68d48ef6df243a54e16dee0622545dbfdd5` KEEP-PIN slice 31;
+coexistence still NOT proven; CapNumThreads ASR=2/KWS=1
+observation remains device/log-owed and is not claimed).
+Notices unchanged by this slice (272038 bytes, sha256
+`4007923610caa7164c343852d4667e86af6f6d88697dfa8abb7fb70047937703`
+root==asset). Shipped slot still honestly empty (loaded=False,
+`filesDir/models/jumi-1.gguf`); frozen wire unchanged; no code
+change, no EN download/conversion, no runner/weights.
+Independent reimplementation note: pin/APK/wheel inspection only;
+only smolagents 1.23.0 actually reused as a library. Honest
+test-maintenance note: scope-header assertions in
+`test_beast_slice13.py` through `test_beast_slice37.py` were
+minimally bumped (`3b9aa69` slice 36 -> `ceabd6d` slice 37) for
+this header move, guards preserved. Not a device claim. Guarded
+by `test_beast_slice38.py`.
+
 ---
 
 ## 5. Notice obligations for a shipped APK
@@ -2750,6 +2826,7 @@ Since slice 35, `test_beast_slice35.py` additionally checks that `scripts/fetch_
 Since slice 36, `test_beast_slice36.py` additionally checks that this audit-only re-check re-verified the candidate export script at shipped pin 4d40f91e (22092 bytes, sha256 5e0ddabf..., opset 17, disable_sdpa wrap) against the slice-15 v1.12.14 script, the OpenAI MIT pin 86098128 unchanged (LICENSE blob d2555259, 1063 bytes, small.en segment f953ad0f, HEAD 483615683 not downloaded), fetch_deps still SHERPA_VERSION 2.0.4 with the slice-11 EN gate and the 9-entry manifest, JumiAsr asr/en spec + Bangla fallback code, the notices EN-exclusion wording at the unchanged 272038-byte hash root==asset, verdict GO-WITH-CONDITIONS (updated) with refreshed ~339 MB debug estimate and CI-only execution plan, rankings intact including all three runner KEEP-PINs, coexistence still NOT proven, and no model/runner binary tracked.
 
 Since slice 37, `test_beast_slice37.py` additionally checks that this audit-only merged lite-APK inspection used CI run 49185113520 lite artifact (API zip 97885278 bytes, extracted APK 147096357 bytes sha256 53b7e7fc...) downloaded to own temp and deleted, the 79 counting-nested `.so` inventory (12 direct lib + 12 bootstrap-native + 7 pip + 48 stdlib-imy, all AArch64, no runner `.so`), the 76-vs-3 LOAD-alignment split (three 3688-byte Chaquopy shims at 0x1000, recorded as an open exception), libonnxruntime DT_NEEDED with no libomp/libgomp anywhere, the unresolved pip libjpeg_chaquopy/libfreetype/libyaml-0 supply question, 0 defined-dynsym overlaps, the merged-manifest permission list with no android.permission.INTERNET (scoped claim), asr/en 0 entries with BN 4 + KWS 5 by listing, notices asset 272038 bytes, rankings intact including all three runner KEEP-PINs, coexistence still NOT proven with CapNumThreads observation device/log-owed, and no binary tracked.
+Since slice 38, `test_beast_slice38.py` additionally checks that this audit-only pip-dependency-supply + 16KB-shim audit used the exact Chaquopy pin 8f02c3d6e1a68c8b960e31908e6a5e65e971180d (package-target.sh shim link without -Wl,-z,max-page-size=16384 and without passing $LDFLAGS to a plain NDK clang CC; AndroidPlatform.loadNativeLibs System.loadLibrary of both suffixes so shim exclusion is rejected; importer.py chaquopy/lib/ extract_lib supply path; build-wheel.py host companions as build-time-only Requires-Dist), the Jumi --no-deps hand-list with no chaquopy-libjpeg/chaquopy-freetype/chaquopy-libyaml installs and zero direct PIL/yaml/markupsafe imports in jumi_runtime, the smolagents 1.23.0 agent_types.py unguarded PIL.Image chain, and the merged-APK re-inspection of CI run 49186713724 lite (APK 147096357 bytes sha256 d8aac09d955cc94d21fd4876683c114252d4cd325a6d8157d208a63a283500f; DT_SONAME sweep finding no packaged .so with SONAME libjpeg_chaquopy.so/libfreetype.so/libyaml-0.so, no chaquopy/lib/ entries, METADATA Requires-Dist chaquopy-libjpeg (>=1.5.3) / chaquopy-freetype (>=2.9.1) / chaquopy-libyaml (>=0.2.5), build.json extract_packages [], yaml pure-python fallback, markupsafe clean), verdicts BROKEN-BY-EVIDENCE at static packaging level for PIL with on-device import UNPROVEN until a Pixel log, rankings intact including all three runner KEEP-PINs, coexistence still NOT proven with CapNumThreads observation device/log-owed, and no binary tracked.
 
 ---
 

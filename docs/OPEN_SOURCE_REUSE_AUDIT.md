@@ -6583,3 +6583,319 @@ sequential on-device coexistence is still owed.
   runner/weights/training, no main/merge, no Pixel/device
   claim. Frozen wire, empty slot, slice-11 exclusion and
   all prior slice verdicts/records remain intact.
+## Slice 38 — AUDIT-ONLY pip-dependency-supply + 16KB-shim fix-feasibility (2026-12-14)
+
+On top of `ceabd6dd852f3162eb8ceb5917502311a906ef50` (slice
+37). This slice is **audit only**: **no Gradle, runtime,
+fetch, Kotlin or notices code was changed, no fix was applied,
+and no `.apk`/`.so` was committed or tracked.** It follows
+the slice-37 merged lite-APK findings (3 Chaquopy shims at
+LOAD align 0x1000; pip `libjpeg_chaquopy.so`/`libfreetype.so`/
+`libyaml-0.so` supply unresolved) and closes the mechanism
+question at the exact Chaquopy pin, plus a merged-APK
+re-inspection for SONAME/path evidence. English ASR remains
+excluded. The only library actually reused in Jumi remains
+**smolagents 1.23.0**. Rankings are unchanged, including all
+three runner KEEP-PINs (llama.cpp
+`261cd49cda06bcecb74380acc9c6565a22fd0a79` slice 27,
+LiteRT-LM `61c2248d536c4f7519490df43dae367baf0c38ef` slice 30,
+ONNX Runtime GenAI
+`13c2f68d48ef6df293a54e16dee0622545dbfdd5` slice 31).
+Coexistence is NOT proven by this slice. Verdict:
+**PIP COMPANION SUPPLY BROKEN-BY-EVIDENCE AT STATIC PACKAGING
+LEVEL FOR PIL, DEVICE IMPORT OUTCOME UNPROVEN; SHIM 16KB
+GENERATION MECHANISM EVIDENCED, FIX DEFERRED TO A LATER
+EXPLICIT BUILD SLICE**. No phone working/broken claim is made
+without a Pixel import log.
+
+### Chaquopy pin evidence (exact pin, no clone)
+
+- Canonical repo `chaquo/chaquopy`, tag `16.0.0` = commit
+  `8f02c3d6e1a68c8b960e31908e6a5e65e971180d`; `LICENSE.txt`
+  MIT blob `d1d406923181acdce84d3d98939ad30d5e3865fa` 1076
+  bytes (record only; bundled nothing this slice). Recursive
+  tree at pin: 3429 entries, truncated false. Small pin files
+  were fetched one at a time via API/raw into own temp and
+  deleted after inspection; no repo was cloned. GitHub
+  code-search API was rate-limited once during the audit
+  (403); raw fetches were unaffected and were used instead.
+- `target/android-env.sh` (read full): `ndk_version=
+  27.1.12297006`; `CC`/`CXX` are plain NDK clang drivers
+  (`${clang_triplet}${api_level}-clang`, no LDFLAGS-injecting
+  wrapper) and the script exports
+  `LDFLAGS="-Wl,--build-id=sha1 -Wl,--no-rosegment -Wl,-z,max-page-size=16384"`
+  plus `-Wl,--no-undefined`. Plain clang does not consume
+  the `LDFLAGS` environment variable by itself.
+- `product/runtime/build.gradle`: CMake configure for
+  non-host ABIs passes
+  `-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON` — consistent
+  with Chaquopy's own CMake-built libraries being
+  16KB-aligned in slice 37.
+- Shim generation, `target/package-target.sh`: after
+  sourcing `android-env.sh` ("For CC and STRIP"), for
+  `crypto`/`ssl`/`sqlite3` it links
+  `lib<name>_chaquopy.so` with
+  `"$CC" -shared "-L$prefix/lib" "-l<name>_python" "-Wl,-soname=lib<name>_chaquopy.so"`.
+  That link command does not pass `$LDFLAGS` and does not
+  pass `-Wl,-z,max-page-size=16384` explicitly. The comment
+  states the `_chaquopy` libraries exist "for compatibility
+  with existing wheels". `target/unpackage-target.sh`
+  symlinks `*_chaquopy.so` -> stripped name at build time.
+  This generation mechanism is consistent with the slice-37
+  observation (three 3688-byte shims at LOAD align 0x1000);
+  the exact reason the exported flag did not apply remains
+  a strongly evidenced inference, not a binary proof.
+- Shim loading is real startup behaviour, not dead weight:
+  `AndroidPlatform.loadNativeLibs()` (pin lines 261-276,
+  "The "python" suffix is the actual library; "chaquopy" is
+  a stub for compatibility with existing wheels") pre-loads
+  OpenSSL/SQLite by looping suffixes `chaquopy`/`python`
+  and calling `System.loadLibrary("crypto_"+suffix)`,
+  `("ssl_"+suffix)`, `("sqlite3_"+suffix)`. Excluding the
+  shims from the APK therefore risks `UnsatisfiedLinkError`
+  at Python init; excluding the shims is rejected (see fix
+  options below).
+- Pip native-dependency supply path,
+  `product/runtime/src/main/python/java/android/importer.py`:
+  `ExtensionAssetLoader.create_module` calls
+  `finder.extract_so(path)` -> `extract_if_changed` +
+  `load_needed(path)`; `load_needed` reads `DT_NEEDED` and
+  for each soname tries `ctypes.CDLL(soname, RTLD_GLOBAL)`,
+  recording `None` on `FileNotFoundError`. The CDLL/finder
+  overrides (`extract_lib`,
+  `CDLL_init_override`) extract `chaquopy/lib/<filename>`
+  from the requirements zip on demand. So the intended
+  supply path for pip companion libraries is a
+  `chaquopy/lib/<soname>` entry inside the requirements
+  `.imy` zip, extracted at import time.
+- `server/pypi/build-wheel.py`: `STANDARD_LIBS` includes the
+  Chaquopy-provided `libcrypto_chaquopy.so`,
+  `libsqlite3_chaquopy.so`, `libssl_chaquopy.so` at api
+  level 0; host requirements are build-time only (host
+  wheels are unzipped into `host_env/chaquopy/lib` during
+  the wheel build, NOT packaged into the built wheel);
+  unknown linked libraries fail the build; and host
+  companion packages are added as `Requires-Dist` to wheel
+  METADATA when not already declared. That is exactly the
+  METADATA shape seen in the merged APK below.
+- Companion recipes at pin: `chaquopy-libjpeg` builds
+  libjpeg-turbo then renames to `lib/libjpeg_chaquopy.so`
+  (SONAME patch avoids clash with the system copy);
+  `chaquopy-freetype` SONAME is `libfreetype.so`;
+  `pillow` meta at pin lists host `chaquopy-libjpeg 1.5.3`
+  and `chaquopy-freetype 2.9.1`. The `pyyaml`/
+  `chaquopy-libyaml` in-tree recipe paths were 404 at pin,
+  so the libyaml mechanism at pin is NOT evidenced by an
+  in-tree recipe.
+- `product/runtime/docs/sphinx/changelog.rst` at pin tops
+  at 15.0.1 (2023-12-24) with zero hits for
+  `16384`/`16KB`/page-size/flexible: the changelog is stale
+  relative to the 16.0.0 tag and gives no 16KB-fix context
+  at pin. `android.rst` documents `extractPackages` as
+  extracting declared packages to real files at runtime;
+  Jumi declares none (see local facts).
+
+### Jumi local facts (read directly)
+
+- `app/build.gradle.kts`: Chaquopy plugin `16.0.0` (line 7);
+  `compileSdk 34`, `targetSdk 34`, `minSdk 26`, versionCode
+  6, versionName `4.0.0-dev37` (`-lite` suffix under
+  `-PjumiLite`); the `packaging` block only excludes
+  `META-INF/*.kotlin_module` (no `jniLibs` options, no
+  `useLegacyPackaging`, no `extractNativeLibs`, no
+  `extractPackages` anywhere); `gradle.properties` has no
+  page-size/flexible property.
+- Pip block (lines 91-110): `options("--no-deps")` is
+  deliberate — the comment states it is the ONLY way to
+  keep `hf-xet` out — with a hand-listed closure of 22
+  pinned entries (7 roots + 15 transitive), including
+  `smolagents==1.23.0`, `pillow==11.0.0`, `pyyaml==6.0.3`,
+  `markupsafe==3.0.3`. There are NO
+  `chaquopy-libjpeg`/`chaquopy-freetype`/`chaquopy-libyaml`
+  installs in the block: the companion packages that the
+  pillow/pyyaml wheel METADATA declare are deliberately
+  not installed by the hand-list.
+- Jumi's own runtime code imports none of the `.so`-bearing
+  packages directly: grep for `PIL`/`yaml`/`markupsafe`
+  under `jumi_runtime/` returns zero hits. The exposure is
+  indirect, through smolagents (next section).
+  `jumi_runtime/smolagents_model.py` guards the smolagents
+  import (`try: from smolagents import Tool,
+  ToolCallingAgent`, except sets
+  `_SMOLAGENTS_AVAILABLE = False`) and `available()` returns
+  that flag, so a failed smolagents import degrades
+  honestly instead of crashing at import of Jumi itself.
+
+### smolagents 1.23.0 import chain (pinned wheel grepped)
+
+Downloaded only the pinned `smolagents==1.23.0` wheel from
+PyPI to own temp, grepped it, and deleted it after
+inspection. Chain:
+
+- `smolagents/__init__.py` line 19: `from .agent_types
+  import *` (first import).
+- `agent_types.py` line 23: unguarded top-level
+  `import PIL.Image`.
+- `agents.py` line 33: unguarded `import yaml`; the PIL
+  imports in `agents.py` line 45 and `memory.py` line 12
+  are `TYPE_CHECKING`-guarded (not runtime).
+- `tools.py:696` and `_function_type_hints_utils.py:419`
+  import PIL function-locally; `vision_web_browser.py:6`
+  and `remote_executors.py:33` import `PIL.Image` at top
+  level (`remote_executors` is in the `__init__` import
+  list).
+- So `import smolagents` -> `agent_types` -> `PIL.Image`
+  -> `PIL/Image.py` line 97 `from . import _imaging as
+  core` -> `PIL/_imaging.so`, whose `DT_NEEDED` includes
+  `libjpeg_chaquopy.so`. This is a runtime import chain,
+  not a Jumi-code direct import.
+
+### Merged-APK re-inspection (run 49186713724 lite)
+
+Re-downloaded only the already-audited lite artifact of CI
+run `49186713724` (headSha
+`ceabd6dd852f3162eb8ceb5917502311a906ef50`) via `gh` into
+own temp (`/dev/shm/apk38`, deleted after inspection); the
+debug artifact was not downloaded. Extracted
+`app-debug.apk` 147096357 bytes, sha256
+`d8aac09d955cc94d21fd4876683c114252d4cd325a6d8157d208a63a283500f`;
+928 entries; the 79 `.so` inventory and sizes match slice
+37 exactly (3 shims 3688 bytes each). New checks this slice:
+
+- Name searches across direct + nested `.imy` entries: no
+  entry named with `jpeg`/`freetype`/`libyaml` `.so`
+  anywhere (only PIL Python plugin files), and NO
+  `chaquopy/lib/` entries in any `.imy` — the intended
+  `extract_lib` supply path is absent from the package.
+- `DT_SONAME` sweep (`readelf -d` on all 79 extracted
+  `.so`): no packaged `.so` has SONAME
+  `libjpeg_chaquopy.so`, `libfreetype.so` or `libyaml-0.so`
+  under any filename. Pip confirmations:
+  `PIL/_imaging.so` NEEDED includes `libjpeg_chaquopy.so`;
+  `PIL/_imagingft.so` NEEDED `libfreetype.so`;
+  `yaml/_yaml.so` NEEDED `libyaml-0.so`;
+  `markupsafe/_speedups.so` NEEDED only
+  `libm.so`/`libpython3.11.so`/`libdl.so`/`libc.so` (clean).
+  Shims carry their own SONAME and NEED the matching
+  `_python` lib plus `libdl.so`/`libc.so`.
+- Wheel METADATA inside `requirements-common.imy`:
+  pillow-11.0.0 declares `Requires-Dist:
+  chaquopy-freetype (>=2.9.1)` and `chaquopy-libjpeg
+  (>=1.5.3)`; pyyaml-6.0.3 declares `Requires-Dist:
+  chaquopy-libyaml (>=0.2.5)`; markupsafe-3.0.3 declares
+  none. The companion packages are declared runtime
+  dependencies that Jumi's `--no-deps` hand-list
+  deliberately does not install.
+- `assets/chaquopy/build.json`: `"extract_packages": []`
+  (Jumi sets no `extractPackages`, confirmed in the built
+  artifact).
+- `yaml/__init__.py` in the APK:
+  `try: from .cyaml import *; __with_libyaml__ = True;
+  except ImportError: __with_libyaml__ = False` — a
+  pure-python fallback is code-evidenced in the shipped
+  file.
+
+### Verdicts (exact scoped wording)
+
+- **PIL companion supply: BROKEN-BY-EVIDENCE at static
+  packaging level.** `PIL/_imaging.so` (and
+  `PIL/_imagingft.so`) declare `libjpeg_chaquopy.so`
+  (`libfreetype.so`) in `DT_NEEDED`; the declared companion
+  packages are excluded by the `--no-deps` hand-list and
+  are absent by filename, by SONAME, and by the intended
+  `chaquopy/lib/` path in the merged APK. The expected
+  on-device path is `import smolagents` -> unguarded
+  `PIL.Image` in `agent_types.py` -> `_imaging` load
+  failure -> Jumi's guarded fallback
+  (`_SMOLAGENTS_AVAILABLE=False`, `available()` False).
+  The on-device import outcome remains UNPROVEN until a
+  Pixel log showing the actual import/`available()`
+  result exists; this slice does not claim the phone is
+  broken or working.
+- **yaml companion supply: absent, but fallback
+  code-evidenced.** `yaml/_yaml.so` needs
+  `libyaml-0.so`, which is not packaged under any name/
+  SONAME/path either; however the shipped `yaml/__init__.py`
+  pure-python fallback (`__with_libyaml__ = False` on
+  `ImportError`) means `import yaml` is expected to
+  survive without the C extension (`CLoader` unavailable).
+  Same device-proof caveat: UNPROVEN on phone until a log.
+- **markupsafe supply: fine by evidence.**
+  `markupsafe/_speedups.so` `DT_NEEDED` is clean (only
+  `libm`/`libpython3.11`/`libdl`/`libc`).
+- **16KB shims: generation mechanism evidenced, fix
+  deferred.** The pin's `package-target.sh` link command
+  lacks `-Wl,-z,max-page-size=16384` and does not pass
+  `$LDFLAGS`; `CC` is a plain NDK clang driver that does
+  not read `LDFLAGS` from the environment — consistent
+  with the observed align 0x1000 for the three shims.
+  Fix options for a later explicit build slice, with
+  risks: (1) check a newer Chaquopy pin whose
+  `package-target.sh` may pass the flag (the pin changelog
+  has no 16KB entries; never float a pin without its own
+  audit); (2) relink/replace the 3 shims in the CI build
+  with explicit `-Wl,-z,max-page-size=16384` against the
+  matching `_python` libs, re-proving SONAME/NEEDED/align
+  (fragile: modifies Maven-distributed artifacts);
+  (3) EXCLUDE the shims — REJECTED by evidence:
+  `AndroidPlatform.loadNativeLibs()` `System.loadLibrary`s
+  both suffixes at startup, so exclusion risks
+  `UnsatisfiedLinkError` breaking Python init;
+  (4) explicit acceptance while `targetSdk=34` (Pixel 6
+  is a 4KB-page device), with a revisit obligation at
+  targetSdk 35 / 16KB devices. Recommendation recorded
+  for the later slice: try (1) first, else (2), else (4)
+  documented; not (3). No Gradle change this slice.
+- **Pip fix recorded for a later slice:** add exact-pinned
+  companion installs (`chaquopy-libjpeg`,
+  `chaquopy-freetype`, `chaquopy-libyaml`) to the
+  `--no-deps` hand-list — preserving `--no-deps` (the
+  `hf-xet` exclusion is deliberate) — after verifying
+  chaquo-index availability, wheel contents
+  (`chaquopy/lib/*.so`), and adding the companion license
+  texts (libjpeg-turbo/freetype/libyaml are NOT currently
+  in the notices) in that slice. `extractPackages` does
+  not supply missing libraries and is not a fix.
+
+### What this does not prove
+
+- Coexistence is NOT proven. Sequential on-device use
+  (wake word -> ASR with 2 threads / KWS with 1 thread ->
+  answer) was not run, and the CapNumThreads ASR=2/KWS=1
+  observation remains device/log-owed — it is not claimed.
+- Shipped slot still honestly empty: loaded=False at
+  `filesDir/models/jumi-1.gguf`; frozen
+  spoken/status/pending_token wire unchanged; no runner,
+  weights or training; `THIRD_PARTY_NOTICES.md` (272038
+  bytes, sha256
+  `4007923610caa7164c343852d4667e86af6f6d88697dfa8abb7fb70047937703`
+  root==asset), `fetch_deps.sh` (SHERPA_VERSION 2.0.4 /
+  SHERPA_SHA256
+  `1a0408dd0b315e20c2f7a340476c56e5581e923f44e0dc38e9f7750640905efc`),
+  Gradle, Kotlin and runtime untouched. English whisper
+  remains excluded from all CI APK builds (9-entry
+  `ASSET_SHA256SUMS.txt`). Guarded by
+  `test_beast_slice38.py`. Not a device claim.
+
+### Sampling limits and explicit non-goals of slice 38
+
+- Read at pin: `android-env.sh` full, `package-target.sh`,
+  `unpackage-target.sh`, `AndroidPlatform.java`
+  `loadNativeLibs`, `importer.py` loader paths,
+  `build-wheel.py` requirement handling, companion recipes
+  named above, `changelog.rst` (grep), `android.rst`
+  `extractPackages` docs. NOT read: full Chaquopy tree
+  bodies, native C++ bodies, the libyaml in-tree recipe
+  (404 at pin), newer Chaquopy pins (option 1 untested).
+- Merged-APK checks: zip listings direct + nested,
+  `readelf -d` DT_NEEDED/DT_SONAME on all 79 `.so`,
+  METADATA greps, `build.json` read, `yaml/__init__.py`
+  fallback read. NOT done: any device install/import run,
+  relinking, Gradle change, companion download/install.
+- No code change of any kind, no `.apk`/`.so` tracked or
+  committed, no EN download/conversion/re-inclusion, no
+  runner/weights/training, no main/merge, no Pixel/device
+  claim. Frozen wire, empty slot, slice-11 exclusion and
+  all prior slice verdicts/records remain intact except
+  where slice-38 evidence explicitly narrows the pip/shim
+  questions above.
