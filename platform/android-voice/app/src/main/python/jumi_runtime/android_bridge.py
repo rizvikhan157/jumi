@@ -63,6 +63,13 @@ SESSION POLICY (slice 2, revised explicitly):
     content-free, the frozen three-key wire dict is unchanged, and
     nothing here is reachable from transcript/handle() text. With
     no pairing book installed they fail closed (`no_pairing_book`).
+  - slice 60: host-invoked peer-forget symmetry
+    (`forget_and_export_shared_entry`) - as the configured owner
+    the device forgets ONE registered PROJECT sync entry locally
+    and returns the signed `forget` envelope for the peer in the
+    same call (author case or flow-owner case), over the slice-58
+    manual handoff. Same gates, no new channel, no network,
+    never from transcript text.
   - with no `configure_storage` call the bridge behaves exactly as before:
     RAM-only memory, nothing written to disk. It never enables disk
     writes on its own, and invents no persistence path.
@@ -1350,6 +1357,70 @@ def import_shared_envelope(envelope_text: Any = None) -> dict[str, Any]:
         )
     except Exception:  # noqa: BLE001
         return _pairing_result(False, "failed", orch)
+
+
+def forget_and_export_shared_entry(
+    entry_id: Any = None, by: Any = None, flow_id: Any = None,
+    ttl_seconds: Any = None,
+) -> dict[str, Any]:
+    """Host-invoked peer-forget symmetry (slice 60).
+
+    As the configured owner this device forgets ONE registered
+    PROJECT sync entry locally and returns the signed `forget`
+    envelope for the peer in the same call - either its own
+    entry as author, or one peer-authored entry as flow owner -
+    over the slice-58 manual handoff. Never from transcript
+    text and never a new channel. All gates (actor,
+    registration, stored author/scope/project, space-entry
+    exclusion, paired pairing) live in the orchestrator's
+    combined operation: the envelope is signed first (the maker
+    needs the stored entry), then the local entry is deleted,
+    so every denial before the delete touches nothing locally.
+    A signed-but-not-deleted outcome still persists the pairing
+    sequence it consumed. The successful reply carries the
+    envelope as the one handoff payload plus content-free ids.
+    """
+    orch = _shared_lifecycle_orchestrator()
+    if orch is None:
+        return _pairing_result(False, "no_shared_books", kind="forget")
+    eid = entry_id
+    if isinstance(eid, bool) or not isinstance(eid, int) or eid <= 0:
+        return _pairing_result(
+            False, "entry_id_required", orch, kind="forget", entry_id=-1
+        )
+    actor = _OWNER if by is None else by
+    if not isinstance(actor, str) or not actor.strip():
+        return _pairing_result(
+            False, "actor_required", orch, kind="forget", entry_id=eid
+        )
+    try:
+        env_text, reason, meta = orch.forget_and_export_shared_entry(
+            eid, flow_id, actor,
+            ttl_seconds=600 if ttl_seconds is None else ttl_seconds,
+        )
+        base = dict(meta or {})
+        if env_text is None:
+            if base.get("made"):
+                persist_shared_books()
+            return _pairing_result(
+                False, reason, orch, base.get("flow_id", ""),
+                pairing_id=base.get("pairing_id", ""), kind="forget",
+                entry_id=base.get("entry_id", eid),
+                grant_id=base.get("grant_id", ""),
+            )
+        persist_shared_books()
+        return _pairing_result(
+            True, "ok", orch, base.get("flow_id", ""),
+            pairing_id=base.get("pairing_id", ""), kind="forget",
+            envelope=env_text,
+            entry_id=base.get("entry_id", eid),
+            grant_id=base.get("grant_id", ""),
+        )
+    except Exception:  # noqa: BLE001 - boundary never raises into Kotlin
+        return _pairing_result(
+            False, "failed", orch, kind="forget", entry_id=eid
+        )
+
 
 def handle(command: Any, locked: Any = False) -> dict[str, Any]:
     """Fresh invocation. No history carry-over, by design."""

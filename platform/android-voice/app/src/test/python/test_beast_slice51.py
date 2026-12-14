@@ -474,8 +474,8 @@ def test_inventory_slice51_record_and_header():
     assert "loaded=False" in rec and "339MB" in rec
     assert "test_beast_slice51.py" in rec
     # Header bumped for slice 51 (older tests bumped with it).
-    assert "at commit `97ab4d0` (slice 58), updated" in inv
-    assert "in slice 59 on 2026-12-14" in inv
+    assert "at commit `8e76c01` (slice 59), updated" in inv
+    assert "in slice 60 on 2026-12-15" in inv
     assert "slice 51 added the shipped-turn-path wiring" in _norm(inv)
     assert "Since slice 51, `test_beast_slice51.py` additionally checks" in _norm(inv)
     assert "at commit `0db70db` (slice 49), updated" not in inv

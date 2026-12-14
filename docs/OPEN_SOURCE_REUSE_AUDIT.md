@@ -10429,3 +10429,110 @@ at `97ab4d04af36b035e282fd74e0417a1007267f33`; main `5b5c83bf4427126755d8756a6f1
   Pixel install/screenshot/log exists; phone operation
   remains unproven, and no Pixel step is proposed or
   requested here.
+
+## Slice 60 - peer-side forget symmetry (PEER-FORGET-SYMMETRY)
+
+On top of slice 59
+`8e76c011db0dc27746823b15e842f326375b522f` (parent
+`97ab4d04af36b035e282fd74e0417a1007267f33`), feat branch only;
+main `5b5c83bf4427126755d8756a6f1edcd2cde2b079` untouched.
+Baseline exact-CI-list before this slice: 682 passed / 64 files.
+After this slice: 697 passed / 65 files.
+
+### 1. What changed
+
+- The forget path is now symmetric over the slice-58
+  manual QR/code handoff - still the only channel,
+  no sockets, no relay, no new manifest permission, no new
+  dependency. Slice 56 built the local owner-forget, slice 57
+  designed that peer entries remain until author/owner
+  forget propagates, and slice 58 built the receiver half;
+  slice 60 adds the sender half a peer author was missing.
+- One host operation, `forget_and_export_shared_entry`
+  (orchestrator `forget_and_export_shared_entry`, bridge
+  `forget_and_export_shared_entry`, Kotlin
+  `forgetAndExportSharedEntry` on both hosts through the
+  slice-59 `SharedProjectTransport` seam, plus one
+  SharedProjectsActivity button): as the configured owner a
+  device forgets ONE registered PROJECT sync entry locally
+  and returns the signed `forget` envelope for the peer in
+  the same call - its own entry as author, or (as flow
+  owner) one peer-authored entry. The envelope is signed
+  first (the maker needs the stored entry), then the local
+  entry is deleted through the flow's author/owner forget
+  primitives; every denial before the delete touches nothing
+  locally, and a signed-but-not-deleted outcome still
+  persists the pairing sequence it consumed.
+- Addressing is now honest on both sides: the envelope body
+  always carries the AUTHOR-side entry id (the owner case
+  translates the owner's local id through the sender's
+  mirror map; per-book sequential ids are never trusted to
+  coincide - the slice-58 owner case passed its local id,
+  which only worked when the sequences happened to align),
+  and the receiver resolves only through its mirror map -
+  a remote id with no mirror row is `unknown_entry`, never
+  a guessed local id. Forgotten ids leave the entry book,
+  the run's entry list and the mirror map together on both
+  sides.
+- Fail-closed denials, all content-free: `forget_denied`
+  (actor is not the configured owner / non-author),
+  `foreign_entry` (space entry, other-project entry,
+  unregistered entry, receiver-side non-author/non-owner),
+  `bad_scope` (non-PROJECT entry), `unknown_entry`,
+  `no_local_flow`, `entry_id_required`, `actor_required`,
+  `no_shared_books`, `no_pairing_book`,
+  `pairing_not_paired`, plus the slice-58 transport rules
+  for replay (`replayed`, unconsumed) and duplicate forgets
+  (fresh envelope, `unknown_entry`, consumed). Bridge
+  denials ride the same content-free reply shape; the
+  envelope is the one handoff payload.
+- Slice-56 semantics kept, stated honestly: forget is
+  allowed in any flow state. A revoked single grant or a
+  revoked flow denies new sync, but forget cleanup still
+  propagates - otherwise peer entries of a revoked peer
+  would be stuck forever. Grants and flow state are
+  untouched by a forget.
+- Parity: the sixteenth `SharedProjectTransport` wrapper
+  `forgetAndExportSharedEntry` (defaults declared once on
+  the interface; both host implementations carry none),
+  called by the Activity with the same blank-field
+  fail-closed behaviour as every other button. Transcript
+  text starts nothing: the frozen three-key wire dict is
+  unchanged and `handle()` gained no new reachable surface.
+- Honest maintenance (test-only): inventory scope-header
+  assertions in the slice-50..59 tests minimally bumped
+  (`97ab4d0` slice 58 -> `8e76c01` slice 59,
+  `in slice 59 on 2026-12-14` -> `in slice 60 on
+  2026-12-15`) for this header move. No shipped guard was
+  weakened and no implementation guard changed beyond the
+  slice-60 additions above. No other test-only fix was
+  needed.
+
+### 2. Carried truths (unchanged)
+
+- Sensitive permissions (`contacts.read`, `photos.read`,
+  `location.precise`, `private_files.read/write`) are denied
+  by default with no tool mapping or policy pathway; no
+  manifest permission was added (no INTERNET, no CAMERA).
+- Tier names are labels, not weights; the real Jumi^2 slot
+  `filesDir/models/jumi-1.gguf` stays `loaded=False`, no
+  training, no weights download. EN ASR stays excluded
+  (~339MB acceptance still needed).
+- Android/device runtime still NOT PROVEN: slice-44 STL/ABI
+  caveat unchanged (1533 strong incl. 1103 STL/ABI, 1102 weak,
+  zero API collisions). Snapshot timestamps remain monotonic
+  clocks, not wall-clock promises across reboots; snapshot v2
+  still reads v1.
+- Rankings/KEEP-PINs unchanged: llama.cpp
+  `261cd49cda06bcecb74380acc9c6565a22fd0a79` KEEP-PIN;
+  LiteRT-LM `61c2248d536c4f7519490df43dae367baf0c38ef`
+  KEEP-PIN; ORT GenAI
+  `13c2f68d48ef6df293a54e16dee0622545dbfdd5` KEEP-PIN;
+  MediaPipe/sherpa-as-runner NO-GO. smolagents 1.23.0 remains
+  the only reused Python library (sherpa-onnx 2.0.4 ASR/KWS
+  runtime; Chaquopy 16.1.0 infrastructure).
+  `THIRD_PARTY_NOTICES.md` byte-identical.
+- Guarded by `test_beast_slice60.py`. Not a device claim: no
+  Pixel install/screenshot/log exists; phone operation
+  remains unproven, and no Pixel step is proposed or
+  requested here.

@@ -691,6 +691,106 @@ class Orchestrator:
             )
         )
 
+    def forget_and_export_shared_entry(
+        self, entry_id: Any, flow_id: Any = None, by: Any = None, *,
+        ttl_seconds: Any = 600, now_epoch: Any = None,
+    ) -> tuple[str | None, str, dict[str, Any]]:
+        """Slice 60: forget locally AND sign the forget envelope, once.
+
+        Peer-side forget symmetry over the slice-58 manual handoff:
+        the configured owner (this device's jumi id) forgets ONE
+        registered PROJECT sync entry of one flow - their own
+        entry as its author, or, as flow owner, one peer-authored
+        entry - and gets the signed `forget` envelope for the peer
+        in the same call. Every shipped gate is re-checked before
+        anything is signed or deleted (actor, registration,
+        stored author/scope/project, space-entry exclusion,
+        paired pairing); the envelope is made first because the
+        maker needs the stored entry, then the local entry is
+        deleted through the flow's author/owner forget primitives.
+        Any failure before the delete touches nothing locally.
+        Returns content-free meta ids only - the envelope text is
+        the host handoff payload. Never reached from transcript.
+        """
+        meta: dict[str, Any] = {
+            "pairing_id": "", "kind": "forget", "flow_id": "",
+            "entry_id": 0, "grant_id": "",
+        }
+        if self.pairing_book is None:
+            return None, "no_pairing_book", meta
+        book = self.pairing_book
+        if isinstance(entry_id, bool) or not isinstance(entry_id, int) or entry_id <= 0:
+            return None, "entry_id_required", meta
+        meta["entry_id"] = entry_id
+        actor = self._pairing_clean(self.owner if by is None else by)
+        if not actor or actor != self._pairing_clean(self.owner):
+            return None, "forget_denied", meta
+        resolved = self._resolve_flow_id(flow_id)
+        run = self.shared_project_flow.get_run(resolved) if resolved else None
+        if run is None:
+            return None, "no_local_flow", meta
+        meta["flow_id"] = run.flow_id
+        participants = {run.owner_jumi, run.peer_jumi}
+        if actor not in participants:
+            return None, "wrong_actor", meta
+        lookup = getattr(self.scoped_memory, "entry_by_id", None)
+        entry = lookup(entry_id) if callable(lookup) else None
+        if entry is None:
+            return None, "unknown_entry", meta
+        if entry.scope is not MemoryScope.PROJECT:
+            return None, "bad_scope", meta
+        if entry.project_id != run.project_id:
+            return None, "foreign_entry", meta
+        if entry_id == run.space_entry_id:
+            return None, "foreign_entry", meta
+        registered = ""
+        getter = getattr(
+            self.shared_project_flow, "registered_entry_owner", None
+        )
+        if callable(getter):
+            try:
+                registered = getter(run.flow_id, entry_id) or ""
+            except Exception:  # noqa: BLE001 - fails closed
+                registered = ""
+        if registered != entry.owner:
+            return None, "foreign_entry", meta
+        is_author = entry.owner == actor
+        is_owner_forget = (
+            actor == run.owner_jumi and entry.owner == run.peer_jumi
+        )
+        if not is_author and not is_owner_forget:
+            return None, "foreign_entry", meta
+        other = run.peer_jumi if actor == run.owner_jumi else run.owner_jumi
+        now = self._pairing_now(now_epoch)
+        record = book.find_pairing(actor, other, now_epoch=now)
+        if record is None or record.state != "paired":
+            return None, "pairing_not_paired", meta
+        envelope_text, reason, make_meta = self.make_shared_envelope(
+            "forget", run.flow_id, entry_id=entry_id,
+            ttl_seconds=ttl_seconds, now_epoch=now,
+        )
+        made = dict(make_meta or {})
+        made.setdefault("pairing_id", "")
+        if envelope_text is None:
+            return None, reason, made
+        made["made"] = True
+        if is_author:
+            forget = getattr(
+                self.shared_project_flow, "forget_author_entry", None
+            )
+            forgotten = (
+                bool(forget(run.flow_id, entry_id, actor))
+                if callable(forget)
+                else False
+            )
+        else:
+            forgotten = self.forget_shared_project_entry(
+                entry_id, run.flow_id, actor
+            )
+        if not forgotten:
+            return None, "forget_denied", made
+        return envelope_text, "ok", made
+
     # -- pairing / signed envelopes (slice 58, manual handoff) --------
     # Delegation only: the PairingBook owns identity, sequence and
     # replay; the flow/ledger own every project gate; this layer wires
@@ -970,6 +1070,7 @@ class Orchestrator:
             meta["entry_id"] = eid
             lookup = getattr(self.scoped_memory, "entry_by_id", None)
             entry = lookup(eid) if callable(lookup) else None
+            body_id = eid
             if entry is None:
                 # Absent locally: only the flow owner may reference a
                 # peer entry id (the receiver mirrors/re-checks it);
@@ -981,12 +1082,30 @@ class Orchestrator:
                     return None, "bad_scope", meta
                 if entry.project_id != run.project_id:
                     return None, "foreign_entry", meta
-                allowed = entry.owner == self.owner or (
-                    is_owner_side and entry.owner == run.peer_jumi
-                )
-                if not allowed:
+                if eid == run.space_entry_id:
                     return None, "foreign_entry", meta
-            body = {"entry_id": eid}
+                if entry.owner == self.owner:
+                    pass  # author-side id is this local id
+                elif is_owner_side and entry.owner == run.peer_jumi:
+                    # Owner forgetting a peer entry: the body carries
+                    # the AUTHOR-side id (slice 60), resolved through
+                    # this book's mirror map - never the owner's
+                    # local id, which means nothing on the peer book.
+                    remote = 0
+                    finder = getattr(
+                        self.shared_project_flow, "mirror_remote_id", None
+                    )
+                    if callable(finder):
+                        try:
+                            remote = int(finder(run.flow_id, eid) or 0)
+                        except Exception:  # noqa: BLE001 - fails closed
+                            remote = 0
+                    if remote <= 0:
+                        return None, "unknown_entry", meta
+                    body_id = remote
+                else:
+                    return None, "foreign_entry", meta
+            body = {"entry_id": body_id}
         envelope, reason = book.make_envelope(
             record, clean_kind, body,
             project_id=run.project_id, flow_id_hint=run.flow_id,

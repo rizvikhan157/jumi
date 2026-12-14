@@ -153,6 +153,9 @@ class SharedProjectsActivity : AppCompatActivity() {
         root.addView(button(R.string.shared_forget_button) {
             it.forgetSharedProjectEntry(entryValue(), null, textOrNull(flowEdit))
         })
+        root.addView(button(R.string.shared_forget_export_button) {
+            it.forgetAndExportSharedEntry(entryValue(), null, textOrNull(flowEdit))
+        })
         root.addView(button(R.string.shared_status_button) {
             it.sharedProjectStatus(textOrNull(flowEdit))
         })

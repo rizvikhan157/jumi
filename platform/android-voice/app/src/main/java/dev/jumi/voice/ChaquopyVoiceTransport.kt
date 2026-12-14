@@ -213,6 +213,13 @@ class ChaquopyVoiceTransport : JumiCoreBridge.VoiceTransport,
     ): JumiCoreBridge.SharedProjectReply =
         sharedCall("forget_shared_project_entry", entryId, by, flowId)
 
+    override fun forgetAndExportSharedEntry(
+        entryId: Int?,
+        by: String?,
+        flowId: String?,
+    ): JumiCoreBridge.SharedProjectReply =
+        sharedCall("forget_and_export_shared_entry", entryId, by, flowId)
+
     override fun sharedProjectStatus(
         flowId: String?,
     ): JumiCoreBridge.SharedProjectReply =

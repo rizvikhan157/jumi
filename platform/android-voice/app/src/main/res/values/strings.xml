@@ -71,6 +71,7 @@
     <string name="shared_revoke_button">Revoke project</string>
     <string name="shared_revoke_grant_button">Revoke this grant</string>
     <string name="shared_forget_button">Forget this entry</string>
+    <string name="shared_forget_export_button">Forget entry and export envelope</string>
     <string name="shared_status_button">Show status</string>
     <string name="shared_pairing_invite_button">Create pairing invite</string>
     <string name="shared_pairing_accept_button">Accept pairing invite</string>

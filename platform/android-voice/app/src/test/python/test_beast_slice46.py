@@ -155,7 +155,7 @@ def test_inventory_slice46_record_and_header():
     assert "control_tokens=8" in rec and LIBOMP_BLOB in rec and LIBOMP_SHA256 in rec
     assert "HOST-RUNTIME PROVEN" in flat and "NOT PROVEN" in flat
     assert "loaded=False" in rec and "test_beast_slice46.py" in rec
-    assert "at commit `97ab4d0` (slice 58), updated" in inv
+    assert "at commit `8e76c01` (slice 59), updated" in inv
     assert "slice 46 EXECUTED the weights/runtime-proof" in _norm(inv)
     assert "Since slice 46, `test_beast_slice46.py` additionally checks" in _norm(inv)
 

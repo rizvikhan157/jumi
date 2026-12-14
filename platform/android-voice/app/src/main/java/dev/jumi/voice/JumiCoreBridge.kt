@@ -110,7 +110,7 @@ class JumiCoreBridge(private val context: Context) {
     /**
      * Slice 59: the shared-project / pairing caller seam.
      *
-     * The fifteen slice 53-58 host wrappers declared once, with
+     * The sixteen slice 53-60 host wrappers declared once, with
      * their defaults, so the app UI can invoke them through the
      * transport `JumiRuntime.install` returns - on the direct
      * Chaquopy host and on the reflective host alike, without the
@@ -170,6 +170,12 @@ class JumiCoreBridge(private val context: Context) {
         ): SharedProjectReply
 
         fun forgetSharedProjectEntry(
+            entryId: Int? = null,
+            by: String? = null,
+            flowId: String? = null,
+        ): SharedProjectReply
+
+        fun forgetAndExportSharedEntry(
             entryId: Int? = null,
             by: String? = null,
             flowId: String? = null,

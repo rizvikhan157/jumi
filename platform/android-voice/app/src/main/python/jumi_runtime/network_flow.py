@@ -354,6 +354,12 @@ class SharedProjectFlow:
             self._record("sync_failed", run, actor, stamp)
             return -1
         self._entry_owners[run.flow_id][entry_id] = actor
+        # Slice 60: an author's own sync entry also registers an
+        # identity mirror row (author-side id -> same local id), so
+        # a peer's owner-forget envelope resolves through the
+        # mirror map exactly like an author forget does on the
+        # receiving book - no same-id guessing anywhere.
+        self._mirror_entries[(run.flow_id, entry_id)] = entry_id
         updated = replace(
             run,
             state=FlowState.SYNCED,
@@ -430,6 +436,8 @@ class SharedProjectFlow:
         remaining = dict(self._entry_owners.get(run.flow_id, {}))
         remaining.pop(entry_id, None)
         self._entry_owners[run.flow_id] = remaining
+        for key in [k for k, v in self._mirror_entries.items() if v == entry_id and k[0] == run.flow_id]:
+            del self._mirror_entries[key]
         updated = replace(
             run,
             entry_ids=tuple(e for e in run.entry_ids if e != entry_id),
@@ -437,6 +445,65 @@ class SharedProjectFlow:
         )
         self._save(updated)
         self._record("peer_entry_forgotten", updated, run.owner_jumi, stamp)
+        return True
+
+    def forget_author_entry(self, flow_id, entry_id, by, *, now=None):
+        """Slice 60: the author forgets ONE own sync entry (local books).
+
+        Symmetric to slice-56 `forget_peer_entry`: `by` must be the
+        entry's recorded author, the id must be registered in this
+        flow's entry book to that author (the shared-space entry is
+        registered to the owner but stays out of reach here), and
+        the stored entry must still be a PROJECT entry of this
+        project authored by `by`. Deletion goes through the scoped
+        store's existing owner-only `forget` primitive keyed by the
+        author, so this adds no store authority. Any flow state is
+        allowed (cleanup after revoke, exactly like slice 56);
+        grants and flow state are untouched, and the forgotten id
+        leaves the entry book, the run's entry list and the mirror
+        map together.
+        """
+        stamp = self._stamp(now)
+        run = self._live(flow_id, stamp)
+        if run is None:
+            return False
+        actor = _clean_id(by)
+        if not actor:
+            return False
+        if isinstance(entry_id, bool) or not isinstance(entry_id, int):
+            return False
+        if entry_id == run.space_entry_id:
+            return False
+        owners = self._entry_owners.get(run.flow_id, {})
+        if owners.get(entry_id) != actor:
+            return False
+        lookup = getattr(self._memory, "entry_by_id", None)
+        if callable(lookup):
+            try:
+                entry = lookup(entry_id, now=stamp)
+            except Exception:  # noqa: BLE001 - book fault fails closed
+                return False
+            if (
+                entry is None
+                or getattr(entry, "owner", "") != actor
+                or getattr(entry, "scope", None) is not MemoryScope.PROJECT
+                or getattr(entry, "project_id", "") != run.project_id
+            ):
+                return False
+        if not self._memory.forget(actor, entry_id, now=stamp):
+            return False
+        remaining = dict(self._entry_owners.get(run.flow_id, {}))
+        remaining.pop(entry_id, None)
+        self._entry_owners[run.flow_id] = remaining
+        for key in [k for k, v in self._mirror_entries.items() if v == entry_id and k[0] == run.flow_id]:
+            del self._mirror_entries[key]
+        updated = replace(
+            run,
+            entry_ids=tuple(e for e in run.entry_ids if e != entry_id),
+            updated_at=stamp,
+        )
+        self._save(updated)
+        self._record("entry_forgotten", updated, actor, stamp)
         return True
 
 
@@ -467,6 +534,38 @@ class SharedProjectFlow:
             ):
                 return run
         return None
+
+    def registered_entry_owner(self, flow_id, entry_id):
+        """Recorded author of one registered entry, or "" (slice 60)."""
+        if isinstance(entry_id, bool) or not isinstance(entry_id, int):
+            return ""
+        return self._entry_owners.get(_clean_id(flow_id), {}).get(entry_id, "")
+
+    def mirror_local_id(self, flow_id, remote_entry_id):
+        """Local mirror id for a sender-side entry id, or 0 (slice 60)."""
+        if isinstance(remote_entry_id, bool) or not isinstance(remote_entry_id, int):
+            return 0
+        return self._mirror_entries.get((_clean_id(flow_id), remote_entry_id), 0)
+
+    def mirror_remote_id(self, flow_id, local_entry_id):
+        """Sender-side id mirrored to one local entry id, or 0 (slice 60)."""
+        if isinstance(local_entry_id, bool) or not isinstance(local_entry_id, int):
+            return 0
+        clean = _clean_id(flow_id)
+        matches = [
+            remote
+            for (fid, remote), local in self._mirror_entries.items()
+            if fid == clean and local == local_entry_id
+        ]
+        # A received entry also carries the identity row registered
+        # by the shared sync path; the true author-side id is the
+        # non-identity row when one exists.
+        non_identity = [m for m in matches if m != local_entry_id]
+        if len(non_identity) == 1:
+            return non_identity[0]
+        if not non_identity and len(matches) == 1:
+            return matches[0]
+        return 0
 
     def receive_invite(self, project_id, owner_jumi, peer_jumi, *, now=None):
         stamp = self._stamp(now)
@@ -683,7 +782,13 @@ class SharedProjectFlow:
             return False, "wrong_actor", -1
         if isinstance(remote_entry_id, bool) or not isinstance(remote_entry_id, int) or remote_entry_id <= 0:
             return False, "entry_id_required", -1
-        local_id = self._mirror_entries.get((run.flow_id, remote_entry_id), remote_entry_id)
+        # Slice 60: the body always carries the AUTHOR-side entry id
+        # and the mirror map is the only addressing authority - a
+        # remote id with no mirror row here is unknown, never a
+        # guess at a local id (ids are per-book sequences).
+        local_id = self.mirror_local_id(run.flow_id, remote_entry_id)
+        if not local_id:
+            return False, "unknown_entry", -1
         lookup = getattr(self._memory, "entry_by_id", None)
         entry = lookup(local_id, now=stamp) if callable(lookup) else None
         if entry is None:

@@ -329,7 +329,7 @@ def test_audit_and_inventory_slice14_records_match_implementation():
     assert "no Hermes content/code vendored" in rflat
     assert "model only proposes" in rflat
     # Scope header bumped to slice-16 HEAD ff06c73 by slice 17.
-    assert "at commit `97ab4d0` (slice 58), updated" in _inventory(root)
+    assert "at commit `8e76c01` (slice 59), updated" in _inventory(root)
 
 
 def test_slice11_en_exclusion_and_notices_intact():
