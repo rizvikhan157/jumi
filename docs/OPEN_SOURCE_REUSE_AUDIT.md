@@ -7636,3 +7636,35 @@ still settles only on the Pixel log — UNPROVEN until then.
   `filesDir/models/jumi-1.gguf`) and all prior slice verdicts
   remain intact except where this execution explicitly
   supersedes the freetype build-2 resolution state.
+
+### Evidence update (commit-2): merged lite-APK freetype inspection
+
+CI run `49197860446` (commit `385a0710352c1ab4c4f081655a418e9dd7fd5c51`,
+4/4 attempt 1, lite artifact 98539851 bytes id 16710782877, debug
+117756846 bytes id 16711675926, artifact-store sizes). The lite
+APK (extracted `app-debug.apk` 147754789 bytes, sha256
+`a05a7bb35f5935a61f35a30ebdbbb402e1796f936f877a8a3b990acbec15b85d`) was inspected from own temp `/dev/shm/s42apk`
+(deleted after; debug artifact NOT downloaded):
+
+- `chaquopy/lib/libfreetype.so` in
+  `assets/chaquopy/requirements-common.imy` (1122992 bytes,
+  sha256 `3103254a90125d454eb8820a4dd677529523405a9b849907f5902a5790306a58`
+  — byte-identical to the verified build-1 wheel `.so`): LOAD
+  align 0x10000, SONAME `libfreetype.so`, DT_NEEDED
+  libm.so / libz.so / libdl.so / libc.so (unchanged).
+- Across all 82 `.so` files (outer APK + imy layers), 82/82 have
+  LOAD align >= 0x4000 — no exception remains in the lite APK.
+- Notices asset inside the APK is 291104 bytes (sha256
+  `8af00233b40c39a36994618da82e415adcafd33b37c6a2f036b4720bec82e1b2`),
+  `asr/en` has 0 entries, and the binary manifest contains no
+  INTERNET string.
+
+Verdict: the exact build-1 URL pin is PROVEN by the CI build —
+the bundled pip 20.1 direct-URL mechanism works in the real
+Gradle build and the merged lite APK ships build 1's
+`libfreetype.so` byte-identical. The recorded revert fallback
+is not needed. The armeabi-v7a exception in the full-debug APK
+remains wheel-level evidence only (later-ABI reconstruction to
+build 2 at 0x1000; the debug artifact was not downloaded).
+`libz` remains system-library supply by design. On-device
+operation remains UNPROVEN until a Pixel log.

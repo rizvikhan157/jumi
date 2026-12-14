@@ -157,6 +157,11 @@ def test_audit_slice42_section():
     assert "loaded=False" in sec and "filesDir/models/jumi-1.gguf" in sec
     assert "smolagents 1.23.0" in sec
     assert "libz" in sec
+    # Evidence update (commit-2): merged-APK inspection of CI run 49197860446.
+    assert "49197860446" in sec and "98539851" in sec and "117756846" in sec
+    assert "385a0710352c1ab4c4f081655a418e9dd7fd5c51" in sec
+    assert "82/82" in sec and "a05a7bb35f5935a61f35a30ebdbbb402e1796f936f877a8a3b990acbec15b85d" in sec
+    assert "PROVEN by the CI build" in flat
 
 
 def test_inventory_slice42():
@@ -176,6 +181,8 @@ def test_inventory_slice42():
     assert "loaded=False" in rec and "test_beast_slice42.py" in rec
     assert "at commit `5624173` (slice 41), updated" in inv
     assert "Since slice 42, `test_beast_slice42.py` additionally checks" in _norm(inv)
+    assert "49197860446" in rec and "82/82" in rec and "a05a7bb35f5935a61f35a30ebdbbb402e1796f936f877a8a3b990acbec15b85d" in rec
+    assert "PROVEN by the CI build" in _norm(rec)
 
 
 def test_local_surfaces_unchanged():
