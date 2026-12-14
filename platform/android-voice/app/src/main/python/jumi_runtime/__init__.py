@@ -20,9 +20,10 @@ Architecture layers (this milestone, composed on top):
   platform.py       Windows companion + robotics interfaces
   orchestrator.py   composes all of the above into one turn
   network.py        Jumi Network permission book (slice 48, local policy only)
-  router.py         Jumi Router tier labels (slice 49, classification only)
-  network_flow.py   shared-project state machine (slice 49, local books only)
-  skill_manifest.py skill manifest/permission gate (slice 50, checker only)
+  router.py         Jumi Router tier labels (slices 49/51: consulted every turn)
+  network_flow.py   shared-project state machine (slices 49/51, local books only)
+  skill_manifest.py skill manifest/permission gate (slices 50-51: checker
+                    wired into the shipped turn path in slice 51)
 
 Security invariant across every layer: the model only proposes. The gate,
 approval ledger and verifier all live outside it, and `Verifier` refuses to

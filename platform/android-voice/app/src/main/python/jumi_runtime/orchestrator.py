@@ -5,7 +5,11 @@ Composes the independent layers into one turn:
     transcript
       -> voice.normalize()            (Bangla / Banglish / English)
       -> memory.build_context()       (bounded, redacted)
+      -> router.decide()              (slice 51: tier label every turn,
+                                       permission_gate_required preserved)
       -> provider.propose()           (UNTRUSTED)
+      -> skill_manifest gate          (slice 51: claimed tools only,
+                                       most-restrictive wins, fail-closed)
       -> permission.check()           (outside the model)
       -> tool handler                 (allowlisted only)
       -> verifier.verify()            (independent)
@@ -24,6 +28,10 @@ Founder decisions enforced:
     disk" remains the no-config behaviour, stated honestly.)
   * model output untrusted; every decision made outside it
   * approvals single-use, argument-bound, expiring
+  * slice 51: scoped memory sits beside the legacy pool (personal mirrors
+    it; project/shared/temporary live only in the scoped store), and a
+    shared_project route may only CHECK an already-started local flow -
+    it never starts, approves, creates or syncs anything by itself
 """
 
 from __future__ import annotations
@@ -38,9 +46,20 @@ from .execution import (
     denial_wording,
 )
 from .emotion import detect_emotion
-from .memory import LongTermMemory, WorkingMemory, build_context
+from .memory import (
+    LongTermMemory,
+    MemoryScope,
+    ScopedMemoryStore,
+    WorkingMemory,
+    build_context,
+)
 from .micro_agents import route as route_micro_agent
+from .network import NetworkPermissionLedger
+from .network_flow import SharedProjectFlow
+from .policy import CONFIRM, DENY, ToolPolicyTable
+from .router import JumiRouter, RouteDecision, RouteIntent
 from .shadow_mode import ShadowMode
+from .skill_manifest import SkillDecision, SkillManifestGate
 from .observability import RingBufferSink, Tracer
 from .providers import ProviderRegistry, UnconfiguredProvider
 from .security import (
@@ -96,6 +115,10 @@ class Orchestrator:
         extra_verifiers: dict[str, Any] | None = None,
         vault: Any | None = None,
         shadow: Any | None = None,
+        router: Any | None = None,
+        scoped_memory: Any | None = None,
+        network_ledger: Any | None = None,
+        shared_project_flow: Any | None = None,
     ) -> None:
         self.owner = owner
         self.notes = notes or NoteStore()
@@ -108,6 +131,30 @@ class Orchestrator:
         self.shadow = shadow or ShadowMode()
         self.last_emotion = "neutral"
         self.last_agent = "chat"
+        # Slice 51 wiring (all default-constructed; host-supplied books are
+        # honoured verbatim - a supplied flow must wrap the supplied ledger
+        # and scoped store, since those are the objects this orchestrator
+        # exposes and checks against):
+        #   router          - tier label decided on every turn, labels only
+        #   scoped_memory   - Personal/Project/Shared/Temporary store (RAM)
+        #   network_ledger  - slice-48 default-deny permission book (RAM)
+        #   shared_project_flow - slice-49 flow over the two books above
+        self.router = router or JumiRouter()
+        self.last_route: RouteDecision | None = None
+        self.last_skill_decision: SkillDecision | None = None
+        self.last_skill_decisions: tuple[SkillDecision, ...] = ()
+        self.scoped_memory = scoped_memory or ScopedMemoryStore(clock=clock)
+        self.network_ledger = network_ledger or NetworkPermissionLedger(clock=clock)
+        self.shared_project_flow = shared_project_flow or SharedProjectFlow(
+            self.network_ledger, self.scoped_memory, clock=clock
+        )
+        self._active_flow_id = ""
+        self.last_shared_check: dict[str, Any] = {
+            "flow_id": "",
+            "checked": False,
+            "state": "",
+            "grant_present": False,
+        }
         self.working = WorkingMemory()
         self.sink = sink or RingBufferSink()
         self.tracer = Tracer(sink=self.sink, run_id=f"turn-{id(self):x}")
@@ -136,6 +183,11 @@ class Orchestrator:
         self.skills = SkillRegistry(self.registry.names())
         for skill in default_skills(self.registry.names()):
             self.skills.register(skill)
+        # Slice 51: the slice-50 manifest gate wraps THIS registry object,
+        # so register/enable/disable mutations after construction are the
+        # ones the gate judges. It checks; the GatedExecutor below still
+        # executes, verifies and can only be narrowed by the gate.
+        self.skill_gate = SkillManifestGate(self.skills, clock=clock)
 
         self.providers = ProviderRegistry()
         if provider is not None:
@@ -176,6 +228,23 @@ class Orchestrator:
         if locked:
             return Turn("The phone is locked, so I can't confirm that.", Status.LOCKED.value)
 
+        peeked = self._approvals.peek(token)
+        if peeked is not None:
+            denied = self._worst_skill_decision(peeked[0])
+            if denied is not None and denied.decision == DENY:
+                # Manifest shrank (disabled/over-privileged) after the
+                # proposal was deferred: the confirmation cannot widen
+                # it back. Discard the token; nothing runs.
+                self._approvals.discard(token)
+                self.tracer.warn(
+                    "skill.gate_denied", tool=peeked[0], reason=denied.reason_code
+                )
+                return Turn(
+                    "I'm not allowed to do that.",
+                    Status.BLOCKED.value,
+                    tool=peeked[0],
+                )
+
         outcome = confirm_outcome(self._approvals, self._core, self.ledger, token)
         if outcome is None:
             return Turn("That confirmation has expired.", Status.EXPIRED.value)
@@ -205,12 +274,33 @@ class Orchestrator:
         self.shadow.observe_routine(f"agent:{self.last_agent}")
         self.shadow.observe_routine(f"emotion:{self.last_emotion}")
         self.tracer.info("turn.context", agent=self.last_agent, emotion=self.last_emotion)
+        # Slice 51: the router labels every turn. Labels only - the same
+        # existing slot, permission_gate_required always True, and no
+        # route can widen the gate below.
+        self.last_route = self.router.decide(text)
+        self.tracer.info(
+            "turn.route",
+            intent=self.last_route.intent.value,
+            tier=self.last_route.tier_label,
+        )
+        if self.last_route.intent is RouteIntent.SHARED_PROJECT:
+            # Check-only engagement: if the host already started a local
+            # flow on this invocation, record whether an explicit grant
+            # exists. A route never starts/approves/creates/syncs, and
+            # never invents a peer or project from transcript text.
+            self.last_shared_check = self._check_active_shared_project()
         context = build_context(self.memory, self.owner, text, self.working)
         # Routing/emotion are read-only context for the model. They are
         # computed outside it and can never widen a permission: the gate
         # below sees exactly the same allowlist either way.
         hint = f"Routing: agent={self.last_agent}, emotion={self.last_emotion}"
         context = f"{context}\n\n{hint}" if context else hint
+        # Slice 51: project/shared/temporary scoped entries join the
+        # context by scope (owner-visible only). Personal entries are
+        # already in the legacy context above - mirrored, never doubled.
+        scoped_block = self._scoped_context_block()
+        if scoped_block:
+            context = f"{context}\n\n{scoped_block}"
         if self.vault is not None:
             try:
                 vault_text = self.vault.recall_for_prompt(text, limit=3)
@@ -299,17 +389,229 @@ class Orchestrator:
         """The shared core's record of every call this turn made."""
         return self._core.executed
 
+    # -- skill manifest gate (slice 51 wiring) -----------------------------
+    def _skill_decisions(self, tool: str) -> tuple[SkillDecision, ...]:
+        """One gate decision per registered skill claiming `tool`.
+
+        Claim matching is canonical-aware, so a skill written in either
+        tool vocabulary (`create_note` / `note_create`) claims the call.
+        Disabled skills still claim: the gate must be able to deny them
+        as `skill_disabled`, not silently abstain.
+        """
+        if not isinstance(tool, str) or not tool:
+            return ()
+        canonical = ToolPolicyTable.canonical(tool)
+        claimants = [
+            skill
+            for skill in self.skills.all()
+            if canonical
+            in {ToolPolicyTable.canonical(name) for name in skill.tools}
+        ]
+        return tuple(self.skill_gate.decide(skill.name, tool) for skill in claimants)
+
+    def _worst_skill_decision(self, tool: str) -> SkillDecision | None:
+        """Most-restrictive gate result for `tool`, or None if unclaimed.
+
+        None means no registered skill claims this tool: it is not a
+        skill execution, so the allowlist/risky/policy gate downstream
+        stays the sole authority (this preserves platform adapters and
+        the always-refusing `forbidden_action`, exactly as shipped).
+        Any claimed tool, by contrast, must pass its manifest(s):
+        deny beats confirm beats allow, and the gate can only narrow.
+        """
+        decisions = self._skill_decisions(tool)
+        self.last_skill_decisions = decisions
+        if not decisions:
+            self.last_skill_decision = None
+            return None
+        rank = {"allow": 0, "confirm": 1, "deny": 2}
+        worst = max(decisions, key=lambda d: rank.get(d.decision, 2))
+        self.last_skill_decision = worst
+        return worst
+
     def execute_verified(self, tool: str, args: dict[str, Any]) -> Outcome:
-        """The single path to a handler. Gate, then independent verify."""
+        """The single path to a handler. Gate, then independent verify.
+
+        Slice 51: claimed tools are manifest-checked FIRST. A gate deny
+        returns BLOCKED without approaching a handler (unknown skill,
+        disabled skill, unlisted/unmapped tool, missing or
+        over-privileged manifest, sensitive permission, policy deny);
+        a gate confirm returns NEEDS_CONFIRMATION without spending any
+        ledger grant, so `_run` defers it and `confirm()` re-checks the
+        manifest before the grant is minted. Allow (or unclaimed) falls
+        through to the unchanged GatedExecutor + Verifier.
+        """
+        worst = self._worst_skill_decision(tool)
+        if worst is not None and worst.decision == DENY:
+            self.tracer.warn("skill.gate_denied", tool=tool, reason=worst.reason_code)
+            return Outcome(Status.BLOCKED, f"skill_manifest_denied:{worst.reason_code}")
+        if worst is not None and worst.decision == CONFIRM:
+            self.tracer.info("skill.gate_confirm", tool=tool, reason=worst.reason_code)
+            return Outcome(Status.NEEDS_CONFIRMATION, "approval_required")
         verified = self._core.run(tool, args)
         self.tracer.info("tool.executed", tool=tool, status=verified.status.value)
         return verified
+
+    # -- scoped memory (slice 51 wiring) -----------------------------------
+    def remember_scoped(
+        self,
+        text: str,
+        scope: Any = MemoryScope.PERSONAL,
+        *,
+        project_id: str = "",
+        shared_with: Any = (),
+        participants: Any = (),
+        ttl_seconds: Any = None,
+    ) -> int:
+        """Remember under one scope. Returns the entry id, or -1 fail-closed.
+
+        Personal entries also mirror into the legacy owner-scoped store
+        (the persistence/context authority when the host supplies
+        SQLite). Project/shared/temporary entries live ONLY in the
+        scoped store - never in the one legacy pool - and recall is
+        visibility-checked on every read.
+        """
+        entry_id = self.scoped_memory.remember(
+            self.owner,
+            text,
+            scope,
+            project_id=project_id,
+            shared_with=shared_with,
+            participants=participants,
+            ttl_seconds=ttl_seconds,
+            source="turn",
+        )
+        if entry_id != -1 and (
+            scope is MemoryScope.PERSONAL
+            or (isinstance(scope, str) and scope.strip().lower() == "personal")
+        ):
+            try:
+                self.memory.remember(self.owner, text, source="turn")
+            except Exception:  # noqa: BLE001 - mirror only, scoped entry stands
+                pass
+        return entry_id
+
+    def recall_scoped(
+        self,
+        requester: Any = None,
+        query: str = "",
+        *,
+        scope: Any = None,
+        project_id: Any = None,
+        limit: int = 20,
+    ) -> Any:
+        """Visibility-checked scoped recall (defaults to this owner)."""
+        who = self.owner if requester is None else requester
+        return self.scoped_memory.recall(
+            who, query, scope=scope, project_id=project_id, limit=limit
+        )
+
+    def _scoped_context_block(self) -> str:
+        """Owner-visible project/shared/temporary entries, bounded.
+
+        A scoped-store fault degrades to the legacy context alone; it
+        can never fail or widen the turn. Personal entries are excluded
+        here because the legacy context already carries them.
+        """
+        try:
+            rows: list[Any] = []
+            for scope in (
+                MemoryScope.PROJECT,
+                MemoryScope.SHARED,
+                MemoryScope.TEMPORARY,
+            ):
+                rows.extend(
+                    self.scoped_memory.recall(self.owner, "", scope=scope, limit=5)
+                )
+        except Exception:  # noqa: BLE001 - context degrades, turn stands
+            return ""
+        if not rows:
+            return ""
+        rows.sort(key=lambda r: r.seq, reverse=True)
+        lines = [f"- {row.text}" for row in rows[:5]]
+        return "Scoped memory:\n" + "\n".join(lines)
+
+    # -- shared projects: local books only, no transport (slice 51) -------
+    def start_shared_project(
+        self, project_id: str, peer_jumi: str, *, ttl_seconds: Any = None
+    ) -> str:
+        """Invite a peer into a local shared-project flow. Owner only.
+
+        Creates the pending ledger project + INVITED flow. Grants
+        nothing: the peer must still pass the permission check and
+        approve, and sync still needs an explicit write grant.
+        """
+        flow_id = self.shared_project_flow.start(
+            project_id, self.owner, peer_jumi, ttl_seconds=ttl_seconds
+        )
+        if flow_id:
+            self._active_flow_id = flow_id
+        return flow_id
+
+    def _check_active_shared_project(self) -> dict[str, Any]:
+        flow_id = self._active_flow_id
+        if not flow_id:
+            return {
+                "flow_id": "",
+                "checked": False,
+                "state": "",
+                "grant_present": False,
+            }
+        checked = self.shared_project_flow.check_permission(flow_id)
+        run = self.shared_project_flow.get_run(flow_id)
+        return {
+            "flow_id": flow_id,
+            "checked": bool(checked),
+            "state": run.state.value if run is not None else "",
+            "grant_present": bool(run.grant_present) if run is not None else False,
+        }
+
+    def check_shared_project(self, flow_id: Any = None) -> bool:
+        """Record whether an explicit grant exists. Grants nothing."""
+        return self.shared_project_flow.check_permission(
+            flow_id or self._active_flow_id
+        )
+
+    def approve_shared_project(self, flow_id: Any, by: Any) -> bool:
+        """Peer-side approval on the local book. Grants nothing either."""
+        return self.shared_project_flow.approve(flow_id, by)
+
+    def create_shared_space(
+        self, flow_id: Any = None, by: Any = None
+    ) -> bool:
+        """Owner-only space creation after peer approval (flow-enforced)."""
+        return self.shared_project_flow.create_shared_space(
+            flow_id or self._active_flow_id, self.owner if by is None else by
+        )
+
+    def sync_shared_project(
+        self, text: str, flow_id: Any = None, by: Any = None
+    ) -> int:
+        """Sync one PROJECT entry. Needs can_collaborate(write); else -1."""
+        return self.shared_project_flow.sync(
+            flow_id or self._active_flow_id, self.owner if by is None else by, text
+        )
+
+    def revoke_shared_project(self, flow_id: Any = None, by: Any = None) -> bool:
+        """Owner-only revoke on the local books (flow-enforced)."""
+        return self.shared_project_flow.revoke(
+            flow_id or self._active_flow_id, self.owner if by is None else by
+        )
 
     def _defer(self, tool: str, args: dict[str, Any]) -> str:
         return self._approvals.mint(tool, args)
 
     def _remember(self, text: str) -> None:
         self.memory.remember(self.owner, text, source="turn")
+        # Slice 51: mirror verified personal facts into the scoped store.
+        # Mirror only - the legacy store above stays authoritative for
+        # persistence, and a scoped-store fault never fails the turn.
+        try:
+            self.scoped_memory.remember(
+                self.owner, text, MemoryScope.PERSONAL, source="turn"
+            )
+        except Exception:  # noqa: BLE001 - mirror degrades silently
+            pass
 
     def _vault_put(self, tool: str, args: dict[str, Any]) -> None:
         """Slice 3: a VERIFIED note is also kept in the local vault.

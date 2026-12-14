@@ -13,7 +13,9 @@ skills here):
     registry + the fail-closed `policy.py` table: a skill may never
     exceed its manifest, unknown tool/skill or an over-privileged
     manifest fails closed, decisions are content-free and auditable,
-    and the gate executes nothing (downstream GatedExecutor unchanged).
+    and the gate executes nothing by itself (it was wired into the
+    shipped turn path as a pre-check in slice 51; the downstream
+    GatedExecutor/verifier are unchanged).
 
 Also guards the audit/inventory records, carried truths (loaded=False,
 EN excluded, notices unchanged, labels-not-weights and other slice-49
@@ -312,15 +314,25 @@ def test_manifest_for_visible_and_audit_content_free():
     assert gate.has_transport_surface() is False
 
 
-def test_no_transport_no_rewire_and_skills_imports_unchanged():
+def test_no_transport_and_slice51_wiring_and_skills_imports_unchanged():
     gate_text = (_runtime() / "skill_manifest.py").read_text(encoding="utf-8")
     for token in ("import socket", "urllib", "http.client", "websocket", "subprocess"):
         assert token not in gate_text, token
-    # The shipped turn path is NOT rewired in this slice: the
-    # orchestrator does not consult the manifest gate yet.
+    # Slice 51 rewired the shipped turn path: the orchestrator now
+    # consults the manifest gate (plus router, scoped store and the
+    # shared-project flow). Coverage moved, not deleted - the wiring
+    # behaviour itself is proven in test_beast_slice51.py.
     orchestrator = (_runtime() / "orchestrator.py").read_text(encoding="utf-8")
-    assert "skill_manifest" not in orchestrator
-    assert "SkillManifestGate" not in orchestrator
+    for token in (
+        "skill_manifest",
+        "SkillManifestGate",
+        "JumiRouter",
+        "ScopedMemoryStore",
+        "NetworkPermissionLedger",
+        "SharedProjectFlow",
+        "network_flow",
+    ):
+        assert token in orchestrator, token
     # skills.py keeps its slice-14 import surface (manifest data only).
     skills_py = (_runtime() / "skills.py").read_text(encoding="utf-8")
     tree = ast.parse(skills_py)
@@ -378,8 +390,8 @@ def test_inventory_slice50_record_and_header():
     assert "loaded=False" in rec and "339MB" in rec
     assert "test_beast_slice50.py" in rec
     # Header bumped for slice 50 (older tests bumped with it).
-    assert "at commit `0db70db` (slice 49), updated" in inv
-    assert "in slice 50 on 2026-12-14" in inv
+    assert "at commit `9ae2608` (slice 50), updated" in inv
+    assert "in slice 51 on 2026-12-14" in inv
     assert "slice 50 added the skill manifest" in _norm(inv)
     assert "Since slice 50, `test_beast_slice50.py` additionally checks" in _norm(inv)
     assert "at commit `b3f6e9c` (slice 48), updated" not in inv

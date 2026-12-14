@@ -253,6 +253,25 @@ def beast_status() -> dict[str, Any]:
         "storage": storage_status(),
         "last_emotion": getattr(_CURRENT, "last_emotion", "neutral") if _CURRENT else "neutral",
         "last_agent": getattr(_CURRENT, "last_agent", "chat") if _CURRENT else "chat",
+        # Slice 51 diagnostics (introspection only - the frozen three-key
+        # wire dict in _reply_dict is unchanged): the router label and
+        # the worst skill-manifest decision of the current/last turn.
+        "last_route": (
+            _CURRENT.last_route.as_dict()
+            if _CURRENT is not None and getattr(_CURRENT, "last_route", None) is not None
+            else {}
+        ),
+        "last_skill_decision": (
+            _CURRENT.last_skill_decision.as_dict()
+            if _CURRENT is not None
+            and getattr(_CURRENT, "last_skill_decision", None) is not None
+            else {}
+        ),
+        "last_shared_check": (
+            dict(getattr(_CURRENT, "last_shared_check", {}) or {})
+            if _CURRENT is not None
+            else {}
+        ),
         "shadow": counts,
     }
 

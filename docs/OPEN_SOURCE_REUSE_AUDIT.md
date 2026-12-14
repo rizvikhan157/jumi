@@ -9295,3 +9295,115 @@ package added.
 Guarded by `test_beast_slice50.py`. Not a device claim: no
 Pixel install/screenshot/log exists; phone operation remains
 unproven.
+
+## Slice 51 — Shipped-turn-path wiring: router, skill gate, scoped memory, shared-project check
+
+Slice 51 wires the already-built pieces into the shipped turn path
+(`orchestrator.py`, driven by `android_bridge.py`), on top of slice 50
+(`9ae2608e66a38dcf1e9205457d1243b9e11d4477`, parent
+`0db70db1544f099a11be3488b1e8fc9cd0967625`), feat branch only; main
+`5b5c83bf4427126755d8756a6f1edcd2cde2b079` untouched. Baseline re-confirmed
+at slice-50 head before edits: 548 passed / 55 files (exact CI list).
+Hermes/OpenClaw/LangGraph remain concept/pattern sources only - no code
+copied, stdlib only, no new dependency, no pin moved.
+
+### 1. Router consulted every turn (`router.py` via `JumiRouter`)
+
+`Orchestrator._run()` now calls `router.decide(text)` on every turn and
+records `last_route` (intent, tier label, specialist, model slot
+`on_device_llm:jumi-1`). `permission_gate_required=True` is preserved on
+every decision; the route is a label and context signal only - it never
+executes, never grants, and cannot widen the gate below. Tier names are
+labels, not weights: Nano/Core/Reasoner still route to the one existing
+slot, unchanged from slice 49.
+
+### 2. Skill manifest gate before claimed-tool execution (`skill_manifest.py`)
+
+`Orchestrator` builds one `SkillManifestGate` over its own
+`SkillRegistry` (the same object, so later register/enable/disable
+mutations are judged) and consults it in `execute_verified()` before any
+claimed tool approaches a handler. Claim matching is canonical-aware
+(either tool vocabulary). The most restrictive result across all
+claiming skills wins: deny beats confirm beats allow. Deny (unknown or
+disabled skill, tool not in manifest, unmapped tool, missing or
+over-privileged manifest, sensitive permission, policy deny) returns
+BLOCKED `skill_manifest_denied:<code>` with no handler run; confirm
+returns NEEDS_CONFIRMATION without spending a ledger grant, and
+`confirm()` re-checks the manifest (via `DeferredApprovals.peek`) before
+minting the grant, so a skill disabled after deferral cannot be
+confirmed back to life. Sensitive permissions (`contacts.read`,
+`photos.read`, `location.precise`, `private_files.read`,
+`private_files.write`) remain denied by default with no tool mapping or
+policy pathway, exactly as slice 50. Tools no registered skill claims
+are not skill executions: platform adapters and the always-refusing
+`forbidden_action` stay under the unchanged allowlist/risky/policy
+`GatedExecutor` + `Verifier`, preserving shipped behaviour. Every gate
+decision stays content-free and auditable (`audit_events()`).
+
+### 3. Scoped memory beside the legacy pool (`memory.py`)
+
+The orchestrator now holds a `ScopedMemoryStore` (Personal / Project /
+Shared / Temporary). Verified personal facts mirror into it while the
+legacy owner-scoped store (RAM `LongTermMemory` or host-supplied SQLite
+via `configure_storage`) stays the persistence/context authority, so
+host persistence behaves exactly as before. Project, shared and
+temporary entries written through `remember_scoped()` live ONLY in the
+scoped store - never in the one legacy pool - and owner-visible
+project/shared/temporary entries are injected into turn context by
+scope (`Scoped memory:` block, bounded). `recall_scoped()` is
+visibility-checked per scope; cross-owner and cross-participant recall
+returns nothing.
+
+### 4. Shared-project engagement is check-only on the route (`network_flow.py`)
+
+`Orchestrator` holds a slice-48 `NetworkPermissionLedger` and a
+slice-49 `SharedProjectFlow` over the ledger + scoped store. A
+`shared_project` route engages the flow ONLY when the host already
+started one on this invocation (`start_shared_project()`), and then
+only `check_permission()`: it records whether an explicit grant exists
+(`last_shared_check`) and grants nothing. No peer or project is ever
+invented from transcript text. The explicit host/peer-side delegates
+(`approve_shared_project`, `create_shared_space`,
+`sync_shared_project`, `revoke_shared_project`) all defer to the flow:
+check records presence without granting, approve alone grants nothing,
+and sync still requires `can_collaborate(write)` in the ledger.
+`android_bridge.beast_status()` surfaces `last_route`,
+`last_skill_decision` and `last_shared_check` as diagnostics only; the
+frozen three-key wire dict (`spoken`, `status`, `pending_token`) is
+unchanged. No transport: no sockets, pairing, sync-over-network or
+disk surface entered any wired module.
+
+### 5. Residuals carried unchanged
+
+- Tier names are labels, not weights (slice 49), unchanged.
+- Sensitive permissions still have no tool mapping/policy pathway;
+  the manifest gate denies them by default (slice 50), unchanged.
+- Peer-owned sync entries remain in the RAM store after revoke until
+  their owner forgets them (slice-49 residual), while the ledger
+  revoke closes future collaboration.
+- The bridge still builds a FRESH orchestrator per `handle()` call
+  (fresh working state and approvals by design); the scoped store,
+  ledger and flow books are therefore per-invocation RAM books in the
+  shipped path unless a host supplies shared ones. Durable network
+  books remain later work.
+- Android/device runtime still NOT PROVEN: no Pixel install,
+  screenshot or log exists in this slice. Slice-44 STL/ABI caveat
+  unchanged (1533 strong incl. 1103 STL/ABI, 1102 weak, zero API
+  collisions, 94/94 LOAD >= 0x4000 in the slice-47 merged proof).
+- Real Jumi^2 weights chat-template re-proof still owed when weights
+  exist; slot `filesDir/models/jumi-1.gguf` stays `loaded=False`.
+- EN ASR still excluded (~339MB acceptance still needed).
+- Pixel proof waits until Rizvi says the architecture has ended;
+  no Pixel step is proposed or requested here.
+
+Rankings/KEEP-PINs unchanged: llama.cpp
+`261cd49cda06bcecb74380acc9c6565a22fd0a79` KEEP-PIN; LiteRT-LM
+`61c2248d536c4f7519490df43dae367baf0c38ef` KEEP-PIN; ORT GenAI
+`13c2f68d48ef6df293a54e16dee0622545dbfdd5` KEEP-PIN;
+MediaPipe/sherpa-as-runner NO-GO. smolagents 1.23.0 remains the only
+reused Python library (llama.cpp vendored native runner as wired;
+sherpa-onnx 2.0.4 ASR/KWS runtime; Chaquopy 16.1.0 infrastructure,
+25 pip entries).
+Guarded by `test_beast_slice51.py`. Not a device claim: no
+Pixel install/screenshot/log exists; phone operation remains
+unproven.

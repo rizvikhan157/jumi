@@ -62,6 +62,20 @@ class DeferredApprovals:
             return None
         return self._deferred.pop(token, None)
 
+    def peek(self, token: Any) -> tuple[str, dict[str, Any]] | None:
+        """Look at a deferred call without consuming it (slice 51).
+
+        The orchestrator peeks at confirm time to re-run the skill
+        manifest gate before the grant is minted; the token is popped
+        only by `take` (or discarded on a gate denial).
+        """
+        if not isinstance(token, str):
+            return None
+        taken = self._deferred.get(token)
+        if taken is None:
+            return None
+        return taken[0], dict(taken[1])
+
     def discard(self, token: Any) -> None:
         if isinstance(token, str):
             self._deferred.pop(token, None)
@@ -104,6 +118,8 @@ def denial_wording(outcome: Outcome) -> str:
     """
     reason = outcome.reason
     if reason in ("tool_not_allowlisted", "tool_denied_by_policy"):
+        return "I'm not allowed to do that."
+    if reason.startswith("skill_manifest_denied"):
         return "I'm not allowed to do that."
     if reason.startswith("invalid_arguments"):
         return "That didn't work. Nothing was changed."

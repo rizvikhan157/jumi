@@ -388,9 +388,11 @@ class ScopedMemoryStore:
                     is purged once its expiry passes.
 
     The signature stays `build_context`-compatible (`recall(owner, query,
-    limit=...)` works, and entries carry `.text`), but the orchestrator
-    does not use this store yet - wiring it is a later slice, stated
-    honestly rather than implied.
+    limit=...)` works, and entries carry `.text`). Slice 51 wires this
+    store into the orchestrator: personal entries mirror the legacy
+    owner-scoped store (which stays the persistence/context authority),
+    while project/shared/temporary entries live ONLY here - never in
+    the one legacy pool - and are injected into context by scope.
     """
 
     def __init__(
