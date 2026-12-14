@@ -7668,3 +7668,430 @@ remains wheel-level evidence only (later-ABI reconstruction to
 build 2 at 0x1000; the debug artifact was not downloaded).
 `libz` remains system-library supply by design. On-device
 operation remains UNPROVEN until a Pixel log.
+
+## Slice 43 — AUDIT-ONLY execution-ready plan for the later llama.cpp rank-1 text-only runner integration slice (2026-12-14)
+
+Audit only. No integration, no vendoring, nothing downloaded beyond
+small texts already evidenced in repo docs, no candidate built or
+cloned, and no Gradle/CMake/Kotlin/runtime/fetch_deps/notices edit
+in this slice. The pin is NOT moved and fresh upstream HEAD is NOT
+adopted (slice-27 KEEP-PIN stands). This slice writes the
+execution-ready plan for a later explicit integration slice from
+slices 16-42 evidence already in this repo; it does not re-audit
+llama.cpp internals already covered, and it re-read no upstream
+bodies. On top of slice-42 head
+`b34e20c5a2b32a817a2a18e75f7940f9566dc4d7` (freetype build-1
+exact-URL pin commits `385a0710352c1ab4c4f081655a418e9dd7fd5c51`
++ `b34e20c5a2b32a817a2a18e75f7940f9566dc4d7`, feat branch only,
+main untouched at `5b5c83bf4427126755d8756a6f1edcd2cde2b079`).
+Slice-42 final close-out CI run `49198337697` (at `b34e20c`)
+completed success attempt 1 (live-verified by Main: lite artifact
+98539886 bytes id 16711242863, debug 117756745 bytes id
+16710489339, metadata only, nothing downloaded); merged lite
+82/82 `.so` align >= 0x4000, notices 291104 bytes sha256
+`8af00233b40c39a36994618da82e415adcafd33b37c6a2f036b4720bec82e1b2`
+root==asset. Own leftover `/dev/shm/s42` temps from slice 42 were
+deleted at slice-43 start; baseline exact-CI-list re-confirmed
+468 passed pre-edit. Rankings unchanged: llama.cpp rank 1
+GO-WITH-CONDITIONS at exact pin
+`261cd49cda06bcecb74380acc9c6565a22fd0a79` (KEEP-PIN, slice 27),
+LiteRT-LM rank 2 GO-WITH-CONDITIONS .litertlm-only at
+`61c2248d536c4f7519490df43dae367baf0c38ef` (KEEP-PIN, slice 30),
+ONNX Runtime GenAI rank 3 GO-WITH-CONDITIONS ONNX-only at
+`13c2f68d48ef6df293a54e16dee0622545dbfdd5` (KEEP-PIN, slice 31),
+MediaPipe/sherpa-as-runner NO-GO. Coexistence is NOT proven.
+Shipped slot still honestly empty (`loaded=False`,
+`filesDir/models/jumi-1.gguf`). Only smolagents 1.23.0 actually
+reused as a library (sherpa-onnx is the ASR/KWS runtime via
+`fetch_deps.sh` at 2.0.4 since slice 35; Chaquopy is pre-existing
+build/runtime infrastructure at 16.1.0 since slice 41). Not a
+device claim. English ASR remains excluded; its licensed
+conversion still needs Rizvi's explicit ~339MB acceptance
+(slice 36) and is not part of the integration plan below. Pixel
+proof waits until Rizvi says the architecture has ended (his
+2026-12-14 09:28 instruction) and is not a next step of this
+slice or listed as one in the integration plan's own gates
+beyond the carried condition-(8) wording where noted.
+
+### 1. Exact integration file surface (for the later slice)
+
+Pin and license (slices 21-27, unchanged): ggml-org/llama.cpp
+exact pin `261cd49cda06bcecb74380acc9c6565a22fd0a79`,
+LICENSE MIT blob `e7dca554bcb802f98408383a864404e3aa4eacca`,
+1078 bytes. The integration slice re-checks this exact pin then
+and never floats master/HEAD (slice 27: fresh HEAD recorded as
+delta only, KEEP-PIN verdict).
+
+Vendoring decision the integration slice must implement and
+record (plan recommendation, NOT decided or executed here):
+tracked source subtree at a new root
+`platform/android-voice/app/src/main/cpp/third_party/llama.cpp`
+(the app has no `cpp/` tree today — verified in this slice;
+`app/src/main` currently holds only assets/java/python/res),
+vendored at the exact pin with the no-tracked-binaries gate
+intact (source only, no `.so`/`.gguf`/archives tracked).
+Scope the vendored set to the minimal buildable text-only
+surface — root `LICENSE`, `include/llama.h` (+ ggml headers),
+`src/` llama core, `ggml/` (include/src incl. ggml-cpu),
+and the CMake lists that build them — NOT the full 5675-entry
+upstream tree (slice 21), NOT tools/server/tests/examples
+shipped code, NOT model files. The example
+`examples/llama.android` CMake/`ai_chat.cpp` (565 lines,
+slices 21/24) is a pattern reference only. A build-time
+source-fetch alternative (fetch_deps-style tarball pin+hash)
+remains a recorded fallback decision for that slice, not the
+plan default, because it puts a new network fetch in CI on top
+of the KleidiAI fetch below. Exact vendored file list + any
+trim patches are owed from the real integration build
+(condition (c) below); this plan does not invent that list
+beyond the evidenced surfaces named here.
+
+Bridge decision the integration slice must implement and
+record (plan recommendation): a Jumi-owned thin JNI bridge at
+`platform/android-voice/app/src/main/cpp/jumi_llama_jni.cpp`
+(proposed path; the integration slice owns the final name,
+including the shipped bridge `.so` name, recorded then) with
+a text-only synchronous surface — load GGUF by direct file
+path, generate one bounded answer, unload — derived from the
+`ai_chat.cpp` flow patterns evidenced in slices 21-24
+(`llama_model_load_from_file` direct path, template init,
+sampler chain, `llama_process` DECODE) but owned by Jumi, not
+a copy of the example's Kotlin/UI-coupled token loop.
+
+- Route A (recommended): bridge on llama+ggml only, NO
+  llama-common compiled at all. Evidenced llama.h surfaces
+  the bridge needs exist without common (slice 22):
+  `llama_model_chat_template(model, nullptr)` /
+  `(model, "tool_use")` lookup with the CHATML fallback
+  decision owned by Jumi (condition (b): real-artifact
+  template still unproven), `llama_chat_apply_template`
+  legacy/pre-defined-template path with `use_jinja=false`
+  (no jinja parser compiled), explicit `llama_sampler_*`
+  chain construction (grammar inits
+  `llama_sampler_init_grammar*` exist in the header and MUST
+  stay unwired), `llama_process` DECODE (return 2 =
+  abandonment, slice 24), and the abort-callback setter
+  (Part 2). Route A makes the slices 23-24 download/http
+  trim moot by construction: no common, no cpp-httplib, no
+  download symbols to trim. It is NOT built or proven here:
+  the integration slice must prove its bridge replicates
+  template/sampling semantics to the slice-22 evidence.
+- Route B (fallback): trimmed llama-common, only if the
+  integration slice evidences a bridge need for common
+  helpers. Then the slice-23/24 trim list is mandatory:
+  exclude `download.cpp`, `hf-cache.cpp`, `http.h` and
+  `file-lock.cpp`/`file-lock.h` (file-lock GOES WITH the
+  download trim, slice 24 — every evidenced caller is a
+  trimmed/OFF surface), remove/stub the `arg.cpp`
+  models-handler/download sections and the `preset.cpp`
+  cached-listing call, decide `jinja/`, parsers and
+  `subproc.cpp` from the real bridge need, unlink
+  cpp-httplib, and prove zero download/http/hf/file-lock
+  symbols in the built `.so`. Tools/server/app/tests stay
+  OFF (LLAMA_STANDALONE-gated defaults in the example
+  sub-build, slice 22); `LLAMA_LLGUIDANCE` stays OFF
+  (slice 23 build-time network surface).
+
+ggml CPU backend surface (slices 21-22): `GGML_BACKEND_DL`
+with `BUILD_SHARED_LIBS=ON` ships backend MODULE `.so`
+files loaded at runtime; the 7 evidenced Android CPU
+variants are `android_armv8.0_1`, `android_armv8.2_1`,
+`android_armv8.2_2`, `android_armv8.6_1`, `android_armv9.0_1`,
+`android_armv9.2_1`, `android_armv9.2_2`. The integration
+build must count the `.so` files it actually ships (the
+candidate set on top of libllama/libggml/libggml-base and
+the bridge) instead of assuming this list. Example-route
+flags evidenced in slice 21 (`ANDROID_ABI=arm64-v8a`,
+`ANDROID_PLATFORM=android-28`, `GGML_NATIVE=OFF`,
+`GGML_LLAMAFILE=OFF`, arm64 `GGML_SYSTEM_ARCH=ARM` +
+`GGML_CPU_KLEIDIAI ON` + `GGML_OPENMP ON`; x86_64 both OFF;
+any other ABI CMake FATAL_ERROR) must be reconciled in the
+integration slice against Jumi's own `build.gradle.kts`
+(compileSdk 34 / minSdk 26 / targetSdk 34; lite
+`-PjumiLite=true` = arm64-v8a only, full = arm64-v8a +
+armeabi-v7a) — that SDK/NDK alignment is owed there, not
+assumed here.
+
+KleidiAI build-time fetch (slices 22-23): when
+`GGML_CPU_KLEIDIAI` is ON (arm64 example route), ggml-cpu
+FetchContent-downloads the KleidiAI v1.32.0 tarball from
+ARM-software/kleidiai releases at configure time
+(`URL_HASH MD5 05f1953428ffe8e8c7f585dc6d508887`).
+Integration-slice handling to decide explicitly and record
+in its CI log: (i) KleidiAI ON with the CI fetch allowed
+AND the MD5 verified at fetch time (evidenced integrity
+gate, slice 23; breaks offline/reproducible builds unless
+the tarball is cached — a tracked tarball would breach the
+no-tracked-binaries gate as it stands and needs an explicit
+recorded exception if ever chosen); or (ii) the
+`GGML_CPU_KLEIDIAI OFF` fallback (the ggml default; skips
+fetch and link entirely at an unproven performance cost,
+slice 23). This plan recommends: default to (ii) OFF unless
+the integration slice affirmatively chooses (i) with MD5
+verification evidenced in the build log; either way the
+choice is recorded, never silent. License capture under
+either arm64 choice is condition (c) (Part 2): both
+KleidiAI LICENSES texts as shipped (Apache-2.0.txt and
+BSD-3-Clause.txt, per-file SPDX, BSD un-filled-template
+caveat resolved from the shipped files, slice 23).
+
+ABI matrix (slices 21/25/26, carried open): lite arm64-v8a
+is the integration build's first and only required target.
+The full-flavor armeabi-v7a question stays an explicit
+integration-slice decision with the slice-26 option matrix
+unchanged (keep v7a without llama / drop v7a from full /
+arm64-only llama / port ggml to v7a as the largest-cost
+option; slice-26 audit recommendation was to decide between
+the first two options without starting a port) — this audit
+does not silently decide it. x86_64 is emulator-only
+evidence (slice 21), not a Jumi shipping ABI.
+
+### 2. Jumi contract wiring (integration-slice obligations)
+
+Contract (unchanged): instruction -> typed plan ->
+allowlisted permission -> local execution ->
+postcondition verification -> JSONL log. The runner sits
+only at the front: text-only runner -> answer-only
+`Proposal` (the `on_device_llm.py` `propose()` shape:
+`Proposal(kind="answer", ...)`), and everything after the
+`Proposal` is Jumi's existing typed-plan/permission/
+execution/verification/logging path. The native bridge
+proposes nothing, calls no tools, and runs no grammar:
+grammar/tool/server surfaces stay unwired (slices 21-23).
+
+Slot semantics (slice 17, frozen): GGUF path
+`filesDir/models/jumi-1.gguf`; manifest fields frozen as
+`model_id`/`path`/`quant`/`backend`; `loaded=True` only
+when a runner callable is handed in AND the manifest
+validates AND the model file is present — otherwise
+`loaded=False` and the slot proposes nothing. The
+integration slice must preserve this exactly (no runner
+installed => honest empty slot, as today) and must define
+the manifest/backend mapping for a CPU ggml backend against
+Jumi's `BACKENDS` labels (slice-21 condition (6); the
+android label is `NNAPI` in `on_device_llm.py`, so the
+mapping decision is owed there, not assumed here).
+
+Generation bounds, all chosen and recorded in the
+integration slice, never inherited from the example:
+context size clamped to the trained size (the slice-21
+bridge bug — logs enforcing trained ctx but assigns
+unclamped `n_ctx` — must not be copied); thread count
+recorded (example clamps 2..4, slice 21); FULL sampling
+parameters set explicitly including seed (common defaults
+top_k=40 / top_p=0.95 / min_p=0.05 / temp=0.80 /
+penalty_last_n=64 + the default chain are silently
+inherited via `common_sampler_init` if common is reused,
+slice 22 — under Route A the bridge builds its chain
+explicitly instead); max tokens (`predictLength`, example
+default 1024) as the primary bound.
+
+Condition (a) TIMEOUT/ABORT (slice 24 design, proof owed):
+install the ggml abort callback + Jumi-owned atomic
+deadline data BEFORE decode (context params preferred —
+both setters are plain stores and the in-flight cplan
+snapshots the pair at compute start, so installing
+mid-flight races and does not reliably take effect); flip
+only the atomic bool/deadline inside that data
+mid-flight; the callback stays cheap, lock-free and free
+of llama API calls (it runs on compute thread ith==0,
+polled per computed graph node in the CPU backend,
+slice 24). Return 2 from decode means abandonment
+(timeout), never a fatal error and never the fatal
+`ggml_abort` path; there is no mid-op interruption (the
+promptness bound is the longest single op/fused group)
+and no native timeout API (the deadline logic is Jumi's
+own callback code). The header surface is CPU-only
+(slice 22 comment). This must be proven in the
+integration slice's Android CPU build + tests (prompt
+processing included); if a single decode cannot be
+bounded there, that is a no-go at that point (slices
+22-24 wording carried exact).
+
+Condition (b) CHAT TEMPLATE (artifact proof owed): a
+usable chat template and tokenizer must be evidenced
+inside the real Jumi-1 GGUF artifact itself
+(`llama_model_chat_template` path, slice 22) with the
+artifact's recorded SHA-256/size/quant/tokenizer+chat-
+template/license and an evidenced arm64 load (slice-21
+condition (2)). No such artifact exists yet (the shipped
+slot is honestly empty; weights/training are later gates
+outside this plan), so the integration wiring may land
+with the slot still `loaded=False`, and the load/template
+proof obligation transfers to the slice that first
+supplies a real GGUF. The CHATML fallback (slice 22) is
+implementation evidence only, not artifact proof.
+
+Condition (c) APPENDIX 2 (from the real build only):
+`THIRD_PARTY_NOTICES.md` (root + bundled asset together,
+byte-identical) gains the llama.cpp MIT text plus exactly
+the subtree licenses the real trimmed build ships —
+KleidiAI both LICENSES texts as shipped in the fetched
+tarball with per-file SPDX (slice 23), and
+nlohmann (MIT) / sheredom (public domain) / cpp-httplib
+(MIT) only if a Route-B build still ships them (slice 22
+candidates); under Route A the common vendor set is not
+compiled and not listed. hash/wuffs/miniaudio ride only
+via mtmd under tools-OFF and are included only if the real
+build links them (slice 22). No notices edit happens in
+slice 43 (notices stay at the slice-42 state: 291104
+bytes, sha256 `8af00233...`, root==asset).
+
+Coexistence proof owed in the integration build (slices
+25-26 conditions, restated as checks): list every merged
+`.so` side by side for all stacks — sherpa
+(`libsherpa-onnx-jni.so`, `libonnxruntime.so` evidenced at
+the slice-25 pin; the shipped sherpa is 2.0.4 since slice
+35, so the integration build must list the actual shipped
+names, not the slice-25 names), Chaquopy
+(`libpython3.11.so`, `libchaquopy_java.so`, and the
+libcrypto/libssl/libsqlite3 `_chaquopy`/`_python` pairs,
+evidence-updated by slices 40-42 merged inspections), and
+llama/ggml/bridge (libllama.so, libggml.so,
+libggml-base.so, the counted backend-DL variant MODULEs,
+and the bridge `.so` under its integration-chosen name;
+slices 25-26 evidenced no name overlap among the sets they
+read). Then prove: zero duplicate defined symbols
+(readelf/nm), DT_NEEDED listed for every `.so` including
+the one-sided OpenMP question (llama arm64 links OpenMP,
+slice 21; sherpa build chain zero OpenMP hits, slice 26;
+the slice-37 merged lite inspection found no
+libomp/libgomp DT_NEEDED anywhere — but the prebuilt
+libonnxruntime internal linkage still gets its readelf
+check in the new build), every `.so` LOAD align >= 0x4000
+(16KB; NDK link flags incl. `-Wl,-z,max-page-size=16384`
+evidenced in the integration build log, by the slice-41
+Chaquopy precedent), thread contention bounded by the
+Jumi one-shot contract (sequential ASR then generate,
+never simultaneous ASR+generate, every pool's thread
+count recorded, slice 25), and `libz.so` remains
+system-library supply by design (slice 42: NDK system
+library since API level 3, no packaged provider) with
+device supply still settling only on a Pixel log.
+
+### 3. CI/build proof plan (for the integration slice)
+
+- Local pre-push: baseline exact-CI-list count at that
+  slice's start (468 + slice-43 additions as of this
+  plan), targeted new tests, full exact-CI-list green,
+  secret scan 0 over intended files, `git diff --check`
+  clean, no tracked binaries.
+- CI (feat branch only): Python runtime tests + Kotlin
+  unit tests + lite assemble + debug assemble, each
+  reported per-attempt honestly (the standing one
+  transient Chaquopy-plugin-resolution rerun rule from
+  slices 6/12/26 applies; a persistent failure is reported
+  as-is). NDK/CMake native build runs in CI (this sandbox
+  does not build APKs — workflow header, unchanged); the
+  KleidiAI MD5 verification (if ON) must appear in the
+  build log.
+- Merged lite-APK checks (own-temp inspection deleted
+  after, slices 37/40-42 pattern; debug artifact not
+  downloaded): the slice-42 baseline of 82/82 `.so`
+  LOAD >= 0x4000 must not regress — every newly added
+  `.so` is listed with align/SONAME/DT_NEEDED; zero
+  INTERNET in the binary manifest; `asr/en` 0 entries;
+  notices asset byte-identical size/hash to the new
+  root file; backend-DL variant `.so` set counted;
+  APK size delta reported metadata-only against the
+  slice-42 final lite artifact (98539886 bytes, CI run
+  49198337697) — artifact-store sizes, no local APK
+  download assumed (disk is tight; own-temp only if it
+  fits).
+- Rollback: feat-only commits with the bridge/wiring
+  commit separable from the notices commit (slice-42
+  two-commit pattern); revert path is `git revert` of the
+  integration commits on the feature branch; main
+  (`5b5c83bf4427126755d8756a6f1edcd2cde2b079`) untouched
+  throughout, no merge without explicit approval. If
+  condition (a) cannot be proven in that build, the
+  verdict recorded there is no-go and the bridge does not
+  advance — the plan does not override that gate.
+
+### 4. Risks and blockers (honest unknowns carried)
+
+- armeabi-v7a: unsupported by the example CMake as-is
+  (FATAL_ERROR, slice 21); the full-flavor decision is
+  open (slice 26 matrix) and blocks any full-flavor llama
+  claim, not the lite arm64 build.
+- KleidiAI: CI network fetch breaks offline/
+  reproducibility unless cached; OFF fallback's
+  performance cost is unproven (slice 23). BSD
+  un-filled-template caveat resolved only from shipped
+  files in the real build.
+- Sampler defaults: silently inherited common defaults
+  (top_k=40 etc., slice 22) if Route B reuses
+  `common_sampler_init` uncritically; Route A must still
+  evidence its explicit chain.
+- Ctx-clamp bug: copying the example `init_context`
+  assignment re-imports the unclamped-`n_ctx` bug
+  (slice 21).
+- 16KB alignment of every newly added `.so` is unproven
+  until the integration build lists them (the lite
+  baseline is 82/82 clean only as of slice 42, without
+  any llama `.so`).
+- libz: system supply since API 3 (slice 42) is
+  documentation/design evidence; on-device supply still
+  settles only on a Pixel log.
+- Real Jumi-1 GGUF: no artifact exists; arm64 load,
+  tokenizer and in-GGUF chat template (condition (b))
+  are unproven until Jumi-owned training/conversion
+  supplies one (later gate, not this plan).
+- Condition (a) Android promptness: implementation
+  polled per computed node on CPU (slice 24), but
+  Android-CPU proof in a real build+test is still owed;
+  failure there is a no-go.
+- Coexistence: duplicate symbols, DT_NEEDED/OpenMP
+  (prebuilt libonnxruntime internals) and thread-pool
+  contention are build-proven only in the integration
+  slice (slices 25-26); sherpa 2.0.4 shipped `.so` names
+  vs slice-25 (v1.12.14-pin) evidence must be re-listed
+  from the actual AAR/build.
+- SDK alignment: example minSdk-33/`android-28` route
+  vs Jumi minSdk 26 / compile+target 34 (slice 21) is
+  owed in the integration build configuration.
+- Pixel proof: deferred by Rizvi's instruction until he
+  says the architecture has ended; nothing in this plan
+  is device-verified or claimed working on-device.
+
+### Verdict: READY-FOR-LATER-EXPLICIT-INTEGRATION-SLICE
+
+The plan is execution-ready: pin, vendoring surface,
+bridge routes, trim list, KleidiAI handling, contract
+wiring, conditions (a)/(b)/(c), coexistence checks, CI
+proof and rollback are all settled above from slices
+16-42 evidence, with every remaining unknown named as an
+integration-slice gate rather than papered over.
+READINESS HERE MEANS THE PLAN, NOT THE INTEGRATION: no
+llama.cpp code, dependency or binary entered this repo in
+slice 43, no pin moved, and execution remains a later
+explicit integration slice under the standing
+authorizations (feat branch only, main untouched).
+Inside that later slice the exit gates stay exact:
+condition (a) proven else no-go; condition (b) proven
+from the real GGUF when one exists (slot may stay
+honestly empty until then); condition (c) captured from
+the real build; armeabi-v7a and KleidiAI choices recorded
+explicitly; coexistence symbol/manifest/alignment proof
+in the merged lite APK. Rankings unchanged (llama.cpp
+rank 1 `261cd49cda06bcecb74380acc9c6565a22fd0a79`
+KEEP-PIN; LiteRT-LM rank 2 `61c2248d...` KEEP-PIN;
+ORT GenAI rank 3 `13c2f68d...` KEEP-PIN;
+MediaPipe/sherpa-as-runner NO-GO). Coexistence is NOT
+proven. CapNumThreads observation remains device/
+log-owed and is not claimed. Shipped slot still honestly
+empty (`loaded=False`, `filesDir/models/jumi-1.gguf`);
+frozen wire unchanged; EN excluded (9-entry
+`ASSET_SHA256SUMS.txt`, gate intact); sherpa 2.0.4 fetch
+pin/hash unchanged; Chaquopy 16.1.0 with the 25-entry pip
+block (24 version-pinned + 1 exact-URL pinned) unchanged;
+notices unchanged at the slice-42 state (291104 bytes,
+sha256 `8af00233b40c39a36994618da82e415adcafd33b37c6a2f036b4720bec82e1b2`, root==asset). Sampling limits of
+slice 43: repo docs/local files only (slices 16-27
+verdicts, slice-37/40-42 merged-APK evidence, current
+`build.gradle.kts`/`fetch_deps.sh`/`on_device_llm.py`
+surfaces read in-repo); no upstream body re-reads, no
+clone, no downloads beyond small texts already evidenced,
+no builds. Guarded by `test_beast_slice43.py`. Not a
+device claim: no Pixel install/screenshot/log exists for
+any of this; phone operation remains unproven.

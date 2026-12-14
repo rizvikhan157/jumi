@@ -317,7 +317,7 @@ def test_audit_and_inventory_slice32_records():
     assert "scope-header" in rflat
 
     inventory = _inventory(root)
-    assert "at commit `5624173` (slice 41), updated" in inventory
+    assert "at commit `b34e20c` (slice 42), updated" in inventory
     assert (
         "Since slice 32, `test_beast_slice32.py` additionally checks"
         in _norm(inventory)
