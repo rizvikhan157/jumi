@@ -42,6 +42,11 @@ SESSION POLICY (slice 2, revised explicitly):
     those installed books. They are never reached from transcript
     text: `handle()` stays check-only for shared-project routes and
     invents no peer or project.
+  - slice 55: host-invoked single-grant revoke (`revoke_shared_grant`)
+    revokes exactly one ledger grant by id over those same books.
+    Only the grant's own grantor may revoke it (the ledger decides),
+    unknown/foreign/blank ids fail closed, and the flow-level
+    `revoke_shared_project` is unchanged.
   - with no `configure_storage` call the bridge behaves exactly as before:
     RAM-only memory, nothing written to disk. It never enables disk
     writes on its own, and invents no persistence path.
@@ -882,6 +887,124 @@ def revoke_shared_project(
         return _shared_result(True, "ok", orch, resolved)
     except Exception:  # noqa: BLE001
         return _shared_result(False, "failed", orch)
+
+
+def revoke_shared_grant(
+    grant_id: Any = None, by: Any = None, flow_id: Any = None
+) -> dict[str, Any]:
+    """Host-invoked revoke of ONE ledger grant by its grant id.
+
+    Slice 55: this is the single-grant surface slice 54 left out.
+    The grant must be a project grant of the resolved (or
+    grant-matched) flow, with both grantor and grantee as that
+    flow's participants, and only the grantor themselves may
+    revoke it - the ledger's own `revoke(grant_id, by)` decides,
+    the bridge invents no broader authority (the default `by`
+    is the configured owner, exactly like the other verbs, so a
+    peer-made grant needs the peer named explicitly). Unknown,
+    blank, already-revoked, wrong-actor and foreign/wrong-project
+    ids all fail closed and change nothing; a successful revoke
+    closes `can_collaborate(write)` for that grant's path while
+    leaving every other grant and the flow state untouched.
+    Flow-level `revoke_shared_project` semantics are unchanged.
+    The return is content-free (ids/state/booleans only, plus the
+    host-supplied grant id - never synced entry text), and a
+    successful mutation is flushed via `persist_shared_books()`.
+    Never reached from transcript/handle() text.
+    """
+    gid = grant_id.strip() if isinstance(grant_id, str) else ""
+    orch = _shared_lifecycle_orchestrator()
+    if orch is None:
+        return _shared_result(False, "no_shared_books", grant_id=gid)
+    try:
+        if not gid:
+            return _shared_result(
+                False, "grant_id_required", orch, grant_id=""
+            )
+        actor_raw = _OWNER if by is None else by
+        actor = actor_raw.strip() if isinstance(actor_raw, str) else ""
+        if not actor:
+            return _shared_result(
+                False, "actor_required", orch, grant_id=gid
+            )
+        grant = None
+        for candidate in orch.network_ledger.grants_for(active_only=False):
+            if candidate.grant_id == gid:
+                grant = candidate
+                break
+        if grant is None:
+            return _shared_result(
+                False, "unknown_grant", orch, grant_id=gid
+            )
+        grant_kind = getattr(grant.kind, "value", str(grant.kind))
+        run = None
+        resolved = ""
+        if flow_id is not None:
+            resolved = _shared_resolve(orch, flow_id)
+            if not resolved:
+                return _shared_result(
+                    False, "no_active_flow", orch, grant_id=gid
+                )
+            run = orch.shared_project_flow.get_run(resolved)
+            if run is None:
+                return _shared_result(
+                    False, "no_active_flow", orch, resolved, grant_id=gid
+                )
+        else:
+            # No flow named: the grant itself must belong to a
+            # shared-project flow in the installed books (project
+            # ids are unique in the ledger, so at most one matches).
+            if grant_kind == "project":
+                try:
+                    exported = orch.shared_project_flow.export_state()
+                    exported_runs = (
+                        exported.get("runs", [])
+                        if isinstance(exported, dict)
+                        else []
+                    )
+                except Exception:  # noqa: BLE001
+                    exported_runs = []
+                for entry in exported_runs:
+                    if (
+                        isinstance(entry, dict)
+                        and entry.get("project_id") == grant.resource_id
+                    ):
+                        found = orch.shared_project_flow.get_run(
+                            str(entry.get("flow_id", ""))
+                        )
+                        if found is not None:
+                            run = found
+                            resolved = found.flow_id
+            if run is None:
+                return _shared_result(
+                    False, "foreign_grant", orch, grant_id=gid
+                )
+        if grant_kind != "project" or grant.resource_id != run.project_id:
+            return _shared_result(
+                False, "foreign_grant", orch, resolved, grant_id=gid
+            )
+        people = {run.owner_jumi, run.peer_jumi}
+        if (
+            grant.grantor not in people
+            or grant.grantee not in people
+            or grant.grantor == grant.grantee
+        ):
+            return _shared_result(
+                False, "foreign_grant", orch, resolved, grant_id=gid
+            )
+        if grant.revoked or actor != grant.grantor:
+            return _shared_result(
+                False, "revoke_denied", orch, resolved, grant_id=gid
+            )
+        revoked = orch.network_ledger.revoke(gid, actor)
+        if not revoked:
+            return _shared_result(
+                False, "revoke_denied", orch, resolved, grant_id=gid
+            )
+        persist_shared_books()
+        return _shared_result(True, "ok", orch, resolved, grant_id=gid)
+    except Exception:  # noqa: BLE001 - boundary never raises into Kotlin
+        return _shared_result(False, "failed", orch, grant_id=gid)
 
 
 def shared_project_status(flow_id: Any = None) -> dict[str, Any]:

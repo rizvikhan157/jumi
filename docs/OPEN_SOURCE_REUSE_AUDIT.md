@@ -9723,3 +9723,100 @@ infrastructure, 25 pip entries).
 Guarded by `test_beast_slice54.py`. Not a device claim: no
 Pixel install/screenshot/log exists; phone operation remains
 unproven.
+
+## Slice 55
+
+Slice 55 (on top of slice 54,
+see the slice-54 section above) adds the bridge single-grant
+revoke surface slice 54 explicitly left out. Baseline
+exact-CI-list before this slice: 616 passed / 59 files at
+`ccc5f9a94d17063c4cd2be8c28757c2a838dc0f6`; main
+`5b5c83bf4427126755d8756a6f1edcd2cde2b079` untouched.
+
+### 1. What was added (single-grant revoke)
+
+One host-invoked bridge function, `revoke_shared_grant(grant_id,
+by, flow_id)`, over the installed durable shared books (fresh
+Orchestrator per call, exactly like slice 53), plus the typed
+Kotlin parity wrapper `revokeSharedGrant` in both hosts
+(`ChaquopyVoiceTransport` direct `mod.callAttr` and
+`JumiRuntime.EmbeddedPythonTransport` reflective `callAttr`
+invoke, each delegating by the quoted name
+`revoke_shared_grant` once) returning the content-free
+`SharedProjectReply`. Audit basis: ledger grant ids are
+`grant-<seq>`, `NetworkPermissionLedger.revoke(grant_id, by)`
+already revokes exactly one grant and only when `by` is its
+grantor, and sync reads grants through
+`can_collaborate(write)` - so the bridge adds no new authority:
+the grant must be a project grant of the resolved/matched flow
+with grantor and grantee as that flow's participants, and only
+the grantor may revoke (default `by` is the configured owner,
+so a peer-made grant needs the peer named explicitly).
+Fail-closed reasons: `no_shared_books` with no books installed,
+`grant_id_required` for a blank/non-string id, `unknown_grant`,
+`foreign_grant` for a non-project, wrong-project or
+non-participant grant, `revoke_denied` for a wrong actor or an
+already-revoked grant, and `no_active_flow` for an explicit
+blank/wrong flow id. A successful revoke marks that one grant
+revoked in the ledger, closes the write path for it, leaves
+every other grant and the flow state untouched, and is flushed
+with `persist_shared_books()`; the flow-level
+`revoke_shared_project` is unchanged. Returns are content-free
+(ok/reason/ids/state/grant_present only - never synced entry
+text), never reached from transcript/handle() text, no new
+UI, no transport/network/pairing, stdlib/existing patterns
+only, no new dependency.
+
+### 2. Gates preserved
+
+Fail-closed `no_shared_books`, default deny, check records
+presence without granting, approve alone grants nothing, sync
+still requires `can_collaborate(write)` (a read-only grant
+still opens nothing, and a revoked write grant closes sync
+again, persisted across a bridge reopen), revoke/expiry close
+future collaboration, and explicit blank/wrong ids stay
+fail-closed. The frozen three-key wire dict (`spoken`,
+`status`, `pending_token`) is unchanged - lifecycle replies
+are a separate host surface. The legacy
+`SqliteLongTermMemory` remains the persistence/context
+authority. No transport: no sockets, pairing or
+sync-over-network entered any module; the model still cannot
+reach the books.
+
+### 3. Residuals carried unchanged
+
+- Tier names are labels, not weights (slice 49), unchanged.
+- Sensitive permissions (`contacts.read`, `photos.read`,
+  `location.precise`, `private_files.read/write`) still have no
+  tool mapping/policy pathway; the manifest gate keeps them
+  denied by default (slice 50), unchanged.
+- Peer-owned sync entries remain in the scoped store after
+  revoke until their owner forgets them (slice-49 residual),
+  while the ledger revoke closes future collaboration.
+- Snapshot timestamps are still the books' existing monotonic
+  clocks, not wall-clock promises across reboots (slice 52).
+- Lifecycle calls are host-side book calls only; there is still
+  no pairing/transport, and transcript text alone starts or
+  revokes nothing.
+- Android/device runtime still NOT PROVEN: no Pixel install,
+  screenshot or log exists in this slice. Slice-44 STL/ABI caveat
+  unchanged (1533 strong incl. 1103 STL/ABI, 1102 weak, zero API
+  collisions, 94/94 LOAD >= 0x4000 in the slice-47 merged proof).
+- Real Jumi^2 weights chat-template re-proof still owed when
+  weights exist; slot `filesDir/models/jumi-1.gguf` stays
+  `loaded=False`.
+- EN ASR still excluded (~339MB acceptance still needed).
+- Pixel proof waits until Rizvi says the architecture has ended;
+  no Pixel step is proposed or requested here.
+
+Rankings/KEEP-PINs unchanged: llama.cpp
+`261cd49cda06bcecb74380acc9c6565a22fd0a79` KEEP-PIN; LiteRT-LM
+`61c2248d536c4f7519490df43dae367baf0c38ef` KEEP-PIN; ORT GenAI
+`13c2f68d48ef6df293a54e16dee0622545dbfdd5` KEEP-PIN;
+MediaPipe/sherpa-as-runner NO-GO. smolagents 1.23.0 remains the
+only reused Python library (llama.cpp vendored native runner as
+wired; sherpa-onnx 2.0.4 ASR/KWS runtime; Chaquopy 16.1.0
+infrastructure, 25 pip entries).
+Guarded by `test_beast_slice55.py`. Not a device claim: no
+Pixel install/screenshot/log exists; phone operation remains
+unproven.

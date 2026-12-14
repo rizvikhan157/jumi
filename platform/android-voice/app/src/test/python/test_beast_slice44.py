@@ -177,7 +177,7 @@ def test_inventory_slice44():
     assert "UNPROVEN" in rec and "KEEP-PIN" in rec and "coexistence NOT proven" in flat
     assert "CapNumThreads" in rec and "not claimed" in flat
     assert "loaded=False" in rec and "test_beast_slice44.py" in rec
-    assert "at commit `f8571db` (slice 53), updated" in inv
+    assert "at commit `ccc5f9a` (slice 54), updated" in inv
     assert "Since slice 44, `test_beast_slice44.py` additionally checks" in _norm(inv)
     assert "test_beast_slice13.py` through `test_beast_slice43.py`" in flat
     assert "49232155624" in rec and "104494302" in rec and "16726011603" in rec
