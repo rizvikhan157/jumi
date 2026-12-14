@@ -66,6 +66,10 @@ EN_REVISION = "d9533f69affd85061aee349af7fea5cb2996dbbe"
 SHERPA_PIN = "26aa2fa93210376a89de3a65a1a4dd320c37f5e9"
 ORTLIBS_TAG_COMMIT = "067e50a187992178764cf66faa38b79bdb92c71b"
 UPSTREAM_COMMIT = "8f5c79cb63f09ef1302e85081093a3fe4da1bc7d"
+# Slice 35 repointed notices values (UPSTREAM_COMMIT above stays the
+# historical slice-29 audit-section value).
+UPSTREAM_COMMIT_1282 = "33ca9628233dc8f002435e868d4c2e9f82766ca1"
+ORTLIBS_1282_TAG_COMMIT = "5cc3d2e84d9eade2562cf29a93fa3a520a75ca57"
 UPSTREAM_LICENSE_BLOB = "48bc6bb4996ac924359e8e28b9ae88970e5ed3fc"
 UPSTREAM_LICENSE_BYTES = 1073
 UPSTREAM_LICENSE_SHA256 = (
@@ -100,10 +104,12 @@ ORT_PIN = "13c2f68d48ef6df293a54e16dee0622545dbfdd5"
 # Slice 29 supersedes the prior notices hash/size guard with the
 # new recorded state (prebuilt ONNX Runtime MIT attribution);
 # that guard only — all other guards unchanged.
+# Slice 35 supersedes that guard with the sherpa-onnx 2.0.4 /
+# prebuilt ONNX Runtime 1.28.2 repointed state; that guard only.
 NOTICES_SHA256 = (
-    "ad0869f57f48987c6ef71c58d5bfb4da8498eb0de5adf4bbab3aacd2deb2fdf5"
+    "4007923610caa7164c343852d4667e86af6f6d88697dfa8abb7fb70047937703"
 )
-NOTICES_BYTES = 271097
+NOTICES_BYTES = 272038
 
 
 def _repo_root() -> Path:
@@ -246,24 +252,25 @@ def test_notices_carry_verbatim_mit_in_both_files_new_hash():
     assert asset_text.count(MIT_TEXT) == 1
 
     # Platform table row + Appendix 2 entry, precisely worded.
-    assert "Prebuilt ONNX Runtime 1.17.1 `libonnxruntime.so`" in text
-    assert "csukuangfj/onnxruntime-libs v1.17.1 release" in text
-    assert UPSTREAM_COMMIT in text
+    assert "Prebuilt ONNX Runtime 1.28.2 `libonnxruntime.so`" in text
+    assert "csukuangfj/onnxruntime-libs v1.28.2 release" in text
+    assert UPSTREAM_COMMIT_1282 in text
+    assert ORTLIBS_1282_TAG_COMMIT in text
     assert UPSTREAM_LICENSE_BLOB in text
     assert UPSTREAM_LICENSE_SHA256 in text
     assert "does NOT claim the csukuangfj/onnxruntime-libs repository" in _norm(text)
     assert "is MIT-licensed as a repo" in _norm(text)
     assert "binary-internal provenance" in text
     assert "still unproven" in text
-    assert "readelf/nm on the actual `libonnxruntime.so` still owed" in _norm(text)
+    assert "readelf/nm on the actual candidate `libonnxruntime.so`" in _norm(text)
 
     # Sherpa Apache-2.0 record still present, intact and distinct;
     # ordering: sherpa record, then MIT section, then Appendix 3.
-    assert "Full license text: sherpa-onnx 1.12.14 (Apache-2.0)" in text
+    assert "Full license text: sherpa-onnx 2.0.4 (Apache-2.0)" in text
     assert "Apache License" in text and "Version 2.0" in text
-    assert "Full license text: prebuilt ONNX Runtime 1.17.1" in text
-    i_sherpa = text.index("Full license text: sherpa-onnx 1.12.14 (Apache-2.0)")
-    i_mit = text.index("Full license text: prebuilt ONNX Runtime 1.17.1")
+    assert "Full license text: prebuilt ONNX Runtime 1.28.2" in text
+    i_sherpa = text.index("Full license text: sherpa-onnx 2.0.4 (Apache-2.0)")
+    i_mit = text.index("Full license text: prebuilt ONNX Runtime 1.28.2")
     i_app3 = text.index("## Appendix 3")
     assert i_sherpa  < i_mit < i_app3
 
@@ -294,8 +301,8 @@ def test_audit_and_inventory_slice29_records():
     assert "MIT-licensed as a repo" in flat
     assert "binary-internal provenance" in flat and "still unproven" in flat
     assert "readelf/nm" in flat
-    assert str(NOTICES_BYTES) in section
-    assert NOTICES_SHA256 in section
+    assert "271097" in section  # historical slice-29 state
+    assert "ad0869f57f48987c6ef71c58d5bfb4da8498eb0de5adf4bbab3aacd2deb2fdf5" in section  # historical slice-29 state
     assert "sherpa-onnx Apache-2.0" in flat
     assert "intact and distinct" in flat
     assert "test_beast_slice29.py" in section
@@ -329,8 +336,8 @@ def test_audit_and_inventory_slice29_records():
     assert UPSTREAM_LICENSE_SHA256 in record
     assert ORTLIBS_TAG_COMMIT in record
     assert SHERPA_PIN in record
-    assert str(NOTICES_BYTES) in record
-    assert NOTICES_SHA256 in record
+    assert "271097" in record  # historical slice-29 state
+    assert "ad0869f57f48987c6ef71c58d5bfb4da8498eb0de5adf4bbab3aacd2deb2fdf5" in record  # historical slice-29 state
     assert "root==asset" in rflat
     assert "does" in rflat and "NOT claim that repo is MIT-licensed as a repo" in rflat
     assert "binary-internal" in rflat and "still unproven" in rflat
@@ -348,13 +355,15 @@ def test_audit_and_inventory_slice29_records():
     assert "condition (b)" in rflat and "condition (c)" in rflat
 
     inventory = _inventory(root)
-    assert "at commit `82ada56` (slice 33), updated" in inventory
+    assert "at commit `e94adef` (slice 34), updated" in inventory
     assert (
         "Since slice 29, `test_beast_slice29.py` additionally checks"
         in _norm(inventory)
     )
     # Section 3 prebuilt row carries MIT attribution + upstream pin/blob.
-    assert "Prebuilt ONNX Runtime 1.17.1 `libonnxruntime.so`" in inventory
+    # Slice 35 supersedes the section-3 row version (1.17.1 -> 1.28.2);
+    # the historical slice-29 record text above is unchanged.
+    assert "Prebuilt ONNX Runtime 1.28.2 `libonnxruntime.so`" in inventory
     assert UPSTREAM_LICENSE_BLOB in inventory
 
 
@@ -368,7 +377,7 @@ def test_prior_hash_guards_superseded_only_for_notices():
         assert f"NOTICES_BYTES = {NOTICES_BYTES}" in t
     # Scope headers bumped in an older slice test as a spot check.
     t13 = (base / "test_beast_slice13.py").read_text(encoding="utf-8")
-    assert "at commit `82ada56` (slice 33), updated" in t13
+    assert "at commit `e94adef` (slice 34), updated" in t13
 
 
 def test_no_prebuilt_integration_in_executable_surfaces():

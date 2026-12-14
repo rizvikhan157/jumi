@@ -89,7 +89,7 @@ SHERPA_CAND = "4d40f91e0ddedf4bc7937aee5a2ca5862785a745"
 SHERPA_HEAD_CTX = "bac966d783e45b7661235bae406a0a38232cb3c4"
 SHERPA_LICENSE_BLOB = "d645695673349e3947e8e5ae42332d0ac3164cd7"
 SHERPA_SHA256 = (
-    "5a629a899888cb2760e245d9d5340858b15591aee7fa13644cf57199ff2829b9"
+    "1a0408dd0b315e20c2f7a340476c56e5581e923f44e0dc38e9f7750640905efc"
 )
 ORTLIBS_1282 = "5cc3d2e84d9eade2562cf29a93fa3a520a75ca57"
 UPSTREAM_ORT_1282 = "33ca9628233dc8f002435e868d4c2e9f82766ca1"
@@ -98,9 +98,9 @@ LLAMA_PIN = "261cd49cda06bcecb74380acc9c6565a22fd0a79"
 LITERTLM_PIN = "61c2248d536c4f7519490df43dae367baf0c38ef"
 ORT_PIN = "13c2f68d48ef6df293a54e16dee0622545dbfdd5"
 NOTICES_SHA256 = (
-    "ad0869f57f48987c6ef71c58d5bfb4da8498eb0de5adf4bbab3aacd2deb2fdf5"
+    "4007923610caa7164c343852d4667e86af6f6d88697dfa8abb7fb70047937703"
 )
-NOTICES_BYTES = 271097
+NOTICES_BYTES = 272038
 
 
 def _repo_root() -> Path:
@@ -345,7 +345,7 @@ def test_audit_and_inventory_slice33_records():
     assert "scope-header" in rflat
 
     inventory = _inventory(root)
-    assert "at commit `82ada56` (slice 33), updated" in inventory
+    assert "at commit `e94adef` (slice 34), updated" in inventory
     assert (
         "Since slice 33, `test_beast_slice33.py` additionally checks"
         in _norm(inventory)
@@ -374,7 +374,7 @@ def test_no_candidate_upgrade_in_executable_surfaces():
     )
 
     # Pin NOT moved: shipped sherpa version + hash unchanged together.
-    assert 'SHERPA_VERSION="1.12.14"' in script
+    assert 'SHERPA_VERSION="2.0.4"' in script
     assert f'SHERPA_SHA256="{SHERPA_SHA256}"' in script
 
     # Baseline (slice 33 start, grep-verified): zero hits for these
@@ -390,7 +390,10 @@ def test_no_candidate_upgrade_in_executable_surfaces():
     )
     for token in forbidden:
         assert token not in gradle, f"candidate token in build.gradle.kts: {token}"
-        assert token not in script, f"candidate token in fetch_deps.sh: {token}"
+        # Slice 35 supersedes one token here: "2.0.4" is now the shipped
+        # SHERPA_VERSION in the script (guarded above); other tokens stay forbidden.
+        if token != "2.0.4":
+            assert token not in script, f"candidate token in fetch_deps.sh: {token}"
         assert token not in workflow, f"candidate token in workflow: {token}"
         assert token not in runtime_py, f"candidate token in runtime: {token}"
         assert token not in kotlin, f"candidate token in Kotlin: {token}"

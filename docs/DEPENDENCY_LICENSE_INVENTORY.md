@@ -1,8 +1,8 @@
 # Jumi — Dependency & License Inventory
 
 **Scope:** `platform/android-voice/app/src/main/python/jumi_runtime/` on
-branch `feat/jumi-beast-architecture` at commit `82ada56` (slice 33), updated
-in slice 34 on 2026-12-14. License identifiers were verified at `f4440a0`
+branch `feat/jumi-beast-architecture` at commit `e94adef` (slice 34), updated
+in slice 35 on 2026-12-14. License identifiers were verified at `f4440a0`
 (slice 4); slice 5 added the in-app notices screen on top of `50691f6`;
 slice 6 pinned all 22 pip versions on top of `bda9e05`; slice 7 bundled
 the full license texts of the 22 pinned pip packages on top of `043d0c3`;
@@ -83,7 +83,11 @@ v2.0.4 re-audit (audit only, pin NOT moved) on top of `a89545e` (see the
 slice-33 record in section 4 and `docs/OPEN_SOURCE_REUSE_AUDIT.md`); slice 34
 added the sherpa-onnx upgrade preflight (audit only, pin NOT moved,
 PREFLIGHT-READY verdict) on top of `82ada56` (see the slice-34 record in
-section 4 and `docs/OPEN_SOURCE_REUSE_AUDIT.md`).
+section 4 and `docs/OPEN_SOURCE_REUSE_AUDIT.md`); slice 35 executed the
+sherpa-onnx upgrade to v2.0.4 (pin moved with recomputed SHA-256,
+sherpa AAR already-shipped runtime version-upgraded, not newly
+integrated) on top of `e94adef` (see the slice-35 record in section 4
+and `docs/OPEN_SOURCE_REUSE_AUDIT.md`).
 Companion file: root `THIRD_PARTY_NOTICES.md` (created in slice 4).
 
 ---
@@ -174,8 +178,8 @@ architecture milestone's additions.
 | AndroidX Core / AppCompat / Material / Lifecycle | Apache-2.0 | Yes |
 | Kotlin standard library + kotlinx-coroutines | Apache-2.0 | Yes |
 | Chaquopy plugin 16.0.0 (Python-for-Android) | MIT (plugin, verified 2026-12-14) + PSF-2.0 (CPython) | Yes — both |
-| sherpa-onnx AAR 1.12.14 (pinned SHA-256, fetched by `scripts/fetch_deps.sh`) | Apache-2.0 (verified in upstream `LICENSE`, 2026-12-14) | Yes |
-| Prebuilt ONNX Runtime 1.17.1 `libonnxruntime.so` (consumed by the sherpa-onnx pin via csukuangfj/onnxruntime-libs v1.17.1 release; upstream microsoft/onnxruntime v1.17.1 commit `8f5c79cb63f09ef1302e85081093a3fe4da1bc7d`, LICENSE MIT blob `48bc6bb4996ac924359e8e28b9ae88970e5ed3fc`, 1073 bytes) | MIT (upstream; ort-libs tag itself has no LICENSE — slice 28) | Yes — full text in Appendix 2 to `THIRD_PARTY_NOTICES.md` and in the APK asset copy (slice 29); binary-internal provenance still unproven |
+| sherpa-onnx AAR 2.0.4 (pinned SHA-256, fetched by `scripts/fetch_deps.sh`; upgraded from 1.12.14 in slice 35) | Apache-2.0 (verified in upstream `LICENSE`, 2026-12-14) | Yes |
+| Prebuilt ONNX Runtime 1.28.2 `libonnxruntime.so` (consumed by the sherpa-onnx v2.0.4 pin via csukuangfj/onnxruntime-libs v1.28.2 release, commit `5cc3d2e84d9eade2562cf29a93fa3a520a75ca57`; upstream microsoft/onnxruntime v1.28.2 commit `33ca9628233dc8f002435e868d4c2e9f82766ca1`, LICENSE MIT blob `48bc6bb4996ac924359e8e28b9ae88970e5ed3fc`, 1073 bytes byte-identical to v1.17.1) | MIT (upstream; ort-libs tag itself has no LICENSE — slices 28/33) | Yes — full text in Appendix 2 to `THIRD_PARTY_NOTICES.md` and in the APK asset copy (slice 29 text, repointed to 1.28.2 in slice 35); binary-internal provenance beyond arm64 still unproven (arm64 readelf/nm slice 35) |
 | Android SDK / platform APIs | Android SDK License | Yes |
 
 Note: sherpa-onnx was missing from earlier revisions of this table; it is a
@@ -2129,6 +2133,75 @@ minimally bumped (`a89545e` slice 32 -> `82ada56` slice 33) for this
 header move, guards preserved. Not a device claim. Guarded by
 `test_beast_slice34.py`.
 
+**Slice 35 record (2026-12-14):** sherpa-onnx upgrade EXECUTED, on top of
+`e94adef` — still only smolagents 1.23.0 is actually reused as a library;
+sherpa-onnx is the already-shipped ASR/KWS runtime version-upgraded here,
+not newly integrated. Candidate tag v2.0.4 =
+`4d40f91e0ddedf4bc7937aee5a2ca5862785a745` re-verified unchanged afresh
+(lightweight tag object is that commit); pin v1.12.14 =
+`26aa2fa93210376a89de3a65a1a4dd320c37f5e9` held until the execution step.
+Candidate AAR downloaded ONLY into own temp (`/tmp/sherpa35`, deleted after
+inspection, never committed/tracked): size exact 58117176 bytes; release
+`checksum.txt` (36677 bytes) line for the AAR is a 64-hex value, i.e.
+SHA-256 — the slice-34 wording calling it "SHA-1" was a label error,
+corrected here: computed SHA-256
+`1a0408dd0b315e20c2f7a340476c56e5581e923f44e0dc38e9f7750640905efc` matches checksum.txt exactly (computed SHA-1
+`c58b5884bb430cc937dd056eeae10c71e204cd23` recorded for completeness).
+AAR listing (26 entries): `classes.jar` plus
+`jni/{arm64-v8a,armeabi-v7a,x86,x86_64}/{libonnxruntime,
+libsherpa-onnx-c-api,libsherpa-onnx-cxx-api,libsherpa-onnx-jni}.so`, no
+websocket executable or entry; AAR `AndroidManifest.xml` minSdk 21 with no
+uses-permission. `classes.jar` (140 entries, 134 classes, 0 duplicate
+entries): Kotlin API present (`*Kt` facades +
+`sherpa_onnx_release.kotlin_module` metadata) and the Jumi-used
+OfflineRecognizer/KeywordSpotter/FeatureConfig/OfflineStream/OnlineStream
+classes present, closing the slice-34 AAR class-listing risk at text level
+(Kotlin compile itself is CI proof). Arm64 binaries by readelf/nm (tools
+available): `libonnxruntime.so` DT_NEEDED only
+libdl/liblog/libm/libc — no OpenMP DT_NEEDED and no omp/GOMP dynamic
+symbols in any arm64 sherpa/ort library; sherpa jni/c-api/cxx-api
+DT_NEEDED includes `libonnxruntime.so`; every arm64 LOAD align 0x4000
+(16KB); zero defined-dynamic-symbol overlap among the four arm64 libs.
+`fetch_deps.sh` `SHERPA_VERSION` 1.12.14 -> 2.0.4 AND `SHERPA_SHA256` ->
+`1a0408dd0b315e20c2f7a340476c56e5581e923f44e0dc38e9f7750640905efc` changed together (URL pattern
+`.../download/v${SHERPA_VERSION}/sherpa-onnx-${SHERPA_VERSION}.aar`).
+Notices repointed root+asset byte-identical (272038 bytes,
+SHA-256 `4007923610caa7164c343852d4667e86af6f6d88697dfa8abb7fb70047937703`): prebuilt ONNX Runtime attribution
+1.17.1 -> 1.28.2 (upstream `33ca9628233dc8f002435e868d4c2e9f82766ca1`,
+LICENSE blob `48bc6bb4996ac924359e8e28b9ae88970e5ed3fc` 1073 bytes
+byte-identical, bundled text unchanged; consumed via candidate
+sherpa/ort-libs v1.28.2 `5cc3d2e84d9eade2562cf29a93fa3a520a75ca57`; never
+claims ort-libs repo MIT-licensed) and sherpa Appendix 2 version
+1.12.14 -> 2.0.4 (LICENSE blob `d645695673349e3947e8e5ae42332d0ac3164cd7`
+identical). Websocket adapted proof: library-only AAR contents, no
+websocket executable/classes, Jumi does not wire websocket APIs; an
+explicit CMake `SHERPA_ONNX_ENABLE_WEBSOCKET=OFF` configure proof is NOT
+claimable for prebuilt-AAR consumption (upstream Android route
+`SHERPA_ONNX_ENABLE_BINARY=OFF`/no executables, slice 34). BN
+(`int8/encoder.onnx`) and KWS tarball HEAD re-checked: both HTTP 302
+live; `ASSET_SHA256SUMS.txt` still 9 entries; EN still excluded, no
+conversion executed. Rankings unchanged (llama.cpp rank 1
+`261cd49cda06bcecb74380acc9c6565a22fd0a79` KEEP-PIN slice 27,
+LiteRT-LM rank 2 `61c2248d536c4f7519490df43dae367baf0c38ef` KEEP-PIN
+slice 30, ORT GenAI rank 3 `13c2f68d48ef6df293a54e16dee0622545dbfdd5`
+KEEP-PIN slice 31, MediaPipe/sherpa-as-runner NO-GO; slice-24 abort
+BEFORE decode condition (a) still owed and not satisfied here, top_k = 40
+silent default to be made explicit in a later runner slice, slice-21 ctx
+unclamped bug to avoid); coexistence still NOT proven (a sherpa version
+upgrade does not prove llama coexistence); CapNumThreads observation for
+ASR=2/KWS=1, merged-APK binary/manifest/16KB-incl-pip proofs and the
+Pixel proof still owed; APK delta vs lite baseline 93339925 bytes
+(slice-34 run 49182020354) is in the slice-35 CI report, artifacts not
+downloaded locally. Shipped slot still honestly empty (loaded=False,
+`filesDir/models/jumi-1.gguf`); frozen spoken/status/pending_token wire
+unchanged; no EN conversion, no runner/weights/training. Honest
+test-maintenance note: scope-header assertions in
+`test_beast_slice13.py` through `test_beast_slice34.py` were minimally
+bumped (`82ada56` slice 33 -> `e94adef` slice 34) for this header move,
+notices hash/size and sherpa pin guards in earlier slice tests were
+minimally superseded to the slice-35 recorded state, guards preserved.
+Not a device claim. Guarded by `test_beast_slice35.py`.
+
 ---
 
 ## 5. Notice obligations for a shipped APK
@@ -2549,6 +2622,9 @@ exclusion and the notices SHA-256 are unchanged, that fetch_deps SHERPA_VERSION 
 with its SHA-256 unchanged, and that no candidate token (2.0.4, candidate SHA, 1.28.2,
 SHERPA_ONNX_ONNXRUNTIME_VERSION) entered the Gradle, fetch, workflow or runtime surfaces and
 no model/runner binary is tracked.
+
+
+Since slice 35, `test_beast_slice35.py` additionally checks that `scripts/fetch_deps.sh` ships sherpa-onnx 2.0.4 with the recomputed SHA-256 read from the actual file (old pin/hash absent), the candidate commit, new hash and 1.28.2 tokens stay out of the Gradle, workflow, runtime and Kotlin executable surfaces, the repointed notices carry the new recorded size/hash root==asset, and no model/runner binary is tracked.
 
 ---
 

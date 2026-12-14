@@ -25,9 +25,9 @@ VERIFY_ONLY=0
 mkdir -p "$LIBS" "$CACHE" "$ASSETS/asr/bn" "$ASSETS/kws"
 
 # --- pinned inputs ---------------------------------------------------------
-SHERPA_VERSION="1.12.14"
+SHERPA_VERSION="2.0.4"
 SHERPA_URL="https://github.com/k2-fsa/sherpa-onnx/releases/download/v${SHERPA_VERSION}/sherpa-onnx-${SHERPA_VERSION}.aar"
-SHERPA_SHA256="5a629a899888cb2760e245d9d5340858b15591aee7fa13644cf57199ff2829b9"
+SHERPA_SHA256="1a0408dd0b315e20c2f7a340476c56e5581e923f44e0dc38e9f7750640905efc"
 
 BN_BASE="https://huggingface.co/SayedShaun/bangla-zipformer-onnx/resolve/main"
 KWS_TARBALL="https://github.com/k2-fsa/sherpa-onnx/releases/download/kws-models/sherpa-onnx-kws-zipformer-zh-en-3M-2025-12-20.tar.bz2"

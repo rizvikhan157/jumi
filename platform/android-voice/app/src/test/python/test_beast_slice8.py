@@ -42,7 +42,7 @@ EXPECTED_PLATFORM = {
     "CPython": ("3.11.10", "PSF-2.0"),
     "Chaquopy": ("16.0.0", "MIT"),
     "AndroidX/Kotlin": ("group", "Apache-2.0"),
-    "sherpa-onnx": ("1.12.14", "Apache-2.0"),
+    "sherpa-onnx": ("2.0.4", "Apache-2.0")  # Slice 35: shipped version; source snippets below still match via the v1.12.14 parenthetical in notices,
 }
 
 # Exact source evidence each section must name.

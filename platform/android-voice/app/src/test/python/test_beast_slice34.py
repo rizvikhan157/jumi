@@ -29,14 +29,17 @@ SHERPA_PIN = "26aa2fa93210376a89de3a65a1a4dd320c37f5e9"
 SHERPA_CAND = "4d40f91e0ddedf4bc7937aee5a2ca5862785a745"
 SHERPA_HEAD = "bac966d783e45b7661235bae406a0a38232cb3c4"
 SHERPA_LICENSE_BLOB = "d645695673349e3947e8e5ae42332d0ac3164cd7"
-SHERPA_SHA256 = "5a629a899888cb2760e245d9d5340858b15591aee7fa13644cf57199ff2829b9"
+SHERPA_SHA256 = "1a0408dd0b315e20c2f7a340476c56e5581e923f44e0dc38e9f7750640905efc"
 CAND_SHA1 = "1a0408dd0b315e20c2f7a340476c56e5581e923f44e0dc38e9f7750640905efc"
 LLAMA_PIN = "261cd49cda06bcecb74380acc9c6565a22fd0a79"
 LITERTLM_PIN = "61c2248d536c4f7519490df43dae367baf0c38ef"
 ORT_PIN = "13c2f68d48ef6df293a54e16dee0622545dbfdd5"
 UPSTREAM_ORT_1282 = "33ca9628233dc8f002435e868d4c2e9f82766ca1"
-NOTICES_SHA256 = "ad0869f57f48987c6ef71c58d5bfb4da8498eb0de5adf4bbab3aacd2deb2fdf5"
-NOTICES_BYTES = 271097
+# Slice 35 supersedes the prior notices hash/size guard with the
+# sherpa-onnx 2.0.4 / prebuilt ONNX Runtime 1.28.2 repointed state;
+# that guard only — all other guards unchanged.
+NOTICES_SHA256 = "4007923610caa7164c343852d4667e86af6f6d88697dfa8abb7fb70047937703"
+NOTICES_BYTES = 272038
 
 
 def _root():
@@ -132,7 +135,7 @@ def test_inventory_slice34():
     assert "top_k = 40" in flat and "BEFORE decode" in rec and "unclamped" in flat
     assert "loaded=False" in rec and "coexistence still NOT proven" in flat
     assert "`THIRD_PARTY_NOTICES.md` untouched" in flat and "test_beast_slice34.py" in rec
-    assert "at commit `82ada56` (slice 33), updated" in inv
+    assert "at commit `e94adef` (slice 34), updated" in inv
     assert "Since slice 34, `test_beast_slice34.py` additionally checks" in _norm(inv)
     assert UPSTREAM_ORT_1282 in rec
 
@@ -144,11 +147,16 @@ def test_no_candidate_in_executables():
     workflow = (root / ".github/workflows/android-build.yml").read_text()
     runtime = "\n".join(p.read_text() for p in sorted((_android(root) / "python/jumi_runtime").glob("*.py")))
     kotlin = "\n".join(p.read_text() for p in sorted((_android(root) / "java/dev/jumi/voice").glob("*.kt")))
-    assert 'SHERPA_VERSION="1.12.14"' in script
+    assert 'SHERPA_VERSION="2.0.4"' in script
     assert f'SHERPA_SHA256="{SHERPA_SHA256}"' in script
+    # Slice 35 supersedes one token here: "2.0.4" is now the shipped
+    # SHERPA_VERSION in the script (asserted above); it stays forbidden
+    # in every other executable surface.
     for tok in ("2.0.4", SHERPA_CAND, "1.28.2", "SHERPA_ONNX_ONNXRUNTIME_VERSION"):
-        for name, txt in (("gradle", gradle), ("script", script), ("workflow", workflow), ("runtime", runtime), ("kotlin", kotlin)):
+        for name, txt in (("gradle", gradle), ("workflow", workflow), ("runtime", runtime), ("kotlin", kotlin)):
             assert tok not in txt, (name, tok)
+        if tok != "2.0.4":
+            assert tok not in script, ("script", tok)
     assert "test_beast_slice33.py" in workflow and "test_beast_slice34.py" in workflow
     assert 'install("smolagents==1.23.0")' in gradle
 

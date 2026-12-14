@@ -45,7 +45,7 @@ present and which open-source projects contributed patterns only (no code).
    including `requests`' `NOTICE` file, and by Appendix 2 (slice 8)
    reproducing the full license texts for CPython 3.11.10 (PSF-2.0), the
    Chaquopy plugin 16.0.0 (MIT), the AndroidX/Kotlin Apache-2.0 group
-   and sherpa-onnx 1.12.14 (Apache-2.0), each from the exact release
+   and sherpa-onnx 2.0.4 (Apache-2.0; upgraded from 1.12.14 in slice 35, license text byte-identical), each from the exact release
    source named in its section (collected 2026-12-14). Their full license texts are now bundled in Appendix 2.
    Appendix 3 (slice 9) records the ASR/KWS model assets fetched by
    `scripts/fetch_deps.sh`: Bangla ASR (CC-BY-SA-4.0) and KWS zh-en
@@ -138,8 +138,8 @@ smolagents). See the comments in `build.gradle.kts`.
 | Chaquopy Gradle plugin 16.0.0 | MIT | Full text in Appendix 2 (slice 8), from chaquo/chaquopy tag 16.0.0 `LICENSE.txt`; CPython itself is PSF-2.0, above |
 | AndroidX Core 1.13.1 / AppCompat 1.7.0 / Material 1.12.0 / Lifecycle 2.8.4 (versions in `build.gradle.kts`) | Apache-2.0 | Full text in Appendix 2 (slice 8), tied by each artifact's shipped POM license declaration; no NOTICE ships in the checked artifacts |
 | Kotlin standard library 1.9.24 + kotlinx-coroutines-android 1.8.1 | Apache-2.0 | Full texts + Kotlin NOTICE.txt in Appendix 2 (slice 8), from JetBrains/kotlin v1.9.24 and Kotlin/kotlinx.coroutines 1.8.1 |
-| sherpa-onnx Android AAR 1.12.14 (pinned SHA-256 in `scripts/fetch_deps.sh`) | Apache-2.0 | Full text in Appendix 2 (slice 8), from k2-fsa/sherpa-onnx tag v1.12.14 `LICENSE`; AAR is a build input fetched by `fetch_deps.sh`, not committed |
-| Prebuilt ONNX Runtime 1.17.1 `libonnxruntime.so` (consumed by the sherpa-onnx pin via the csukuangfj/onnxruntime-libs v1.17.1 release) | MIT (upstream microsoft/onnxruntime v1.17.1) | Full text in Appendix 2 (slice 29), from microsoft/onnxruntime commit `8f5c79cb63f09ef1302e85081093a3fe4da1bc7d` `LICENSE` blob `48bc6bb4996ac924359e8e28b9ae88970e5ed3fc` (1073 bytes); the ort-libs tag itself has no LICENSE/Android recipe (slice 28) and binary-internal provenance is still unproven |
+| sherpa-onnx Android AAR 2.0.4 (pinned SHA-256 in `scripts/fetch_deps.sh`; upgraded from 1.12.14 in slice 35) | Apache-2.0 | Full text in Appendix 2 (slice 8 text, repointed in slice 35), from k2-fsa/sherpa-onnx tag v2.0.4 `LICENSE` (blob byte-identical to v1.12.14); AAR is a build input fetched by `fetch_deps.sh`, not committed |
+| Prebuilt ONNX Runtime 1.28.2 `libonnxruntime.so` (consumed by the sherpa-onnx v2.0.4 pin via the csukuangfj/onnxruntime-libs v1.28.2 release; slice 29 attribution for 1.17.1 superseded in slice 35) | MIT (upstream microsoft/onnxruntime v1.28.2) | Full text in Appendix 2 (slice 29 text, repointed in slice 35), from microsoft/onnxruntime commit `33ca9628233dc8f002435e868d4c2e9f82766ca1` `LICENSE` blob `48bc6bb4996ac924359e8e28b9ae88970e5ed3fc` (1073 bytes, byte-identical to v1.17.1); the ort-libs tag itself has no LICENSE (slices 28/33) and binary-internal provenance beyond the arm64 readelf evidence in slice 35 is still unproven |
 | Android SDK / platform APIs | Android SDK License | Accepted at build time; not redistributed |
 
 ## ASR/KWS model assets (fetched at build time, never committed)
@@ -4081,10 +4081,10 @@ Source: the exact direct dependencies declared in platform/android-voice/app/bui
    Kotlin Compiler
    Copyright 2010-2023 JetBrains s.r.o and respective authors and developers
 
-### Full license text: sherpa-onnx 1.12.14 (Apache-2.0)
-Source: k2-fsa/sherpa-onnx repository LICENSE file at release tag v1.12.14 (https://raw.githubusercontent.com/k2-fsa/sherpa-onnx/v1.12.14/LICENSE), collected 2026-12-14; SHA-256 cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30. This build fetches sherpa-onnx-1.12.14.aar (SHERPA_VERSION="1.12.14", pinned SHA-256 in platform/android-voice/scripts/fetch_deps.sh) - the AAR itself is a build input and is not changed by this slice; only its license text is bundled. No NOTICE file exists at this tag (raw URL returns HTTP 404, checked 2026-12-14).
+### Full license text: sherpa-onnx 2.0.4 (Apache-2.0)
+Source: k2-fsa/sherpa-onnx repository LICENSE file at release tag v2.0.4 (https://raw.githubusercontent.com/k2-fsa/sherpa-onnx/v2.0.4/LICENSE), collected 2026-12-14; SHA-256 cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30 (license text byte-identical to the v1.12.14 tag text bundled since slice 8; LICENSE blob `d645695673349e3947e8e5ae42332d0ac3164cd7` identical at v1.12.14, v2.0.4 and HEAD, slices 33-34). This build fetches sherpa-onnx-2.0.4.aar (SHERPA_VERSION="2.0.4", pinned SHA-256 in platform/android-voice/scripts/fetch_deps.sh; upgraded from 1.12.14 in slice 35 after exact candidate re-verification, candidate commit `4d40f91e0ddedf4bc7937aee5a2ca5862785a745`) - the AAR itself is a build input and is not committed; only its license text is bundled. No NOTICE file exists at this tag (checked slices 8/33/34).
 
-#### LICENSE (k2-fsa/sherpa-onnx tag v1.12.14, verbatim)
+#### LICENSE (k2-fsa/sherpa-onnx tag v2.0.4, verbatim)
 
                                  Apache License
                            Version 2.0, January 2004
@@ -4290,10 +4290,10 @@ Source: k2-fsa/sherpa-onnx repository LICENSE file at release tag v1.12.14 (http
 
 
 
-### Full license text: prebuilt ONNX Runtime 1.17.1 `libonnxruntime.so` (MIT, upstream microsoft/onnxruntime)
-Source: microsoft/onnxruntime repository LICENSE file at release v1.17.1, commit `8f5c79cb63f09ef1302e85081093a3fe4da1bc7d` (`LICENSE` blob `48bc6bb4996ac924359e8e28b9ae88970e5ed3fc`, 1073 bytes, SHA-256 `2f07c72751aed99790b8a4869cf2311df85a860b22ded05fa22803587a48922c`; fetched 2026-12-14 and hash-verified, slice 29). This entry attributes only the already-shipped prebuilt ONNX Runtime 1.17.1 `libonnxruntime.so` as consumed by the sherpa-onnx pin (`26aa2fa93210376a89de3a65a1a4dd320c37f5e9` scripts set `onnxruntime_version=1.17.1` and download `onnxruntime-android-1.17.1.zip` from csukuangfj/onnxruntime-libs tag v1.17.1, commit `067e50a187992178764cf66faa38b79bdb92c71b`) to its upstream project, microsoft/onnxruntime. It does NOT claim the csukuangfj/onnxruntime-libs repository itself is MIT-licensed as a repo: at tag v1.17.1 that tree has no LICENSE, no committed `.so` and no Android build recipe (slice 28), and binary-internal provenance of the shipped `.so` is still unproven (readelf/nm on the actual `libonnxruntime.so` still owed in the later integration build). No new component is integrated by this entry; the sherpa-onnx Apache-2.0 record above remains intact and distinct.
+### Full license text: prebuilt ONNX Runtime 1.28.2 `libonnxruntime.so` (MIT, upstream microsoft/onnxruntime)
+Source: microsoft/onnxruntime repository LICENSE file at release v1.28.2, commit `33ca9628233dc8f002435e868d4c2e9f82766ca1` (`LICENSE` blob `48bc6bb4996ac924359e8e28b9ae88970e5ed3fc`, 1073 bytes, SHA-256 `2f07c72751aed99790b8a4869cf2311df85a860b22ded05fa22803587a48922c`; bytes byte-identical to the v1.17.1 text fetched and hash-verified in slice 29, so the bundled text below is unchanged). This entry attributes only the already-shipped prebuilt ONNX Runtime 1.28.2 `libonnxruntime.so` as consumed by the sherpa-onnx v2.0.4 pin (candidate commit `4d40f91e0ddedf4bc7937aee5a2ca5862785a745` scripts default `onnxruntime_version=1.28.2`, env-overridable, and download `onnxruntime-android-1.28.2.zip` from csukuangfj/onnxruntime-libs tag v1.28.2, commit `5cc3d2e84d9eade2562cf29a93fa3a520a75ca57`, slice 33) to its upstream project, microsoft/onnxruntime; it supersedes the slice-29 attribution for the previously consumed 1.17.1 prebuilt. It does NOT claim the csukuangfj/onnxruntime-libs repository itself is MIT-licensed as a repo: at tag v1.28.2 that tree has no LICENSE and no committed `.so` (slice 33), and binary-internal provenance beyond arm64 is still unproven (slice-35 arm64 readelf/nm on the actual candidate `libonnxruntime.so`: DT_NEEDED only libdl/liblog/libm/libc, no OpenMP symbols, LOAD align 0x4000; other ABIs and the merged APK still owed in the later integration build). No new component is integrated by this entry beyond the sherpa version upgrade in slice 35; the sherpa-onnx Apache-2.0 record above remains intact and distinct.
 
-#### LICENSE (microsoft/onnxruntime v1.17.1, verbatim)
+#### LICENSE (microsoft/onnxruntime v1.28.2, verbatim)
 
 MIT License
 

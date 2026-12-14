@@ -62,10 +62,12 @@ LLAMA_SHA = "261cd49cda06bcecb74380acc9c6565a22fd0a79"
 # Slice 29 supersedes the prior notices hash/size guard with the
 # new recorded state (prebuilt ONNX Runtime MIT attribution);
 # that guard only — all other guards unchanged.
+# Slice 35 supersedes that guard with the sherpa-onnx 2.0.4 /
+# prebuilt ONNX Runtime 1.28.2 repointed state; that guard only.
 NOTICES_SHA256 = (
-    "ad0869f57f48987c6ef71c58d5bfb4da8498eb0de5adf4bbab3aacd2deb2fdf5"
+    "4007923610caa7164c343852d4667e86af6f6d88697dfa8abb7fb70047937703"
 )
-NOTICES_BYTES = 271097
+NOTICES_BYTES = 272038
 
 
 def _repo_root() -> Path:
@@ -273,7 +275,7 @@ def test_audit_and_inventory_slice17_records():
     assert "test_beast_slice3.py" in record
 
     inventory = _inventory(root)
-    assert "at commit `82ada56` (slice 33), updated" in inventory
+    assert "at commit `e94adef` (slice 34), updated" in inventory
     assert (
         "Since slice 17, `test_beast_slice17.py` additionally checks"
         in _norm(inventory)

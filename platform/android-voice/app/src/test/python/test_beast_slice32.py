@@ -78,15 +78,15 @@ SHERPA_PIN = "26aa2fa93210376a89de3a65a1a4dd320c37f5e9"
 SHERPA_HEAD = "bac966d783e45b7661235bae406a0a38232cb3c4"
 SHERPA_LICENSE_BLOB = "d645695673349e3947e8e5ae42332d0ac3164cd7"
 SHERPA_SHA256 = (
-    "5a629a899888cb2760e245d9d5340858b15591aee7fa13644cf57199ff2829b9"
+    "1a0408dd0b315e20c2f7a340476c56e5581e923f44e0dc38e9f7750640905efc"
 )
 LLAMA_PIN = "261cd49cda06bcecb74380acc9c6565a22fd0a79"
 LITERTLM_PIN = "61c2248d536c4f7519490df43dae367baf0c38ef"
 ORT_PIN = "13c2f68d48ef6df293a54e16dee0622545dbfdd5"
 NOTICES_SHA256 = (
-    "ad0869f57f48987c6ef71c58d5bfb4da8498eb0de5adf4bbab3aacd2deb2fdf5"
+    "4007923610caa7164c343852d4667e86af6f6d88697dfa8abb7fb70047937703"
 )
-NOTICES_BYTES = 271097
+NOTICES_BYTES = 272038
 
 
 def _repo_root() -> Path:
@@ -316,7 +316,7 @@ def test_audit_and_inventory_slice32_records():
     assert "scope-header" in rflat
 
     inventory = _inventory(root)
-    assert "at commit `82ada56` (slice 33), updated" in inventory
+    assert "at commit `e94adef` (slice 34), updated" in inventory
     assert (
         "Since slice 32, `test_beast_slice32.py` additionally checks"
         in _norm(inventory)
@@ -341,7 +341,7 @@ def test_no_sherpa_upgrade_in_executable_surfaces():
     )
 
     # Pin NOT moved: shipped sherpa version + hash unchanged.
-    assert 'SHERPA_VERSION="1.12.14"' in script
+    assert 'SHERPA_VERSION="2.0.4"' in script
     assert f'SHERPA_SHA256="{SHERPA_SHA256}"' in script
 
     # Baseline (slice 32 start, grep-verified): zero hits for these

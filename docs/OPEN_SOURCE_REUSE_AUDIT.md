@@ -6020,3 +6020,120 @@ newly integrated in slice 34. `THIRD_PARTY_NOTICES.md` is untouched
 root==asset). Guarded by `test_beast_slice34.py`. Not a device
 claim: no Pixel install/screenshot/log exists for any of this;
 phone operation remains unproven until Rizvi's Pixel step.
+
+## Slice 35 — sherpa-onnx upgrade EXECUTION to v2.0.4 (2026-12-14)
+
+On top of `e94adef` (slice 34). This slice EXECUTES the slice-34
+9-step preflight checklist: the shipped sherpa-onnx pin moves from
+v1.12.14 to v2.0.4 with its recomputed SHA-256 in the same change.
+sherpa-onnx is Jumi's already-shipped ASR/KWS runtime being
+version-upgraded here, not a newly integrated component; still only
+smolagents 1.23.0 is actually reused as a library. The pin
+`26aa2fa93210376a89de3a65a1a4dd320c37f5e9` (v1.12.14) is superseded
+for the shipped build; the fresh HEAD
+`bac966d783e45b7661235bae406a0a38232cb3c4` remains delta-only context,
+NEVER floated/adopted/targeted. LICENSE Apache-2.0 blob
+`d645695673349e3947e8e5ae42332d0ac3164cd7` (11358 bytes) is identical
+at v1.12.14, candidate v2.0.4 and HEAD (slices 33-34).
+
+Step 1 — candidate re-verified, AAR verified in own temp only.
+Candidate tag v2.0.4 = `4d40f91e0ddedf4bc7937aee5a2ca5862785a745`
+re-verified unchanged afresh (lightweight tag object is that commit).
+`sherpa-onnx-2.0.4.aar` was downloaded ONLY into own temp
+(`/tmp/sherpa35`, deleted after inspection, never committed/tracked):
+size exact 58117176 bytes. The release `checksum.txt` (36677 bytes)
+line for the AAR is a 64-hex value, i.e. SHA-256 — the slice-34
+wording calling `1a0408dd0b315e20c2f7a340476c56e5581e923f44e0dc38e9f7750640905efc`
+"SHA-1" was a label error, corrected here: computed SHA-256
+`1a0408dd0b315e20c2f7a340476c56e5581e923f44e0dc38e9f7750640905efc` matches checksum.txt exactly, so the pin move
+proceeds on an exact file match (computed SHA-1
+`c58b5884bb430cc937dd056eeae10c71e204cd23` recorded for completeness).
+This is an algorithm-label correction only, not a file mismatch.
+
+Step 2 — AAR listing / classes.jar (kotlin-api proof). The AAR has 26
+entries: `classes.jar` plus `jni/arm64-v8a`, `jni/armeabi-v7a`,
+`jni/x86` and `jni/x86_64`, each with `libonnxruntime.so`,
+`libsherpa-onnx-c-api.so`, `libsherpa-onnx-cxx-api.so` and
+`libsherpa-onnx-jni.so`. No websocket executable, entry or class
+anywhere in the listing. The AAR `AndroidManifest.xml` declares
+minSdk 21 and no uses-permission. `classes.jar` has 140 entries and
+134 classes with 0 duplicate entries: the Kotlin API is present
+(`*Kt` facade classes and the `sherpa_onnx_release.kotlin_module`
+metadata) together with the Jumi-used `OfflineRecognizer`,
+`KeywordSpotter`, `FeatureConfig`, `OfflineStream` and `OnlineStream`
+classes, closing the slice-34 AAR class-listing risk at text level;
+Kotlin compile against the candidate AAR is the CI proof in this
+slice (no Kotlin source edit was needed unless CI says otherwise).
+
+Step 3 — arm64 binary evidence (readelf/nm, tools available).
+`libonnxruntime.so` DT_NEEDED is only libdl/liblog/libm/libc — no
+OpenMP DT_NEEDED and no omp/GOMP dynamic symbols in any of the four
+arm64 libs (no OpenMP linkage evidenced at binary level for arm64);
+the sherpa jni/c-api/cxx-api libraries need `libonnxruntime.so`;
+every arm64 LOAD segment align is 0x4000 (16KB); zero
+defined-dynamic-symbol overlap among the four arm64 libs. Honest
+limits: arm64 only — other ABIs, the merged APK .so listing,
+duplicate-symbol and DT_NEEDED proof across the merged APK, 16KB
+alignment for every .so including pip .so files, and a
+zero-INTERNET merged-manifest check are still owed in the later
+llama integration build. `CapNumThreads` observation for ASR=2 /
+KWS=1 (candidate `GetSessionOptionsImpl` caps at the process CPU
+limit, then `SetIntraOpNumThreads(num_threads)`) is likewise still
+owed on device; this slice does not claim it.
+
+Step 4 — pin + hash moved together. `fetch_deps.sh`
+`SHERPA_VERSION` 1.12.14 -> 2.0.4 AND `SHERPA_SHA256` ->
+`1a0408dd0b315e20c2f7a340476c56e5581e923f44e0dc38e9f7750640905efc` changed together (URL pattern
+`.../download/v${SHERPA_VERSION}/sherpa-onnx-${SHERPA_VERSION}.aar`),
+so CI fetch verifies the new AAR against the new hash on every run.
+
+Step 5 — notices repointed, root==asset byte-identical
+(272038 bytes, SHA-256 `4007923610caa7164c343852d4667e86af6f6d88697dfa8abb7fb70047937703`).
+Prebuilt ONNX Runtime attribution 1.17.1 -> 1.28.2 (Platform row +
+Appendix 2): upstream `33ca9628233dc8f002435e868d4c2e9f82766ca1`,
+LICENSE blob `48bc6bb4996ac924359e8e28b9ae88970e5ed3fc` 1073 bytes
+byte-identical to v1.17.1 so the bundled MIT text bytes are
+unchanged; consumed via candidate sherpa / ort-libs v1.28.2
+`5cc3d2e84d9eade2562cf29a93fa3a520a75ca57`. The wording never claims
+the ort-libs repo itself is MIT-licensed. sherpa-onnx Appendix 2
+version wording 1.12.14 -> 2.0.4, license text byte-identical.
+
+Step 6 — websocket adapted proof. Library-only AAR contents, no
+websocket executable/classes, and Jumi does not wire websocket APIs.
+An explicit CMake `SHERPA_ONNX_ENABLE_WEBSOCKET=OFF` configure proof
+is NOT claimable for prebuilt-AAR consumption; the upstream Android
+route evidence stands (`SHERPA_ONNX_ENABLE_BINARY=OFF`, no
+executables compile/link, slice 34), and the adapted proof above is
+stated precisely instead of overclaiming a configure flag Jumi
+never runs.
+
+Step 7 — assets unchanged. BN (`int8/encoder.onnx`) and KWS tarball
+HEAD re-checked: both HTTP 302 live. `ASSET_SHA256SUMS.txt` still 9
+entries; EN still excluded since slice 11; no EN conversion executed
+in this slice (the slice-15 licensed-conversion path remains a
+separate later explicit slice, and its export-script version must be
+re-checked against sherpa 2.0.4 then).
+
+Step 8 — APK delta recorded from CI (lite baseline 93339925 bytes,
+slice-34 run 49182020354; slice-35 artifact sizes are in the CI
+report for this commit, metadata only, artifacts not downloaded
+locally). Kotlin compile proof is CI (Gradle Kotlin tests + both APK
+builds consume the candidate AAR via fetch_deps).
+
+Rankings unchanged: llama.cpp rank 1
+`261cd49cda06bcecb74380acc9c6565a22fd0a79` KEEP-PIN (slice 27),
+LiteRT-LM rank 2 `61c2248d536c4f7519490df43dae367baf0c38ef` KEEP-PIN
+(slice 30), ORT GenAI rank 3
+`13c2f68d48ef6df293a54e16dee0622545dbfdd5` KEEP-PIN (slice 31);
+MediaPipe and sherpa-as-runner remain NO-GO. Coexistence is NOT
+proven — a sherpa version upgrade does not prove llama coexistence,
+and the slice-25/26/28 merged-build obligations stand. The slice-24
+abort design (callback installed BEFORE decode, condition (a) still
+owed) is unchanged and this sherpa slice does not satisfy it; the
+silent sampler defaults (top_k = 40 etc.) and the slice-21
+unclamped ctx bridge bug remain later-runner-slice obligations.
+Shipped slot still honestly empty: loaded=False at
+`filesDir/models/jumi-1.gguf`; frozen spoken/status/pending_token
+wire unchanged; no runner/weights/training; `THIRD_PARTY_NOTICES.md`
+repointed as above (root==asset). Guarded by
+`test_beast_slice35.py`. Not a device claim.

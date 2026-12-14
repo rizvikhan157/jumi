@@ -58,10 +58,12 @@ EXPORT_SCRIPT_SHA256 = (
 # Slice 29 supersedes the prior notices hash/size guard with the
 # new recorded state (prebuilt ONNX Runtime MIT attribution);
 # that guard only — all other guards unchanged.
+# Slice 35 supersedes that guard with the sherpa-onnx 2.0.4 /
+# prebuilt ONNX Runtime 1.28.2 repointed state; that guard only.
 NOTICES_SHA256 = (
-    "ad0869f57f48987c6ef71c58d5bfb4da8498eb0de5adf4bbab3aacd2deb2fdf5"
+    "4007923610caa7164c343852d4667e86af6f6d88697dfa8abb7fb70047937703"
 )
-NOTICES_BYTES = 271097
+NOTICES_BYTES = 272038
 
 
 def _repo_root() -> Path:
@@ -126,7 +128,7 @@ def test_fetch_deps_still_excludes_english_with_gate():
     assert EN_REVISION in script
 
     # Pinned sherpa line and the BN/KWS reality the manifest verifies.
-    assert 'SHERPA_VERSION="1.12.14"' in script
+    assert 'SHERPA_VERSION="2.0.4"' in script
     assert 'BN_BASE="https://huggingface.co/SayedShaun/bangla-zipformer-onnx/resolve/main"' in script
     assert "kws-zipformer-zh-en-3M-2025-12-20.tar.bz2" in script
     assert "sha256sum -c" in script
@@ -244,7 +246,7 @@ def test_inventory_slice15_record_and_header():
 
     # Scope header bumped by slice 17 (prior slice scope assertions in
     # test_beast_slice13/14/16 were minimally bumped to match, guards kept).
-    assert "at commit `82ada56` (slice 33), updated" in _inventory(root)
+    assert "at commit `e94adef` (slice 34), updated" in _inventory(root)
 
 
 def test_slice14_skills_behavior_still_present_and_gated():
