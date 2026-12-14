@@ -265,7 +265,7 @@ def test_inventory_slice16_record_and_header():
 
     # Scope header bumped by slice 17 (prior slice scope assertions in
     # test_beast_slice13/14/15 were minimally bumped to match, guards kept).
-    assert "at commit `c867936` (slice 47), updated" in _inventory(root)
+    assert "at commit `b3f6e9c` (slice 48), updated" in _inventory(root)
     # Section-5 guard sentence added by slice 16.
     assert (
         "Since slice 16, `test_beast_slice16.py` additionally checks"

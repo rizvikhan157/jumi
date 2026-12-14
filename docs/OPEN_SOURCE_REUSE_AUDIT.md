@@ -9089,3 +9089,106 @@ Rankings/KEEP-PINs unchanged (llama.cpp / LiteRT-LM / ORT GenAI above;
 MediaPipe/sherpa-as-runner NO-GO). Guarded by
 `test_beast_slice48.py`. Not a device claim: phone operation remains
 unproven.
+
+## Slice 49 — Router tier labels + shared-project flow state machine
+
+FOUNDATION slice on top of slice-48 head
+`b3f6e9ca1cd59f2d448c86abed20c6de9373e651` (feat branch only, main
+untouched at `5b5c83bf4427126755d8756a6f1edcd2cde2b079`; baseline
+exact-CI-list re-confirmed 521 passed / 53 files at `b3f6e9c` in the
+slice-48 CI python job). Trigger: Rizvi's order to keep finishing the
+remaining work using what Copilot advised, as concept/pattern only -
+smolagents brain + Hermes-style memory + LangGraph-style flow +
+OpenClaw-style skills + llama.cpp runtime. This slice lands the two
+audit-partial layers slice 48 left open (Layer 2 Router tiers, Layer 5
+flow over the permission book). It approves nothing gated: no Pixel
+testing, no model training, no EN ASR, no merge, no main change, no new
+dependency, no new weights.
+
+### 1. Router tiers (Layer 2, labels only)
+
+New `router.py` (stdlib only): `RouteIntent` (simple_task /
+phone_control / knowledge_query / shared_project), `RouteDecision`,
+`JumiRouter` and `route_request`. Classification is keyword order from
+the lock - shared project first, then phone control, then knowledge,
+else simple task - plus the preserved micro-agent hint from
+`micro_agents.py`. Mapping to tier/specialist labels: simple task and
+phone control route to `Jumi Nano` (specialists `nano` / `action`),
+knowledge query to `Jumi Core` (specialist `reasoning`), shared project
+to `Jumi Reasoner` (specialist `network`). These are labels only over
+the one existing slot `on_device_llm:jumi-1`: no per-tier weights exist,
+no model is loaded by routing, and the slot stays `loaded=False` at
+`filesDir/models/jumi-1.gguf`. Every decision carries
+`permission_gate_required=True`: execution still passes the permission
+gate downstream in the orchestrator/security layer, and when a caller
+names a tool the decision consults the `policy.py` per-tool table where
+an undeclared tool fails closed as deny/blocked. The router executes
+nothing and grants nothing; a shared-project label in particular creates
+no access without the permission book below.
+
+### 2. Shared-project flow (Layer 5, LangGraph-style pattern)
+
+New `network_flow.py` (stdlib only): `FlowState`, `SharedProjectFlowRun`
+and `SharedProjectFlow`, an explicit state machine built on slice 48's
+`NetworkPermissionLedger` and `ScopedMemoryStore`:
+
+    invite -> permission check -> approve? -> create shared space -> sync
+
+Branches: peer decline (from invited/permission-checked), flow TTL
+expiry (lazy, closes the ledger invite by owner revoke), and owner
+revoke from any non-terminal state. The permission check records
+whether an explicit project grant exists today and grants nothing;
+approval (peer only, after the check) still grants nothing in the
+ledger. Creating the shared space (owner only) writes the PROJECT
+entry for exactly owner + peer; each sync writes a PROJECT entry only
+when `can_collaborate(write)` holds - active project, participant
+actor, explicit write grant. Revoke closes the ledger project (taking
+the owner's project grants with it) and removes the peer from the
+owner's flow entries in the scoped store; peer-owned sync entries stay
+in the RAM store until their owner forgets them, while every later
+sync fails closed. Flow transitions append content-free audit records
+(ids, actors, states) alongside the ledger audit. Wrong-actor,
+out-of-order, expired and ungranted calls are no-ops returning
+failure. No transport: no sockets, pairing, identity verification,
+remote sync or disk surface - the same local-only bound as slice 48.
+
+### 3. OpenClaw-style skill manifest: deferred, not forced
+
+`skills.py` already carries the declarative skill registry pattern
+(allowlist-refused registration, enable grants no permission) and
+`policy.py` already scopes tools fail-closed. A separate skill manifest
+layer did not fit cleanly inside this one bounded slice on top of the
+router plus flow without scope creep, so it is recorded here as the
+proposed next portion for Main - not started, not claimed.
+
+### 4. Residuals carried unchanged
+
+- Android/device runtime still NOT PROVEN: no Pixel install,
+  screenshot or log exists in this slice. Slice-44 STL/ABI caveat
+  unchanged (1533 strong incl. 1103 STL/ABI, 1102 weak, zero API
+  collisions, 94/94 LOAD >= 0x4000 in the slice-47 merged proof).
+- Real Jumi^2 weights chat-template re-proof still owed when weights
+  exist; slot `filesDir/models/jumi-1.gguf` stays `loaded=False`. The
+  Nano/Core/Reasoner names are routing labels until real per-tier
+  weights exist - no weight, training or download in this slice.
+- Orchestrator/Android-bridge wiring of the router, the flow and the
+  slice-48 scoped store is still a later slice: slice 49 lands the
+  library-level decision and flow books and does not rewire the shipped
+  turn path. Network transport/pairing/identity/sync likewise remain
+  later work, with the ledger + flow as the local books they must use.
+- EN ASR still excluded (~339MB acceptance still needed).
+- Pixel proof waits until Rizvi says the architecture has ended;
+  no Pixel step is proposed or requested here.
+
+Rankings/KEEP-PINs unchanged: llama.cpp
+`261cd49cda06bcecb74380acc9c6565a22fd0a79` KEEP-PIN; LiteRT-LM
+`61c2248d536c4f7519490df43dae367baf0c38ef` KEEP-PIN; ORT GenAI
+`13c2f68d48ef6df293a54e16dee0622545dbfdd5` KEEP-PIN;
+MediaPipe/sherpa-as-runner NO-GO. smolagents 1.23.0 remains the only
+reused Python library (llama.cpp vendored native runner as wired;
+sherpa-onnx 2.0.4 ASR/KWS runtime; Chaquopy 16.1.0 infrastructure,
+25 pip entries). Hermes/OpenClaw/LangGraph remain pattern/concept
+sources only - no code copied, no LangGraph package added.
+Guarded by `test_beast_slice49.py`. Not a device claim: no
+Pixel install/screenshot/log exists; phone operation remains
+unproven.

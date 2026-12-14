@@ -20,6 +20,8 @@ Architecture layers (this milestone, composed on top):
   platform.py       Windows companion + robotics interfaces
   orchestrator.py   composes all of the above into one turn
   network.py        Jumi Network permission book (slice 48, local policy only)
+  router.py         Jumi Router tier labels (slice 49, classification only)
+  network_flow.py   shared-project state machine (slice 49, local books only)
 
 Security invariant across every layer: the model only proposes. The gate,
 approval ledger and verifier all live outside it, and `Verifier` refuses to
@@ -75,6 +77,8 @@ from .network import (
     ResourceKind,
     SharedProject,
 )
+from .router import JumiRouter, RouteDecision, RouteIntent, route_request
+from .network_flow import FlowState, SharedProjectFlow, SharedProjectFlowRun
 
 __all__ = [
     "Orchestrator",
@@ -130,4 +134,11 @@ __all__ = [
     "NetworkPermissionLedger",
     "ResourceKind",
     "SharedProject",
+    "JumiRouter",
+    "RouteDecision",
+    "RouteIntent",
+    "route_request",
+    "FlowState",
+    "SharedProjectFlow",
+    "SharedProjectFlowRun",
 ]

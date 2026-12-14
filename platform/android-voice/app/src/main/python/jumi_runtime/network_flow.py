@@ -1,0 +1,391 @@
+"""Shared-project state-machine flow (beast slice 49) - local policy only.
+
+The LangGraph-style flow named for Jumi Network, as an explicit state
+machine over the slice-48 foundations:
+
+    invite -> permission check -> approve? -> create shared space -> sync
+
+with decline, expiry and owner-revoke as terminal branches. Plain Python
+state/node/decision only: no LangGraph package, no code copied from any
+project (pattern only, stdlib only).
+
+The slice-48 ledger owns project lifecycle and grants (approval alone
+grants nothing; sync needs an active project AND a write grant). The
+slice-48 scoped store owns the shared space: space creation and every
+sync write a PROJECT-scoped entry for exactly owner + peer. Transitions
+append content-free audit records (ids/actors/states, never entry text),
+on top of the ledger audit. Every step defaults to deny: out-of-order,
+expired, wrong-actor or ungranted calls change nothing.
+
+Non-goals, same as slice 48: no transport, no pairing, no identity
+verification, no remote sync, no disk surface. This flow drives the
+local books a future transport must consult; it is not that transport.
+The model cannot reach it.
+
+Residual: revoking removes the peer from the owner's own flow entries.
+Entries the peer wrote under their own ownership stay in the RAM store
+until their owner forgets them; the ledger revoke still closes future
+collaboration because every later sync check fails.
+"""
+
+from __future__ import annotations
+
+import time
+from dataclasses import dataclass, replace
+from enum import Enum
+from typing import Any, Callable
+
+from .memory import MemoryScope
+from .network import ResourceKind
+
+
+class FlowState(str, Enum):
+    INVITED = "invited"
+    PERMISSION_CHECKED = "permission_checked"
+    APPROVED = "approved"
+    SHARED_SPACE_CREATED = "shared_space_created"
+    SYNCED = "synced"
+    DECLINED = "declined"
+    EXPIRED = "expired"
+    REVOKED = "revoked"
+
+
+_TERMINAL = frozenset({FlowState.DECLINED, FlowState.EXPIRED, FlowState.REVOKED})
+
+
+def _clean_id(value: Any) -> str:
+    if not isinstance(value, str):
+        return ""
+    return value.strip()
+
+
+def _finite_positive(value: Any) -> float | None:
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    if number != number or number in (float('inf'), float('-inf')) or number <= 0:
+        return None
+    return number
+
+
+@dataclass(frozen=True)
+class SharedProjectFlowRun:
+    flow_id: str
+    project_id: str
+    owner_jumi: str
+    peer_jumi: str
+    state: FlowState = FlowState.INVITED
+    created_at: float = 0.0
+    expires_at: float | None = None
+    updated_at: float = 0.0
+    grant_present: bool | None = None
+    space_entry_id: int = 0
+    entry_ids: tuple[int, ...] = ()
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "flow_id": self.flow_id,
+            "project_id": self.project_id,
+            "owner_jumi": self.owner_jumi,
+            "peer_jumi": self.peer_jumi,
+            "state": self.state.value,
+            "created_at": self.created_at,
+            "expires_at": self.expires_at,
+            "updated_at": self.updated_at,
+            "grant_present": self.grant_present,
+            "space_entry_id": self.space_entry_id,
+            "entry_ids": list(self.entry_ids),
+        }
+
+
+class SharedProjectFlow:
+    """State machine driving one shared project through the local books.
+
+    Order is enforced: invite, permission check, approve, space, sync.
+    Decline (peer), expiry (TTL) and revoke (owner) terminate the flow
+    from the states documented per method. Every failing call is a no-op
+    returning False / -1 / "" - default deny, never a half-transition.
+    """
+
+    def __init__(self, ledger, memory_store, clock=None, audit_cap=1000) -> None:
+        if ledger is None or memory_store is None:
+            raise TypeError("SharedProjectFlow needs a ledger and a memory store")
+        self._ledger = ledger
+        self._memory = memory_store
+        self._clock = clock or time.monotonic
+        self._audit_cap = max(1, int(audit_cap))
+        self._runs: dict[str, SharedProjectFlowRun] = {}
+        self._entry_owners: dict[str, dict[int, str]] = {}
+        self._audit: list[dict[str, Any]] = []
+        self._seq = 0
+        self._audit_seq = 0
+
+    def _stamp(self, now):
+        return float(self._clock()) if now is None else float(now)
+
+    def _record(self, kind, run, actor, at):
+        self._audit_seq += 1
+        self._audit.append({
+            "seq": self._audit_seq,
+            "kind": kind,
+            "flow_id": run.flow_id,
+            "project_id": run.project_id,
+            "actor": actor,
+            "state": run.state.value,
+            "at": at,
+        })
+        while len(self._audit) > self._audit_cap:
+            del self._audit[0]
+
+    def _save(self, run):
+        self._runs[run.flow_id] = run
+        return run
+
+    def _revoke_memory_access(self, run, stamp):
+        owners = self._entry_owners.get(run.flow_id, {})
+        for entry_id, entry_owner in list(owners.items()):
+            if entry_owner == run.owner_jumi:
+                self._memory.revoke_access(
+                    run.owner_jumi, entry_id, run.peer_jumi, now=stamp
+                )
+
+    def _apply_expiry(self, run, stamp):
+        if run.state in _TERMINAL:
+            return run
+        if run.expires_at is None or run.expires_at > stamp:
+            return run
+        updated = replace(
+            run, state=FlowState.EXPIRED, updated_at=stamp
+        )
+        self._ledger.revoke_project(
+            run.project_id, run.owner_jumi, now=stamp
+        )
+        self._revoke_memory_access(updated, stamp)
+        self._save(updated)
+        self._record("expired", updated, run.owner_jumi, stamp)
+        return updated
+
+    def _live(self, flow_id, stamp):
+        run = self._runs.get(_clean_id(flow_id))
+        if run is None:
+            return None
+        return self._apply_expiry(run, stamp)
+
+    def start(self, project_id, owner_jumi, peer_jumi, *, ttl_seconds=None, now=None):
+        """Invite a peer. Returns the flow id, or "" fail-closed."""
+        pid = _clean_id(project_id)
+        owner = _clean_id(owner_jumi)
+        peer = _clean_id(peer_jumi)
+        if not pid or not owner or not peer or owner == peer:
+            return ""
+        ttl = None
+        if ttl_seconds is not None:
+            ttl = _finite_positive(ttl_seconds)
+            if ttl is None:
+                return ""
+        stamp = self._stamp(now)
+        project = self._ledger.create_project(pid, owner, peer, now=stamp)
+        if project is None:
+            return ""
+        self._seq += 1
+        run = SharedProjectFlowRun(
+            flow_id=f"flow-{self._seq}",
+            project_id=pid,
+            owner_jumi=owner,
+            peer_jumi=peer,
+            state=FlowState.INVITED,
+            created_at=stamp,
+            expires_at=(stamp + ttl) if ttl is not None else None,
+            updated_at=stamp,
+        )
+        self._entry_owners[run.flow_id] = {}
+        self._save(run)
+        self._record("invite_sent", run, owner, stamp)
+        return run.flow_id
+
+    def check_permission(self, flow_id, *, now=None):
+        """INVITED to PERMISSION_CHECKED. Records whether an explicit
+        project grant exists today; grants nothing by itself."""
+        stamp = self._stamp(now)
+        run = self._live(flow_id, stamp)
+        if run is None or run.state is not FlowState.INVITED:
+            return False
+        grants = self._ledger.grants_for(
+            grantor=run.owner_jumi,
+            grantee=run.peer_jumi,
+            kind=ResourceKind.PROJECT,
+            resource_id=run.project_id,
+            active_only=True,
+            now=stamp,
+        )
+        updated = replace(
+            run,
+            state=FlowState.PERMISSION_CHECKED,
+            grant_present=bool(grants),
+            updated_at=stamp,
+        )
+        self._save(updated)
+        self._record("permission_checked", updated, run.owner_jumi, stamp)
+        return True
+
+    def approve(self, flow_id, by, *, now=None):
+        """PERMISSION_CHECKED to APPROVED, peer only. Grants nothing."""
+        stamp = self._stamp(now)
+        run = self._live(flow_id, stamp)
+        if run is None or run.state is not FlowState.PERMISSION_CHECKED:
+            return False
+        if _clean_id(by) != run.peer_jumi:
+            return False
+        approved = self._ledger.approve_project(
+            run.project_id, run.peer_jumi, now=stamp
+        )
+        if approved is None:
+            return False
+        updated = replace(
+            run, state=FlowState.APPROVED, updated_at=stamp
+        )
+        self._save(updated)
+        self._record("approved", updated, run.peer_jumi, stamp)
+        return True
+
+    def decline(self, flow_id, by, *, now=None):
+        """INVITED or PERMISSION_CHECKED to DECLINED, peer only."""
+        stamp = self._stamp(now)
+        run = self._live(flow_id, stamp)
+        if run is None:
+            return False
+        if run.state not in (FlowState.INVITED, FlowState.PERMISSION_CHECKED):
+            return False
+        if _clean_id(by) != run.peer_jumi:
+            return False
+        declined = self._ledger.decline_project(
+            run.project_id, run.peer_jumi, now=stamp
+        )
+        if declined is None:
+            return False
+        updated = replace(
+            run, state=FlowState.DECLINED, updated_at=stamp
+        )
+        self._save(updated)
+        self._record("declined", updated, run.peer_jumi, stamp)
+        return True
+
+    def create_shared_space(self, flow_id, by, *, now=None):
+        """APPROVED to SHARED_SPACE_CREATED, owner only.
+
+        Writes the PROJECT-scoped space entry (owner + peer participants)
+        into the scoped store. Fails closed if the ledger project is not
+        active or the store refuses the entry.
+        """
+        stamp = self._stamp(now)
+        run = self._live(flow_id, stamp)
+        if run is None or run.state is not FlowState.APPROVED:
+            return False
+        if _clean_id(by) != run.owner_jumi:
+            return False
+        project = self._ledger.project(run.project_id)
+        if project is None or project.status != "active":
+            return False
+        entry_id = self._memory.remember(
+            run.owner_jumi,
+            f"Shared space for project {run.project_id}",
+            MemoryScope.PROJECT,
+            project_id=run.project_id,
+            participants=(run.owner_jumi, run.peer_jumi),
+            now=stamp,
+        )
+        if entry_id == -1:
+            self._record("create_space_failed", run, run.owner_jumi, stamp)
+            return False
+        self._entry_owners[run.flow_id][entry_id] = run.owner_jumi
+        updated = replace(
+            run,
+            state=FlowState.SHARED_SPACE_CREATED,
+            space_entry_id=entry_id,
+            updated_at=stamp,
+        )
+        self._save(updated)
+        self._record("shared_space_created", updated, run.owner_jumi, stamp)
+        return True
+
+    def sync(self, flow_id, by, text, *, now=None):
+        """Write one PROJECT entry. Returns its id, or -1 fail-closed.
+
+        Requires the shared space to exist and `can_collaborate(write)`
+        in the ledger: active project, participant actor, explicit
+        write grant. Approval or space creation alone never suffices.
+        """
+        stamp = self._stamp(now)
+        actor = _clean_id(by)
+        run = self._live(flow_id, stamp)
+        if run is None or not actor:
+            return -1
+        if run.state not in (
+            FlowState.SHARED_SPACE_CREATED,
+            FlowState.SYNCED,
+        ):
+            self._record("sync_denied", run, actor, stamp)
+            return -1
+        if not self._ledger.can_collaborate(
+            run.project_id, actor, "write", now=stamp
+        ):
+            self._record("sync_denied", run, actor, stamp)
+            return -1
+        entry_id = self._memory.remember(
+            actor,
+            text,
+            MemoryScope.PROJECT,
+            project_id=run.project_id,
+            participants=(run.owner_jumi, run.peer_jumi),
+            now=stamp,
+        )
+        if entry_id == -1:
+            self._record("sync_failed", run, actor, stamp)
+            return -1
+        self._entry_owners[run.flow_id][entry_id] = actor
+        updated = replace(
+            run,
+            state=FlowState.SYNCED,
+            entry_ids=run.entry_ids + (entry_id,),
+            updated_at=stamp,
+        )
+        self._save(updated)
+        self._record("synced", updated, actor, stamp)
+        return entry_id
+
+    def revoke(self, flow_id, by, *, now=None):
+        """Owner closes any non-terminal flow. Terminal and synced
+        project grants are revoked in the ledger; the peer loses access
+        to the owner's flow entries in the scoped store."""
+        stamp = self._stamp(now)
+        run = self._live(flow_id, stamp)
+        if run is None or run.state in _TERMINAL:
+            return False
+        if _clean_id(by) != run.owner_jumi:
+            return False
+        self._ledger.revoke_project(run.project_id, run.owner_jumi, now=stamp)
+        updated = replace(
+            run, state=FlowState.REVOKED, updated_at=stamp
+        )
+        self._revoke_memory_access(updated, stamp)
+        self._save(updated)
+        self._record("revoked", updated, run.owner_jumi, stamp)
+        return True
+
+    def get_run(self, flow_id, *, now=None):
+        """Current snapshot after lazy expiry, or None for unknown ids."""
+        stamp = self._stamp(now)
+        return self._live(flow_id, stamp)
+
+    def state_of(self, flow_id, *, now=None):
+        """Current state value after lazy expiry, or "" if unknown."""
+        run = self.get_run(flow_id, now=now)
+        return run.state.value if run is not None else ""
+
+    def audit_events(self):
+        return [dict(event) for event in self._audit]
+
+    def has_transport_surface(self) -> bool:
+        """Explicit, testable statement: no transport lives here."""
+        return False
