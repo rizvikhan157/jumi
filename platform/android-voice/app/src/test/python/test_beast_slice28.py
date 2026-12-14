@@ -292,7 +292,7 @@ def test_audit_and_inventory_slice28_records():
     assert "top_k = 40" in rflat and "silently inherited" in rflat
 
     inventory = _inventory(root)
-    assert "at commit `ceabd6d` (slice 37), updated" in inventory
+    assert "at commit `edbc971` (slice 38), updated" in inventory
     assert (
         "Since slice 28, `test_beast_slice28.py` additionally checks"
         in _norm(inventory)

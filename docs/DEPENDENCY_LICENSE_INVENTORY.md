@@ -1,8 +1,8 @@
 # Jumi — Dependency & License Inventory
 
 **Scope:** `platform/android-voice/app/src/main/python/jumi_runtime/` on
-branch `feat/jumi-beast-architecture` at commit `ceabd6d` (slice 37), updated
-in slice 38 on 2026-12-14. License identifiers were verified at `f4440a0`
+branch `feat/jumi-beast-architecture` at commit `edbc971` (slice 38), updated
+in slice 39 on 2026-12-14. License identifiers were verified at `f4440a0`
 (slice 4); slice 5 added the in-app notices screen on top of `50691f6`;
 slice 6 pinned all 22 pip versions on top of `bda9e05`; slice 7 bundled
 the full license texts of the 22 pinned pip packages on top of `043d0c3`;
@@ -96,7 +96,11 @@ merged lite-APK binary/manifest inspection (audit only) on top of
 `docs/OPEN_SOURCE_REUSE_AUDIT.md`); slice 38 added the
 pip-dependency-supply + 16KB-shim fix-feasibility audit (audit only,
 no Gradle/runtime change) on top of `ceabd6d` (see the slice-38 record
-in section 4 and `docs/OPEN_SOURCE_REUSE_AUDIT.md`).
+in section 4 and `docs/OPEN_SOURCE_REUSE_AUDIT.md`); slice 39 added the
+pip-companion exact-pin/license preflight + Chaquopy 16.1.0 16KB-shim
+option-(1) check (audit only, no Gradle/pin change, option (1) GO) on top of
+`edbc971` (see the slice-39 record in section 4 and
+`docs/OPEN_SOURCE_REUSE_AUDIT.md`).
 Companion file: root `THIRD_PARTY_NOTICES.md` (created in slice 4).
 
 ---
@@ -2400,6 +2404,62 @@ minimally bumped (`3b9aa69` slice 36 -> `ceabd6d` slice 37) for
 this header move, guards preserved. Not a device claim. Guarded
 by `test_beast_slice38.py`.
 
+**Slice 39 record (2026-12-14):** audit only, on top of `edbc971` (`edbc9715d88c6412061103b750a3d9e09c1712ff`) —
+pip-companion exact-pin/license preflight + Chaquopy 16.1.0 16KB-shim option-(1) check. No Gradle, runtime, fetch, Kotlin or
+notices change; no pip fix and no pin move applied; small wheels/texts to own temp (`/dev/shm/s39pip`, `s39pip2`,
+`s39chaq`, `s39chaq2`, `s39chg`), deleted after inspection; nothing downloaded beyond small texts/wheels, no clone, no binary tracked.
+Index `https://chaquo.com/pypi-13.1/` (native repo for Chaquopy 13.1+). Exact candidates, each `py3-none-android_*_arm64_v8a`:
+`chaquopy-libjpeg==1.5.3` -> `chaquopy_libjpeg-1.5.3-1-py3-none-android_21_arm64_v8a.whl` (176242 bytes, sha256
+`5555be57a2633fb5a3c0c810e89c8b705c471e3dabd95aa596fc7fdd48322728`, only build 1 in index);
+`chaquopy-freetype==2.9.1` -> build 2 `chaquopy_freetype-2.9.1-2-py3-none-android_21_arm64_v8a.whl` (533849 bytes, sha256
+`7a8262dc69d1bbf7209b3b7576744743670bd5a8cba48c7d8f08c151943ccbc7`; build 1 also exists, `==2.9.1` picks highest build —
+build-tag float risk recorded: the later slice must re-verify the resolved filename/hash in the CI log);
+`chaquopy-libyaml==0.2.5` -> `chaquopy_libyaml-0.2.5-0-py3-none-android_24_arm64_v8a.whl` (58012 bytes, sha256
+`77f594d82adf2a1baf5f8340324ef06b7f54b1b0725b7d9b4ce8367e270ad5a2`). Consumer constraints re-verified from the Chaquopy-index wheels:
+`pillow-11.0.0-0-cp311-cp311-android_24_arm64_v8a.whl` METADATA declares `chaquopy-freetype (>=2.9.1)` and
+`chaquopy-libjpeg (>=1.5.3)`; `pyyaml-6.0.3` wheel declares `chaquopy-libyaml (>=0.2.5)`; smolagents 1.23.0 wheel declares
+`pillow>=10.0.1`. Each companion METADATA (Metadata-Version 1.2, Name/Version only) has no License field and no Requires-Dist —
+zero further pip transitives declared; license identity comes from the bundled dist-info files:
+libjpeg-turbo `LICENSE.md` (5343 bytes, sha256 `5c08657eda60b7946a913ee22ac73603335a468a6aa95204506a1586a8d677ee`; IJG +
+Modified BSD + zlib), FreeType `FTL.TXT` (6743 bytes, sha256
+`08c135755dd589039470f1fdbb400daaabaaa50d0b366d19cebff4d22986baa1`), libyaml `License` (1101 bytes, sha256
+`c40112449f254b9753045925248313e9270efa36d226b22d82d4cc6c43c57f29`; MIT-style) — all three texts owed to the notices in the later
+pip-fix slice, root==asset then. Packaged libs: `chaquopy/lib/libjpeg_chaquopy.so` (483520 bytes, sha256
+`d2f3b50ac7f4a7019de5b0a7394e2f7f1fe7335f56c285f9550e64333597b193`, SONAME `libjpeg_chaquopy.so`, NEEDED libm/libdl/libc, LOAD
+align 0x10000); `chaquopy/lib/libfreetype.so` (834864 bytes, sha256
+`8301778e995a698b9273cd0a95d4e884fd30be6802b55a246cbf60ae09216172`, SONAME `libfreetype.so`, NEEDED libm/libz/libdl/libc, LOAD
+align 0x1000 — a NEW 16KB exception the pip fix introduces, to be recorded explicitly, never described as 16KB-clean; libz supply
+to be evidenced in CI); `chaquopy/lib/libyaml-0.so` (193040 bytes, sha256
+`408d052e0bbf658ab3f9c45d70c371767e42045e09d379cb02555e07e5860871`, SONAME `libyaml-0.so`, NEEDED libm/libdl/libc, LOAD align
+0x4000). Later pip-fix execution plan recorded in the audit doc: add the three exact installs under preserved `--no-deps`
+(22 -> 25 installs), bundle the three license texts, CI merged-APK listing + readelf SONAME/NEEDED/align + import evidence as
+far as CI allows (Pixel log remains the device proof), rollback = remove the three lines on the feature branch. Verdict:
+PREFLIGHT-READY-FOR-LATER-EXPLICIT-PIP-FIX-SLICE with the recorded conditions; slice-38 scoped wording carried (static
+BROKEN-BY-EVIDENCE, device UNPROVEN until a Pixel import log). Part B: upstream releases newer than pin
+`8f02c3d6e1a68c8b960e31908e6a5e65e971180d` (16.0.0) are 16.1.0 (commit `0500374981298fb3a8e5879b56afd64f4b9bc9e0`), 17.0.0,
+17.1.0, 17.2.0 (no 16.0.1). `package-target.sh` at 16.0.0 (5169 bytes, sha256
+`dbbc8236ea282811f4f024bbce5717482b775845784b793066c42642221551b4`) links `"$CC" -shared` with NO `$LDFLAGS`; at 16.1.0/17.0.0
+(identical 5085 bytes, sha256 `99b8a249f632fe17bec638af52ed2ef7e05224c55516c8b7d01d0df686bbb5b8`) and 17.1.0/17.2.0 (identical
+5102 bytes, sha256 `56ff97828b65f24bc81a585d9726fbd9e73f0d869d462b0e61343254c8399dad`) it is `"$CC" $LDFLAGS -shared`, and
+`android-env.sh` (all versions) exports `-Wl,-z,max-page-size=16384` in LDFLAGS — so from 16.1.0 the flag reaches the stub link.
+Changelog 16.1.0: "The `_chaquopy` stub libraries for OpenSSL and SQLite are now linked in 16 KB mode (#1324)", AGP 8.9
+supported, no minSdk raise, no runtime-Python change; 17.0.0 adds pip `--only-binary`, same-minor `buildPython`, AGP 9.0–9.4,
+"Devices with 16 KB pages are now supported by Chaquopy itself" with a many-wheels-may-fail caveat. Vs Jumi (AGP 8.5.2, Kotlin
+1.9.24, compile/targetSdk 34, minSdk 26, Python 3.11): 16.1.0 is the same 16.x DSL line with no compile/target raise or
+Python change in the sections read; later-slice CI is the proof step. Verdict on slice-38 option (1): GO via Chaquopy 16.1.0
+(script-level evidence; merged-APK align re-proof owed in the later build slice), else option (2) relink, else (4) documented
+acceptance; option (3) exclusion remains rejected (`AndroidPlatform.loadNativeLibs()` pre-load stands). Rankings unchanged
+(llama.cpp rank 1 `261cd49cda06bcecb74380acc9c6565a22fd0a79` KEEP-PIN slice 27, LiteRT-LM rank 2
+`61c2248d536c4f7519490df43dae367baf0c38ef` KEEP-PIN slice 30, ORT GenAI rank 3
+`13c2f68d48ef6df293a54e16dee0622545dbfdd5` KEEP-PIN slice 31; coexistence still NOT proven; CapNumThreads ASR=2/KWS=1
+observation remains device/log-owed and is not claimed). Notices unchanged by this slice (272038 bytes, sha256
+`4007923610caa7164c343852d4667e86af6f6d88697dfa8abb7fb70047937703` root==asset). Shipped slot still honestly empty (loaded=False,
+`filesDir/models/jumi-1.gguf`); frozen wire unchanged; no code change, no EN download/conversion, no runner/weights, no pin move.
+Independent reimplementation note: index/wheel/script inspection only; only smolagents 1.23.0 actually reused as a library.
+Honest test-maintenance note: scope-header assertions in `test_beast_slice13.py` through `test_beast_slice38.py` were
+minimally bumped (`ceabd6d` slice 37 -> `edbc971` slice 38) for this header move, guards preserved. Not a device claim. Guarded
+by `test_beast_slice39.py`.
+
 ---
 
 ## 5. Notice obligations for a shipped APK
@@ -2827,6 +2887,7 @@ Since slice 36, `test_beast_slice36.py` additionally checks that this audit-only
 
 Since slice 37, `test_beast_slice37.py` additionally checks that this audit-only merged lite-APK inspection used CI run 49185113520 lite artifact (API zip 97885278 bytes, extracted APK 147096357 bytes sha256 53b7e7fc...) downloaded to own temp and deleted, the 79 counting-nested `.so` inventory (12 direct lib + 12 bootstrap-native + 7 pip + 48 stdlib-imy, all AArch64, no runner `.so`), the 76-vs-3 LOAD-alignment split (three 3688-byte Chaquopy shims at 0x1000, recorded as an open exception), libonnxruntime DT_NEEDED with no libomp/libgomp anywhere, the unresolved pip libjpeg_chaquopy/libfreetype/libyaml-0 supply question, 0 defined-dynsym overlaps, the merged-manifest permission list with no android.permission.INTERNET (scoped claim), asr/en 0 entries with BN 4 + KWS 5 by listing, notices asset 272038 bytes, rankings intact including all three runner KEEP-PINs, coexistence still NOT proven with CapNumThreads observation device/log-owed, and no binary tracked.
 Since slice 38, `test_beast_slice38.py` additionally checks that this audit-only pip-dependency-supply + 16KB-shim audit used the exact Chaquopy pin 8f02c3d6e1a68c8b960e31908e6a5e65e971180d (package-target.sh shim link without -Wl,-z,max-page-size=16384 and without passing $LDFLAGS to a plain NDK clang CC; AndroidPlatform.loadNativeLibs System.loadLibrary of both suffixes so shim exclusion is rejected; importer.py chaquopy/lib/ extract_lib supply path; build-wheel.py host companions as build-time-only Requires-Dist), the Jumi --no-deps hand-list with no chaquopy-libjpeg/chaquopy-freetype/chaquopy-libyaml installs and zero direct PIL/yaml/markupsafe imports in jumi_runtime, the smolagents 1.23.0 agent_types.py unguarded PIL.Image chain, and the merged-APK re-inspection of CI run 49186713724 lite (APK 147096357 bytes sha256 d8aac09d955cc94d21fd4876683c114252d4cd325a6d8157d208a63a283500f; DT_SONAME sweep finding no packaged .so with SONAME libjpeg_chaquopy.so/libfreetype.so/libyaml-0.so, no chaquopy/lib/ entries, METADATA Requires-Dist chaquopy-libjpeg (>=1.5.3) / chaquopy-freetype (>=2.9.1) / chaquopy-libyaml (>=0.2.5), build.json extract_packages [], yaml pure-python fallback, markupsafe clean), verdicts BROKEN-BY-EVIDENCE at static packaging level for PIL with on-device import UNPROVEN until a Pixel log, rankings intact including all three runner KEEP-PINs, coexistence still NOT proven with CapNumThreads observation device/log-owed, and no binary tracked.
+Since slice 39, `test_beast_slice39.py` additionally checks that this audit-only pip-companion preflight + Chaquopy 16.1.0 option-(1) check verified the three exact Chaquopy-index candidates (chaquopy-libjpeg==1.5.3 build 1, chaquopy-freetype==2.9.1 build 2, chaquopy-libyaml==0.2.5) with wheel sha256 5555be57.../7a8262dc.../77f594d8..., SONAMEs libjpeg_chaquopy.so/libfreetype.so/libyaml-0.so, LOAD aligns 0x10000/0x1000/0x4000 (freetype 16KB exception recorded), bundled license files LICENSE.md/FTL.TXT/License with hashes 5c08657e.../08c13575.../c4011244..., zero Requires-Dist transitives in the companion METADATA, and consumer constraints re-verified from the Chaquopy-index pillow 11.0.0 / pyyaml 6.0.3 wheels plus smolagents 1.23.0 pillow>=10.0.1, verdict PREFLIGHT-READY-FOR-LATER-EXPLICIT-PIP-FIX-SLICE with slice-38 BROKEN-BY-EVIDENCE static / device UNPROVEN wording carried, that Chaquopy 16.1.0 (commit 0500374981298fb3a8e5879b56afd64f4b9bc9e0) package-target.sh passes $LDFLAGS so the exported -Wl,-z,max-page-size=16384 reaches the stub link (option 1 GO at script level, CI re-proof owed; options 2/4 fallback, option 3 exclusion still rejected), rankings intact including all three runner KEEP-PINs, coexistence still NOT proven with CapNumThreads observation device/log-owed, and no binary (incl .whl) tracked.
 
 ---
 

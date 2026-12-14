@@ -6899,3 +6899,316 @@ debug artifact was not downloaded. Extracted
   all prior slice verdicts/records remain intact except
   where slice-38 evidence explicitly narrows the pip/shim
   questions above.
+## Slice 39 — AUDIT-ONLY pip-companion exact-pin/license preflight + Chaquopy 16.1.0 16KB-shim option (1) check (2026-12-14)
+
+On top of `edbc9715d88c6412061103b750a3d9e09c1712ff` (slice
+38). This slice is **audit only**: **no Gradle, runtime,
+fetch, Kotlin or notices code was changed, no pip fix and no
+pin move was applied, and no `.apk`/`.so`/`.whl` was committed
+or tracked.** It preflights the two later fixes recorded in
+slice 38: (Part A) exact-pin/license verification for the
+three declared Chaquopy pip companions, and (Part B) whether
+a newer Chaquopy pin already links the three `_chaquopy`
+stubs in 16 KB mode (slice-38 option 1). Scoped wording from
+slice 38 is carried verbatim where it still applies: PIL
+companion supply is **BROKEN-BY-EVIDENCE at static packaging
+level**, and the on-device import outcome remains **UNPROVEN**
+until a Pixel import log exists; this slice does not claim
+phone import works or is broken. English ASR remains
+excluded. The only library actually reused in Jumi remains
+**smolagents 1.23.0**. Rankings are unchanged, including all
+three runner KEEP-PINs (llama.cpp
+`261cd49cda06bcecb74380acc9c6565a22fd0a79` slice 27,
+LiteRT-LM `61c2248d536c4f7519490df43dae367baf0c38ef` slice 30,
+ONNX Runtime GenAI
+`13c2f68d48ef6df293a54e16dee0622545dbfdd5` slice 31).
+Coexistence is NOT proven by this slice. Verdict:
+**PART A PREFLIGHT-READY-FOR-LATER-EXPLICIT-PIP-FIX-SLICE;
+PART B OPTION (1) GO VIA CHAQUOPY 16.1.0 (SCRIPT-LEVEL
+EVIDENCE, CI RE-PROOF OWED IN THE LATER BUILD SLICE)**.
+
+### Part A evidence — Chaquopy pip companions (index + wheels)
+
+- Index: `https://chaquo.com/pypi-13.1/` is the native
+  package repository used by Chaquopy 13.1 and later
+  (16.0.0 included); the three companion package pages
+  return HTTP 200 there. Wheel downloads for inspection
+  went to own temp (`/dev/shm/s39pip`, `/dev/shm/s39pip2`)
+  and were **deleted after inspection**; nothing was copied
+  into the repo and no binary is tracked.
+- Exact pin candidates (minimum versions satisfying the
+  re-verified consumer constraints below, and the only
+  versions in the index for libjpeg/libyaml):
+  - `chaquopy-libjpeg==1.5.3` resolves to
+    `chaquopy_libjpeg-1.5.3-1-py3-none-android_21_arm64_v8a.whl`
+    (176242 bytes, sha256
+    `5555be57a2633fb5a3c0c810e89c8b705c471e3dabd95aa596fc7fdd48322728`;
+    the index carries only build 1 for this version).
+  - `chaquopy-freetype==2.9.1` resolves at preflight time to
+    build 2,
+    `chaquopy_freetype-2.9.1-2-py3-none-android_21_arm64_v8a.whl`
+    (533849 bytes, sha256
+    `7a8262dc69d1bbf7209b3b7576744743670bd5a8cba48c7d8f08c151943ccbc7`;
+    build 1 also exists in the index — `==2.9.1` picks the
+    highest build, so the later slice must re-verify the
+    resolved filename/hash in the CI download log; this
+    build-tag float is recorded as a risk, not hidden).
+  - `chaquopy-libyaml==0.2.5` resolves to
+    `chaquopy_libyaml-0.2.5-0-py3-none-android_24_arm64_v8a.whl`
+    (58012 bytes, sha256
+    `77f594d82adf2a1baf5f8340324ef06b7f54b1b0725b7d9b4ce8367e270ad5a2`).
+  All three tags are `py3-none-android_*_arm64_v8a`
+  (Python-version agnostic, compatible with Chaquopy 16.0.0 /
+  Python 3.11; `android_21`/`android_24` platform tags are
+  at or below Jumi `minSdk 26`).
+- Declaring consumer constraints re-verified from the
+  Chaquopy-index wheels themselves (not generic PyPI
+  wheels): `pillow-11.0.0-0-cp311-cp311-android_24_arm64_v8a.whl`
+  (582690 bytes, sha256
+  `c40b2d55a04720f60792769717c54442924dfb776d73a4312e9c2e7ae6aee3dc`)
+  METADATA declares `Requires-Dist: chaquopy-freetype
+  (>=2.9.1)` and `chaquopy-libjpeg (>=1.5.3)`;
+  `pyyaml-6.0.3-0-cp311-cp311-android_24_arm64_v8a.whl`
+  (136080 bytes, sha256
+  `75013ba172066d8e009cf8c7a2fa7a2b2d9e83fc9913470d7f5f707872c4885d`)
+  METADATA declares `chaquopy-libyaml (>=0.2.5)`;
+  `smolagents-1.23.0` PyPI wheel (148412 bytes, sha256
+  `4851cb6a27e5adc1b916b61991d1d2a7cedf4947677d0ae92b3a9cc6d29c5528`)
+  declares `pillow>=10.0.1` (11.0.0 satisfies it) and no
+  direct chaquopy/yaml requirement (the known hand-list
+  compensation stands).
+- Wheel contents / license metadata / packaged libraries
+  (each wheel METADATA is Metadata-Version 1.2 with only
+  Name/Version/empty Summary — **no License field and no
+  Requires-Dist**, so each companion declares **zero**
+  further pip transitive requirements; license identity
+  comes from the dist-info license files bundled in the
+  wheel):
+  - libjpeg wheel carries
+    `chaquopy/lib/libjpeg_chaquopy.so` (483520 bytes,
+    sha256
+    `d2f3b50ac7f4a7019de5b0a7394e2f7f1fe7335f56c285f9550e64333597b193`),
+    DT_SONAME `libjpeg_chaquopy.so` (matches the
+    `DT_NEEDED` slice 38 found in `PIL/_imaging.so`),
+    DT_NEEDED only `libm.so`/`libdl.so`/`libc.so`, every
+    LOAD align `0x10000` (16 KB-safe). License file
+    `chaquopy_libjpeg-1.5.3.dist-info/LICENSE.md` (5343
+    bytes, sha256
+    `5c08657eda60b7946a913ee22ac73603335a468a6aa95204506a1586a8d677ee`):
+    the libjpeg-turbo roll-up covering the IJG License,
+    the Modified (3-clause) BSD License, and the zlib
+    License.
+  - freetype wheel carries `chaquopy/lib/libfreetype.so`
+    (834864 bytes, sha256
+    `8301778e995a698b9273cd0a95d4e884fd30be6802b55a246cbf60ae09216172`),
+    DT_SONAME `libfreetype.so`, DT_NEEDED
+    `libm.so`/`libz.so`/`libdl.so`/`libc.so`, every LOAD
+    align `0x1000` (**not** 16 KB-aligned — adding this
+    wheel introduces a new 16 KB exception that the later
+    slice must record explicitly; it does not block
+    `targetSdk 34` / Pixel 6 4 KB operation, but the pip
+    fix alone must not be described as making the APK
+    16 KB-clean). License file
+    `chaquopy_freetype-2.9.1.dist-info/FTL.TXT` (6743
+    bytes, sha256
+    `08c135755dd589039470f1fdbb400daaabaaa50d0b366d19cebff4d22986baa1`):
+    the FreeType Project License (2006-Jan-27). The wheel
+    bundles FTL only (no Apache-2.0 text in the wheel).
+  - libyaml wheel carries `chaquopy/lib/libyaml-0.so`
+    (193040 bytes, sha256
+    `408d052e0bbf658ab3f9c45d70c371767e42045e09d379cb02555e07e5860871`),
+    DT_SONAME `libyaml-0.so`, DT_NEEDED only
+    `libm.so`/`libdl.so`/`libc.so`, every LOAD align
+    `0x4000` (16 KB-safe). License file
+    `chaquopy_libyaml-0.2.5.dist-info/License` (1101
+    bytes, sha256
+    `c40112449f254b9753045925248313e9270efa36d226b22d82d4cc6c43c57f29`):
+    MIT-style text (Ingy döt Net / Kirill Simonov).
+
+### Part A execution plan recorded for the later explicit pip-fix slice
+
+1. `platform/android-voice/app/build.gradle.kts` pip block,
+   under the preserved `options("--no-deps")` (the `hf-xet`
+   exclusion stays deliberate), add exactly:
+   `install("chaquopy-libjpeg==1.5.3")`,
+   `install("chaquopy-freetype==2.9.1")`,
+   `install("chaquopy-libyaml==0.2.5")`
+   (22 hand-listed installs become 25; update the count
+   comment in that slice).
+2. Notices owed in that slice (not this one): bundle the
+   three wheel license texts verbatim (libjpeg-turbo
+   `LICENSE.md` 5343 bytes sha256 `5c08657e...`, FreeType
+   `FTL.TXT` 6743 bytes sha256 `08c13575...`, libyaml
+   `License` 1101 bytes sha256 `c4011244...`) in Appendix
+   1/2 of `THIRD_PARTY_NOTICES.md`, root==asset
+   byte-identical, new size/hash recorded then.
+3. CI proof steps in that slice: merged-APK listing shows
+   `chaquopy/lib/libjpeg_chaquopy.so`,
+   `chaquopy/lib/libfreetype.so` and
+   `chaquopy/lib/libyaml-0.so` in the requirements zip;
+   `readelf` re-proof that each DT_SONAME matches its
+   filename, that `PIL/_imaging.so`/`PIL/_imagingft.so`
+   DT_NEEDED entries are now satisfiable by packaged name,
+   per-file LOAD align (expect the freetype `0x1000`
+   exception recorded, not hidden), and evidence for how
+   `libfreetype.so`'s `libz.so` DT_NEEDED is supplied
+   (packaged or system); Python import evidence only as
+   far as CI allows — host import tests are not on-device
+   proof, and the Pixel import/`available()` log remains
+   the device proof step.
+4. Risks/rollback: freetype build-tag float (verify the
+   resolved wheel filename and sha256 `7a8262dc...` in the
+   CI log; if the index publishes a newer build, stop and
+   re-audit that build's contents), freetype 16 KB align
+   exception (explicit acceptance at `targetSdk 34` or a
+   separate relink decision — never silently claim
+   16 KB-clean), `libz.so` supply to be evidenced in CI,
+  chaquo.com index availability at build time. Rollback is
+   removing the three install lines (and reverting the
+   notices addition) on the feature branch; main is never
+   touched.
+5. Verdict: **PREFLIGHT-READY-FOR-LATER-EXPLICIT-PIP-FIX-SLICE**
+   under the four recorded conditions above. Slice-38
+   scoped wording is unchanged: static BROKEN-BY-EVIDENCE,
+   device UNPROVEN until a Pixel import log.
+
+### Part B evidence — newer Chaquopy pins and the shim link
+
+- Upstream `chaquo/chaquopy` releases newer than the exact
+  pin `8f02c3d6e1a68c8b960e31908e6a5e65e971180d` (tag
+  16.0.0): **16.1.0** (changelog 2025-05-07, release
+  2025-05-08, commit
+  `0500374981298fb3a8e5879b56afd64f4b9bc9e0`), **17.0.0**
+  (2025-12-01), **17.1.0** (2026-10-12), **17.2.0**
+  (2026-10-26, commit
+  `1f63c93d8beaf7062fbe51888ab9235475df3bb8`). There is no
+  16.0.1.
+- `target/package-target.sh` (fetched raw at each tag into
+  own temp, deleted after inspection; no clone):
+  - at 16.0.0 (5169 bytes, sha256
+    `dbbc8236ea282811f4f024bbce5717482b775845784b793066c42642221551b4`)
+    line 102 is `"$CC" -shared ... "-Wl,-soname=$chaquopy_name"`
+    — **no `$LDFLAGS`** (the slice-38 mechanism).
+  - at 16.1.0 and 17.0.0 (identical, 5085 bytes, sha256
+    `99b8a249f632fe17bec638af52ed2ef7e05224c55516c8b7d01d0df686bbb5b8`)
+    line 102 is `"$CC" $LDFLAGS -shared ...`.
+  - at 17.1.0 and 17.2.0 (identical, 5102 bytes, sha256
+    `56ff97828b65f24bc81a585d9726fbd9e73f0d869d462b0e61343254c8399dad`)
+    the same `"$CC" $LDFLAGS -shared ...` line.
+- `target/android-env.sh` at 16.0.0, 16.1.0, 17.0.0 and
+  17.2.0 alike: line 62 exports
+  `LDFLAGS="-Wl,--build-id=sha1 -Wl,--no-rosegment -Wl,-z,max-page-size=16384"`
+  (with `--no-undefined`, `-lm` and `-L$prefix/lib`
+  appended later), and `CC` is a plain NDK clang driver
+  (line 46). So from 16.1.0 the exported
+  `-Wl,-z,max-page-size=16384` actually reaches the stub
+  link command; at 16.0.0 it did not.
+- Changelog (`product/runtime/docs/sphinx/changelog.rst`)
+  16.1.0 Features: "The `_chaquopy` stub libraries for
+  OpenSSL and SQLite are now **linked in 16 KB mode**
+  (#1324)"; "Android Gradle plugin version 8.9 is now
+  supported (#1340)"; `.pth`-processing and importer
+  SOABI-suffix bugfixes; the default-Python
+  fewer-packages warning removed (#1272). The 16.1.0
+  section lists no runtime-Python update and no `minSdk`
+  raise (16.0.0's `minSdk` at least API 24 and runtime
+  Python 3.11.10 carry; Jumi `minSdk 26` / Python 3.11
+  unaffected). 17.0.0 additionally: pip `--only-binary`,
+  `buildPython` must match the app Python major/minor,
+  default Python 3.10 with 3.8/3.9 dropped, AGP 7.0–7.2
+  dropped, AGP 9.0–9.4 supported, runtime Python 3.11.14,
+  and "Devices with 16 KB pages are now supported by
+  Chaquopy itself. However, many existing Android wheels
+  will still fail to load on 16 KB devices. For best
+  compatibility with these devices, use Python 3.13 or
+  later. (#1171)". At the 17.2.0 tag the changelog's
+  newest section is still 17.1.0 (no 17.2.0 section at
+  tag — recorded as observed).
+- Compatibility surface vs Jumi (AGP 8.5.2, Kotlin
+  1.9.24, Java 17, compile/targetSdk 34, minSdk 26,
+  Python 3.11 explicit, plugin 16.0.0, Kotlin DSL):
+  16.1.0 is the same 16.x plugin/DSL line — Kotlin DSL
+  support is carried from 15.0.1, no compileSdk/targetSdk
+  raise and no Python-version change appear in the
+  sections read, and the asset/stub layout is unchanged
+  (same script loop generating the same three
+  `_chaquopy` names). AGP 8.5.2 is below the newly
+  supported 8.9, but no 16.x section drops 8.5.x (15.0.1
+  supported 8.1–8.5; 16.0.0 added 8.6–8.8), and Jumi CI
+  already builds plugin 16.0.0 with AGP 8.5.2 today —
+  the later slice's CI run is the proof step, not an
+  assumption. 17.x passes the same flag but adds
+  `--only-binary`, same-minor `buildPython`, and AGP-9
+  surface that this fix does not need.
+- Verdict on slice-38 option (1): **GO via Chaquopy
+  16.1.0** (commit
+  `0500374981298fb3a8e5879b56afd64f4b9bc9e0`) — the
+  smallest newer pin whose `package-target.sh` passes
+  `$LDFLAGS` and whose changelog states the stubs are
+  linked in 16 KB mode. This is script-level evidence
+  only: the later explicit build slice must bump the
+  plugin version string 16.0.0 -> 16.1.0 and re-prove in
+  the merged APK that all three shims reach LOAD align
+  >= 0x4000 with SONAME/NEEDED unchanged. If that CI
+  proof fails, option (2) CI relink remains the fallback,
+  else option (4) documented acceptance at `targetSdk
+  34`. Option (3) exclusion remains **rejected** —
+  slice-38's `AndroidPlatform.loadNativeLibs()`
+  evidence stands and no new evidence overturns it.
+  Note the wider 16 KB-device caveat stands regardless:
+  Part A's freetype `.so` sits at align `0x1000`, and the
+  17.0.0 changelog warns many existing Android wheels
+  may still fail on 16 KB devices; Pixel 6 (4 KB pages)
+  at `targetSdk 34` is unaffected.
+
+### What this does not prove
+
+- Coexistence is NOT proven. Sequential on-device use
+  (wake word -> ASR with 2 threads / KWS with 1 thread ->
+  answer) was not run, and the CapNumThreads ASR=2/KWS=1
+  observation remains device/log-owed — it is not claimed.
+- Shipped slot still honestly empty: loaded=False at
+  `filesDir/models/jumi-1.gguf`; frozen
+  spoken/status/pending_token wire unchanged; no runner,
+  weights or training; `THIRD_PARTY_NOTICES.md` (272038
+  bytes, sha256
+  `4007923610caa7164c343852d4667e86af6f6d88697dfa8abb7fb70047937703`
+  root==asset), `fetch_deps.sh` (SHERPA_VERSION 2.0.4 /
+  SHERPA_SHA256
+  `1a0408dd0b315e20c2f7a340476c56e5581e923f44e0dc38e9f7750640905efc`),
+  Gradle (plugin still 16.0.0, `--no-deps` hand-list
+  unchanged, no companion installs yet), Kotlin and
+  runtime untouched. English whisper remains excluded
+  from all CI APK builds (9-entry
+  `ASSET_SHA256SUMS.txt`). Guarded by
+  `test_beast_slice39.py`. Not a device claim.
+
+### Sampling limits and explicit non-goals of slice 39
+
+- Read/verified: Chaquopy pip index pages for the three
+  companions; the three candidate arm64 wheels in full
+  (entry lists, METADATA, dist-info license files,
+  `readelf` SONAME/NEEDED/LOAD-align on their `.so`);
+  Chaquopy-index pillow 11.0.0 and pyyaml 6.0.3 wheel
+  METADATA; smolagents 1.23.0 PyPI wheel METADATA;
+  GitHub releases list for `chaquo/chaquopy`;
+  `package-target.sh` at 16.0.0/16.1.0/17.0.0/17.1.0/17.2.0;
+  `android-env.sh` at 16.0.0/16.1.0/17.0.0/17.2.0;
+  changelog sections 16.0.0–17.1.0 at the relevant tags.
+  NOT read: full Chaquopy trees or native bodies, other
+  ABIs' companion wheels, freetype build 1's contents
+  (only its existence in the index), companion build
+  recipes, any merged APK (no fix applied to inspect).
+- Small wheel/text downloads went to own temp
+  (`/dev/shm/s39pip`, `/dev/shm/s39pip2`, `/dev/shm/s39chaq`,
+  `/dev/shm/s39chaq2`, `/dev/shm/s39chg`) and were deleted
+  after inspection; no repo was cloned and nothing beyond
+  small texts/wheels was downloaded.
+- No code change of any kind, no `.apk`/`.so`/`.whl`
+  tracked or committed, no EN download/conversion/
+  re-inclusion, no runner/weights/training, no pin move,
+  no main/merge, no Pixel/device claim. Frozen wire,
+  empty slot, slice-11 exclusion and all prior slice
+  verdicts/records remain intact except where slice-39
+  evidence explicitly narrows the pip-fix and
+  option-(1) questions above.
