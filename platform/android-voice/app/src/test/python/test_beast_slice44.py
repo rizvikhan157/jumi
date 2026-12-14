@@ -138,6 +138,28 @@ def test_audit_slice44_section():
     assert "smolagents 1.23.0" in sec
     assert "test_beast_slice44.py" in sec and "Not a device" in flat
     assert "RUNTIME PROOF" in flat and "transfers to the weights slice" in flat
+    # Evidence update (CI 49232155624 merged lite inspection)
+    assert "49232155624" in sec and "3fe71078585fdaed8684d9b9497727be03c941f1" in sec
+    assert "104494302" in sec and "16726011603" in sec and "jumi-voice-debug-apk-lite" in sec
+    assert "123699357" in sec and "16724489485" in sec and "NOT downloaded" in sec
+    assert "+5954416" in sec and "162436622" in sec and "3fb80bb9c53b029e5a8b9b11a4f12fc2373ae9d708ef56cb4371788c62352779" in sec
+    assert "94/94" in sec and "94 total" in flat and "12 new" in flat
+    assert "libjumi_llama_jni.so" in sec and "41328" in sec and "libllama.so" in sec and "5262256" in sec
+    assert "libggml-base.so" in sec and "1204936" in sec and "libomp.so" in sec and "961440" in sec
+    assert "1533 strong" in flat and "430 ggml-cpu variant-vs-variant" in flat
+    assert "1103" in sec and "551 strong symbols shared by the ggml-base/sherpa-cxx" in flat
+    assert "1102 weak-symbol" in flat and "ZERO" in sec and "API symbol collisions" in flat
+    assert "libonnxruntime.so" in sec and "22249552" in sec and "libsherpa-onnx-c-api.so" in sec and "6535656" in sec
+    assert "one-sided" in flat and "exactly one" in flat
+    assert "7 backend-DL" in flat or "7 variants" in flat or "android_armv8.0_1" in sec
+    assert "0 KleidiAI strings" in sec
+    assert "root==asset" in flat and "asr/en" in sec and "no INTERNET" in flat
+    assert "wiring PROVEN" in flat and "RUNTIME NOT PROVEN" in flat
+    assert "advancing to decode use remains NO-GO" in flat
+    assert "(b) REAL-GGUF CHAT TEMPLATE: NOT PROVEN" in flat
+    assert "(c) APPENDIX 2 FROM THE REAL BUILD: PROVEN" in flat
+    assert "Not device-verified" in flat and "no Pixel step is due" in flat
+    assert "smolagents 1.23.0" in sec and "Chaquopy 16.1.0" in sec
 
 
 def test_inventory_slice44():
@@ -158,6 +180,18 @@ def test_inventory_slice44():
     assert "at commit `94a798d` (slice 43), updated" in inv
     assert "Since slice 44, `test_beast_slice44.py` additionally checks" in _norm(inv)
     assert "test_beast_slice13.py` through `test_beast_slice43.py`" in flat
+    assert "49232155624" in rec and "104494302" in rec and "16726011603" in rec
+    assert "123699357" in rec and "16724489485" in rec
+    assert "+5954416" in rec and "162436622" in rec and "3fb80bb9c53b029e5a8b9b11a4f12fc2373ae9d708ef56cb4371788c62352779" in rec
+    assert "94/94" in rec and "12 new llama-family" in flat
+    assert "1533 strong duplicates" in flat and "430 ggml-cpu variant-vs-variant" in flat
+    assert "1102 weak" in flat and "ZERO ggml_/llama_/sherpa API collisions" in flat
+    assert "one-sided OpenMP" in flat or "single provider" in flat
+    assert "root==asset" in flat and "asr/en 0" in flat and "no INTERNET" in flat
+    assert "WIRING proven" in flat and "RUNTIME NOT PROVEN" in flat or "RUNTIME NOT PROVEN" in rec
+    assert "NO-GO until weights-slice runtime abort proof" in flat
+    assert "NOT PROVEN" in rec and "loaded=False" in rec
+    assert "0 KleidiAI strings" in rec
 
 
 def test_vendored_surface_slice44():

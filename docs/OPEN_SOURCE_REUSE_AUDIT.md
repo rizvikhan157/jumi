@@ -8286,3 +8286,112 @@ infrastructure). Guarded by `test_beast_slice44.py`. Not a device
 claim: no Pixel install/screenshot/log exists for any of this;
 phone operation remains unproven, and Pixel proof waits until
 Rizvi says the architecture has ended.
+
+### Evidence update: merged lite-APK llama/ggml inspection (CI run 49232155624)
+
+CI run `49232155624` (commit
+`3fe71078585fdaed8684d9b9497727be03c941f1`, 4/4 jobs success
+attempt 1: Python runtime tests, Kotlin unit tests, Assemble lite
+APK, Assemble debug APK; created 2026-12-14T07:04:31Z, updated
+2026-12-14T07:10:11Z). Artifact-store sizes, metadata only (debug
+artifact NOT downloaded): lite `jumi-voice-debug-apk-lite`
+104494302 bytes id 16726011603, debug `jumi-voice-debug-apk`
+123699357 bytes id 16724489485. Lite artifact delta vs slice-42
+lite 98539886 bytes is +5954416 bytes. The lite APK (extracted
+`app-debug.apk` 162436622 bytes, sha256
+`3fb80bb9c53b029e5a8b9b11a4f12fc2373ae9d708ef56cb4371788c62352779`)
+was inspected from own temp `/dev/shm/s44dl` (deleted after, with
+the extracted `.so` temps):
+
+- Every `.so` side-by-side (94 total = 82 slice-42 baseline + 12
+  new native llama-family `.so`; 24 outer `lib/arm64-v8a/` + 70 in
+  `.imy`/bootstrap layers): sherpa-onnx 2.0.4 runtime unchanged
+  (`libsherpa-onnx-c-api.so` 6535656B SONAME same, DT_NEEDED
+  libonnxruntime; `libsherpa-onnx-cxx-api.so` 1490296B;
+  `libsherpa-onnx-jni.so` 6957408B), prebuilt `libonnxruntime.so`
+  22249552B LOAD align 0x4000, Chaquopy/python layer unchanged
+  (incl. `libpython3.11.so`, crypto/ssl/sqlite shims at 0x4000,
+  freetype build-1 in the imy layer), and the new Route A chain:
+  `libjumi_llama_jni.so` 41328B (DT_NEEDED libllama/libggml/
+  libggml-base/libandroid/liblog), `libllama.so` 5262256B (SONAME
+  `libllama.so`, DT_NEEDED libggml + libggml-base),
+  `libggml.so` 123384B, `libggml-base.so` 1204936B, `libomp.so`
+  961440B, plus 7 backend-DL CPU variants
+  `libggml-cpu-android_armv8.0_1.so` .. `android_armv9.2_2.so`
+  (963504B..1020312B, no SONAME, DT_NEEDED libggml-base + libomp).
+- LOAD align: 94/94 `.so` files have every LOAD segment
+  >= 0x4000 (16KB) in the lite APK, no exceptions; all 12 new
+  llama-family `.so` files are at 0x4000. No regression of the
+  slice-42 82/82 result.
+- Duplicate defined symbols (HONEST CORRECTION of the "zero
+  duplicate" expectation above): NOT zero in raw `nm -D` terms.
+  1533 strong defined symbols appear in more than one `.so`,
+  classified as 430 ggml-cpu variant-vs-variant symbols (the same
+  symbols in each of the 7 backend-DL variant `.so` files, by
+  design alternative backends selected at runtime) and 1103
+  C++ STL/ABI symbols (statically linked libc++/libc++abi copies
+  in `libggml-base.so`/`libllama.so` and `libsherpa-onnx-cxx-api.so`,
+  incl. 551 strong symbols shared by the ggml-base/sherpa-cxx pair,
+  all STL/ABI, among them the 29 `__cxa_*`/`__dynamic_cast`/
+  `__gxx_personality_v0` runtime symbols), plus 1102 weak-symbol
+  duplicates (STL inline/vtable weak symbols). There are ZERO
+  ggml_/llama_/sherpa API symbol collisions, and
+  `libonnxruntime.so` shares 0 strong defined symbols with
+  `libggml-base.so`/`libllama.so`. Coexistence is therefore proven
+  only to this extent: every packaged DT_NEEDED resolves to a
+  packaged SONAME provider or an Android system library, no API
+  collisions exist, and the only cross-family duplicates are
+  identical STL/ABI runtime symbols; any interposition effect of
+  those STL copies at runtime remains device/log-owed, NOT proven
+  here. This supersedes the zero-duplicate expectation wording in
+  the CI-proof paragraph above.
+- OpenMP (one-sided evidence): exactly one `libomp.so` provider
+  ships (961440B, SONAME `libomp.so`, LOAD 0x4000, the NDK-clang
+  OpenMP runtime packaged by the toolchain build; no separate
+  Appendix-2 text was added for this toolchain runtime in slice
+  44). It is DT_NEEDED only by `libggml-base.so` and the 7 CPU
+  variants; sherpa-onnx and libonnxruntime do not DT_NEEDED
+  libomp, so there is no competing OpenMP provider in the APK.
+- Backend-DL variant handling: all 7 `android_armv*` variants are
+  packaged (counted above), each LOAD 0x4000 and DT_NEEDED
+  libggml-base + libomp + system libs; runtime variant selection
+  is unproven without a device/GGUF run.
+- Notices asset inside the APK is 293735 bytes sha256
+  `3721072bf418b64471101164a05b7514fb0dd2defb850f1737f7849714d41a43`,
+  root==asset byte-identical; `asr/en` has 0 entries; the binary
+  manifest (aapt2 dump permissions) contains no INTERNET
+  permission (RECORD_AUDIO / FOREGROUND_SERVICE* /
+  POST_NOTIFICATIONS / MANAGE_VOICE_KEYPHRASES only). `libz`
+  remains Android system-supplied (slice-42 verdict unchanged).
+
+Condition verdicts, each separately:
+
+(a) ABORT-BEFORE-DECODE: wiring PROVEN in source + CI build/test
+(abort_callback + atomic installed before init/decode, guarded by
+`test_beast_slice44.py` order assertions, and the native Android
+build in run 49232155624 compiled/linked it); RUNTIME NOT PROVEN —
+no GGUF exists, no decode ran, in CI or anywhere. Per the plan,
+advancing to decode use remains NO-GO until a runtime abort test
+against a real GGUF passes at the weights slice.
+(b) REAL-GGUF CHAT TEMPLATE: NOT PROVEN. No GGUF artifact exists;
+slot `filesDir/models/jumi-1.gguf` stays `loaded=False` by design;
+proof transfers to the weights slice.
+(c) APPENDIX 2 FROM THE REAL BUILD: PROVEN for the shipped
+vendored surface — the shipped `.so` set above matches the
+Route A surface the notices describe (llama.cpp MIT text in
+Appendix 2 at pin `261cd49cda06bcecb74380acc9c6565a22fd0a79`),
+KleidiAI is OFF (recorded in CMake/Gradle/notices and confirmed
+in the merged APK: 0 KleidiAI strings in a packaged CPU-variant
+`.so`), and no llama-common vendor texts (nlohmann/sheredom/
+cpp-httplib) ship because none of that code is compiled. Residual
+note from this inspection: the toolchain `libomp.so` runtime and
+the statically-linked STL/ABI copies inside the native `.so`
+files carry no separate Appendix-2 entry added in slice 44.
+
+Not device-verified: no Pixel install/screenshot/log exists for
+any of this, and no Pixel step is due until Rizvi says the
+architecture has ended. Rankings/KEEP-PINs unchanged (llama
+261cd49c, LiteRT-LM 61c2248d, ORT GenAI 13c2f68d); EN excluded;
+sherpa 2.0.4; Chaquopy 16.1.0; smolagents 1.23.0 remains the only
+reused Python library, with llama.cpp now vendored and built as
+the first native runner per the Route A wiring above.
