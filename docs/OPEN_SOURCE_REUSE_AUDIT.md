@@ -9192,3 +9192,106 @@ sources only - no code copied, no LangGraph package added.
 Guarded by `test_beast_slice49.py`. Not a device claim: no
 Pixel install/screenshot/log exists; phone operation remains
 unproven.
+
+## Slice 50 — Skill manifest / permission scoping over registry + policy
+
+FOUNDATION slice on top of slice-49 head
+`0db70db1544f099a11be3488b1e8fc9cd0967625` (feat branch only, main
+untouched at `5b5c83bf4427126755d8756a6f1edcd2cde2b079`; baseline
+exact-CI-list re-confirmed 534 passed / 54 files at `0db70db` in the
+slice-49 CI python job). Trigger: Rizvi's order to keep finishing the
+remaining work using what Copilot advised, as concept/pattern only -
+smolagents brain + Hermes-style memory + LangGraph-style flow +
+OpenClaw-style skills + llama.cpp runtime. Slice 49 recorded the
+OpenClaw-style skill manifest as its deferred proposed next portion;
+this slice lands it. It approves nothing gated: no Pixel testing, no
+model training, no EN ASR, no merge, no main change, no new dependency,
+no new weights.
+
+### 1. Visible manifest data in `skills.py`
+
+`Skill` gains a `permissions` field (default empty, so every existing
+`Skill(...)` call site keeps working) declaring the exact data accesses
+its tools need, next to the tool list it already declared. `manifest()`
+and the `manifest`/`permissions` keys of `as_dict()` emit that visible
+manifest. The vocabulary is closed and reviewable: `KNOWN_PERMISSIONS`
+(`notes.read`, `notes.write`, `calendar.read`, `calendar.write`,
+`project_folder.read`, `project_folder.write`). Registration refuses
+an unknown permission string exactly as it already refused a
+non-allowlisted tool, and refuses the sensitive-by-default set
+(`SENSITIVE_PERMISSIONS`: `contacts.read`, `photos.read`,
+`location.precise`, `private_files.read`, `private_files.write`) -
+sensitive access is
+denied by default because no shipped tool maps to it and no policy
+entry allows it; a future slice may allow it only together with the
+tool and the explicit policy entry. Shipped defaults declare exactly
+what they need: `text_stats` declares no permission (pure `word_count`
+over caller-supplied text) and `notes` declares `notes.write`.
+Enable/disable preserve the manifest. Declaring a permission grants
+nothing - `SkillRegistry` lifecycle semantics are unchanged.
+
+### 2. Manifest gate over the policy table (`skill_manifest.py`)
+
+New `skill_manifest.py` (stdlib only): `SkillManifestGate`,
+`SkillDecision`, `SkillAuditEvent` and `required_permission_for`,
+built on the existing `SkillRegistry` and the `policy.py` per-tool
+table. The gate maps each canonical tool to the one permission it
+needs (`word_count`/`calculate`/`forbidden_action` need none;
+`send_note`/`create_note`/`reminder_create` need `notes.write`;
+note reads need `notes.read`; `file_list`/`file_read` need
+`project_folder.read`), with registry-spelling names reaching the
+same rows through the policy table's canonical mapping. Fail-closed
+rules, in order: unknown skill, disabled skill, tool not in the
+skill's manifest, and tool with no permission mapping all deny. The
+declared permissions must be exactly the union of what the skill's
+declared tools require - a missing need (`missing_permission`) or an
+extra declaration its tools do not need (`over_privileged_manifest`)
+denies, so a skill may never exceed its manifest and a manifest may
+never claim more than its tools need. A requested permission other
+than the required one denies as `exceeds_manifest`; a sensitive
+permission required or requested denies as `sensitive_permission`.
+Only then does the policy table decide, merged with
+`most_restrictive`: policy deny (including the fail-closed deny for
+an undeclared tool) denies as `policy_deny`, confirm passes through
+as `confirm_required`, allow as `ok`. Every decision appends a
+content-free audit record (identifier-shaped skill/tool names, the
+required permission, decision and reason code - never call arguments
+or content). The gate executes nothing and grants nothing beyond
+that merged decision; the shipped `GatedExecutor` downstream is
+unchanged. No transport: no sockets, pairing, sync or disk surface.
+
+### 3. Residuals carried unchanged
+
+- Tier names are labels, not weights: Nano/Core/Reasoner remain
+  routing labels over the one existing slot (slice 49), unchanged.
+- Orchestrator/Android-bridge wiring of the router, the flow, the
+  slice-48 scoped store and this manifest gate into the shipped turn
+  path is still a later slice: slice 50 lands the library-level
+  checker and does not rewire the shipped turn path. Network
+  transport/pairing/identity/sync likewise remain later work.
+- After revoke, peer-owned sync entries remain in the RAM store until
+  their owner forgets them (slice-49 residual), while the ledger
+  revoke closes future collaboration.
+- Android/device runtime still NOT PROVEN: no Pixel install,
+  screenshot or log exists in this slice. Slice-44 STL/ABI caveat
+  unchanged (1533 strong incl. 1103 STL/ABI, 1102 weak, zero API
+  collisions, 94/94 LOAD >= 0x4000 in the slice-47 merged proof).
+- Real Jumi^2 weights chat-template re-proof still owed when weights
+  exist; slot `filesDir/models/jumi-1.gguf` stays `loaded=False`.
+- EN ASR still excluded (~339MB acceptance still needed).
+- Pixel proof waits until Rizvi says the architecture has ended;
+  no Pixel step is proposed or requested here.
+
+Rankings/KEEP-PINs unchanged: llama.cpp
+`261cd49cda06bcecb74380acc9c6565a22fd0a79` KEEP-PIN; LiteRT-LM
+`61c2248d536c4f7519490df43dae367baf0c38ef` KEEP-PIN; ORT GenAI
+`13c2f68d48ef6df293a54e16dee0622545dbfdd5` KEEP-PIN;
+MediaPipe/sherpa-as-runner NO-GO. smolagents 1.23.0 remains the only
+reused Python library (llama.cpp vendored native runner as wired;
+sherpa-onnx 2.0.4 ASR/KWS runtime; Chaquopy 16.1.0 infrastructure,
+25 pip entries). Hermes/OpenClaw/LangGraph remain pattern/concept
+sources only - no code copied, no LangGraph or skill-framework
+package added.
+Guarded by `test_beast_slice50.py`. Not a device claim: no
+Pixel install/screenshot/log exists; phone operation remains
+unproven.

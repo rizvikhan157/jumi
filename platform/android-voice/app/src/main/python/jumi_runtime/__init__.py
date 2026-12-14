@@ -22,6 +22,7 @@ Architecture layers (this milestone, composed on top):
   network.py        Jumi Network permission book (slice 48, local policy only)
   router.py         Jumi Router tier labels (slice 49, classification only)
   network_flow.py   shared-project state machine (slice 49, local books only)
+  skill_manifest.py skill manifest/permission gate (slice 50, checker only)
 
 Security invariant across every layer: the model only proposes. The gate,
 approval ledger and verifier all live outside it, and `Verifier` refuses to
@@ -60,7 +61,19 @@ from .memory import (
     SqliteLongTermMemory,
     WorkingMemory,
 )
-from .skills import Skill, SkillError, SkillRegistry
+from .skills import (
+    KNOWN_PERMISSIONS,
+    SENSITIVE_PERMISSIONS,
+    Skill,
+    SkillError,
+    SkillRegistry,
+)
+from .skill_manifest import (
+    SkillAuditEvent,
+    SkillDecision,
+    SkillManifestGate,
+    required_permission_for,
+)
 from .voice import detect_language, normalize, reply_language
 from .workflow import InMemoryCheckpoints, Node, WorkflowEngine, WorkflowError, WorkflowState
 
@@ -97,6 +110,12 @@ __all__ = [
     "Skill",
     "SkillError",
     "SkillRegistry",
+    "KNOWN_PERMISSIONS",
+    "SENSITIVE_PERMISSIONS",
+    "SkillAuditEvent",
+    "SkillDecision",
+    "SkillManifestGate",
+    "required_permission_for",
     "detect_language",
     "normalize",
     "reply_language",

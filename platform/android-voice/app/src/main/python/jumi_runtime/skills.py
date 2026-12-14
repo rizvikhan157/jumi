@@ -22,6 +22,19 @@ plus emitting `examples` from `as_dict()`. These fields are metadata
 only - a proposal hint at most, never execution. Enabling a skill
 still grants no permission, and no field here can widen the tool
 surface, load code, or reach the network.
+
+Slice 50 (2026-12-14) adds the visible skill manifest data: every skill
+now also declares `permissions` - the exact data accesses its tools need
+(e.g. `notes.write`, `calendar.read`, `project_folder.read`) - on top of
+the tool list it already declared. The manifest is data only, emitted by
+`manifest()`/`as_dict()`; the permission gate that checks a skill never
+exceeds it lives in `skill_manifest.py` (OpenClaw-style pattern, concept
+only, no code copied). Registration refuses unknown permission strings
+and refuses the sensitive-by-default set (`contacts.read`,
+`photos.read`, `location.precise`, `private_files.read`,
+`private_files.write`): those are denied unless a future slice adds a
+tool and a policy entry that explicitly allow them. Declaring a benign
+permission still grants nothing - the gate downstream decides.
 """
 
 from __future__ import annotations
@@ -32,6 +45,33 @@ from typing import Any
 from .security import redact
 
 MAX_SKILLS = 64
+
+#: Closed permission vocabulary a skill manifest may declare (slice 50).
+#: Benign entries name the bounded local stores Jumi already gates
+#: elsewhere (notes, calendar, one project folder). A permission outside
+#: this set is refused at registration, exactly like a non-allowlisted
+#: tool: adding one is a reviewable code edit, never a metadata widening.
+KNOWN_PERMISSIONS = frozenset({
+    "notes.read",
+    "notes.write",
+    "calendar.read",
+    "calendar.write",
+    "project_folder.read",
+    "project_folder.write",
+})
+
+#: Sensitive permissions denied by default (slice 50). Declaring any of
+#: these is refused at registration today: no shipped tool maps to them
+#: and no policy entry allows them, so no manifest can pass the gate
+#: with them. A future slice may relax this only together with the tool
+#: and the explicit policy entry that allow the access.
+SENSITIVE_PERMISSIONS = frozenset({
+    "contacts.read",
+    "photos.read",
+    "location.precise",
+    "private_files.read",
+    "private_files.write",
+})
 
 
 class SkillError(ValueError):
@@ -52,6 +92,10 @@ class Skill:
     # existing Skill(...) call site keeps working unchanged.
     instructions: str = ""
     tags: tuple[str, ...] = field(default_factory=tuple)
+    # Slice 50: the manifest's declared data-access needs, next to the
+    # tool list above. Default empty keeps every existing Skill(...)
+    # call site working; a pure tool (word_count) needs no permission.
+    permissions: tuple[str, ...] = field(default_factory=tuple)
 
     def __post_init__(self) -> None:
         # Deterministic tag normalization: strip, drop empties, dedupe
@@ -68,6 +112,32 @@ class Skill:
                 seen.add(clean)
                 cleaned.append(clean)
         object.__setattr__(self, "tags", tuple(cleaned))
+        # Same deterministic normalization for declared permissions
+        # (slice 50). Membership in the closed vocabulary and the
+        # sensitive-by-default refusal happen in register(), where the
+        # allowlist check already lives.
+        seen_perm: set[str] = set()
+        cleaned_perm: list[str] = []
+        for perm in self.permissions:
+            if not isinstance(perm, str):
+                raise SkillError("skill permissions must be strings")
+            clean_perm = perm.strip()
+            if clean_perm and clean_perm not in seen_perm:
+                seen_perm.add(clean_perm)
+                cleaned_perm.append(clean_perm)
+        object.__setattr__(self, "permissions", tuple(cleaned_perm))
+
+    def manifest(self) -> dict[str, Any]:
+        """The visible manifest: exactly the tools and data accesses
+        this skill declares it needs (slice 50). Data only - emitting
+        it grants nothing; `skill_manifest.py` checks calls against it.
+        """
+        return {
+            "skill": self.name,
+            "version": self.version,
+            "tools": list(self.tools),
+            "permissions": list(self.permissions),
+        }
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -80,6 +150,8 @@ class Skill:
             "instructions": redact(self.instructions),
             "tags": list(self.tags),
             "examples": [redact(example) for example in self.examples],
+            "permissions": list(self.permissions),
+            "manifest": self.manifest(),
         }
 
 
@@ -103,6 +175,22 @@ class SkillRegistry:
             unknown = [t for t in skill.tools if t not in self._allowed]
             if unknown:
                 raise SkillError(f"skill references non-allowlisted tools: {unknown}")
+        # Slice 50 manifest checks, mirroring the tool allowlist above:
+        # an unknown permission string is refused, and a sensitive
+        # permission is refused because it is denied by default (no
+        # tool/policy allows it yet). Neither registers anything.
+        unknown_perm = [
+            pm
+            for pm in skill.permissions
+            if pm not in KNOWN_PERMISSIONS and pm not in SENSITIVE_PERMISSIONS
+        ]
+        if unknown_perm:
+            raise SkillError(f"skill declares unknown permissions: {unknown_perm}")
+        sensitive = [pm for pm in skill.permissions if pm in SENSITIVE_PERMISSIONS]
+        if sensitive:
+            raise SkillError(
+                f"skill declares sensitive permissions denied by default: {sensitive}"
+            )
         if skill.name not in self._skills and len(self._skills) >= MAX_SKILLS:
             raise SkillError("skill cap reached")
         self._skills[skill.name] = skill
@@ -125,6 +213,7 @@ class SkillRegistry:
             examples=skill.examples,
             instructions=skill.instructions,
             tags=skill.tags,
+            permissions=skill.permissions,
         )
         return True
 
@@ -142,6 +231,7 @@ class SkillRegistry:
             examples=skill.examples,
             instructions=skill.instructions,
             tags=skill.tags,
+            permissions=skill.permissions,
         )
         return True
 
@@ -184,6 +274,10 @@ def default_skills(allowed_tools: list[str]) -> list[Skill]:
                 bangla_first=True,
                 enabled=True,
                 examples=("note likhe rakho", "save a note"),
+                # Slice 50 manifest: send_note writes the local notes
+                # store, and nothing else. Declaring it grants nothing;
+                # the policy gate still asks for confirmation.
+                permissions=("notes.write",),
             )
         )
 

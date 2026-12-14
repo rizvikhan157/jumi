@@ -206,7 +206,7 @@ def test_inventory_slice40():
     assert "KEEP-PIN" in rec and "coexistence still NOT proven" in flat
     assert "CapNumThreads" in rec and "device/log-owed" in flat
     assert "loaded=False" in rec and "test_beast_slice40.py" in rec
-    assert "at commit `b3f6e9c` (slice 48), updated" in inv
+    assert "at commit `0db70db` (slice 49), updated" in inv
     assert "49192638690" in rec and "requirements-common.imy" in rec and "78/82" in rec
     assert "no packaged `libz.so` provider" in _norm(rec)
     assert "Since slice 40, `test_beast_slice40.py` additionally checks" in _norm(inv)

@@ -172,7 +172,7 @@ def test_inventory_slice45():
     assert str(NOTICES_BYTES) in rec and NOTICES_SHA256 in rec
     assert "READY-FOR-LATER-WEIGHTS-RUNTIME-PROOF-SLICE" in rec
     assert "test_beast_slice45.py" in rec
-    assert "at commit `b3f6e9c` (slice 48), updated" in inv
+    assert "at commit `0db70db` (slice 49), updated" in inv
     assert "slice 45 added the weights/runtime-proof" in _norm(inv)
     assert "Since slice 45, `test_beast_slice45.py` additionally checks" in _norm(inv)
 
