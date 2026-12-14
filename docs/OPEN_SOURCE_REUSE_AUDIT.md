@@ -7212,3 +7212,126 @@ EVIDENCE, CI RE-PROOF OWED IN THE LATER BUILD SLICE)**.
   verdicts/records remain intact except where slice-39
   evidence explicitly narrows the pip-fix and
   option-(1) questions above.
+
+## Slice 40 — EXECUTION pip companion supply fix (preflight-ready in slice 39) (2026-12-14)
+
+On top of `0b089413950019206500aaae6e7c5389b0d2f15b` (slice
+39). This slice **executes** the pip companion supply fix
+preflight-ready in slice 39, and nothing else: exactly 3 new
+`install(...)` lines in the Chaquopy pip block of
+`platform/android-voice/app/build.gradle.kts` under the
+preserved `options("--no-deps")`, plus the three full license
+texts in the notices (root + bundled asset, byte-identical),
+docs and tests. **No Chaquopy plugin bump this slice** (plugin
+stays 16.0.0; the 16.1.0 shim fix is the next separate gate),
+no runtime/Kotlin/fetch_deps/sherpa changes, no pin moves, no
+English ASR change, no runner/weights. Scoped wording carried
+from slices 38-39: the static supply defect was evidenced
+missing by filename/SONAME in the pre-fix merged APK; whether
+the on-device import actually works remains **UNPROVEN** until
+a Pixel import log exists — this slice claims no phone result
+in either direction. English ASR remains excluded. The only
+library actually reused in Jumi remains **smolagents 1.23.0**.
+Rankings are unchanged, including all three runner KEEP-PINs
+(llama.cpp `261cd49cda06bcecb74380acc9c6565a22fd0a79` slice 27,
+LiteRT-LM `61c2248d536c4f7519490df43dae367baf0c38ef` slice 30,
+ONNX Runtime GenAI
+`13c2f68d48ef6df293a54e16dee0622545dbfdd5` slice 31).
+Coexistence is NOT proven by this slice. CapNumThreads ASR/KWS threading remains device/log-owed and is not claimed here.
+
+### Step 0 re-verification (unchanged, else stop)
+
+Index `https://chaquo.com/pypi-13.1/` re-listed live: libjpeg
+carries only build 1 for 1.5.3; freetype carries builds 1 and
+2 for 2.9.1 (so `==2.9.1` resolving the highest build is a
+recorded build-tag float risk — resolved filename/hash must
+match the evidence below or the slice stops); libyaml carries
+only build 0 for 0.2.5. The three arm64 wheels were fetched to
+own temp (`/dev/shm/s40wheels`), hashed, `readelf`-checked and
+deleted after license extraction; no wheel/binary was
+committed:
+
+- `chaquopy-libjpeg==1.5.3` -> build 1
+  `chaquopy_libjpeg-1.5.3-1-py3-none-android_21_arm64_v8a.whl`
+  (176242 bytes, sha256
+  `5555be57a2633fb5a3c0c810e89c8b705c471e3dabd95aa596fc7fdd48322728`),
+  `chaquopy/lib/libjpeg_chaquopy.so` SONAME
+  `libjpeg_chaquopy.so`, LOAD align 0x10000.
+- `chaquopy-freetype==2.9.1` -> resolved build 2
+  `chaquopy_freetype-2.9.1-2-py3-none-android_21_arm64_v8a.whl`
+  (533849 bytes, sha256
+  `7a8262dc69d1bbf7209b3b7576744743670bd5a8cba48c7d8f08c151943ccbc7`),
+  `chaquopy/lib/libfreetype.so` SONAME `libfreetype.so`, LOAD
+  align 0x1000 — a NEW 16KB exception this fix introduces;
+  the merged APK remains NOT every-.so-16KB. Its DT_NEEDED
+  includes `libz.so`; libz supply in the merged APK is checked
+  at CI inspection.
+- `chaquopy-libyaml==0.2.5` -> build 0
+  `chaquopy_libyaml-0.2.5-0-py3-none-android_24_arm64_v8a.whl`
+  (58012 bytes, sha256
+  `77f594d82adf2a1baf5f8340324ef06b7f54b1b0725b7d9b4ce8367e270ad5a2`),
+  `chaquopy/lib/libyaml-0.so` SONAME `libyaml-0.so`, LOAD align
+  0x4000.
+
+All three hashes/SONAMEs match the slice-39 evidence exactly;
+nothing floated. Bundled license files re-verified from the
+fetched wheels: libjpeg-turbo `LICENSE.md` (5343 bytes, sha256
+`5c08657eda60b7946a913ee22ac73603335a468a6aa95204506a1586a8d677ee`),
+FreeType `FTL.TXT` (6743 bytes, sha256
+`08c135755dd589039470f1fdbb400daaabaaa50d0b366d19cebff4d22986baa1`),
+libyaml `License` (1101 bytes, sha256
+`c40112449f254b9753045925248313e9270efa36d226b22d82d4cc6c43c57f29`).
+
+### Implementation
+
+- Gradle pip block: added exactly
+  `install("chaquopy-libjpeg==1.5.3")`,
+  `install("chaquopy-freetype==2.9.1")` and
+  `install("chaquopy-libyaml==0.2.5")` after the original 22,
+  under the unchanged `options("--no-deps")`; the existing 22
+  pinned entries are unchanged and no other Gradle line
+  changed (plugin still `id("com.chaquo.python") version
+  "16.0.0"`). Live pip count is now 25 (7 roots + 15 transitive
+  + 3 companions); the build-file comment states 25.
+- Notices root `THIRD_PARTY_NOTICES.md` + bundled asset
+  (byte-identical, cmp clean): 3 new pip table rows, live
+  counts 22 -> 25 in the limits, and the three full license
+  texts appended as sections at the end of the slice-7
+  appendix (verbatim from the verified wheels above). NEW
+  notices state: 288564 bytes, sha256
+  `ef9388d0b2bcee17d6ea4f785b8e81270f645afbea03f01c54e6306d2fdea9f7`,
+  superseding 272038 bytes /
+  `4007923610caa7164c343852d4667e86af6f6d88697dfa8abb7fb70047937703`.
+  Historical slice records keep their original counts.
+- Verdict at this commit: **PIP COMPANION SUPPLY FIX APPLIED
+  IN GRADLE + NOTICES; MERGED-APK INSPECTION OF THIS SLICE'S
+  CI LITE ARTIFACT OWED AS THE PROOF STEP; ON-DEVICE IMPORT
+  UNPROVEN UNTIL A PIXEL LOG**. The merged-APK inspection
+  (companion `.so` presence by filename + DT_SONAME, LOAD
+  aligns, `libfreetype` DT_NEEDED/`libz` supply, PIL
+  `_imaging`/`_imagingft` DT_NEEDED satisfiable by packaged
+  name/SONAME) is recorded against the CI run of this commit
+  in the slice-40 evidence update; it is not claimed here
+  before that evidence exists. The 16KB shim fix remains owed
+  as the next separate slice (Chaquopy 16.1.0 option-1 GO from
+  slice 39; plugin bump + CI re-proof then), and the freetype
+  companion's own 0x1000 align means the merged APK stays NOT
+  every-.so-16KB regardless.
+- Guarded by `test_beast_slice40.py`. Not a device claim.
+
+### Sampling limits and explicit non-goals of slice 40
+
+- Read/verified: Chaquopy index pages for the three
+  companions; the three resolved arm64 wheels in full (entry
+  lists, dist-info license files, `readelf` SONAME/NEEDED/
+  LOAD-align). NOT read: other ABIs' wheels, freetype build
+  1's contents (existence only), companion build recipes.
+- Wheel downloads went to own temp (`/dev/shm/s40wheels`,
+  `/dev/shm/s40lic`, `/dev/shm/s40x`) and were deleted after
+  license extraction; no wheel/binary tracked or committed.
+- No Chaquopy version bump, no runtime/Kotlin/fetch_deps/
+  sherpa/EN change, no runner/weights/training, no pin move,
+  no main/merge, no Pixel/device claim. Frozen wire, empty
+  slot (`loaded=False`, `filesDir/models/jumi-1.gguf`) and
+  all prior slice verdicts remain intact except where this
+  execution explicitly supersedes the pip-supply state.

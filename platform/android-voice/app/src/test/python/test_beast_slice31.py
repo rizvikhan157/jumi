@@ -93,10 +93,11 @@ GENERATION_TEST_BLOB = "f9a7ffe5e3d814026f79a6035afe1d314756be0e"
 GENERATOR_PARAMS_TEST_BLOB = "3806b4775e2e1ae71f54b24e85bc55c30e539d74"
 LLAMA_PIN = "261cd49cda06bcecb74380acc9c6565a22fd0a79"
 LITERTLM_PIN = "61c2248d536c4f7519490df43dae367baf0c38ef"
+# Slice 40 supersedes that guard with the 25-entry pip-companion state; that guard only.
 NOTICES_SHA256 = (
-    "4007923610caa7164c343852d4667e86af6f6d88697dfa8abb7fb70047937703"
+    "ef9388d0b2bcee17d6ea4f785b8e81270f645afbea03f01c54e6306d2fdea9f7"
 )
-NOTICES_BYTES = 272038
+NOTICES_BYTES = 288564
 
 
 def _repo_root() -> Path:
@@ -358,7 +359,7 @@ def test_audit_and_inventory_slice31_records():
     assert "scope-header" in rflat
 
     inventory = _inventory(root)
-    assert "at commit `edbc971` (slice 38), updated" in inventory
+    assert "at commit `0b08941` (slice 39), updated" in inventory
     assert (
         "Since slice 31, `test_beast_slice31.py` additionally checks"
         in _norm(inventory)

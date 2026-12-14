@@ -38,8 +38,9 @@ ORTLIBS_1282 = "5cc3d2e84d9eade2562cf29a93fa3a520a75ca57"
 # Slice 35 supersedes the prior notices hash/size guard with the
 # sherpa-onnx 2.0.4 / prebuilt ONNX Runtime 1.28.2 repointed state;
 # that guard only — all other guards unchanged.
-NOTICES_SHA256 = "4007923610caa7164c343852d4667e86af6f6d88697dfa8abb7fb70047937703"
-NOTICES_BYTES = 272038
+# Slice 40 supersedes that guard with the 25-entry pip-companion state; that guard only.
+NOTICES_SHA256 = "ef9388d0b2bcee17d6ea4f785b8e81270f645afbea03f01c54e6306d2fdea9f7"
+NOTICES_BYTES = 288564
 
 
 def _root():
@@ -122,12 +123,12 @@ def test_inventory_slice35():
     assert "classes.jar" in rec and "0x4000" in rec
     assert "NOT claimable" in flat
     assert UPSTREAM_ORT_1282 in rec and ORTLIBS_1282 in rec
-    assert NOTICES_SHA256 in rec
+    assert "4007923610caa7164c343852d4667e86af6f6d88697dfa8abb7fb70047937703" in rec  # historical slice-35 record hash; live guard superseded in slice 40
     assert "KEEP-PIN" in rec and "coexistence still NOT proven" in flat
     assert "BEFORE decode" in rec and "condition (a)" in flat
     assert "top_k = 40" in flat and "unclamped" in flat
     assert "loaded=False" in rec and "test_beast_slice35.py" in rec
-    assert "at commit `edbc971` (slice 38), updated" in inv
+    assert "at commit `0b08941` (slice 39), updated" in inv
     assert "Since slice 35, `test_beast_slice35.py` additionally checks" in _norm(inv)
 
 

@@ -20,7 +20,13 @@ CC-BY-SA-4.0; KWS zh-en: Apache-2.0); the model asset files themselves
 were not downloaded or committed by slice 9. The English whisper
 small.en asset has no license stated at its exact download source and
 is recorded in Appendix 3 as an unverified exception that must not
-ship in a public APK until its license is resolved. In slice 11
+ship in a public APK until its license is resolved. In slice 40
+(2026-12-14) three Chaquopy companion pip packages
+(`chaquopy-libjpeg` 1.5.3, `chaquopy-freetype` 2.9.1,
+`chaquopy-libyaml` 0.2.5) were added as direct installs to supply
+the native libraries declared by the pillow/pyyaml wheels,
+bringing the pip closure to 25 pinned entries; their full license
+texts are bundled at the end of the slice-7 appendix below. In slice 11
 (2026-12-14) that gate was enforced in the build itself: the English
 whisper asset is excluded from all CI APK builds (see limit 4).
 
@@ -32,14 +38,16 @@ present and which open-source projects contributed patterns only (no code).
 ## Important limits — read this first
 
 1. **The in-app screen exists and shows the full license texts for the
-   22 pinned pip packages (slice 7) and for the four platform
+   25 pinned pip packages (the 22 from slice 7 plus the 3 Chaquopy
+   companions added in slice 40) and for the four platform
    components (slice 8).** Since slice 5
    (`ThirdPartyNoticesActivity`), the app shows a bundled copy of this
    file (`app/src/main/assets/third_party_notices.md`, kept
    byte-identical to this repo-root file by `test_beast_slice5.py`).
    That copy lists names and verified license identifiers in the table
    below, followed by the slice-7 appendix reproducing, for each of the
-   22 pinned pip packages, the full text of its license file(s) exactly
+   25 pinned pip packages (slice 40's 3 companions close the
+   appendix), the full text of its license file(s) exactly
    as shipped in the pinned wheel's `.dist-info` (collected from PyPI on
    2026-12-14; each wheel's SHA-256 verified against its PyPI digest),
    including `requests`' `NOTICE` file, and by Appendix 2 (slice 8)
@@ -55,7 +63,7 @@ present and which open-source projects contributed patterns only (no code).
    longer fetches it, so it is excluded from all CI APK builds; it
    must not ship in a public APK until its license is resolved
    (see `docs/DEPENDENCY_LICENSE_INVENTORY.md` section 5).
-2. **All 22 pip entries are version-pinned** in
+2. **All 25 pip entries are version-pinned** in
    `platform/android-voice/app/build.gradle.kts` (slice 6, base commit
    `bda9e05`). The pinned versions are the exact versions Chaquopy
    downloaded in CI run 49145716980 (2026-12-13; APK jobs succeeded for
@@ -71,12 +79,19 @@ present and which open-source projects contributed patterns only (no code).
    slice 9 (Appendix 3 below); the unverified English
    whisper-small.en license gate (limit 4) is since slice 11
    (2026-12-14) enforced by exclusion from all CI APK builds, not
-   merely recorded as advice.
-3. **22 `install(...)` entries** exist in `build.gradle.kts` (7 roots +
-   15 transitive, listed below). The build-file comment previously claimed
+   merely recorded as advice. Slice 40 added the 3 Chaquopy
+   companions below at exact pins (`chaquopy-libjpeg==1.5.3`,
+   `chaquopy-freetype==2.9.1` — `==` resolves the highest build
+   tag, build 2 at slice-40 re-verification, wheel SHA-256 recorded
+   in the appendix — and `chaquopy-libyaml==0.2.5`); no other entry
+   or version changed then.
+3. **25 `install(...)` entries** exist in `build.gradle.kts` (7 roots +
+   15 transitive + 3 Chaquopy companions from slice 40, listed below).
+   The build-file comment previously claimed
    "23 below", which did not match the 22 entries actually present; that
    count discrepancy was reconciled in slice 6 and the comment now states
-   the true count (guarded by `test_beast_slice6.py`).
+   the true count (guarded by `test_beast_slice6.py`, updated to 25 in
+   slice 40).
 4. **Slice 9 bundled ASR/KWS license *texts*; no model weights are
    bundled by this slice (or committed to this repo).** The on-device
    LLM slot is empty until a real Jumi-1 runner and weights exist
@@ -125,6 +140,9 @@ source was checked instead and is noted.
 | `tqdm` **4.70.1** (pinned) | Transitive | MPL-2.0 AND MIT |
 | `typing-extensions` **4.16.0** (pinned) | Transitive | PSF-2.0 (PyPI `license_expression`) |
 | `urllib3` **2.8.0** (pinned) | Transitive | MIT (PyPI `license_expression`) |
+| `chaquopy-libjpeg` **1.5.3** (pinned) | Chaquopy companion (slice 40): supplies `libjpeg_chaquopy.so` declared by pillow | IJG License + Modified (3-clause) BSD + zlib License (libjpeg-turbo `LICENSE.md` shipped in the wheel) |
+| `chaquopy-freetype` **2.9.1** (pinned; resolves highest build tag, build 2 at slice-40 verification) | Chaquopy companion (slice 40): supplies `libfreetype.so` declared by pillow | FreeType License (FTL) (wheel `FTL.TXT`) |
+| `chaquopy-libyaml` **0.2.5** (pinned) | Chaquopy companion (slice 40): supplies `libyaml-0.so` declared by pyyaml | MIT-style (libyaml `License` shipped in the wheel) |
 
 Deliberately **excluded** (not bundled, therefore no notice obligation):
 `hf-xet` (native Rust wheel, lazy-imported only) and `numpy` (not imported by
@@ -179,7 +197,7 @@ library, plus `smolagents` through the single guarded adapter named above.
 ---
 
 ## Appendix - full license texts for the 22 pinned pip packages (slice 7)
-Each section below reproduces, verbatim, the license file(s) shipped in that package's pinned wheel under `.dist-info`, collected from PyPI on 2026-12-14 (wheel SHA-256 verified against the PyPI digest for the exact wheel named). Where a pinned wheel ships a `NOTICE` file, it is reproduced in that package's section. Platform components (CPython PSF-2.0, Chaquopy plugin, AndroidX/Kotlin, sherpa-onnx) are not in this appendix - their full texts are in Appendix 2 below (slice 8).
+Each section below reproduces, verbatim, the license file(s) shipped in that package's pinned wheel under `.dist-info`, collected from PyPI on 2026-12-14 (wheel SHA-256 verified against the PyPI digest for the exact wheel named). Where a pinned wheel ships a `NOTICE` file, it is reproduced in that package's section. Platform components (CPython PSF-2.0, Chaquopy plugin, AndroidX/Kotlin, sherpa-onnx) are not in this appendix - their full texts are in Appendix 2 below (slice 8). Slice 40 appended three companion sections at the end of this appendix (`chaquopy-libjpeg`, `chaquopy-freetype`, `chaquopy-libyaml`), bringing the pip closure from 22 to 25 pinned entries; their texts are verbatim from the verified Chaquopy-index wheels named in each section, not from PyPI.
 
 ### Full license text: smolagents 1.23.0 (Apache-2.0)
 Source: PyPI wheel `smolagents-1.23.0-py3-none-any.whl` for smolagents==1.23.0, collected 2026-12-14; wheel SHA-256 verified against the PyPI digest. License file(s) from the wheel's dist-info, reproduced verbatim below.
@@ -3157,6 +3175,349 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ---
+
+### Full license text: chaquopy-libjpeg 1.5.3 (IJG + Modified BSD + zlib)
+Source: Chaquopy index wheel `chaquopy_libjpeg-1.5.3-1-py3-none-android_21_arm64_v8a.whl` for chaquopy-libjpeg==1.5.3 (index https://chaquo.com/pypi-13.1/), collected 2026-12-14 in slice 40; wheel SHA-256 verified (5555be57a2633fb5a3c0c810e89c8b705c471e3dabd95aa596fc7fdd48322728). License file(s) from the wheel's dist-info, reproduced verbatim below.
+
+#### chaquopy_libjpeg-1.5.3.dist-info/LICENSE.md
+libjpeg-turbo Licenses
+======================
+
+libjpeg-turbo is covered by three compatible BSD-style open source licenses:
+
+- The IJG (Independent JPEG Group) License, which is listed in
+  [README.ijg](README.ijg)
+
+  This license applies to the libjpeg API library and associated programs
+  (any code inherited from libjpeg, and any modifications to that code.)
+
+- The Modified (3-clause) BSD License, which is listed below
+
+  This license covers the TurboJPEG API library and associated programs.
+
+- The zlib License, which is listed below
+
+  This license is a subset of the other two, and it covers the libjpeg-turbo
+  SIMD extensions.
+
+
+Complying with the libjpeg-turbo Licenses
+=========================================
+
+This section provides a roll-up of the libjpeg-turbo licensing terms, to the
+best of our understanding.
+
+1.  If you are distributing a modified version of the libjpeg-turbo source,
+    then:
+
+    1.  You cannot alter or remove any existing copyright or license notices
+        from the source.
+
+        **Origin**
+        - Clause 1 of the IJG License
+        - Clause 1 of the Modified BSD License
+        - Clauses 1 and 3 of the zlib License
+
+    2.  You must add your own copyright notice to the header of each source
+        file you modified, so others can tell that you modified that file (if
+        there is not an existing copyright header in that file, then you can
+        simply add a notice stating that you modified the file.)
+
+        **Origin**
+        - Clause 1 of the IJG License
+        - Clause 2 of the zlib License
+
+    3.  You must include the IJG README file, and you must not alter any of the
+        copyright or license text in that file.
+
+        **Origin**
+        - Clause 1 of the IJG License
+
+2.  If you are distributing only libjpeg-turbo binaries without the source, or
+    if you are distributing an application that statically links with
+    libjpeg-turbo, then:
+
+    1.  Your product documentation must include a message stating:
+
+        This software is based in part on the work of the Independent JPEG
+        Group.
+
+        **Origin**
+        - Clause 2 of the IJG license
+
+    2.  If your binary distribution includes or uses the TurboJPEG API, then
+        your product documentation must include the text of the Modified BSD
+        License.
+
+        **Origin**
+        - Clause 2 of the Modified BSD License
+
+3.  You cannot use the name of the IJG or The libjpeg-turbo Project or the
+    contributors thereof in advertising, publicity, etc.
+
+    **Origin**
+    - IJG License
+    - Clause 3 of the Modified BSD License
+
+4.  The IJG and The libjpeg-turbo Project do not warrant libjpeg-turbo to be
+    free of defects, nor do we accept any liability for undesirable
+    consequences resulting from your use of the software.
+
+    **Origin**
+    - IJG License
+    - Modified BSD License
+    - zlib License
+
+
+The Modified (3-clause) BSD License
+===================================
+
+Copyright (C)\<YEAR\> \<AUTHOR\>.  All Rights Reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+- Redistributions of source code must retain the above copyright notice,
+  this list of conditions and the following disclaimer.
+- Redistributions in binary form must reproduce the above copyright notice,
+  this list of conditions and the following disclaimer in the documentation
+  and/or other materials provided with the distribution.
+- Neither the name of the libjpeg-turbo Project nor the names of its
+  contributors may be used to endorse or promote products derived from this
+  software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS",
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+ARE DISCLAIMED.  IN NO EVENT SHALL THE COPYRIGHT HOLDERS OR CONTRIBUTORS BE
+LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+POSSIBILITY OF SUCH DAMAGE.
+
+
+The zlib License
+================
+
+Copyright (C) \<YEAR\>, \<AUTHOR\>.
+
+This software is provided 'as-is', without any express or implied
+warranty.  In no event will the authors be held liable for any damages
+arising from the use of this software.
+
+Permission is granted to anyone to use this software for any purpose,
+including commercial applications, and to alter it and redistribute it
+freely, subject to the following restrictions:
+
+1. The origin of this software must not be misrepresented; you must not
+   claim that you wrote the original software. If you use this software
+   in a product, an acknowledgment in the product documentation would be
+   appreciated but is not required.
+2. Altered source versions must be plainly marked as such, and must not be
+   misrepresented as being the original software.
+3. This notice may not be removed or altered from any source distribution.
+
+### Full license text: chaquopy-freetype 2.9.1 (FTL)
+Source: Chaquopy index wheel `chaquopy_freetype-2.9.1-2-py3-none-android_21_arm64_v8a.whl` for chaquopy-freetype==2.9.1 resolved to build 2 (the `==2.9.1` pin resolves the highest build tag; build 1 also exists in the index — build-tag float risk recorded in slice 40) (index https://chaquo.com/pypi-13.1/), collected 2026-12-14 in slice 40; wheel SHA-256 verified (7a8262dc69d1bbf7209b3b7576744743670bd5a8cba48c7d8f08c151943ccbc7). License file(s) from the wheel's dist-info, reproduced verbatim below.
+
+#### chaquopy_freetype-2.9.1.dist-info/FTL.TXT
+                    The FreeType Project LICENSE
+                    ----------------------------
+
+                            2006-Jan-27
+
+                    Copyright 1996-2002, 2006 by
+          David Turner, Robert Wilhelm, and Werner Lemberg
+
+
+
+Introduction
+============
+
+  The FreeType  Project is distributed in  several archive packages;
+  some of them may contain, in addition to the FreeType font engine,
+  various tools and  contributions which rely on, or  relate to, the
+  FreeType Project.
+
+  This  license applies  to all  files found  in such  packages, and
+  which do not  fall under their own explicit  license.  The license
+  affects  thus  the  FreeType   font  engine,  the  test  programs,
+  documentation and makefiles, at the very least.
+
+  This  license   was  inspired  by  the  BSD,   Artistic,  and  IJG
+  (Independent JPEG  Group) licenses, which  all encourage inclusion
+  and  use of  free  software in  commercial  and freeware  products
+  alike.  As a consequence, its main points are that:
+
+    o We don't promise that this software works. However, we will be
+      interested in any kind of bug reports. (`as is' distribution)
+
+    o You can  use this software for whatever you  want, in parts or
+      full form, without having to pay us. (`royalty-free' usage)
+
+    o You may not pretend that  you wrote this software.  If you use
+      it, or  only parts of it,  in a program,  you must acknowledge
+      somewhere  in  your  documentation  that  you  have  used  the
+      FreeType code. (`credits')
+
+  We  specifically  permit  and  encourage  the  inclusion  of  this
+  software, with  or without modifications,  in commercial products.
+  We  disclaim  all warranties  covering  The  FreeType Project  and
+  assume no liability related to The FreeType Project.
+
+
+  Finally,  many  people  asked  us  for  a  preferred  form  for  a
+  credit/disclaimer to use in compliance with this license.  We thus
+  encourage you to use the following text:
+
+   """
+    Portions of this software are copyright © <year> The FreeType
+    Project (www.freetype.org).  All rights reserved.
+   """
+
+  Please replace <year> with the value from the FreeType version you
+  actually use.
+
+
+Legal Terms
+===========
+
+0. Definitions
+--------------
+
+  Throughout this license,  the terms `package', `FreeType Project',
+  and  `FreeType  archive' refer  to  the  set  of files  originally
+  distributed  by the  authors  (David Turner,  Robert Wilhelm,  and
+  Werner Lemberg) as the `FreeType Project', be they named as alpha,
+  beta or final release.
+
+  `You' refers to  the licensee, or person using  the project, where
+  `using' is a generic term including compiling the project's source
+  code as  well as linking it  to form a  `program' or `executable'.
+  This  program is  referred to  as  `a program  using the  FreeType
+  engine'.
+
+  This  license applies  to all  files distributed  in  the original
+  FreeType  Project,   including  all  source   code,  binaries  and
+  documentation,  unless  otherwise  stated   in  the  file  in  its
+  original, unmodified form as  distributed in the original archive.
+  If you are  unsure whether or not a particular  file is covered by
+  this license, you must contact us to verify this.
+
+  The FreeType  Project is copyright (C) 1996-2000  by David Turner,
+  Robert Wilhelm, and Werner Lemberg.  All rights reserved except as
+  specified below.
+
+1. No Warranty
+--------------
+
+  THE FREETYPE PROJECT  IS PROVIDED `AS IS' WITHOUT  WARRANTY OF ANY
+  KIND, EITHER  EXPRESS OR IMPLIED,  INCLUDING, BUT NOT  LIMITED TO,
+  WARRANTIES  OF  MERCHANTABILITY   AND  FITNESS  FOR  A  PARTICULAR
+  PURPOSE.  IN NO EVENT WILL ANY OF THE AUTHORS OR COPYRIGHT HOLDERS
+  BE LIABLE  FOR ANY DAMAGES CAUSED  BY THE USE OR  THE INABILITY TO
+  USE, OF THE FREETYPE PROJECT.
+
+2. Redistribution
+-----------------
+
+  This  license  grants  a  worldwide, royalty-free,  perpetual  and
+  irrevocable right  and license to use,  execute, perform, compile,
+  display,  copy,   create  derivative  works   of,  distribute  and
+  sublicense the  FreeType Project (in  both source and  object code
+  forms)  and  derivative works  thereof  for  any  purpose; and  to
+  authorize others  to exercise  some or all  of the  rights granted
+  herein, subject to the following conditions:
+
+    o Redistribution of  source code  must retain this  license file
+      (`FTL.TXT') unaltered; any  additions, deletions or changes to
+      the original  files must be clearly  indicated in accompanying
+      documentation.   The  copyright   notices  of  the  unaltered,
+      original  files must  be  preserved in  all  copies of  source
+      files.
+
+    o Redistribution in binary form must provide a  disclaimer  that
+      states  that  the software is based in part of the work of the
+      FreeType Team,  in  the  distribution  documentation.  We also
+      encourage you to put an URL to the FreeType web page  in  your
+      documentation, though this isn't mandatory.
+
+  These conditions  apply to any  software derived from or  based on
+  the FreeType Project,  not just the unmodified files.   If you use
+  our work, you  must acknowledge us.  However, no  fee need be paid
+  to us.
+
+3. Advertising
+--------------
+
+  Neither the  FreeType authors and  contributors nor you  shall use
+  the name of the  other for commercial, advertising, or promotional
+  purposes without specific prior written permission.
+
+  We suggest,  but do not require, that  you use one or  more of the
+  following phrases to refer  to this software in your documentation
+  or advertising  materials: `FreeType Project',  `FreeType Engine',
+  `FreeType library', or `FreeType Distribution'.
+
+  As  you have  not signed  this license,  you are  not  required to
+  accept  it.   However,  as  the FreeType  Project  is  copyrighted
+  material, only  this license, or  another one contracted  with the
+  authors, grants you  the right to use, distribute,  and modify it.
+  Therefore,  by  using,  distributing,  or modifying  the  FreeType
+  Project, you indicate that you understand and accept all the terms
+  of this license.
+
+4. Contacts
+-----------
+
+  There are two mailing lists related to FreeType:
+
+    o freetype@nongnu.org
+
+      Discusses general use and applications of FreeType, as well as
+      future and  wanted additions to the  library and distribution.
+      If  you are looking  for support,  start in  this list  if you
+      haven't found anything to help you in the documentation.
+
+    o freetype-devel@nongnu.org
+
+      Discusses bugs,  as well  as engine internals,  design issues,
+      specific licenses, porting, etc.
+
+  Our home page can be found at
+
+    https://www.freetype.org
+
+
+--- end of FTL.TXT ---
+
+### Full license text: chaquopy-libyaml 0.2.5 (MIT-style)
+Source: Chaquopy index wheel `chaquopy_libyaml-0.2.5-0-py3-none-android_24_arm64_v8a.whl` for chaquopy-libyaml==0.2.5 (index https://chaquo.com/pypi-13.1/), collected 2026-12-14 in slice 40; wheel SHA-256 verified (77f594d82adf2a1baf5f8340324ef06b7f54b1b0725b7d9b4ce8367e270ad5a2). License file(s) from the wheel's dist-info, reproduced verbatim below.
+
+#### chaquopy_libyaml-0.2.5.dist-info/License
+Copyright (c) 2017-2020 Ingy döt Net
+Copyright (c) 2006-2016 Kirill Simonov
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of
+this software and associated documentation files (the "Software"), to deal in
+the Software without restriction, including without limitation the rights to
+use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies
+of the Software, and to permit persons to whom the Software is furnished to do
+so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
 
 ## Appendix 2 - full license texts for platform components (slice 8)
 Each section below reproduces, verbatim, the license file(s) for a platform component that slice 7 left identifier-only, collected 2026-12-14 from the exact release sources named in each section. The slice-7 pip appendix above is unchanged. Android SDK / platform APIs are accepted at build time and not redistributed (see the platform table), so no text is bundled for them here.

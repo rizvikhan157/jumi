@@ -38,8 +38,9 @@ LLAMA_PIN = "261cd49cda06bcecb74380acc9c6565a22fd0a79"
 LITERTLM_PIN = "61c2248d536c4f7519490df43dae367baf0c38ef"
 ORT_PIN = "13c2f68d48ef6df293a54e16dee0622545dbfdd5"
 # Audit-only slice: notices guard stays at slice-35 state.
-NOTICES_SHA256 = "4007923610caa7164c343852d4667e86af6f6d88697dfa8abb7fb70047937703"
-NOTICES_BYTES = 272038
+# Slice 40 supersedes that guard with the 25-entry pip-companion state; that guard only.
+NOTICES_SHA256 = "ef9388d0b2bcee17d6ea4f785b8e81270f645afbea03f01c54e6306d2fdea9f7"
+NOTICES_BYTES = 288564
 
 
 def _root():
@@ -123,13 +124,13 @@ def test_inventory_slice36():
     assert "483615683" in rec
     assert "GO-WITH-CONDITIONS (updated)" in flat
     assert "339277345" in rec
-    assert NOTICES_SHA256 in rec
+    assert "4007923610caa7164c343852d4667e86af6f6d88697dfa8abb7fb70047937703" in rec  # historical slice-36 record hash; live guard superseded in slice 40
     assert "KEEP-PIN" in rec and "she" not in rec[:0]  # placeholder-free sanity
     assert "coexistence still NOT proven" in flat
     assert "BEFORE decode" in rec and "condition (a)" in flat
     assert "top_k = 40" in flat and "unclamped" in flat
     assert "loaded=False" in rec and "test_beast_slice36.py" in rec
-    assert "at commit `edbc971` (slice 38), updated" in inv
+    assert "at commit `0b08941` (slice 39), updated" in inv
     assert "Since slice 36, `test_beast_slice36.py` additionally checks" in _norm(inv)
 
 

@@ -37,8 +37,9 @@ LLAMA_PIN = "261cd49cda06bcecb74380acc9c6565a22fd0a79"
 LITERTLM_PIN = "61c2248d536c4f7519490df43dae367baf0c38ef"
 ORT_PIN = "13c2f68d48ef6df293a54e16dee0622545dbfdd5"
 # Audit-only slice: notices guard stays at slice-35 state.
-NOTICES_SHA256 = "4007923610caa7164c343852d4667e86af6f6d88697dfa8abb7fb70047937703"
-NOTICES_BYTES = 272038
+# Slice 40 supersedes that guard with the 25-entry pip-companion state; that guard only.
+NOTICES_SHA256 = "ef9388d0b2bcee17d6ea4f785b8e81270f645afbea03f01c54e6306d2fdea9f7"
+NOTICES_BYTES = 288564
 
 
 def _root():
@@ -134,11 +135,11 @@ def test_inventory_slice37():
     assert "0x1000" in rec and "libcrypto_chaquopy.so" in rec and "3688" in rec
     assert "libjpeg_chaquopy.so" in rec and "libfreetype.so" in rec and "libyaml-0.so" in rec
     assert "no `android.permission.INTERNET`" in flat
-    assert "272038" in rec and NOTICES_SHA256 in rec
+    assert "272038" in rec and "4007923610caa7164c343852d4667e86af6f6d88697dfa8abb7fb70047937703" in rec  # historical record; live guard superseded in slice 40
     assert "KEEP-PIN" in rec and "coexistence still NOT proven" in flat
     assert "CapNumThreads" in rec and "device/log-owed" in flat
     assert "loaded=False" in rec and "test_beast_slice37.py" in rec
-    assert "at commit `edbc971` (slice 38), updated" in inv
+    assert "at commit `0b08941` (slice 39), updated" in inv
     assert "Since slice 37, `test_beast_slice37.py` additionally checks" in _norm(inv)
 
 

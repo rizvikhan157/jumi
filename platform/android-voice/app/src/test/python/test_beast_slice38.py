@@ -37,8 +37,9 @@ LLAMA_PIN = "261cd49cda06bcecb74380acc9c6565a22fd0a79"
 LITERTLM_PIN = "61c2248d536c4f7519490df43dae367baf0c38ef"
 ORT_PIN = "13c2f68d48ef6df293a54e16dee0622545dbfdd5"
 # Audit-only slice: notices guard stays at slice-35 state.
-NOTICES_SHA256 = "4007923610caa7164c343852d4667e86af6f6d88697dfa8abb7fb70047937703"
-NOTICES_BYTES = 272038
+# Slice 40 supersedes that guard with the 25-entry pip-companion state; that guard only.
+NOTICES_SHA256 = "ef9388d0b2bcee17d6ea4f785b8e81270f645afbea03f01c54e6306d2fdea9f7"
+NOTICES_BYTES = 288564
 
 
 def _root():
@@ -132,11 +133,11 @@ def test_inventory_slice38():
     assert "chaquopy-libjpeg" in rec and "chaquopy-freetype" in rec and "chaquopy-libyaml" in rec
     assert ">=1.5.3" in rec and ">=2.9.1" in rec and ">=0.2.5" in rec
     assert "extract_packages" in rec and "pure-python fallback" in flat
-    assert "272038" in rec and NOTICES_SHA256 in rec
+    assert "272038" in rec and "4007923610caa7164c343852d4667e86af6f6d88697dfa8abb7fb70047937703" in rec  # historical record; live guard superseded in slice 40
     assert "KEEP-PIN" in rec and "coexistence still NOT proven" in flat
     assert "CapNumThreads" in rec and "device/log-owed" in flat
     assert "loaded=False" in rec and "test_beast_slice38.py" in rec
-    assert "at commit `edbc971` (slice 38), updated" in inv
+    assert "at commit `0b08941` (slice 39), updated" in inv
     assert "Since slice 38, `test_beast_slice38.py` additionally checks" in _norm(inv)
 
 
@@ -162,8 +163,9 @@ def test_local_surfaces_unchanged():
     assert 'install("pillow==11.0.0")' in gradle
     assert 'install("pyyaml==6.0.3")' in gradle
     assert 'install("markupsafe==3.0.3")' in gradle
-    assert "chaquopy-libjpeg" not in gradle and "chaquopy-freetype" not in gradle
-    assert "chaquopy-libyaml" not in gradle and "extractPackages" not in gradle
+    # Slice 40 supersedes the audit-only absence asserts: companions installed, plugin still 16.0.0.
+    assert 'install("chaquopy-libjpeg==1.5.3")' in gradle and 'install("chaquopy-freetype==2.9.1")' in gradle
+    assert 'install("chaquopy-libyaml==0.2.5")' in gradle and "extractPackages" not in gradle
     runtime = _android(root) / "python/jumi_runtime"
     joined = "\n".join(p.read_text() for p in runtime.glob("*.py"))
     assert not re.search(r"\b(PIL|yaml|markupsafe)\b", joined)

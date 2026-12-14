@@ -35,8 +35,9 @@ LLAMA_PIN = "261cd49cda06bcecb74380acc9c6565a22fd0a79"
 LITERTLM_PIN = "61c2248d536c4f7519490df43dae367baf0c38ef"
 ORT_PIN = "13c2f68d48ef6df293a54e16dee0622545dbfdd5"
 # Audit-only slice: notices guard stays at slice-35 state.
-NOTICES_SHA256 = "4007923610caa7164c343852d4667e86af6f6d88697dfa8abb7fb70047937703"
-NOTICES_BYTES = 272038
+# Slice 40 supersedes that guard with the 25-entry pip-companion state; that guard only.
+NOTICES_SHA256 = "ef9388d0b2bcee17d6ea4f785b8e81270f645afbea03f01c54e6306d2fdea9f7"
+NOTICES_BYTES = 288564
 LIBJPEG_WHEEL_SHA = "5555be57a2633fb5a3c0c810e89c8b705c471e3dabd95aa596fc7fdd48322728"
 FREETYPE_WHEEL_SHA = "7a8262dc69d1bbf7209b3b7576744743670bd5a8cba48c7d8f08c151943ccbc7"
 LIBYAML_WHEEL_SHA = "77f594d82adf2a1baf5f8340324ef06b7f54b1b0725b7d9b4ce8367e270ad5a2"
@@ -151,11 +152,11 @@ def test_inventory_slice39():
     assert ">=1.5.3" in rec and ">=2.9.1" in rec and ">=0.2.5" in rec
     assert "FTL.TXT" in rec and "08c13575" in rec
     assert "0x1000" in rec
-    assert "272038" in rec and NOTICES_SHA256 in rec
+    assert "272038" in rec and "4007923610caa7164c343852d4667e86af6f6d88697dfa8abb7fb70047937703" in rec  # historical record; live guard superseded in slice 40
     assert "KEEP-PIN" in rec and "coexistence still NOT proven" in flat
     assert "CapNumThreads" in rec and "device/log-owed" in flat
     assert "loaded=False" in rec and "test_beast_slice39.py" in rec
-    assert "at commit `edbc971` (slice 38), updated" in inv
+    assert "at commit `0b08941` (slice 39), updated" in inv
     assert "Since slice 39, `test_beast_slice39.py` additionally checks" in _norm(inv)
 
 
@@ -182,8 +183,9 @@ def test_local_surfaces_unchanged():
     assert 'install("pyyaml==6.0.3")' in gradle
     assert 'install("markupsafe==3.0.3")' in gradle
     # Audit-only slice: companions NOT yet installed, Chaquopy pin NOT moved.
-    assert "chaquopy-libjpeg" not in gradle and "chaquopy-freetype" not in gradle
-    assert "chaquopy-libyaml" not in gradle and "extractPackages" not in gradle
+    # Slice 40 supersedes the audit-only absence asserts: companions installed, plugin still 16.0.0.
+    assert 'install("chaquopy-libjpeg==1.5.3")' in gradle and 'install("chaquopy-freetype==2.9.1")' in gradle
+    assert 'install("chaquopy-libyaml==0.2.5")' in gradle and "extractPackages" not in gradle
     assert 'id("com.chaquo.python") version "16.0.0"' in gradle
     runtime = _android(root) / "python/jumi_runtime"
     joined = "\n".join(p.read_text() for p in runtime.glob("*.py"))

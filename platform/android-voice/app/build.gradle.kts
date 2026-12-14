@@ -94,10 +94,12 @@ chaquopy {
             // lazy-imports. So the full transitive closure is listed by hand.
             //
             // This list was computed from the installed metadata, not guessed:
-            // 22 install(...) entries below (7 roots + 15 transitive), all
-            // pinned to exact versions in slice 6 (see
+            // 25 install(...) entries below (7 roots + 15 transitive + the
+            // 3 Chaquopy companions added in slice 40), all pinned to exact
+            // versions (the original 22 in slice 6; see
             // docs/DEPENDENCY_LICENSE_INVENTORY.md). An earlier comment here
-            // incorrectly claimed 23; the count was reconciled in slice 6.
+            // incorrectly claimed 23; the count was reconciled in slice 6
+            // and updated to 25 in slice 40.
             options("--no-deps")
 
             // --- the 7 declared roots -------------------------------------
@@ -125,6 +127,18 @@ chaquopy {
             install("tqdm==4.70.1")
             install("typing-extensions==4.16.0")
             install("urllib3==2.8.0")
+
+            // --- Chaquopy companions (slice 40) ---------------------------
+            // Native libraries declared by the pillow/pyyaml wheel METADATA
+            // (chaquopy-libjpeg >=1.5.3, chaquopy-freetype >=2.9.1,
+            // chaquopy-libyaml >=0.2.5) but excluded by --no-deps before
+            // slice 40; each supplies its chaquopy/lib/*.so at runtime.
+            // chaquopy-freetype==2.9.1 resolves the highest build tag
+            // (build 2 at slice-40 re-verification; build-tag float risk
+            // recorded in docs/OPEN_SOURCE_REUSE_AUDIT.md slice 40).
+            install("chaquopy-libjpeg==1.5.3")
+            install("chaquopy-freetype==2.9.1")
+            install("chaquopy-libyaml==0.2.5")
             // hf-xet: EXCLUDED on purpose (see above).
             // numpy:  EXCLUDED - not imported by smolagents at all.
         }

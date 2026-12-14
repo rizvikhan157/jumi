@@ -284,7 +284,7 @@ def test_root_and_asset_identical_appendices_intact():
     assert "identifier: unverified" in app3
     # Slice-7 pip appendix unchanged: exactly 22 sections in its region.
     pip_region = _region(asset_text, APP1, APP2)
-    assert len(_sections(pip_region)) == 22
+    assert len(_sections(pip_region)) == 25  # slice 40 supersedes the 22-count: 3 companions appended
     # Slice-8 platform appendix unchanged: exactly 4 sections.
     platform_region = _region(asset_text, APP2, APP3)
     assert len(_sections(platform_region)) == 4

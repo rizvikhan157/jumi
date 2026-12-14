@@ -1,7 +1,11 @@
 """Slice 6 tests: every Chaquopy pip entry pinned to a verified version.
 
 Proves, with no network, no model weights and no device:
-  * all 22 pip `install(...)` entries in build.gradle.kts are pinned to the
+  * all pip `install(...)` entries in build.gradle.kts are pinned to the
+    exact versions recorded below (22 originals from slice 6 plus the 3
+    Chaquopy companions added in slice 40 — slice 40 supersedes the
+    count/pin guards in this file to 25; the slice-6 record itself is
+    historical and unchanged),
     exact versions recorded in the slice-6 record (the versions Chaquopy
     downloaded in CI run 49145716980, re-verified against PyPI on
     2026-12-14) - no entry is left unpinned and no version is invented,
@@ -61,6 +65,10 @@ EXPECTED_PINS = {
     "tqdm": "4.70.1",
     "typing-extensions": "4.16.0",
     "urllib3": "2.8.0",
+    # Slice 40 companions (exact pins; freetype resolves highest build).
+    "chaquopy-libjpeg": "1.5.3",
+    "chaquopy-freetype": "2.9.1",
+    "chaquopy-libyaml": "0.2.5",
 }
 
 
@@ -103,7 +111,7 @@ def _reset():
 
 def test_all_22_pip_entries_pinned_to_recorded_versions():
     pinned = _pinned(_build_text(_repo_root()))
-    assert len(pinned) == 22, pinned
+    assert len(pinned) == 25, pinned  # slice 40: 22 + 3 companions
     assert pinned == EXPECTED_PINS
 
 
@@ -112,7 +120,7 @@ def test_build_comment_count_matches_actual_installs():
     installs = _installs(build)
     m = re.search(r"(\d+)\s+install\(\.\.\.\) entries below", build)
     assert m, "build comment must state the install-entry count"
-    assert int(m.group(1)) == len(installs) == 22
+    assert int(m.group(1)) == len(installs) == 25  # slice 40 count
     # The pre-slice-6 stale claim must not come back as a live comment.
     assert "minus hf-xet = 23 below" not in build
     assert "24 packages in the closure, minus hf-xet = 23" not in build
@@ -142,7 +150,7 @@ def test_root_notices_and_bundled_asset_identical_and_honest():
         encoding="utf-8"
     )
     assert "(unpinned)" not in notices
-    assert "all 22 pip entries are version-pinned" in notices.lower()
+    assert "all 25 pip entries are version-pinned" in notices.lower()  # slice 40 count
     for text in (notices, inventory):
         lowered = text.lower()
         # Slice 7 bundled the pinned wheels' texts; platform texts remain open.
