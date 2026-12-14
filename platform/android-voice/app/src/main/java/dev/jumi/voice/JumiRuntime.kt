@@ -142,6 +142,9 @@ object JumiRuntime {
                         "$filesPath/jumi-memory.db",
                         "$filesPath/jumi-vault.db",
                         "local", 500,
+                        // Slice 52: host-chosen shared-books snapshot
+                        // beside the legacy files (app-private filesDir).
+                        "$filesPath/jumi-shared-books.db",
                     ),
                 )
                 true

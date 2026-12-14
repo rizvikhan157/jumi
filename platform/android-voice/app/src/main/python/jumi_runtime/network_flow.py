@@ -23,8 +23,8 @@ local books a future transport must consult; it is not that transport.
 The model cannot reach it.
 
 Residual: revoking removes the peer from the owner's own flow entries.
-Entries the peer wrote under their own ownership stay in the RAM store
-until their owner forgets them; the ledger revoke still closes future
+Entries the peer wrote under their own ownership stay in the scoped
+store until their owner forgets them; the ledger revoke still closes future
 collaboration because every later sync check fails.
 """
 
@@ -385,6 +385,115 @@ class SharedProjectFlow:
 
     def audit_events(self):
         return [dict(event) for event in self._audit]
+
+    def latest_active_flow_id(self, *, now=None):
+        """Flow id of the most recently started non-terminal run, or "".
+
+        Slice 52: a fresh Orchestrator sharing this flow (host-supplied
+        books) has no per-instance `_active_flow_id` from an earlier
+        invocation, so the check-only route resolves the host's latest
+        active run instead of inventing one. Explicit flow ids always
+        win in the orchestrator; this only fills the empty default.
+        Expiry is applied lazily, exactly as in `get_run`.
+        """
+        stamp = self._stamp(now)
+        latest = ""
+        for flow_id in list(self._runs.keys()):
+            run = self._live(flow_id, stamp)
+            if run is not None and run.state not in _TERMINAL:
+                latest = run.flow_id
+        return latest
+
+    # -- slice 52: host-supplied sharing snapshots -------------------------
+    # The flow itself is still RAM (`has_transport_surface` below stays
+    # False). Export/import preserve runs, entry ownership, audit and
+    # sequence counters; the flow always wraps the ledger + scoped
+    # store it is imported over. Malformed state fails closed.
+
+    def export_state(self):
+        return {
+            "audit_cap": self._audit_cap,
+            "seq": self._seq,
+            "audit_seq": self._audit_seq,
+            "runs": [run.as_dict() for run in self._runs.values()],
+            "entry_owners": {
+                fid: {str(eid): owner for eid, owner in owners.items()}
+                for fid, owners in self._entry_owners.items()
+            },
+            "audit": [dict(event) for event in self._audit],
+        }
+
+    @classmethod
+    def import_state(cls, state, ledger, memory_store, clock=None):
+        if not isinstance(state, dict):
+            raise ValueError("bad_flow_state")
+        try:
+            audit_cap = int(state["audit_cap"])
+            seq = int(state["seq"])
+            audit_seq = int(state["audit_seq"])
+            raw_runs = state["runs"]
+            raw_owners = state["entry_owners"]
+            raw_audit = state["audit"]
+        except (KeyError, TypeError, ValueError) as exc:
+            raise ValueError("bad_flow_state") from exc
+        if audit_cap < 1 or seq < 0 or audit_seq < 0:
+            raise ValueError("bad_flow_state")
+        if not isinstance(raw_runs, list) or not isinstance(raw_audit, list):
+            raise ValueError("bad_flow_state")
+        if not isinstance(raw_owners, dict):
+            raise ValueError("bad_flow_state")
+        runs = {}
+        for raw in raw_runs:
+            if not isinstance(raw, dict):
+                raise ValueError("bad_flow_state")
+            try:
+                state_value = FlowState(raw["state"])
+                expires = raw.get("expires_at")
+                run = SharedProjectFlowRun(
+                    flow_id=str(raw["flow_id"]),
+                    project_id=str(raw["project_id"]),
+                    owner_jumi=str(raw["owner_jumi"]),
+                    peer_jumi=str(raw["peer_jumi"]),
+                    state=state_value,
+                    created_at=float(raw.get("created_at", 0.0)),
+                    expires_at=None if expires is None else float(expires),
+                    updated_at=float(raw.get("updated_at", 0.0)),
+                    grant_present=raw.get("grant_present"),
+                    space_entry_id=int(raw.get("space_entry_id", 0)),
+                    entry_ids=tuple(int(x) for x in raw.get("entry_ids", ())),
+                )
+            except (KeyError, TypeError, ValueError) as exc:
+                raise ValueError("bad_flow_state") from exc
+            if not run.flow_id or run.flow_id in runs:
+                raise ValueError("bad_flow_state")
+            if run.grant_present is not None and not isinstance(
+                run.grant_present, bool
+            ):
+                raise ValueError("bad_flow_state")
+            runs[run.flow_id] = run
+        entry_owners = {}
+        for fid, owners in raw_owners.items():
+            if not isinstance(fid, str) or not isinstance(owners, dict):
+                raise ValueError("bad_flow_state")
+            converted = {}
+            for eid, owner in owners.items():
+                try:
+                    converted[int(eid)] = str(owner)
+                except (TypeError, ValueError) as exc:
+                    raise ValueError("bad_flow_state") from exc
+            entry_owners[fid] = converted
+        audit = []
+        for event in raw_audit:
+            if not isinstance(event, dict):
+                raise ValueError("bad_flow_state")
+            audit.append(dict(event))
+        flow = cls(ledger, memory_store, clock=clock, audit_cap=audit_cap)
+        flow._runs = runs
+        flow._entry_owners = entry_owners
+        flow._seq = seq
+        flow._audit_seq = audit_seq
+        flow._audit = audit
+        return flow
 
     def has_transport_surface(self) -> bool:
         """Explicit, testable statement: no transport lives here."""

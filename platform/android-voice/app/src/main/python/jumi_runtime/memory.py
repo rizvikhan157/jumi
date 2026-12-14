@@ -393,6 +393,8 @@ class ScopedMemoryStore:
     owner-scoped store (which stays the persistence/context authority),
     while project/shared/temporary entries live ONLY here - never in
     the one legacy pool - and are injected into context by scope.
+    Slice 52: a host may share this store object across invocations or
+    snapshot it via `shared_books.py`; the store itself never writes disk.
     """
 
     def __init__(
@@ -669,6 +671,91 @@ class ScopedMemoryStore:
 
     def audit_events(self) -> list[dict[str, Any]]:
         return [dict(event) for event in self._audit]
+
+    # -- slice 52: host-supplied sharing snapshots -------------------------
+    # The store itself is still RAM (`has_disk_surface` below stays
+    # False). A host that wants the scoped books to survive fresh
+    # Orchestrator instances either supplies this same store object to
+    # every invocation or snapshots it through `shared_books.py` into a
+    # host-chosen SQLite file. Export/import validate strictly and fail
+    # closed (ValueError) on anything malformed.
+
+    def export_state(self) -> dict[str, Any]:
+        return {
+            "cap": self.cap,
+            "next_id": self._next_id,
+            "seq": self._seq,
+            "rows": [row.as_dict() for row in self._rows],
+            "audit": [dict(event) for event in self._audit],
+        }
+
+    @classmethod
+    def import_state(
+        cls, state: Any, clock: Callable[[], float] | None = None
+    ) -> "ScopedMemoryStore":
+        if not isinstance(state, dict):
+            raise ValueError("bad_scoped_state")
+        try:
+            cap = int(state["cap"])
+            next_id = int(state["next_id"])
+            seq = int(state["seq"])
+            raw_rows = state["rows"]
+            raw_audit = state["audit"]
+        except (KeyError, TypeError, ValueError) as exc:
+            raise ValueError("bad_scoped_state") from exc
+        if cap < 1 or next_id < 1 or seq < 0:
+            raise ValueError("bad_scoped_state")
+        if not isinstance(raw_rows, list) or not isinstance(raw_audit, list):
+            raise ValueError("bad_scoped_state")
+        rows: list[ScopedMemoryEntry] = []
+        for raw in raw_rows:
+            if not isinstance(raw, dict):
+                raise ValueError("bad_scoped_state")
+            scope = _coerce_scope(raw.get("scope"))
+            shared = _clean_people(raw.get("shared_with"))
+            participants = _clean_people(raw.get("participants"))
+            expires = raw.get("expires_at")
+            if scope is None or shared is None or participants is None:
+                raise ValueError("bad_scoped_state")
+            if expires is not None:
+                try:
+                    expires = float(expires)
+                except (TypeError, ValueError) as exc:
+                    raise ValueError("bad_scoped_state") from exc
+                if not math.isfinite(expires):
+                    raise ValueError("bad_scoped_state")
+            owner = raw.get("owner")
+            text = raw.get("text")
+            if not isinstance(owner, str) or not owner or not isinstance(text, str):
+                raise ValueError("bad_scoped_state")
+            try:
+                rows.append(
+                    ScopedMemoryEntry(
+                        id=int(raw["id"]),
+                        owner=owner,
+                        text=text,
+                        source=str(raw.get("source", "chat")),
+                        seq=int(raw["seq"]),
+                        scope=scope,
+                        project_id=str(raw.get("project_id", "")),
+                        shared_with=shared,
+                        participants=participants,
+                        expires_at=expires,
+                    )
+                )
+            except (KeyError, TypeError, ValueError) as exc:
+                raise ValueError("bad_scoped_state") from exc
+        audit: list[dict[str, Any]] = []
+        for event in raw_audit:
+            if not isinstance(event, dict):
+                raise ValueError("bad_scoped_state")
+            audit.append(dict(event))
+        store = cls(cap=cap, clock=clock)
+        store._rows = rows
+        store._next_id = next_id
+        store._seq = seq
+        store._audit = audit
+        return store
 
     def has_disk_surface(self) -> bool:
         """Explicit, testable statement: this store never persists."""

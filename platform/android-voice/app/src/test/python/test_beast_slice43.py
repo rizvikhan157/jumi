@@ -135,7 +135,7 @@ def test_inventory_slice43():
     assert "UNPROVEN" in rec and "KEEP-PIN" in rec and "coexistence still NOT proven" in flat
     assert "CapNumThreads" in rec and "not claimed" in flat
     assert "loaded=False" in rec and "test_beast_slice43.py" in rec
-    assert "at commit `9ae2608` (slice 50), updated" in inv
+    assert "at commit `b008fd2` (slice 51), updated" in inv
     assert "Since slice 43, `test_beast_slice43.py` additionally checks" in _norm(inv)
     assert "scope-header assertions in `test_beast_slice13.py` through `test_beast_slice42.py`" in flat
 

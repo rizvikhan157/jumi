@@ -9407,3 +9407,127 @@ sherpa-onnx 2.0.4 ASR/KWS runtime; Chaquopy 16.1.0 infrastructure,
 Guarded by `test_beast_slice51.py`. Not a device claim: no
 Pixel install/screenshot/log exists; phone operation remains
 unproven.
+## Slice 52 — Durable shared books across bridge invocations (host-supplied seam + SQLite snapshot)
+
+Slice 52 closes the slice-51 residual "Durable network books remain
+later work" with one bounded seam, on top of slice 51
+(`b008fd2f4e7acee63f6b623af47ea0c4c9eb5bb1`, parent
+`9ae2608e66a38dcf1e9205457d1243b9e11d4477`), feat branch only; main
+`5b5c83bf4427126755d8756a6f1edcd2cde2b079` untouched. Baseline
+re-confirmed at slice-51 head before edits: 568 passed / 56 files
+(exact CI list). Hermes/OpenClaw/LangGraph remain concept/pattern
+sources only - no code copied, stdlib only, no new dependency, no
+pin moved, MODEL_SLOT unchanged, no new weights, no transport.
+
+Audit finding (the gap): `android_bridge.handle()` builds a FRESH
+`Orchestrator` per invocation (fresh working state and approvals by
+design, unchanged). The legacy owner-scoped memory already survived
+that via host-supplied `SqliteLongTermMemory` (`configure_storage`,
+slice 2), but the slice-48/49 books did not: `ScopedMemoryStore`,
+`NetworkPermissionLedger` and `SharedProjectFlow` were constructed
+per invocation inside `Orchestrator.__init__`, so scoped
+project/shared entries, ledger grants/projects and flow state died
+with each invocation. `Orchestrator` already honoured supplied
+books (`scoped_memory`/`network_ledger`/`shared_project_flow`
+parameters) - the shipped bridge simply never supplied any.
+
+### 1. Host seam (`android_bridge.configure_shared_books` / `configure_storage`)
+
+`configure_shared_books(scoped_memory, network_ledger,
+shared_project_flow, sqlite_path=..., clock=...)` installs shared
+books for every future invocation; `configure_storage(...)` gains
+`shared_books_path` (positional arg 5, which both Kotlin hosts -
+`JumiRuntime.configure` and `ChaquopyVoiceTransport.configure` - now
+pass as `$filesDir/jumi-shared-books.db` beside the legacy files)
+plus keyword object supply. Two host shapes, never mixed: supplied
+book objects (missing pieces built fresh and wrapped correctly; a
+supplied flow must wrap the supplied ledger/store, its own books
+adopted when only the flow is given) or a host-chosen SQLite path.
+Installation is atomic: mismatch, corrupt snapshot or bad path
+installs nothing and returns False, leaving any previously installed
+books untouched. With no host supply at all the default is exactly
+the slice-51 behaviour - per-invocation RAM, nothing written, no
+persistence path invented. `close_storage()` flushes the snapshot
+best-effort before dropping; `persist_shared_books()` flushes on
+demand and best-effort after `handle()`/`confirm()` turns.
+
+### 2. Snapshot store (`shared_books.py`, stdlib SQLite)
+
+New `shared_books.py`: `make_shared_books()` (one correctly wrapped
+RAM triple), `export_shared_books()`/`import_shared_books()`
+(fail-closed snapshot/restore), and `SqliteSharedBookStore` - one
+snapshot row in a host-chosen SQLite file via stdlib `sqlite3` with
+the same lock + `check_same_thread=False` custody pattern as
+`SqliteLongTermMemory`, writing only to the host-supplied path.
+`ScopedMemoryStore`, `NetworkPermissionLedger` and
+`SharedProjectFlow` each gained strict `export_state()`/
+`import_state()` (ValueError on malformed state: entries, grants,
+projects, runs, entry ownership, audit and sequence counters
+verbatim). The books themselves stay RAM
+(`has_disk_surface()`/`has_network_surface()`/`has_transport_surface()`
+still False) - persistence lives only in the host's snapshot file.
+Timestamps are the books' existing monotonic clocks (survive process
+restart on one device; not wall-clock promises across reboots).
+
+### 3. Cross-invocation flow resume (`Orchestrator._resolve_flow_id`)
+
+Per-instance `_active_flow_id` still tracks flows started on that
+instance. When a fresh invocation sharing the host's flow book has
+no default flow id, `SharedProjectFlow.latest_active_flow_id()`
+resolves the most recently started non-terminal run (lazy expiry
+applied exactly as in `get_run`), so the check-only `shared_project`
+route resumes the host's flow instead of silently finding nothing.
+Explicit flow ids always win and an explicitly blank/wrong id stays
+fail-closed - the fallback fills only the default. Supplied books
+are now honoured with `is not None` (never truthiness).
+
+### 4. Semantics preserved across invocations
+
+Scope isolation (Personal/Project/Shared/Temporary), default deny,
+check records grant presence without granting, approve alone grants
+nothing, sync requires `can_collaborate(write)`, revoke/expiry/TTL
+still close future collaboration (persisted too: a revoke saved to
+the snapshot is still revoked after restart), and peer-owned sync
+entries after revoke are still cleared only by their owner's
+forget. The legacy store remains the persistence/context authority
+(`SqliteLongTermMemory` behaviour unchanged; personal scoped entries
+only mirror it). The frozen three-key wire dict (`spoken`, `status`,
+`pending_token`) is unchanged; `storage_status()`/`beast_status()`
+gain content-free `shared_books` diagnostics (presence, persistence,
+scoped-entry/grant/flow-run counts, latest active flow id). No
+transport: no sockets, pairing or sync-over-network entered any
+module; the model still cannot reach the books from transcript text.
+
+### 5. Residuals carried unchanged
+
+- Tier names are labels, not weights (slice 49), unchanged.
+- Sensitive permissions still have no tool mapping/policy pathway;
+  the manifest gate keeps them denied by default (slice 50), unchanged.
+- Peer-owned sync entries remain in the RAM store after revoke until
+  their owner forgets them (slice-49 residual; with a host snapshot
+  the same scoped-store entries persist, still owner-forget only),
+  while the ledger revoke closes future collaboration.
+- Kotlin host wiring passes the snapshot path at startup; starting,
+  approving or syncing a flow still happens only through host-side
+  book calls, never from transcript text. No pairing/transport.
+- Android/device runtime still NOT PROVEN: no Pixel install,
+  screenshot or log exists in this slice. Slice-44 STL/ABI caveat
+  unchanged (1533 strong incl. 1103 STL/ABI, 1102 weak, zero API
+  collisions, 94/94 LOAD >= 0x4000 in the slice-47 merged proof).
+- Real Jumi^2 weights chat-template re-proof still owed when weights
+  exist; slot `filesDir/models/jumi-1.gguf` stays `loaded=False`.
+- EN ASR still excluded (~339MB acceptance still needed).
+- Pixel proof waits until Rizvi says the architecture has ended;
+  no Pixel step is proposed or requested here.
+
+Rankings/KEEP-PINs unchanged: llama.cpp
+`261cd49cda06bcecb74380acc9c6565a22fd0a79` KEEP-PIN; LiteRT-LM
+`61c2248d536c4f7519490df43dae367baf0c38ef` KEEP-PIN; ORT GenAI
+`13c2f68d48ef6df293a54e16dee0622545dbfdd5` KEEP-PIN;
+MediaPipe/sherpa-as-runner NO-GO. smolagents 1.23.0 remains the only
+reused Python library (llama.cpp vendored native runner as wired;
+sherpa-onnx 2.0.4 ASR/KWS runtime; Chaquopy 16.1.0 infrastructure,
+25 pip entries).
+Guarded by `test_beast_slice52.py`. Not a device claim: no
+Pixel install/screenshot/log exists; phone operation remains
+unproven.

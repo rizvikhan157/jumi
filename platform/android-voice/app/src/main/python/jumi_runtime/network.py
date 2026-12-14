@@ -552,6 +552,122 @@ class NetworkPermissionLedger:
     def audit_events(self) -> list[NetworkAuditEvent]:
         return list(self._audit)
 
+    # -- slice 52: host-supplied sharing snapshots -------------------------
+    # The ledger itself is still RAM (`has_network_surface` below stays
+    # False, and no transport arrives with persistence). A host snapshot
+    # through `shared_books.py` preserves grants, projects, audit and
+    # sequence counters verbatim; malformed state fails closed.
+
+    def export_state(self) -> dict[str, Any]:
+        return {
+            "audit_cap": self._audit_cap,
+            "grant_seq": self._grant_seq,
+            "audit_seq": self._audit_seq,
+            "grants": [g.as_dict() for g in self._grants.values()],
+            "projects": [pr.as_dict() for pr in self._projects.values()],
+            "audit": [a.as_dict() for a in self._audit],
+        }
+
+    @classmethod
+    def import_state(
+        cls, state: Any, clock: Callable[[], float] | None = None
+    ) -> "NetworkPermissionLedger":
+        if not isinstance(state, dict):
+            raise ValueError("bad_ledger_state")
+        try:
+            audit_cap = int(state["audit_cap"])
+            grant_seq = int(state["grant_seq"])
+            audit_seq = int(state["audit_seq"])
+            raw_grants = state["grants"]
+            raw_projects = state["projects"]
+            raw_audit = state["audit"]
+        except (KeyError, TypeError, ValueError) as exc:
+            raise ValueError("bad_ledger_state") from exc
+        if audit_cap < 1 or grant_seq < 0 or audit_seq < 0:
+            raise ValueError("bad_ledger_state")
+        if not all(isinstance(x, list) for x in (raw_grants, raw_projects, raw_audit)):
+            raise ValueError("bad_ledger_state")
+        grants: dict[str, NetworkGrant] = {}
+        for raw in raw_grants:
+            if not isinstance(raw, dict):
+                raise ValueError("bad_ledger_state")
+            kind = _coerce_kind(raw.get("kind"))
+            actions = _clean_actions(raw.get("actions"))
+            expires = raw.get("expires_at")
+            if kind is None or actions is None:
+                raise ValueError("bad_ledger_state")
+            if expires is not None:
+                expires = float(expires)
+                if not math.isfinite(expires):
+                    raise ValueError("bad_ledger_state")
+            try:
+                grant = NetworkGrant(
+                    grant_id=str(raw["grant_id"]),
+                    grantor=str(raw["grantor"]),
+                    grantee=str(raw["grantee"]),
+                    kind=kind,
+                    resource_id=str(raw["resource_id"]),
+                    actions=actions,
+                    created_at=float(raw["created_at"]),
+                    expires_at=expires,
+                    revoked=bool(raw.get("revoked", False)),
+                )
+            except (KeyError, TypeError, ValueError) as exc:
+                raise ValueError("bad_ledger_state") from exc
+            if not grant.grant_id or grant.grant_id in grants:
+                raise ValueError("bad_ledger_state")
+            grants[grant.grant_id] = grant
+        projects: dict[str, SharedProject] = {}
+        for raw in raw_projects:
+            if not isinstance(raw, dict):
+                raise ValueError("bad_ledger_state")
+            status = raw.get("status")
+            if status not in (
+                _PROJECT_PENDING, _PROJECT_ACTIVE,
+                _PROJECT_DECLINED, _PROJECT_REVOKED,
+            ):
+                raise ValueError("bad_ledger_state")
+            pid = str(raw.get("project_id", ""))
+            if not pid or pid in projects:
+                raise ValueError("bad_ledger_state")
+            try:
+                projects[pid] = SharedProject(
+                    project_id=pid,
+                    owner_jumi=str(raw["owner_jumi"]),
+                    peer_jumi=str(raw["peer_jumi"]),
+                    status=status,
+                    created_at=float(raw.get("created_at", 0.0)),
+                )
+            except (KeyError, TypeError, ValueError) as exc:
+                raise ValueError("bad_ledger_state") from exc
+        audit: list[NetworkAuditEvent] = []
+        for raw in raw_audit:
+            if not isinstance(raw, dict):
+                raise ValueError("bad_ledger_state")
+            try:
+                audit.append(
+                    NetworkAuditEvent(
+                        seq=int(raw["seq"]),
+                        kind=str(raw.get("kind", "")),
+                        actor=str(raw.get("actor", "")),
+                        grantee=str(raw.get("grantee", "")),
+                        resource_kind=str(raw.get("resource_kind", "")),
+                        resource_id=str(raw.get("resource_id", "")),
+                        grant_id=str(raw.get("grant_id", "")),
+                        project_id=str(raw.get("project_id", "")),
+                        at=float(raw.get("at", 0.0)),
+                    )
+                )
+            except (KeyError, TypeError, ValueError) as exc:
+                raise ValueError("bad_ledger_state") from exc
+        ledger = cls(clock=clock, audit_cap=audit_cap)
+        ledger._grants = grants
+        ledger._projects = projects
+        ledger._audit = audit
+        ledger._grant_seq = grant_seq
+        ledger._audit_seq = audit_seq
+        return ledger
+
     def has_network_surface(self) -> bool:
         """Explicit, testable statement: no transport lives here."""
         return False

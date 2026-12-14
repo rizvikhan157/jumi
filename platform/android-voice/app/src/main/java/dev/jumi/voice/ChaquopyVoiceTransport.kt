@@ -73,6 +73,8 @@ class ChaquopyVoiceTransport : JumiCoreBridge.VoiceTransport {
                 "$base/jumi-vault.db",
                 "local",
                 500,
+                // Slice 52: host-chosen shared-books snapshot path.
+                "$base/jumi-shared-books.db",
             ) ?: return false
             // PyObject has no asBoolean() in Chaquopy 16; the Python bool
             // stringifies to "True"/"False".

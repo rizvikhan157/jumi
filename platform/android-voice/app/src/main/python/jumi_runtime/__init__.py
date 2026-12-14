@@ -24,6 +24,9 @@ Architecture layers (this milestone, composed on top):
   network_flow.py   shared-project state machine (slices 49/51, local books only)
   skill_manifest.py skill manifest/permission gate (slices 50-51: checker
                     wired into the shipped turn path in slice 51)
+  shared_books.py   host-supplied shared books + SQLite snapshot seam
+                    (slice 52: scoped/ledger/flow survive fresh
+                    Orchestrator instances only when a host supplies them)
 
 Security invariant across every layer: the model only proposes. The gate,
 approval ledger and verifier all live outside it, and `Verifier` refuses to
@@ -93,6 +96,12 @@ from .network import (
 )
 from .router import JumiRouter, RouteDecision, RouteIntent, route_request
 from .network_flow import FlowState, SharedProjectFlow, SharedProjectFlowRun
+from .shared_books import (
+    SqliteSharedBookStore,
+    export_shared_books,
+    import_shared_books,
+    make_shared_books,
+)
 
 __all__ = [
     "Orchestrator",
@@ -161,4 +170,8 @@ __all__ = [
     "FlowState",
     "SharedProjectFlow",
     "SharedProjectFlowRun",
+    "SqliteSharedBookStore",
+    "export_shared_books",
+    "import_shared_books",
+    "make_shared_books",
 ]

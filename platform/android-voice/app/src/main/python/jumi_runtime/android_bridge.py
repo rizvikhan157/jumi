@@ -27,9 +27,16 @@ SESSION POLICY (slice 2, revised explicitly):
     `configure_storage(memory_path, vault_path, ...)` once at startup with
     app-private files, the durable `SqliteLongTermMemory` /
     `LocalKnowledgeVault` backends are shared across invocations
+  - slice 52: the same host decision now covers the slice-48/49 books.
+    `configure_storage(..., shared_books_path)` (or `configure_shared_books`)
+    supplies shared scoped-memory / network-ledger / shared-flow books -
+    host objects, or a host-chosen SQLite snapshot restored at startup and
+    re-saved after turns - so shared-project state survives fresh
+    Orchestrator instances. The legacy store stays the persistence
+    authority; these books sit beside it.
   - with no `configure_storage` call the bridge behaves exactly as before:
     RAM-only memory, nothing written to disk. It never enables disk
-    writes on its own.
+    writes on its own, and invents no persistence path.
 
 SECURITY INVARIANT (unchanged): the model only proposes. Kotlin supplies a
 transcript and a `locked` flag and nothing else - no tool name, no arguments,
@@ -42,10 +49,13 @@ from __future__ import annotations
 from typing import Any
 
 from .knowledge_vault import LocalKnowledgeVault
-from .memory import SqliteLongTermMemory
+from .memory import ScopedMemoryStore, SqliteLongTermMemory
+from .network import NetworkPermissionLedger
+from .network_flow import SharedProjectFlow
 from .orchestrator import Orchestrator, Turn
 from .security import Status
 from .shadow_mode import ShadowMode
+from .shared_books import SqliteSharedBookStore, make_shared_books
 
 # Model seam. Left as None => UnconfiguredProvider, which proposes nothing and
 # makes the runtime answer "I don't have a model configured yet". Nothing here
@@ -68,6 +78,17 @@ _MEMORY: Any | None = None
 _VAULT: Any | None = None
 _SHADOW: Any | None = None
 _OWNER: str = "local"
+
+# Slice 52: host-supplied shared books (scoped memory + network ledger +
+# shared-project flow), shared by every fresh Orchestrator. None until
+# the host supplies them via configure_storage/configure_shared_books -
+# until then those books stay per-invocation RAM inside Orchestrator,
+# exactly the slice-51 behaviour. _SHARED_BOOKS_DB is set only when the
+# host chose a SQLite snapshot path; it is never invented here.
+_SCOPED_MEMORY: Any | None = None
+_NETWORK_LEDGER: Any | None = None
+_SHARED_FLOW: Any | None = None
+_SHARED_BOOKS_DB: Any | None = None
 
 # The last Turn, kept for observability and tests. Deliberately NOT part of the
 # wire dict: Kotlin's contract is three keys, and widening it would be a
@@ -128,19 +149,146 @@ def get_model() -> Any | None:
     return _MODEL
 
 
+def _drop_shared_books() -> None:
+    """Drop shared-book globals and close the snapshot store, if any."""
+    global _SCOPED_MEMORY, _NETWORK_LEDGER, _SHARED_FLOW, _SHARED_BOOKS_DB
+    db = _SHARED_BOOKS_DB
+    _SCOPED_MEMORY = None
+    _NETWORK_LEDGER = None
+    _SHARED_FLOW = None
+    _SHARED_BOOKS_DB = None
+    if db is not None:
+        try:
+            db.close()
+        except Exception:  # noqa: BLE001
+            pass
+
+
+def persist_shared_books() -> bool:
+    """Flush the shared books to the host-chosen SQLite snapshot, if any.
+
+    Returns False when the host supplied no snapshot path (plain shared
+    objects or RAM defaults have nothing to flush to) or the flush
+    failed. Called best-effort after turns and on close; a host may
+    also call it explicitly after driving the books itself.
+    """
+    if _SHARED_BOOKS_DB is None:
+        return False
+    if _SCOPED_MEMORY is None or _NETWORK_LEDGER is None or _SHARED_FLOW is None:
+        return False
+    try:
+        return bool(
+            _SHARED_BOOKS_DB.save(_SCOPED_MEMORY, _NETWORK_LEDGER, _SHARED_FLOW)
+        )
+    except Exception:  # noqa: BLE001 - persistence fault never fails a turn
+        return False
+
+
+def configure_shared_books(
+    scoped_memory: Any = None,
+    network_ledger: Any = None,
+    shared_project_flow: Any = None,
+    *,
+    sqlite_path: Any = None,
+    clock: Any = None,
+) -> bool:
+    """Install shared slice-48/49 books for every future invocation.
+
+    Two host shapes, never both at once:
+
+      * objects: pass the host's own `ScopedMemoryStore` /
+        `NetworkPermissionLedger` / `SharedProjectFlow`. Missing pieces
+        are built fresh and wrapped correctly; a supplied flow must
+        wrap the supplied ledger/store (its own books are adopted when
+        only the flow is given). A mismatch installs nothing.
+      * `sqlite_path`: a host-chosen file. The stored snapshot is
+        restored if present, else fresh books are created and saved.
+        A corrupt snapshot installs nothing.
+
+    Atomic: on any failure the previously installed books stay as they
+    were and False is returned. On success the previous snapshot store
+    (if) is flushed best-effort, then replaced. With no host supply at
+    all this returns False and the bridge stays per-invocation RAM.
+    """
+    global _SCOPED_MEMORY, _NETWORK_LEDGER, _SHARED_FLOW, _SHARED_BOOKS_DB
+    db: Any = None
+    try:
+        if sqlite_path is not None:
+            if (
+                scoped_memory is not None
+                or network_ledger is not None
+                or shared_project_flow is not None
+            ):
+                return False
+            db = SqliteSharedBookStore(str(sqlite_path), clock=clock)
+            loaded = db.load()
+            if loaded is None:
+                candidate = make_shared_books(clock=clock)
+                db.save(candidate[0], candidate[1], candidate[2])
+            else:
+                candidate = loaded
+        else:
+            if (
+                scoped_memory is None
+                and network_ledger is None
+                and shared_project_flow is None
+            ):
+                return False
+            if shared_project_flow is not None:
+                flow_ledger = getattr(shared_project_flow, "_ledger", None)
+                flow_memory = getattr(shared_project_flow, "_memory", None)
+                if flow_ledger is None or flow_memory is None:
+                    return False
+                if network_ledger is not None and network_ledger is not flow_ledger:
+                    return False
+                if scoped_memory is not None and scoped_memory is not flow_memory:
+                    return False
+                network_ledger = flow_ledger
+                scoped_memory = flow_memory
+            if scoped_memory is None:
+                scoped_memory = ScopedMemoryStore(clock=clock)
+            if network_ledger is None:
+                network_ledger = NetworkPermissionLedger(clock=clock)
+            if shared_project_flow is None:
+                shared_project_flow = SharedProjectFlow(
+                    network_ledger, scoped_memory, clock=clock
+                )
+            candidate = (scoped_memory, network_ledger, shared_project_flow)
+    except Exception:  # noqa: BLE001 - bad books must never break startup
+        if db is not None:
+            try:
+                db.close()
+            except Exception:  # noqa: BLE001
+                pass
+        return False
+    # Success path only: flush + drop the previous snapshot store, swap in.
+    persist_shared_books()
+    _drop_shared_books()
+    _SCOPED_MEMORY, _NETWORK_LEDGER, _SHARED_FLOW = candidate
+    _SHARED_BOOKS_DB = db
+    return True
+
+
 def configure_storage(
     memory_path: Any = None,
     vault_path: Any = None,
     owner: Any = "local",
     cap: Any = 500,
+    shared_books_path: Any = None,
+    *,
+    shared_scoped_memory: Any = None,
+    shared_network_ledger: Any = None,
+    shared_project_flow: Any = None,
 ) -> bool:
     """Install durable backends. Called once at startup by the host.
 
-    The Kotlin side passes app-private file paths from `Context.filesDir`.
-    Any failure (bad path, unwritable dir) installs NOTHING and returns
-    False: the bridge falls back to the honest RAM-only behaviour rather
-    than pretending persistence is on. Re-calling replaces the backends
-    and closes the previous ones.
+    The Kotlin side passes app-private file paths from `Context.filesDir`
+    (positional arg 5, when sent, is the slice-52 shared-books snapshot
+    path beside the memory/vault files). Any failure (bad path,
+    unwritable dir, corrupt shared snapshot) installs NOTHING and
+    returns False: the bridge falls back to the honest RAM-only
+    behaviour rather than pretending persistence is on. Re-calling
+    replaces the backends and closes the previous ones.
     """
     global _MEMORY, _VAULT, _SHADOW, _OWNER, _CURRENT
     close_storage()
@@ -153,15 +301,36 @@ def configure_storage(
         _OWNER = resolved_owner
         _SHADOW = ShadowMode()
         _CURRENT = None
-        return True
     except Exception:  # noqa: BLE001 - bad storage must never break startup
         close_storage()
         return False
+    if (
+        shared_books_path is not None
+        or shared_scoped_memory is not None
+        or shared_network_ledger is not None
+        or shared_project_flow is not None
+    ):
+        if not configure_shared_books(
+            scoped_memory=shared_scoped_memory,
+            network_ledger=shared_network_ledger,
+            shared_project_flow=shared_project_flow,
+            sqlite_path=shared_books_path,
+        ):
+            close_storage()
+            return False
+    return True
 
 
 def close_storage() -> None:
-    """Close durable backends and drop them. Approvals die with them."""
+    """Close durable backends and drop them. Approvals die with them.
+
+    Slice 52: shared books are flushed to their host SQLite snapshot
+    (best-effort) before being dropped, so a clean close loses nothing
+    the host chose to persist. Host-supplied book objects themselves
+    are the host's - only the bridge's references are dropped.
+    """
     global _MEMORY, _VAULT, _SHADOW, _CURRENT
+    persist_shared_books()
     for store in (_MEMORY, _VAULT):
         if store is not None:
             try:
@@ -172,6 +341,7 @@ def close_storage() -> None:
     _VAULT = None
     _SHADOW = None
     _CURRENT = None
+    _drop_shared_books()
 
 
 def storage_status() -> dict[str, Any]:
@@ -186,6 +356,14 @@ def storage_status() -> dict[str, Any]:
         "vault": _VAULT is not None,
         "shadow": _SHADOW is not None,
         "owner": _OWNER,
+        # Slice 52 diagnostics (never on the wire dict): are shared
+        # books installed, and is a real host file behind them?
+        "shared_books": _SCOPED_MEMORY is not None,
+        "shared_persistent": bool(
+            _SHARED_BOOKS_DB is not None
+            and hasattr(_SHARED_BOOKS_DB, "has_disk_surface")
+            and _SHARED_BOOKS_DB.has_disk_surface()
+        ),
     }
 
 
@@ -272,6 +450,39 @@ def beast_status() -> dict[str, Any]:
             if _CURRENT is not None
             else {}
         ),
+        # Slice 52 diagnostics: shared-book presence + content-free
+        # counts only (no entry text, no grant payloads on this surface).
+        "shared_books": {
+            "shared": _SCOPED_MEMORY is not None,
+            "persistent": bool(
+                _SHARED_BOOKS_DB is not None
+                and hasattr(_SHARED_BOOKS_DB, "has_disk_surface")
+                and _SHARED_BOOKS_DB.has_disk_surface()
+            ),
+            "scoped_entries": (
+                int(_SCOPED_MEMORY.count())
+                if _SCOPED_MEMORY is not None
+                and hasattr(_SCOPED_MEMORY, "count")
+                else 0
+            ),
+            "grants": (
+                len(_NETWORK_LEDGER.grants_for(active_only=False))
+                if _NETWORK_LEDGER is not None
+                and hasattr(_NETWORK_LEDGER, "grants_for")
+                else 0
+            ),
+            "flow_runs": (
+                len(getattr(_SHARED_FLOW, "_runs", {}) or {})
+                if _SHARED_FLOW is not None
+                else 0
+            ),
+            "latest_active_flow": (
+                _SHARED_FLOW.latest_active_flow_id()
+                if _SHARED_FLOW is not None
+                and hasattr(_SHARED_FLOW, "latest_active_flow_id")
+                else ""
+            ),
+        },
         "shadow": counts,
     }
 
@@ -337,15 +548,24 @@ def handle(command: Any, locked: Any = False) -> dict[str, Any]:
         # Any previous runtime is dropped before a new one is created.
         # The backends are shared host configuration (like the model);
         # the working state and approvals inside the Orchestrator are not.
+        # Slice 52: host-supplied shared books (None = per-invocation
+        # RAM defaults inside Orchestrator, exactly as shipped before).
+        # Working state and approvals still never carry over.
         _CURRENT = Orchestrator(
             provider=_MODEL,
             memory=_MEMORY,
             vault=_VAULT,
             shadow=_shared_shadow(),
             owner=_OWNER,
+            scoped_memory=_SCOPED_MEMORY,
+            network_ledger=_NETWORK_LEDGER,
+            shared_project_flow=_SHARED_FLOW,
         )
         turn = _CURRENT.handle(command, bool(locked))
         _LAST = turn
+        # Best-effort snapshot flush: a persistence fault degrades to
+        # process-local sharing, never to a failed turn.
+        persist_shared_books()
         return _reply_dict(turn)
     except Exception:  # noqa: BLE001 - boundary never raises into Kotlin
         _CURRENT = None
@@ -364,6 +584,7 @@ def confirm(token: Any, locked: Any = False) -> dict[str, Any]:
             }
         turn = _CURRENT.confirm(str(token), bool(locked))
         _LAST = turn
+        persist_shared_books()
         return _reply_dict(turn)
     except Exception:  # noqa: BLE001
         return _failure()

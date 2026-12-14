@@ -32,6 +32,10 @@ Founder decisions enforced:
     it; project/shared/temporary live only in the scoped store), and a
     shared_project route may only CHECK an already-started local flow -
     it never starts, approves, creates or syncs anything by itself
+  * slice 52: those three books may be host-supplied shared objects (or
+    restored from a host-chosen SQLite snapshot via `shared_books.py`),
+    so shared-project state survives fresh Orchestrator instances;
+    without a host supply they stay per-invocation RAM
 """
 
 from __future__ import annotations
@@ -143,10 +147,22 @@ class Orchestrator:
         self.last_route: RouteDecision | None = None
         self.last_skill_decision: SkillDecision | None = None
         self.last_skill_decisions: tuple[SkillDecision, ...] = ()
-        self.scoped_memory = scoped_memory or ScopedMemoryStore(clock=clock)
-        self.network_ledger = network_ledger or NetworkPermissionLedger(clock=clock)
-        self.shared_project_flow = shared_project_flow or SharedProjectFlow(
-            self.network_ledger, self.scoped_memory, clock=clock
+        # Slice 52: `is not None`, not truthiness - a host-supplied book
+        # is honoured verbatim even when empty. With no host supply the
+        # defaults below stay per-invocation RAM, exactly as slice 51.
+        self.scoped_memory = (
+            scoped_memory if scoped_memory is not None
+            else ScopedMemoryStore(clock=clock)
+        )
+        self.network_ledger = (
+            network_ledger if network_ledger is not None
+            else NetworkPermissionLedger(clock=clock)
+        )
+        self.shared_project_flow = (
+            shared_project_flow if shared_project_flow is not None
+            else SharedProjectFlow(
+                self.network_ledger, self.scoped_memory, clock=clock
+            )
         )
         self._active_flow_id = ""
         self.last_shared_check: dict[str, Any] = {
@@ -548,8 +564,33 @@ class Orchestrator:
             self._active_flow_id = flow_id
         return flow_id
 
+    def _resolve_flow_id(self, flow_id: Any = None) -> str:
+        """Explicit id wins; else this instance's; else the host flow's
+        latest active run (slice 52 cross-invocation resume).
+
+        An explicit non-string or blank id stays fail-closed ("") - the
+        fallback only fills the DEFAULT (None) case, so a fresh
+        invocation sharing the host's flow book resumes the host's
+        latest non-terminal run instead of losing it, while an
+        explicitly wrong id still matches nothing.
+        """
+        if flow_id is not None:
+            return flow_id.strip() if isinstance(flow_id, str) else ""
+        if self._active_flow_id:
+            return self._active_flow_id
+        latest = getattr(self.shared_project_flow, "latest_active_flow_id", None)
+        if callable(latest):
+            try:
+                found = latest()
+            except Exception:  # noqa: BLE001 - book fault degrades to no flow
+                found = ""
+            if isinstance(found, str) and found.strip():
+                self._active_flow_id = found.strip()
+                return self._active_flow_id
+        return ""
+
     def _check_active_shared_project(self) -> dict[str, Any]:
-        flow_id = self._active_flow_id
+        flow_id = self._resolve_flow_id()
         if not flow_id:
             return {
                 "flow_id": "",
@@ -569,7 +610,7 @@ class Orchestrator:
     def check_shared_project(self, flow_id: Any = None) -> bool:
         """Record whether an explicit grant exists. Grants nothing."""
         return self.shared_project_flow.check_permission(
-            flow_id or self._active_flow_id
+            self._resolve_flow_id(flow_id)
         )
 
     def approve_shared_project(self, flow_id: Any, by: Any) -> bool:
@@ -581,7 +622,7 @@ class Orchestrator:
     ) -> bool:
         """Owner-only space creation after peer approval (flow-enforced)."""
         return self.shared_project_flow.create_shared_space(
-            flow_id or self._active_flow_id, self.owner if by is None else by
+            self._resolve_flow_id(flow_id), self.owner if by is None else by
         )
 
     def sync_shared_project(
@@ -589,13 +630,13 @@ class Orchestrator:
     ) -> int:
         """Sync one PROJECT entry. Needs can_collaborate(write); else -1."""
         return self.shared_project_flow.sync(
-            flow_id or self._active_flow_id, self.owner if by is None else by, text
+            self._resolve_flow_id(flow_id), self.owner if by is None else by, text
         )
 
     def revoke_shared_project(self, flow_id: Any = None, by: Any = None) -> bool:
         """Owner-only revoke on the local books (flow-enforced)."""
         return self.shared_project_flow.revoke(
-            flow_id or self._active_flow_id, self.owner if by is None else by
+            self._resolve_flow_id(flow_id), self.owner if by is None else by
         )
 
     def _defer(self, tool: str, args: dict[str, Any]) -> str:
