@@ -7354,3 +7354,102 @@ libyaml `License` (1101 bytes, sha256
   slot (`loaded=False`, `filesDir/models/jumi-1.gguf`) and
   all prior slice verdicts remain intact except where this
   execution explicitly supersedes the pip-supply state.
+
+## Slice 41 — EXECUTION Chaquopy 16.1.0 plugin bump (16KB shim option 1) (2026-12-14)
+
+On top of `6e72d311a0bd1828ff5b370b04ca7b9be02aed15` (slice
+40). This slice **executes** slice-38 option (1) / slice-39
+script-level GO: bump the Chaquopy Gradle plugin coordinate
+16.0.0 -> 16.1.0 in `platform/android-voice/app/build.gradle.kts`
+only, plus notices version references, docs and tests. No pip
+block change (25 `install(...)` entries incl. the slice-40
+companions stay exactly as-is under the preserved
+`options("--no-deps")`), no AGP/Kotlin/compileSdk/Python change,
+no runtime/Kotlin/fetch_deps/sherpa/EN change, no runner/weights.
+Chaquopy is build/runtime infrastructure already shipped before
+slice 4; the only library actually reused in Jumi remains
+**smolagents 1.23.0**. Rankings are unchanged, including all
+three runner KEEP-PINs (llama.cpp
+`261cd49cda06bcecb74380acc9c6565a22fd0a79` slice 27, LiteRT-LM
+`61c2248d536c4f7519490df43dae367baf0c38ef` slice 30, ONNX Runtime
+GenAI `13c2f68d48ef6df293a54e16dee0622545dbfdd5` slice 31).
+Coexistence is NOT proven by this slice. CapNumThreads ASR/KWS
+threading remains device/log-owed and is not claimed here.
+The slice-40 `libz` packaged-provider gap is unchanged
+(system-library dependency only). On-device import remains
+UNPROVEN until a Pixel log exists. English ASR remains excluded
+(9-entry `ASSET_SHA256SUMS.txt`, gate intact).
+
+### Step 0 re-verification (unchanged, else stop)
+
+- chaquo/chaquopy tag 16.1.0 = commit
+  `0500374981298fb3a8e5879b56afd64f4b9bc9e0` unchanged (direct
+  lightweight-tag commit, 2025-05-07). Recursive tree at that
+  commit: 3453 entries, not truncated.
+- `target/package-target.sh` (blob
+  `eded972427edcd24820275f684233bcd27ca6e36`) line 102 at 16.1.0:
+  `"$CC" $LDFLAGS -shared ...` — versus 16.0.0 `"$CC" -shared`
+  without `$LDFLAGS`. `target/android-env.sh` (blob
+  `f8a4d912a14ffebe6b899b323ddcd9d58ab503fa`) exports
+  `LDFLAGS="-Wl,--build-id=sha1 -Wl,--no-rosegment -Wl,-z,max-page-size=16384"`,
+  so `-Wl,-z,max-page-size=16384` now reaches the stub link.
+  Changelog 16.1.0: "The `_chaquopy` stub libraries for OpenSSL
+  and SQLite are now linked in 16 KB mode. (#1324)". The same
+  changelog notes Android Gradle plugin 8.9 support — NOT
+  adopted here; slice 41 does not change AGP.
+- `LICENSE.txt` at 16.1.0: 1076 bytes, sha256
+  `338d9a4f0a43079c18d24e374443cc6f1065234668f488b4c559650eb7b60f17`,
+  blob `d1d406923181acdce84d3d98939ad30d5e3865fa` — byte-identical
+  to the 16.0.0 LICENSE.txt verified by direct byte comparison,
+  so the bundled MIT text is unchanged; only version references
+  repointed. No NOTICE file exists at tag 16.1.0 or at the commit
+  (raw URL HTTP 404, re-probed in slice 41).
+- CPython micro re-check: `Common.java` at 16.1.0 has
+  `PYTHON_VERSIONS.put("3.11.10", "1")` versus 16.0.0 `"0"`; all
+  micros identical (3.8.20, 3.9.20, 3.10.15, 3.11.10, 3.12.7,
+  3.13.0), only the Chaquopy target build tag changed, so the
+  bundled CPython 3.11.10 PSF-2.0 text remains correct.
+Step-0 temps in own temp (`/dev/shm/s41`, `/dev/shm/s41b`) were
+deleted after inspection; nothing was cloned or committed from
+upstream.
+
+### Implementation
+
+- Gradle: `id("com.chaquo.python") version "16.0.0"` ->
+  `version "16.1.0"` (plugin-coordinate-only change).
+- Notices root + bundled asset byte-identical (cmp clean):
+  Chaquopy references repointed to 16.1.0 (commit
+  `0500374981298fb3a8e5879b56afd64f4b9bc9e0`), license texts
+  unchanged (Chaquopy LICENSE.txt byte-identical; CPython
+  3.11.10 unchanged). NEW notices 289859 bytes, sha256
+  `2f1ba1c7edfbd0a318a88126559e50a220b762c1c00eb5983a079595958921d0`,
+  superseding 288564 bytes / sha256
+  `ef9388d0b2bcee17d6ea4f785b8e81270f645afbea03f01c54e6306d2fdea9f7`.
+  Historical slice records stay as written.
+- CI re-proof of the shim LOAD aligns is recorded in the
+  evidence update below (merged lite APK inspection). If the
+  shims still align 0x1000, the verdict is option-(1) NOT proven
+  by build and the fallback is option (2) relink else (4)
+  documented acceptance at targetSdk 34 — neither implemented
+  here. Option (3) exclusion remains REJECTED
+  (`AndroidPlatform.loadNativeLibs()` loadLibrary at startup,
+  slice 38).
+- Guarded by `test_beast_slice41.py`. Not a device claim.
+
+### Sampling limits and explicit non-goals of slice 41
+
+- Read/verified: chaquo/chaquopy tag/commit metadata and
+  recursive tree at 16.1.0; `package-target.sh`,
+  `android-env.sh`, changelog.rst, `LICENSE.txt` and
+  `Common.java` (16.1.0 vs 16.0.0) at the exact commit. NOT read:
+  Chaquopy native/runtime bodies beyond the files named,
+  17.x tags' bodies, model/runner files.
+- Upstream texts went to own temp and were deleted after
+  inspection; no upstream binary tracked or committed.
+- No pip-block/runtime/Kotlin/fetch_deps/sherpa/EN change, no
+  runner/weights/training, no pin move beyond the Chaquopy
+  plugin coordinate, no main/merge, no Pixel/device claim.
+  Frozen wire, empty slot (`loaded=False`,
+  `filesDir/models/jumi-1.gguf`) and all prior slice verdicts
+  remain intact except where this execution explicitly
+  supersedes the Chaquopy plugin version state.

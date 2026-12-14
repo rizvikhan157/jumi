@@ -26,7 +26,12 @@ ship in a public APK until its license is resolved. In slice 40
 `chaquopy-libyaml` 0.2.5) were added as direct installs to supply
 the native libraries declared by the pillow/pyyaml wheels,
 bringing the pip closure to 25 pinned entries; their full license
-texts are bundled at the end of the slice-7 appendix below. In slice 11
+texts are bundled at the end of the slice-7 appendix below. In slice 41
+(2026-12-14) the Chaquopy Gradle plugin was bumped 16.0.0 -> 16.1.0
+(commit `0500374981298fb3a8e5879b56afd64f4b9bc9e0`) so the `_chaquopy`
+stub libraries link in 16 KB mode; its `LICENSE.txt` is byte-identical
+to the 16.0.0 text bundled in slice 8 and CPython 3.11.10 is unchanged,
+so no license text changed in slice 41. In slice 11
 (2026-12-14) that gate was enforced in the build itself: the English
 whisper asset is excluded from all CI APK builds (see limit 4).
 
@@ -52,7 +57,7 @@ present and which open-source projects contributed patterns only (no code).
    2026-12-14; each wheel's SHA-256 verified against its PyPI digest),
    including `requests`' `NOTICE` file, and by Appendix 2 (slice 8)
    reproducing the full license texts for CPython 3.11.10 (PSF-2.0), the
-   Chaquopy plugin 16.0.0 (MIT), the AndroidX/Kotlin Apache-2.0 group
+   Chaquopy plugin 16.1.0 (MIT; upgraded from 16.0.0 in slice 41, license text byte-identical), the AndroidX/Kotlin Apache-2.0 group
    and sherpa-onnx 2.0.4 (Apache-2.0; upgraded from 1.12.14 in slice 35, license text byte-identical), each from the exact release
    source named in its section (collected 2026-12-14). Their full license texts are now bundled in Appendix 2.
    Appendix 3 (slice 9) records the ASR/KWS model assets fetched by
@@ -152,8 +157,8 @@ smolagents). See the comments in `build.gradle.kts`.
 
 | Component | License | Notes |
 |---|---|---|
-| CPython 3.11.10 (bundled by Chaquopy 16.0.0) | Python Software Foundation License 2.0 (PSF-2.0) | Full text in Appendix 2 (slice 8), from python/cpython tag v3.11.10 |
-| Chaquopy Gradle plugin 16.0.0 | MIT | Full text in Appendix 2 (slice 8), from chaquo/chaquopy tag 16.0.0 `LICENSE.txt`; CPython itself is PSF-2.0, above |
+| CPython 3.11.10 (bundled by Chaquopy 16.1.0; micro version unchanged from 16.0.0 — slice 41) | Python Software Foundation License 2.0 (PSF-2.0) | Full text in Appendix 2 (slice 8), from python/cpython tag v3.11.10 |
+| Chaquopy Gradle plugin 16.1.0 (bumped from 16.0.0 in slice 41) | MIT | Full text in Appendix 2 (slice 8 text, repointed in slice 41; LICENSE.txt byte-identical to 16.0.0), from chaquo/chaquopy tag 16.1.0 `LICENSE.txt`; CPython itself is PSF-2.0, above |
 | AndroidX Core 1.13.1 / AppCompat 1.7.0 / Material 1.12.0 / Lifecycle 2.8.4 (versions in `build.gradle.kts`) | Apache-2.0 | Full text in Appendix 2 (slice 8), tied by each artifact's shipped POM license declaration; no NOTICE ships in the checked artifacts |
 | Kotlin standard library 1.9.24 + kotlinx-coroutines-android 1.8.1 | Apache-2.0 | Full texts + Kotlin NOTICE.txt in Appendix 2 (slice 8), from JetBrains/kotlin v1.9.24 and Kotlin/kotlinx.coroutines 1.8.1 |
 | sherpa-onnx Android AAR 2.0.4 (pinned SHA-256 in `scripts/fetch_deps.sh`; upgraded from 1.12.14 in slice 35) | Apache-2.0 | Full text in Appendix 2 (slice 8 text, repointed in slice 35), from k2-fsa/sherpa-onnx tag v2.0.4 `LICENSE` (blob byte-identical to v1.12.14); AAR is a build input fetched by `fetch_deps.sh`, not committed |
@@ -3523,7 +3528,7 @@ SOFTWARE.
 Each section below reproduces, verbatim, the license file(s) for a platform component that slice 7 left identifier-only, collected 2026-12-14 from the exact release sources named in each section. The slice-7 pip appendix above is unchanged. Android SDK / platform APIs are accepted at build time and not redistributed (see the platform table), so no text is bundled for them here.
 
 ### Full license text: CPython 3.11.10 (PSF-2.0)
-Source: python/cpython repository LICENSE file at release tag v3.11.10 (https://raw.githubusercontent.com/python/cpython/v3.11.10/LICENSE), collected 2026-12-14. Chaquopy plugin 16.0.0 release notes (2024-10-15) state its runtime Python versions were updated to 3.11.10 for the 3.11 line; this build pins chaquopy version = "3.11" (platform/android-voice/app/build.gradle.kts), so CPython 3.11.10 is the exact bundled patch release. This is the CPython text itself - not the typing_extensions PSF-2.0 text bundled in the slice-7 pip appendix, which is a different package.
+Source: python/cpython repository LICENSE file at release tag v3.11.10 (https://raw.githubusercontent.com/python/cpython/v3.11.10/LICENSE), collected 2026-12-14. Chaquopy plugin 16.0.0 release notes (2024-10-15) state its runtime Python versions were updated to 3.11.10 for the 3.11 line; this build pins chaquopy version = "3.11" (platform/android-voice/app/build.gradle.kts), so CPython 3.11.10 is the exact bundled patch release. Slice 41 (Chaquopy 16.1.0 bump) re-verified the same 3.11.10 micro version at chaquo/chaquopy commit `0500374981298fb3a8e5879b56afd64f4b9bc9e0` (`Common.java` `PYTHON_VERSIONS.put("3.11.10", "1")` — only the Chaquopy target build tag changed 0 -> 1 versus 16.0.0), so this CPython text is unchanged. This is the CPython text itself - not the typing_extensions PSF-2.0 text bundled in the slice-7 pip appendix, which is a different package.
 
 #### LICENSE (python/cpython tag v3.11.10, verbatim)
 A. HISTORY OF THE SOFTWARE
@@ -3806,10 +3811,10 @@ LOSS OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR
 OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR
 PERFORMANCE OF THIS SOFTWARE.
 
-### Full license text: Chaquopy 16.0.0 (MIT)
-Source: chaquo/chaquopy repository LICENSE.txt at release tag 16.0.0 (https://raw.githubusercontent.com/chaquo/chaquopy/16.0.0/LICENSE.txt), collected 2026-12-14; SHA-256 338d9a4f0a43079c18d24e374443cc6f1065234668f488b4c559650eb7b60f17. This is the Gradle plugin version pinned in platform/android-voice/app/build.gradle.kts (com.chaquo.python version "16.0.0"). No NOTICE file exists at this tag (raw URL returns HTTP 404, checked 2026-12-14).
+### Full license text: Chaquopy 16.1.0 (MIT)
+Source: chaquo/chaquopy repository LICENSE.txt at release tag 16.1.0 (commit `0500374981298fb3a8e5879b56afd64f4b9bc9e0`; https://raw.githubusercontent.com/chaquo/chaquopy/16.1.0/LICENSE.txt), re-verified in slice 41 on 2026-12-14; SHA-256 338d9a4f0a43079c18d24e374443cc6f1065234668f488b4c559650eb7b60f17. The text is byte-identical to the 16.0.0 LICENSE.txt bundled in slice 8 (same git blob `d1d406923181acdce84d3d98939ad30d5e3865fa`, 1076 bytes; slice 41 verified the two tags' texts by direct byte comparison, so the bundled text below is unchanged). This is the Gradle plugin version pinned in platform/android-voice/app/build.gradle.kts (com.chaquo.python version "16.1.0", bumped from 16.0.0 in slice 41). No NOTICE file exists at this tag (raw URL returns HTTP 404, checked 2026-12-14 in slice 8 and re-probed at tag and commit in slice 41).
 
-#### LICENSE.txt (chaquo/chaquopy tag 16.0.0, verbatim)
+#### LICENSE.txt (chaquo/chaquopy tag 16.1.0, verbatim; byte-identical to the slice-8 16.0.0 text)
 Copyright (c) 2017-2022 Chaquo Ltd and contributors
 
 Permission is hereby granted, free of charge, to any person obtaining a copy

@@ -4,7 +4,7 @@ plugins {
     // S2: embedded CPython so the jumi_runtime agent can run on-device.
     // Version is pinned; Chaquopy 16.x targets Python 3.11, which is what the
     // smolagents 1.23.0 wheels are built for (cp311).
-    id("com.chaquo.python") version "16.0.0"
+    id("com.chaquo.python") version "16.1.0"
 }
 
 android {

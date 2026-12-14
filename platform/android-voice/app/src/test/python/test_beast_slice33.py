@@ -99,9 +99,9 @@ LITERTLM_PIN = "61c2248d536c4f7519490df43dae367baf0c38ef"
 ORT_PIN = "13c2f68d48ef6df293a54e16dee0622545dbfdd5"
 # Slice 40 supersedes that guard with the 25-entry pip-companion state; that guard only.
 NOTICES_SHA256 = (
-    "ef9388d0b2bcee17d6ea4f785b8e81270f645afbea03f01c54e6306d2fdea9f7"
+    "2f1ba1c7edfbd0a318a88126559e50a220b762c1c00eb5983a079595958921d0"
 )
-NOTICES_BYTES = 288564
+NOTICES_BYTES = 289859
 
 
 def _repo_root() -> Path:
@@ -346,7 +346,7 @@ def test_audit_and_inventory_slice33_records():
     assert "scope-header" in rflat
 
     inventory = _inventory(root)
-    assert "at commit `0b08941` (slice 39), updated" in inventory
+    assert "at commit `6e72d31` (slice 40), updated" in inventory
     assert (
         "Since slice 33, `test_beast_slice33.py` additionally checks"
         in _norm(inventory)
@@ -400,7 +400,7 @@ def test_no_candidate_upgrade_in_executable_surfaces():
         assert token not in kotlin, f"candidate token in Kotlin: {token}"
 
     # Existing build shape untouched by this slice.
-    assert 'id("com.chaquo.python") version "16.0.0"' in gradle
+    assert 'id("com.chaquo.python") version "16.1.0"' in gradle
     assert 'install("smolagents==1.23.0")' in gradle
     assert 'implementation(files("libs/sherpa-onnx.aar"))' in gradle
     assert "extractPackages" not in gradle

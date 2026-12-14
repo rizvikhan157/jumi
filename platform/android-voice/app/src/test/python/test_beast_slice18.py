@@ -64,9 +64,9 @@ LLAMA_SHA = "261cd49cda06bcecb74380acc9c6565a22fd0a79"
 # prebuilt ONNX Runtime 1.28.2 repointed state; that guard only.
 # Slice 40 supersedes that guard with the 25-entry pip-companion state; that guard only.
 NOTICES_SHA256 = (
-    "ef9388d0b2bcee17d6ea4f785b8e81270f645afbea03f01c54e6306d2fdea9f7"
+    "2f1ba1c7edfbd0a318a88126559e50a220b762c1c00eb5983a079595958921d0"
 )
-NOTICES_BYTES = 288564
+NOTICES_BYTES = 289859
 
 
 def _repo_root() -> Path:
@@ -238,7 +238,7 @@ def test_audit_and_inventory_slice18_records():
     assert "test_beast_slice17.py" in record
 
     inventory = _inventory(root)
-    assert "at commit `0b08941` (slice 39), updated" in inventory
+    assert "at commit `6e72d31` (slice 40), updated" in inventory
     assert (
         "Since slice 18, `test_beast_slice18.py` additionally checks"
         in _norm(inventory)
@@ -279,7 +279,7 @@ def test_no_mediapipe_integration_in_executable_surfaces():
         assert token not in runtime_py, f"mediapipe token in runtime: {token}"
 
     # Existing build shape untouched by this slice.
-    assert 'id("com.chaquo.python") version "16.0.0"' in gradle
+    assert 'id("com.chaquo.python") version "16.1.0"' in gradle
     assert 'install("smolagents==1.23.0")' in gradle
     assert 'implementation(files("libs/sherpa-onnx.aar"))' in gradle
     assert "test_beast_slice17.py" in workflow

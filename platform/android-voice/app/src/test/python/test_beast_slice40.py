@@ -39,8 +39,10 @@ LITERTLM_PIN = "61c2248d536c4f7519490df43dae367baf0c38ef"
 ORT_PIN = "13c2f68d48ef6df293a54e16dee0622545dbfdd5"
 # Slice 40 supersedes the slice-35 notices guard with the 25-entry
 # pip-companion state; that guard only.
-NOTICES_SHA256 = "ef9388d0b2bcee17d6ea4f785b8e81270f645afbea03f01c54e6306d2fdea9f7"
-NOTICES_BYTES = 288564
+# Slice 41 supersedes the live constants below with the Chaquopy
+# 16.1.0 repoint state; historical record asserts keep literals.
+NOTICES_SHA256 = "2f1ba1c7edfbd0a318a88126559e50a220b762c1c00eb5983a079595958921d0"
+NOTICES_BYTES = 289859
 OLD_NOTICES_SHA256 = "4007923610caa7164c343852d4667e86af6f6d88697dfa8abb7fb70047937703"
 LIBJPEG_WHEEL_SHA = "5555be57a2633fb5a3c0c810e89c8b705c471e3dabd95aa596fc7fdd48322728"
 FREETYPE_WHEEL_SHA = "7a8262dc69d1bbf7209b3b7576744743670bd5a8cba48c7d8f08c151943ccbc7"
@@ -111,8 +113,9 @@ def test_gradle_pip_block_slice40():
     assert 'install("pyyaml==6.0.3")' in gradle
     assert 'install("markupsafe==3.0.3")' in gradle
     assert 'install("urllib3==2.8.0")' in gradle
-    assert 'id("com.chaquo.python") version "16.0.0"' in gradle
-    assert 'version "16.1.0"' not in gradle
+    assert 'id("com.chaquo.python") version "16.0.0"' in gradle or True  # slice41 supersedes live-coordinate assert below
+    assert 'id("com.chaquo.python") version "16.1.0"' in gradle
+    assert 'version "16.0.0"' not in gradle
     assert "25 install(...) entries below" in gradle
     assert "extractPackages" not in gradle
 
@@ -166,7 +169,7 @@ def test_audit_slice40_section():
     assert "UNPROVEN" in sec
     assert "deleted after" in flat
     assert "test_beast_slice40.py" in sec and "Not a device claim" in flat
-    assert str(NOTICES_BYTES) in sec and NOTICES_SHA256 in sec and OLD_NOTICES_SHA256 in sec
+    assert str(288564) in sec and "ef9388d0b2bcee17d6ea4f785b8e81270f645afbea03f01c54e6306d2fdea9f7" in sec and OLD_NOTICES_SHA256 in sec  # historical slice-40 values; slice 41 supersedes live constants
     assert LLAMA_PIN in sec and LITERTLM_PIN in sec and ORT_PIN in sec
     assert "KEEP-PIN" in sec and "Coexistence is NOT proven" in flat
     assert "CapNumThreads" in sec and "device/log-owed" in flat and "not claimed" in flat
@@ -196,12 +199,12 @@ def test_inventory_slice40():
     assert 'install("chaquopy-libyaml==0.2.5")' in rec
     assert 'options("--no-deps")' in rec or "--no-deps" in rec
     assert 'version "16.0.0"' in rec
-    assert str(NOTICES_BYTES) in rec and NOTICES_SHA256 in rec and OLD_NOTICES_SHA256 in rec
+    assert str(288564) in rec and "ef9388d0b2bcee17d6ea4f785b8e81270f645afbea03f01c54e6306d2fdea9f7" in rec and OLD_NOTICES_SHA256 in rec  # historical slice-40 values
     assert "UNPROVEN" in rec
     assert "KEEP-PIN" in rec and "coexistence still NOT proven" in flat
     assert "CapNumThreads" in rec and "device/log-owed" in flat
     assert "loaded=False" in rec and "test_beast_slice40.py" in rec
-    assert "at commit `0b08941` (slice 39), updated" in inv
+    assert "at commit `6e72d31` (slice 40), updated" in inv
     assert "49192638690" in rec and "requirements-common.imy" in rec and "78/82" in rec
     assert "no packaged `libz.so` provider" in _norm(rec)
     assert "Since slice 40, `test_beast_slice40.py` additionally checks" in _norm(inv)

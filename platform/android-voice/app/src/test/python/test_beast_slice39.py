@@ -36,8 +36,8 @@ LITERTLM_PIN = "61c2248d536c4f7519490df43dae367baf0c38ef"
 ORT_PIN = "13c2f68d48ef6df293a54e16dee0622545dbfdd5"
 # Audit-only slice: notices guard stays at slice-35 state.
 # Slice 40 supersedes that guard with the 25-entry pip-companion state; that guard only.
-NOTICES_SHA256 = "ef9388d0b2bcee17d6ea4f785b8e81270f645afbea03f01c54e6306d2fdea9f7"
-NOTICES_BYTES = 288564
+NOTICES_SHA256 = "2f1ba1c7edfbd0a318a88126559e50a220b762c1c00eb5983a079595958921d0"
+NOTICES_BYTES = 289859
 LIBJPEG_WHEEL_SHA = "5555be57a2633fb5a3c0c810e89c8b705c471e3dabd95aa596fc7fdd48322728"
 FREETYPE_WHEEL_SHA = "7a8262dc69d1bbf7209b3b7576744743670bd5a8cba48c7d8f08c151943ccbc7"
 LIBYAML_WHEEL_SHA = "77f594d82adf2a1baf5f8340324ef06b7f54b1b0725b7d9b4ce8367e270ad5a2"
@@ -156,7 +156,7 @@ def test_inventory_slice39():
     assert "KEEP-PIN" in rec and "coexistence still NOT proven" in flat
     assert "CapNumThreads" in rec and "device/log-owed" in flat
     assert "loaded=False" in rec and "test_beast_slice39.py" in rec
-    assert "at commit `0b08941` (slice 39), updated" in inv
+    assert "at commit `6e72d31` (slice 40), updated" in inv
     assert "Since slice 39, `test_beast_slice39.py` additionally checks" in _norm(inv)
 
 
@@ -186,7 +186,7 @@ def test_local_surfaces_unchanged():
     # Slice 40 supersedes the audit-only absence asserts: companions installed, plugin still 16.0.0.
     assert 'install("chaquopy-libjpeg==1.5.3")' in gradle and 'install("chaquopy-freetype==2.9.1")' in gradle
     assert 'install("chaquopy-libyaml==0.2.5")' in gradle and "extractPackages" not in gradle
-    assert 'id("com.chaquo.python") version "16.0.0"' in gradle
+    assert 'id("com.chaquo.python") version "16.1.0"' in gradle
     runtime = _android(root) / "python/jumi_runtime"
     joined = "\n".join(p.read_text() for p in runtime.glob("*.py"))
     assert not re.search(r"\b(PIL|yaml|markupsafe)\b", joined)

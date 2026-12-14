@@ -73,9 +73,9 @@ MEDIAPIPE_SHA = "d94719827cf7103eea9af86968f8112acfba0251"
 # prebuilt ONNX Runtime 1.28.2 repointed state; that guard only.
 # Slice 40 supersedes that guard with the 25-entry pip-companion state; that guard only.
 NOTICES_SHA256 = (
-    "ef9388d0b2bcee17d6ea4f785b8e81270f645afbea03f01c54e6306d2fdea9f7"
+    "2f1ba1c7edfbd0a318a88126559e50a220b762c1c00eb5983a079595958921d0"
 )
-NOTICES_BYTES = 288564
+NOTICES_BYTES = 289859
 
 
 def _repo_root() -> Path:
@@ -264,7 +264,7 @@ def test_inventory_slice16_record_and_header():
 
     # Scope header bumped by slice 17 (prior slice scope assertions in
     # test_beast_slice13/14/15 were minimally bumped to match, guards kept).
-    assert "at commit `0b08941` (slice 39), updated" in _inventory(root)
+    assert "at commit `6e72d31` (slice 40), updated" in _inventory(root)
     # Section-5 guard sentence added by slice 16.
     assert (
         "Since slice 16, `test_beast_slice16.py` additionally checks"
@@ -374,7 +374,7 @@ def test_no_runner_binaries_tracked_no_native_deps_and_ci_wiring():
     gradle = (
         root / "platform/android-voice/app/build.gradle.kts"
     ).read_text(encoding="utf-8")
-    assert 'id("com.chaquo.python") version "16.0.0"' in gradle
+    assert 'id("com.chaquo.python") version "16.1.0"' in gradle
     assert 'install("smolagents==1.23.0")' in gradle
     assert 'implementation(files("libs/sherpa-onnx.aar"))' in gradle
 

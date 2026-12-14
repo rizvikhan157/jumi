@@ -40,7 +40,7 @@ from jumi_runtime import android_bridge
 # The four platform components (name -> (version token, identifier)).
 EXPECTED_PLATFORM = {
     "CPython": ("3.11.10", "PSF-2.0"),
-    "Chaquopy": ("16.0.0", "MIT"),
+    "Chaquopy": ("16.1.0", "MIT"),  # Slice 41: plugin bumped 16.0.0 -> 16.1.0, LICENSE.txt byte-identical
     "AndroidX/Kotlin": ("group", "Apache-2.0"),
     "sherpa-onnx": ("2.0.4", "Apache-2.0")  # Slice 35: shipped version; source snippets below still match via the v1.12.14 parenthetical in notices,
 }

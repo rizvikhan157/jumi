@@ -39,8 +39,8 @@ UPSTREAM_ORT_1282 = "33ca9628233dc8f002435e868d4c2e9f82766ca1"
 # sherpa-onnx 2.0.4 / prebuilt ONNX Runtime 1.28.2 repointed state;
 # that guard only — all other guards unchanged.
 # Slice 40 supersedes that guard with the 25-entry pip-companion state; that guard only.
-NOTICES_SHA256 = "ef9388d0b2bcee17d6ea4f785b8e81270f645afbea03f01c54e6306d2fdea9f7"
-NOTICES_BYTES = 288564
+NOTICES_SHA256 = "2f1ba1c7edfbd0a318a88126559e50a220b762c1c00eb5983a079595958921d0"
+NOTICES_BYTES = 289859
 
 
 def _root():
@@ -136,7 +136,7 @@ def test_inventory_slice34():
     assert "top_k = 40" in flat and "BEFORE decode" in rec and "unclamped" in flat
     assert "loaded=False" in rec and "coexistence still NOT proven" in flat
     assert "`THIRD_PARTY_NOTICES.md` untouched" in flat and "test_beast_slice34.py" in rec
-    assert "at commit `0b08941` (slice 39), updated" in inv
+    assert "at commit `6e72d31` (slice 40), updated" in inv
     assert "Since slice 34, `test_beast_slice34.py` additionally checks" in _norm(inv)
     assert UPSTREAM_ORT_1282 in rec
 
