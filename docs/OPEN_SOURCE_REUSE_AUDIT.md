@@ -9531,3 +9531,99 @@ sherpa-onnx 2.0.4 ASR/KWS runtime; Chaquopy 16.1.0 infrastructure,
 Guarded by `test_beast_slice52.py`. Not a device claim: no
 Pixel install/screenshot/log exists; phone operation remains
 unproven.
+
+## Slice 53
+
+Slice 53 (on top of slice 52,
+see the slice-52 section above) exposes the shared-project
+lifecycle as a host-invoked bridge API. Baseline exact-CI-list
+before this slice: 588 passed / 57 files at
+`f57c664d7bda3ee57031b34ca99a2c806f5df5fc`; main
+`5b5c83bf4427126755d8756a6f1edcd2cde2b079` untouched.
+
+### 1. What was added (bridge host lifecycle API)
+
+`android_bridge` gains `start_shared_project`,
+`check_shared_project`, `approve_shared_project`,
+`create_shared_space`, `grant_shared_project`,
+`sync_shared_project`, `revoke_shared_project` and
+`shared_project_status` - host-invoked functions in the same
+callAttr-by-name pattern as `handle()`/`confirm()`, operating on
+the slice-52 installed durable shared books through a fresh
+`Orchestrator` per call. They are NEVER reached from transcript
+text: `handle()` stays check-only for shared-project routes and
+invents no peer or project from user speech (guarded by a source
+test asserting no lifecycle verb call inside `handle()`). With no
+shared books installed every call fails closed with
+`no_shared_books` instead of inventing per-call RAM books. Flow
+resolution reuses `Orchestrator._resolve_flow_id` semantics
+(explicit id > instance > latest active; an explicitly blank or
+wrong id stays fail-closed as `no_active_flow`), and
+`approve_shared_project` on the orchestrator now resolves its
+flow id exactly like the other verbs (slice-51/52 positional
+callers unchanged). Every return is content-free (flow/project
+ids, flow state, live grant presence, entry/grant ids - never
+synced entry text or other private data), and every mutation is
+flushed via `persist_shared_books()` so a host-chosen snapshot
+carries it across bridge invocations. `Kotlin` hosts need no
+change for parity: startup already passes
+`$filesDir/jumi-shared-books.db` via `configure_storage`, and the
+new functions are reachable by the same reflection pattern; no
+new UI was added.
+
+### 2. Gates preserved
+
+Default deny; `check_shared_project` records grant presence
+without granting; `approve_shared_project` (peer `by` explicit,
+owner cannot approve) alone grants nothing; space creation and
+revoke are owner-only (flow-enforced); `grant_shared_project`
+creates explicit grants only between the flow's two participants
+(defaults owner -> peer, either direction host-nameable, both
+validated) - it is the only way the sync gate opens; sync still
+requires `can_collaborate(write)` in the ledger, so a read-only
+grant does not open it and a denied sync records only a
+content-free audit event; revoke/expiry close future
+collaboration, persisted too. The frozen three-key wire dict
+(`spoken`, `status`, `pending_token`) is unchanged - lifecycle
+dicts are a separate host surface. The legacy
+`SqliteLongTermMemory` remains the persistence/context authority;
+scoped/project entries still live only in the scoped book beside
+it. No transport: no sockets, pairing or sync-over-network
+entered any module; the model still cannot reach the books.
+
+### 3. Residuals carried unchanged
+
+- Tier names are labels, not weights (slice 49), unchanged.
+- Sensitive permissions (`contacts.read`, `photos.read`,
+  `location.precise`, `private_files.read/write`) still have no
+  tool mapping/policy pathway; the manifest gate keeps them
+  denied by default (slice 50), unchanged.
+- Peer-owned sync entries remain in the scoped store after
+  revoke until their owner forgets them (slice-49 residual),
+  while the ledger revoke closes future collaboration.
+- Snapshot timestamps are still the books' existing monotonic
+  clocks, not wall-clock promises across reboots (slice 52).
+- Lifecycle calls are host-side book calls only; there is still
+  no pairing/transport, and transcript text alone starts nothing.
+- Android/device runtime still NOT PROVEN: no Pixel install,
+  screenshot or log exists in this slice. Slice-44 STL/ABI caveat
+  unchanged (1533 strong incl. 1103 STL/ABI, 1102 weak, zero API
+  collisions, 94/94 LOAD >= 0x4000 in the slice-47 merged proof).
+- Real Jumi^2 weights chat-template re-proof still owed when
+  weights exist; slot `filesDir/models/jumi-1.gguf` stays
+  `loaded=False`.
+- EN ASR still excluded (~339MB acceptance still needed).
+- Pixel proof waits until Rizvi says the architecture has ended;
+  no Pixel step is proposed or requested here.
+
+Rankings/KEEP-PINs unchanged: llama.cpp
+`261cd49cda06bcecb74380acc9c6565a22fd0a79` KEEP-PIN; LiteRT-LM
+`61c2248d536c4f7519490df43dae367baf0c38ef` KEEP-PIN; ORT GenAI
+`13c2f68d48ef6df293a54e16dee0622545dbfdd5` KEEP-PIN;
+MediaPipe/sherpa-as-runner NO-GO. smolagents 1.23.0 remains the
+only reused Python library (llama.cpp vendored native runner as
+wired; sherpa-onnx 2.0.4 ASR/KWS runtime; Chaquopy 16.1.0
+infrastructure, 25 pip entries).
+Guarded by `test_beast_slice53.py`. Not a device claim: no
+Pixel install/screenshot/log exists; phone operation remains
+unproven.

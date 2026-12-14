@@ -1,8 +1,8 @@
 # Jumi — Dependency & License Inventory
 
 **Scope:** `platform/android-voice/app/src/main/python/jumi_runtime/` on
-branch `feat/jumi-beast-architecture` at commit `b008fd2` (slice 51), updated
-in slice 52 on 2026-12-14. License identifiers were verified at `f4440a0`
+branch `feat/jumi-beast-architecture` at commit `f57c664` (slice 52), updated
+in slice 53 on 2026-12-14. License identifiers were verified at `f4440a0`
 (slice 4); slice 5 added the in-app notices screen on top of `50691f6`;
 slice 6 pinned all 22 pip versions on top of `bda9e05`; slice 7 bundled
 the full license texts of the 22 pinned pip packages on top of `043d0c3`;
@@ -116,7 +116,7 @@ section 4 and `docs/OPEN_SOURCE_REUSE_AUDIT.md`); slice 42 EXECUTED the
 freetype build-1 exact-URL pin (arm64 `libfreetype.so` LOAD 0x10000
 scoped to the lite APK; FTL text unchanged; libz system-supply
 verdict, no packaged provider) on top of `5624173` (see the
-slice-42 record in section 4 and `docs/OPEN_SOURCE_REUSE_AUDIT.md`); slice 43 added the llama.cpp rank-1 text-only runner integration execution-ready plan (audit only, no integration, pin NOT moved) on top of `b34e20c` (see the slice-43 record in section 4 and `docs/OPEN_SOURCE_REUSE_AUDIT.md`). slice 44 EXECUTED the llama.cpp rank-1 Route A text-only runner integration (vendored source-only subtree at exact pin `261cd49c...`, Jumi-owned JNI bridge `jumi_llama_jni.cpp`, KleidiAI OFF, arm64-v8a only, armeabi-v7a without llama) on top of `94a798d` (see the slice-44 record in section 4 and `docs/OPEN_SOURCE_REUSE_AUDIT.md`). slice 45 added the weights/runtime-proof execution-ready plan (audit only, no GGUF/weights/training/decode advancement, conditions (a)-runtime and (b) transferred from slice 44, libomp Appendix-2 residual decided for the later slice) on top of `328dce9` (see the slice-45 record in section 4 and `docs/OPEN_SOURCE_REUSE_AUDIT.md`). slice 46 EXECUTED the weights/runtime-proof host execution (conditions (a)-runtime and (b) proven on host over the pinned test GGUF, libomp Appendix-2 entry added, slot loaded=False unchanged) on top of `b722cd2` (see the slice-46 record in section 4 and `docs/OPEN_SOURCE_REUSE_AUDIT.md`). slice 47 added the merged-lite notices proof (merged-APK asset proof for the slice-46 libomp Appendix-2 entry) and the slice-46 artifact-variance evidence record (evidence only, no runtime/code/notices-content change) on top of `cbff13b` (see the slice-47 record in section 4 and `docs/OPEN_SOURCE_REUSE_AUDIT.md`). slice 48 added the lock-layer audit plus the scoped-memory and Jumi Network permission-book foundation (stdlib only, RAM only, no transport, no persistence wiring) on top of `c867936` (see the slice-48 record in section 4 and `docs/OPEN_SOURCE_REUSE_AUDIT.md`). slice 49 added the Router tier labels plus the shared-project LangGraph-style flow over the slice-48 permission book and scoped store (labels only, no new weights, no transport) on top of `b3f6e9c` (see the slice-49 record in section 4 and `docs/OPEN_SOURCE_REUSE_AUDIT.md`). slice 50 added the skill manifest/permission gate over the existing skills registry and policy table (visible declared permissions, sensitive access denied by default, content-free auditable decisions, stdlib only, checker only - shipped turn path not rewired) on top of `0db70db` (see the slice-50 record in section 4 and `docs/OPEN_SOURCE_REUSE_AUDIT.md`). slice 51 added the shipped-turn-path wiring of the router, the skill manifest gate, the scoped memory store and the shared-project flow into the orchestrator/Android bridge turn path (router label every turn with permission_gate_required preserved, manifest gate before claimed-tool execution most-restrictive-wins, scoped project/shared/temporary memory beside the legacy pool, check-only shared-project engagement through the slice-48 ledger, stdlib only, no transport) on top of `9ae2608` (see the slice-51 record in section 4 and `docs/OPEN_SOURCE_REUSE_AUDIT.md`). slice 52 added durable shared books across bridge invocations (host-supplied shared scoped-memory/network-ledger/shared-flow books or a host-chosen stdlib SQLite snapshot via `configure_storage(..., shared_books_path)`/`configure_shared_books`, default stays per-invocation RAM with nothing written, stdlib only, no transport) on top of `b008fd2` (see the slice-52 record in section 4 and `docs/OPEN_SOURCE_REUSE_AUDIT.md`).
+slice-42 record in section 4 and `docs/OPEN_SOURCE_REUSE_AUDIT.md`); slice 43 added the llama.cpp rank-1 text-only runner integration execution-ready plan (audit only, no integration, pin NOT moved) on top of `b34e20c` (see the slice-43 record in section 4 and `docs/OPEN_SOURCE_REUSE_AUDIT.md`). slice 44 EXECUTED the llama.cpp rank-1 Route A text-only runner integration (vendored source-only subtree at exact pin `261cd49c...`, Jumi-owned JNI bridge `jumi_llama_jni.cpp`, KleidiAI OFF, arm64-v8a only, armeabi-v7a without llama) on top of `94a798d` (see the slice-44 record in section 4 and `docs/OPEN_SOURCE_REUSE_AUDIT.md`). slice 45 added the weights/runtime-proof execution-ready plan (audit only, no GGUF/weights/training/decode advancement, conditions (a)-runtime and (b) transferred from slice 44, libomp Appendix-2 residual decided for the later slice) on top of `328dce9` (see the slice-45 record in section 4 and `docs/OPEN_SOURCE_REUSE_AUDIT.md`). slice 46 EXECUTED the weights/runtime-proof host execution (conditions (a)-runtime and (b) proven on host over the pinned test GGUF, libomp Appendix-2 entry added, slot loaded=False unchanged) on top of `b722cd2` (see the slice-46 record in section 4 and `docs/OPEN_SOURCE_REUSE_AUDIT.md`). slice 47 added the merged-lite notices proof (merged-APK asset proof for the slice-46 libomp Appendix-2 entry) and the slice-46 artifact-variance evidence record (evidence only, no runtime/code/notices-content change) on top of `cbff13b` (see the slice-47 record in section 4 and `docs/OPEN_SOURCE_REUSE_AUDIT.md`). slice 48 added the lock-layer audit plus the scoped-memory and Jumi Network permission-book foundation (stdlib only, RAM only, no transport, no persistence wiring) on top of `c867936` (see the slice-48 record in section 4 and `docs/OPEN_SOURCE_REUSE_AUDIT.md`). slice 49 added the Router tier labels plus the shared-project LangGraph-style flow over the slice-48 permission book and scoped store (labels only, no new weights, no transport) on top of `b3f6e9c` (see the slice-49 record in section 4 and `docs/OPEN_SOURCE_REUSE_AUDIT.md`). slice 50 added the skill manifest/permission gate over the existing skills registry and policy table (visible declared permissions, sensitive access denied by default, content-free auditable decisions, stdlib only, checker only - shipped turn path not rewired) on top of `0db70db` (see the slice-50 record in section 4 and `docs/OPEN_SOURCE_REUSE_AUDIT.md`). slice 51 added the shipped-turn-path wiring of the router, the skill manifest gate, the scoped memory store and the shared-project flow into the orchestrator/Android bridge turn path (router label every turn with permission_gate_required preserved, manifest gate before claimed-tool execution most-restrictive-wins, scoped project/shared/temporary memory beside the legacy pool, check-only shared-project engagement through the slice-48 ledger, stdlib only, no transport) on top of `9ae2608` (see the slice-51 record in section 4 and `docs/OPEN_SOURCE_REUSE_AUDIT.md`). slice 52 added durable shared books across bridge invocations (host-supplied shared scoped-memory/network-ledger/shared-flow books or a host-chosen stdlib SQLite snapshot via `configure_storage(..., shared_books_path)`/`configure_shared_books`, default stays per-invocation RAM with nothing written, stdlib only, no transport) on top of `b008fd2` (see the slice-52 record in section 4 and `docs/OPEN_SOURCE_REUSE_AUDIT.md`). slice 53 added bridge host lifecycle API for shared projects (host-invoked `start_shared_project`/`check_shared_project`/`approve_shared_project`/`create_shared_space`/`grant_shared_project`/`sync_shared_project`/`revoke_shared_project`/`shared_project_status` over the installed durable books, fail-closed `no_shared_books` with no host supply, never from transcript text, content-free returns, persisted after every mutation, stdlib only, no transport) on top of `f57c664` (see the slice-53 record in section 4 and `docs/OPEN_SOURCE_REUSE_AUDIT.md`).
 Companion file: root `THIRD_PARTY_NOTICES.md` (created in slice 4).
 
 ---
@@ -2595,6 +2595,53 @@ assertions in earlier slice tests minimally bumped (`9ae2608`
 slice 50 -> `b008fd2` slice 51, `in slice 51 on` -> `in slice 52
 on`) for this header move; all other guards preserved. Guarded by
 `test_beast_slice52.py`.
+**Slice 53 record (2026-12-14):** BRIDGE-HOST-LIFECYCLE slice -
+host-invoked shared-project lifecycle API over the installed
+durable books (Copilot stack as concept/pattern only: smolagents
+brain, Hermes-style scoped memory, LangGraph-style flow,
+OpenClaw-style skills; no Hermes/OpenClaw/LangGraph code copied),
+on top of slice 52, feat branch only (main
+`5b5c83bf4427126755d8756a6f1edcd2cde2b079` untouched). Baseline
+exact-CI-list re-confirmed 588 passed / 57 files at
+`f57c664d7bda3ee57031b34ca99a2c806f5df5fc` pre-edit. Implemented:
+`android_bridge.start_shared_project` / `check_shared_project` /
+`approve_shared_project` / `create_shared_space` /
+`grant_shared_project` / `sync_shared_project` /
+`revoke_shared_project` / `shared_project_status` over the
+slice-52 installed books (fresh Orchestrator per call, host
+`callAttr`-by-name pattern, Kotlin startup unchanged - it already
+passes the snapshot path), fail-closed `no_shared_books` when no
+books installed, `_resolve_flow_id` semantics (explicit >
+instance > latest active, explicit blank/wrong stays
+`no_active_flow`), orchestrator approve resolving its flow id
+like the other verbs, content-free returns (ids/state/live grant
+presence only, never synced entry text), `persist_shared_books()`
+after every mutation including denied-sync audit records. All
+slice-48/49/51/52 semantics preserved (default deny, check
+without granting, approve grants nothing, participants-only
+explicit grants, sync needs `can_collaborate(write)`,
+revoke/expiry close future collaboration); transcript text
+starts nothing (`handle()` stays check-only, source-guarded);
+legacy store remains persistence/context authority; frozen
+three-key wire dict unchanged. Stdlib only - no new dependency,
+no pin moved, `THIRD_PARTY_NOTICES.md` unchanged (no transport
+surface in `android_bridge.py`/`orchestrator.py`/`shared_books.py`/
+`memory.py`/`network.py`/`network_flow.py`). Sensitive
+permissions (`contacts.read`, `photos.read`,
+`location.precise`, `private_files.read/write`) still denied by
+default with no tool mapping/policy pathway. Carried truths
+unchanged: Android/device runtime NOT PROVEN (1533 strong incl.
+1103 STL/ABI, 1102 weak, zero API collisions), tier names are
+labels not weights, peer-owned sync entries remain owner-forget
+only after revoke, snapshot timestamps are monotonic clocks not
+wall-clock across reboots, slot `filesDir/models/jumi-1.gguf`
+stays `loaded=False`, EN excluded (~339MB acceptance still
+needed), NOT device-verified, no Pixel step. Honest maintenance:
+scope-header assertions in earlier slice tests minimally bumped
+(`b008fd2` slice 51 -> `f57c664` slice 52, `in slice 52 on` ->
+`in slice 53 on`) for this header move; all other guards
+preserved. Guarded by `test_beast_slice53.py`.
+
 ## 5. Notice obligations for a shipped APK
 
 1. **PSF-2.0** — CPython bundled by Chaquopy. Full license text required.

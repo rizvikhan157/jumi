@@ -34,6 +34,14 @@ SESSION POLICY (slice 2, revised explicitly):
     re-saved after turns - so shared-project state survives fresh
     Orchestrator instances. The legacy store stays the persistence
     authority; these books sit beside it.
+  - slice 53: host-invoked shared-project lifecycle functions
+    (`start_shared_project`, `check_shared_project`,
+    `approve_shared_project`, `create_shared_space`,
+    `grant_shared_project`, `sync_shared_project`,
+    `revoke_shared_project`, `shared_project_status`) operate on
+    those installed books. They are never reached from transcript
+    text: `handle()` stays check-only for shared-project routes and
+    invents no peer or project.
   - with no `configure_storage` call the bridge behaves exactly as before:
     RAM-only memory, nothing written to disk. It never enables disk
     writes on its own, and invents no persistence path.
@@ -51,7 +59,7 @@ from typing import Any
 from .knowledge_vault import LocalKnowledgeVault
 from .memory import ScopedMemoryStore, SqliteLongTermMemory
 from .network import NetworkPermissionLedger
-from .network_flow import SharedProjectFlow
+from .network_flow import FlowState, SharedProjectFlow
 from .orchestrator import Orchestrator, Turn
 from .security import Status
 from .shadow_mode import ShadowMode
@@ -533,6 +541,364 @@ def install_on_device_slot(
     )
     set_model(slot)
     return slot.status()
+
+
+
+# -- slice 53: host-invoked shared-project lifecycle -----------------------
+# Host-only surface, callable from Kotlin by name via callAttr exactly
+# like handle()/confirm() - but NEVER reached from transcript text.
+# handle() stays check-only for shared-project routes and invents no
+# peer/project from user speech; these functions take explicit,
+# host-supplied ids/actors and operate on the INSTALLED durable
+# shared books (slice 52). With no books installed every call fails
+# closed (`no_shared_books`) instead of inventing per-call RAM books
+# the host could never find again. Every return is content-free
+# (ids, flow state and booleans only - never synced entry text or
+# other private data), and every mutation is flushed through
+# `persist_shared_books()` so a host-chosen snapshot carries it
+# across bridge invocations. The frozen three-key wire dict for
+# handle()/confirm()/decline() is unchanged; these dicts are a
+# separate host surface and never ride on it.
+
+def _shared_lifecycle_orchestrator() -> Orchestrator | None:
+    """Fresh Orchestrator over the installed books, or None fail-closed.
+
+    A fresh instance per call mirrors handle(): working state and
+    approvals never carry over, while the shared books themselves
+    (and the flow's latest-active resolution) do.
+    """
+    if (
+        _SCOPED_MEMORY is None
+        or _NETWORK_LEDGER is None
+        or _SHARED_FLOW is None
+    ):
+        return None
+    return Orchestrator(
+        provider=_MODEL,
+        memory=_MEMORY,
+        vault=_VAULT,
+        shadow=_shared_shadow(),
+        owner=_OWNER,
+        scoped_memory=_SCOPED_MEMORY,
+        network_ledger=_NETWORK_LEDGER,
+        shared_project_flow=_SHARED_FLOW,
+    )
+
+
+def _live_grant_present(orch: Orchestrator, run: Any) -> bool:
+    """Live content-free grant presence for a flow's project.
+
+    Computed from the ledger (not the run's check-time snapshot), so
+    a grant made after the permission check shows up here - while a
+    revoked grant does not.
+    """
+    if run.state in (
+        FlowState.REVOKED,
+        FlowState.DECLINED,
+        FlowState.EXPIRED,
+    ):
+        # A terminal flow never presents a live grant, even when a
+        # peer-made grant row survives in the ledger (owner revoke
+        # only revokes the owner's own grants - slice 48).
+        return False
+    try:
+        grants = orch.network_ledger.grants_for(
+            kind="project", resource_id=run.project_id, active_only=True
+        )
+    except Exception:  # noqa: BLE001 - diagnostics degrade to False
+        return False
+    people = {run.owner_jumi, run.peer_jumi}
+    return any(
+        grant.grantor in people
+        and grant.grantee in people
+        and grant.grantor != grant.grantee
+        for grant in grants
+    )
+
+
+def _shared_result(
+    ok: bool,
+    reason: str,
+    orch: Orchestrator | None = None,
+    flow_id: str = "",
+    *,
+    entry_id: Any = None,
+    grant_id: Any = None,
+) -> dict[str, Any]:
+    """One content-free lifecycle result. Ids/state/booleans only."""
+    result: dict[str, Any] = {
+        "ok": bool(ok),
+        "reason": reason,
+        "flow_id": flow_id or "",
+        "project_id": "",
+        "state": "",
+        "grant_present": False,
+    }
+    if entry_id is not None:
+        result["entry_id"] = int(entry_id)
+    if grant_id is not None:
+        result["grant_id"] = grant_id or ""
+    if orch is not None and flow_id:
+        try:
+            run = orch.shared_project_flow.get_run(flow_id)
+        except Exception:  # noqa: BLE001
+            run = None
+        if run is not None:
+            result["project_id"] = run.project_id
+            result["state"] = run.state.value
+            result["grant_present"] = _live_grant_present(orch, run)
+    return result
+
+
+def _shared_no_books() -> dict[str, Any]:
+    return _shared_result(False, "no_shared_books")
+
+
+def _shared_resolve(orch: Orchestrator, flow_id: Any) -> str:
+    """Orchestrator resolution: explicit > instance > latest active.
+
+    An explicitly blank or wrong id stays fail-closed ("") - the
+    latest-active fallback fills only the None default.
+    """
+    try:
+        return orch._resolve_flow_id(flow_id)
+    except Exception:  # noqa: BLE001
+        return ""
+
+
+def start_shared_project(
+    project_id: Any, peer_jumi: Any, ttl_seconds: Any = None
+) -> dict[str, Any]:
+    """Host-invoked invite: create the pending project + INVITED flow.
+
+    Grants nothing. The peer/project ids are host-supplied
+    parameters, never parsed from transcript text.
+    """
+    orch = _shared_lifecycle_orchestrator()
+    if orch is None:
+        return _shared_no_books()
+    try:
+        flow_id = orch.start_shared_project(
+            project_id, peer_jumi, ttl_seconds=ttl_seconds
+        )
+        persist_shared_books()
+        if not flow_id:
+            return _shared_result(False, "start_denied", orch)
+        return _shared_result(True, "ok", orch, flow_id)
+    except Exception:  # noqa: BLE001 - boundary never raises into Kotlin
+        return _shared_result(False, "failed", orch)
+
+
+def check_shared_project(flow_id: Any = None) -> dict[str, Any]:
+    """Host-invoked permission check. Records grant presence, grants nothing."""
+    orch = _shared_lifecycle_orchestrator()
+    if orch is None:
+        return _shared_no_books()
+    try:
+        resolved = _shared_resolve(orch, flow_id)
+        if not resolved:
+            return _shared_result(False, "no_active_flow", orch)
+        if orch.shared_project_flow.get_run(resolved) is None:
+            return _shared_result(False, "no_active_flow", orch, resolved)
+        checked = orch.check_shared_project(resolved)
+        persist_shared_books()
+        if not checked:
+            return _shared_result(False, "check_denied", orch, resolved)
+        return _shared_result(True, "ok", orch, resolved)
+    except Exception:  # noqa: BLE001
+        return _shared_result(False, "failed", orch)
+
+
+def approve_shared_project(
+    flow_id: Any = None, by: Any = None
+) -> dict[str, Any]:
+    """Host-invoked peer approval (explicit `by`). Grants nothing either."""
+    orch = _shared_lifecycle_orchestrator()
+    if orch is None:
+        return _shared_no_books()
+    try:
+        resolved = _shared_resolve(orch, flow_id)
+        if not isinstance(by, str) or not by.strip():
+            return _shared_result(False, "actor_required", orch, resolved)
+        if not resolved:
+            return _shared_result(False, "no_active_flow", orch)
+        if orch.shared_project_flow.get_run(resolved) is None:
+            return _shared_result(False, "no_active_flow", orch, resolved)
+        approved = orch.approve_shared_project(resolved, by)
+        persist_shared_books()
+        if not approved:
+            return _shared_result(False, "approve_denied", orch, resolved)
+        return _shared_result(True, "ok", orch, resolved)
+    except Exception:  # noqa: BLE001
+        return _shared_result(False, "failed", orch)
+
+
+def create_shared_space(
+    flow_id: Any = None, by: Any = None
+) -> dict[str, Any]:
+    """Host-invoked shared-space creation. Owner only (flow-enforced)."""
+    orch = _shared_lifecycle_orchestrator()
+    if orch is None:
+        return _shared_no_books()
+    try:
+        resolved = _shared_resolve(orch, flow_id)
+        if not resolved:
+            return _shared_result(False, "no_active_flow", orch)
+        if orch.shared_project_flow.get_run(resolved) is None:
+            return _shared_result(False, "no_active_flow", orch, resolved)
+        created = orch.create_shared_space(
+            resolved, _OWNER if by is None else by
+        )
+        persist_shared_books()
+        if not created:
+            return _shared_result(False, "create_denied", orch, resolved)
+        return _shared_result(True, "ok", orch, resolved)
+    except Exception:  # noqa: BLE001
+        return _shared_result(False, "failed", orch)
+
+
+def grant_shared_project(
+    flow_id: Any = None,
+    grantor: Any = None,
+    grantee: Any = None,
+    actions: Any = ("write",),
+    ttl_seconds: Any = None,
+) -> dict[str, Any]:
+    """Host-invoked explicit project grant between the flow's participants.
+
+    Defaults: grantor = the configured owner, grantee = the flow's
+    peer. Either may be named explicitly by the host, but both must
+    be participants of this flow and distinct - anything else fails
+    closed and creates nothing. This is the ONLY way sync's
+    `can_collaborate(write)` gate opens; check/approve never grant.
+    """
+    orch = _shared_lifecycle_orchestrator()
+    if orch is None:
+        return _shared_result(False, "no_shared_books", grant_id="")
+    try:
+        resolved = _shared_resolve(orch, flow_id)
+        if not resolved:
+            return _shared_result(
+                False, "no_active_flow", orch, grant_id=""
+            )
+        run = orch.shared_project_flow.get_run(resolved)
+        if run is None:
+            return _shared_result(
+                False, "no_active_flow", orch, resolved, grant_id=""
+            )
+        from_jumi = _OWNER if grantor is None else grantor
+        to_jumi = run.peer_jumi if grantee is None else grantee
+        people = {run.owner_jumi, run.peer_jumi}
+        if (
+            not isinstance(from_jumi, str)
+            or not isinstance(to_jumi, str)
+            or from_jumi.strip() not in people
+            or to_jumi.strip() not in people
+            or from_jumi.strip() == to_jumi.strip()
+        ):
+            return _shared_result(
+                False, "grant_denied", orch, resolved, grant_id=""
+            )
+        grant_id = orch.network_ledger.grant(
+            from_jumi.strip(),
+            to_jumi.strip(),
+            "project",
+            run.project_id,
+            actions,
+            ttl_seconds=ttl_seconds,
+        )
+        persist_shared_books()
+        if not grant_id:
+            return _shared_result(
+                False, "grant_denied", orch, resolved, grant_id=""
+            )
+        return _shared_result(
+            True, "ok", orch, resolved, grant_id=grant_id
+        )
+    except Exception:  # noqa: BLE001
+        return _shared_result(False, "failed", orch, grant_id="")
+
+
+def sync_shared_project(
+    text: Any, flow_id: Any = None, by: Any = None
+) -> dict[str, Any]:
+    """Host-invoked sync of one PROJECT entry. Needs a write grant.
+
+    The entry text is host-supplied and is never echoed back: the
+    result carries only the entry id (-1 when denied), the flow
+    state and live grant presence.
+    """
+    orch = _shared_lifecycle_orchestrator()
+    if orch is None:
+        return _shared_result(
+            False, "no_shared_books", entry_id=-1
+        )
+    try:
+        resolved = _shared_resolve(orch, flow_id)
+        if not resolved:
+            return _shared_result(
+                False, "no_active_flow", orch, entry_id=-1
+            )
+        if orch.shared_project_flow.get_run(resolved) is None:
+            return _shared_result(
+                False, "no_active_flow", orch, resolved, entry_id=-1
+            )
+        entry_id = orch.sync_shared_project(
+            text, resolved, _OWNER if by is None else by
+        )
+        # Persist even on denial: a denied sync appends a content-free
+        # audit record, and lazy expiry may have mutated the books.
+        persist_shared_books()
+        if not isinstance(entry_id, int) or entry_id <= 0:
+            return _shared_result(
+                False, "sync_denied", orch, resolved, entry_id=-1
+            )
+        return _shared_result(
+            True, "ok", orch, resolved, entry_id=entry_id
+        )
+    except Exception:  # noqa: BLE001
+        return _shared_result(False, "failed", orch, entry_id=-1)
+
+
+def revoke_shared_project(
+    flow_id: Any = None, by: Any = None
+) -> dict[str, Any]:
+    """Host-invoked owner revoke. Closes future collaboration."""
+    orch = _shared_lifecycle_orchestrator()
+    if orch is None:
+        return _shared_no_books()
+    try:
+        resolved = _shared_resolve(orch, flow_id)
+        if not resolved:
+            return _shared_result(False, "no_active_flow", orch)
+        if orch.shared_project_flow.get_run(resolved) is None:
+            return _shared_result(False, "no_active_flow", orch, resolved)
+        revoked = orch.revoke_shared_project(
+            resolved, _OWNER if by is None else by
+        )
+        persist_shared_books()
+        if not revoked:
+            return _shared_result(False, "revoke_denied", orch, resolved)
+        return _shared_result(True, "ok", orch, resolved)
+    except Exception:  # noqa: BLE001
+        return _shared_result(False, "failed", orch)
+
+
+def shared_project_status(flow_id: Any = None) -> dict[str, Any]:
+    """Content-free status read for one flow (or the latest active)."""
+    orch = _shared_lifecycle_orchestrator()
+    if orch is None:
+        return _shared_no_books()
+    try:
+        resolved = _shared_resolve(orch, flow_id)
+        if not resolved:
+            return _shared_result(False, "no_active_flow", orch)
+        run = orch.shared_project_flow.get_run(resolved)
+        if run is None:
+            return _shared_result(False, "no_active_flow", orch, resolved)
+        return _shared_result(True, "ok", orch, resolved)
+    except Exception:  # noqa: BLE001
+        return _shared_result(False, "failed", orch)
 
 
 def handle(command: Any, locked: Any = False) -> dict[str, Any]:

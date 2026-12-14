@@ -36,6 +36,11 @@ Founder decisions enforced:
     restored from a host-chosen SQLite snapshot via `shared_books.py`),
     so shared-project state survives fresh Orchestrator instances;
     without a host supply they stay per-invocation RAM
+  * slice 53: the bridge exposes start/check/approve/create/grant/
+    sync/revoke/status as host-invoked functions over the installed
+    durable books (never from transcript text); approve now resolves
+    its flow id exactly like the other verbs (explicit > instance >
+    latest active, explicit blank/wrong stays fail-closed)
 """
 
 from __future__ import annotations
@@ -613,9 +618,18 @@ class Orchestrator:
             self._resolve_flow_id(flow_id)
         )
 
-    def approve_shared_project(self, flow_id: Any, by: Any) -> bool:
-        """Peer-side approval on the local book. Grants nothing either."""
-        return self.shared_project_flow.approve(flow_id, by)
+    def approve_shared_project(
+        self, flow_id: Any = None, by: Any = None
+    ) -> bool:
+        """Peer-side approval on the local book. Grants nothing either.
+
+        Slice 53: the flow id resolves exactly like the other verbs
+        (explicit > this instance's > the shared flow's latest
+        active run); an explicitly blank/wrong id stays fail-closed.
+        """
+        return self.shared_project_flow.approve(
+            self._resolve_flow_id(flow_id), by
+        )
 
     def create_shared_space(
         self, flow_id: Any = None, by: Any = None
