@@ -9929,3 +9929,322 @@ infrastructure, 25 pip entries).
 Guarded by `test_beast_slice56.py`. Not a device claim: no
 Pixel install/screenshot/log exists; phone operation remains
 unproven.
+
+## Slice 57
+
+Slice 57 (on top of slice 56,
+see the slice-56 section above) adds the pairing/transport MVP
+DESIGN only: audit and design, no network code, no new
+dependency, no new UI, no runtime behaviour change. Baseline
+exact-CI-list before this slice: 644 passed / 61 files at
+`b8e0562c90279be5374e4d30bc05e0c547292676`; main
+`5b5c83bf4427126755d8756a6f1edcd2cde2b079` untouched.
+
+### 1. What was added (pairing/transport MVP design, no code)
+
+**Recommended MVP channel: manual QR/code handoff of signed
+envelopes** - the user carries each envelope between the two
+phones as a QR code (or, for a long sync entry, the same
+envelope as copied/file text). One channel family, offline,
+no server, no account. The rest of this section is the audit
+basis, the channel evaluation, the design invariants, and the
+execution-ready implementation plan for the next slice.
+
+#### 1a. Audit basis: the shipped single-device lifecycle
+
+- Scoped memory (slice 48, `memory.py`): entry fields
+  `id`/`owner`/`text`/`source`/`seq`/`scope`/`project_id`/
+  `shared_with`/`participants`/`expires_at`; scopes PERSONAL
+  (owner-only), PROJECT (project + participants incl. owner),
+  SHARED (explicit grantees), TEMPORARY (positive TTL,
+  owner-only); slice-56 read-only `entry_by_id`; export keys
+  `cap`/`next_id`/`seq`/`rows`/`audit`; the store itself is
+  RAM (`has_disk_surface` False).
+- Ledger (slice 48, `network.py`): resource kinds
+  PROJECT/FILE/CALENDAR, actions read/write only; grant
+  fields `grant_id`/`grantor`/`grantee`/`kind`/`resource_id`/
+  `actions`/`created_at`/`expires_at`/`revoked`, ids
+  `grant-<seq>`; single-grant revoke only
+  by the grantor; ledger audit kinds `grant`, `revoke`,
+  `access_allowed`, `access_denied`, `project_invite`,
+  `project_approve`, `project_decline`, `project_revoke`;
+  flow-level `revoke_project` revokes only the caller's own
+  project grants (peer-made grants survive - slice-48
+  semantics, transport must not silently widen it).
+- Flow (slice 49, `network_flow.py`): states `invited`,
+  `permission_checked`, `approved`, `shared_space_created`,
+  `synced`, plus terminal `declined`/`expired`/`revoked`;
+  run fields `flow_id`/`project_id`/`owner_jumi`/
+  `peer_jumi`/`state`/`created_at`/`expires_at`/
+  `updated_at`/`grant_present`/`space_entry_id`/
+  `entry_ids`; methods `start` -> `check_permission` ->
+  `approve`/`decline` -> `create_shared_space` -> `sync`,
+  plus `revoke` and slice-56 `forget_peer_entry`; flow audit
+  kinds `invite_sent`, `permission_checked`, `approved`,
+  `declined`, `shared_space_created`,
+  `create_space_failed`, `synced`, `sync_denied`,
+  `sync_failed`, `revoked`, `expired`,
+  `peer_entry_forgotten`; scoped-store audit kinds
+  `remember`, `forget`, `revoke_access`;
+  `has_transport_surface` False, ledger
+  `has_network_surface` False.
+- Durable books (slice 52, `shared_books.py`):
+  SNAPSHOT_VERSION=1, top-level keys `version`,
+  `scoped_memory`, `network_ledger`, `shared_project_flow`;
+  one-row SQLite table `shared_books(id=1)` in a
+  host-supplied path only; `:memory:` has
+  `has_disk_surface` False; all book timestamps are
+  monotonic clocks, not wall-clock across reboots.
+- Bridge/orchestrator/Kotlin (slices 51-56): installed-book
+  host functions `start_shared_project`,
+  `check_shared_project`, `approve_shared_project`,
+  `create_shared_space`, `grant_shared_project`,
+  `sync_shared_project`, `revoke_shared_project`,
+  `revoke_shared_grant`, `forget_shared_project_entry`,
+  `shared_project_status` - fresh Orchestrator per call,
+  content-free `_shared_result` returns, never reached from
+  transcript/`handle()` text; flow-id resolution explicit >
+  instance > latest active; `_OWNER` is one configured local
+  string (default `local`); both Kotlin hosts expose typed
+  wrappers delegating by quoted Python name once via
+  `sharedCall`, returning `SharedProjectReply`; the frozen
+  three-key wire dict (`spoken`, `status`, `pending_token`)
+  is unchanged. Manifest permissions today: RECORD_AUDIO,
+  FOREGROUND_SERVICE, FOREGROUND_SERVICE_MICROPHONE,
+  POST_NOTIFICATIONS, MANAGE_VOICE_KEYPHRASES - no INTERNET,
+  no CAMERA, no NEARBY_WIFI_DEVICES, no BLUETOOTH, no
+  location permission.
+
+#### 1b. Single-device/host assumptions the design must remove
+
+1. Jumi ids are plain host-supplied strings with no identity
+   verification: any caller can name any peer today.
+2. Both participants' books live in one process/store; owner
+   and peer are just ids in one ledger and one scoped store.
+3. `flow_id`, `grant-<seq>` and entry ids are local
+   sequential plain values, unique only inside one book set.
+4. `_OWNER` is a single configured string; there is no
+   per-device identity key and nothing proves a message came
+   from the named peer.
+5. Sync writes directly into the local scoped store: no
+   message envelope, nonce, signature, sequence, replay or
+   ordering protection exists.
+6. TTL/expiry use `time.monotonic`, so expiry cannot be
+   compared across two devices or across reboots.
+7. Latest-active flow resolution assumes one host book.
+8. The snapshot is one host-chosen SQLite path; nothing in
+   it binds a book set to a physical device identity.
+9. No transport surface exists anywhere
+   (`has_transport_surface` False); `handle()` stays
+   check-only and invents no peer/project from speech.
+
+#### 1c. Candidate MVP channels, evaluated
+
+| Channel | Offline | Permissions | Fit with shipped invariants | Cost/complexity |
+|---|---|---|---|---|
+| Manual QR/code handoff of signed envelopes (chosen) | Yes | None to display/copy text; CAMERA only if a later UI scans QR (deferred decision) | Both-sides approval is natural (scan/import is an explicit act); envelopes carry only PROJECT-scope bodies; replay/TTL checks are pure library logic, unit-testable in CI with two book sets | No server, no account; manual multi-step UX; long sync text travels as the same envelope in file/copied text |
+| Same-LAN discovery + TCP sockets | Yes, same network | INTERNET (sockets), NSD/multicast and on Android 13+ NEARBY_WIFI_DEVICES decisions | Automatic connect fights the explicit-approval posture; discovery broadcasts presence; socket lifecycle + pairing crypto still needed on top | Medium-high: discovery, addressing, reconnect, device testing |
+| Cloud/WebSocket relay | No | INTERNET, account/server trust | A relay sees metadata and, unless end-to-end encrypted with the pairing secret, sync text; breaks local-first/offline MVP rule | Server cost forever (conflicts with core-free local-first), account system, abuse surface |
+
+Deferred deliberately: same-LAN auto-discovery/sockets,
+cloud relay, QR scanning UI and its CAMERA permission, and
+the peer-side bridge forget surface (non-transport symmetry
+question from slice 56). None of these is needed to prove
+two-Jumi collaboration logic.
+
+#### 1d. Design invariants (binding on the implementation slice)
+
+1. Default deny. Pairing requires explicit user approval on
+   BOTH sides before any pairing exists; pairing establishes
+   identity + permission scope only. Approval alone grants
+   nothing: project/file/calendar grants stay separate
+   ledger grants, sync still requires
+   `can_collaborate(write)` on the receiving books too.
+2. Pairing handshake (three envelopes, each side's human
+   approves locally): `pair_invite` (initiator jumi id,
+   nonce A, pairing id, expiry), `pair_accept` (responder
+   jumi id, nonce B, echo of pairing id), `pair_confirm`
+   (initiator confirms). The pairing secret is
+   SHA-256(nonce A + nonce B + both jumi ids + pairing id);
+   audits store only a SHA-256 fingerprint prefix - never a
+   nonce, secret or body. A declined/expired/unknown pairing
+   fails closed everywhere.
+3. Every later message is one signed envelope: canonical
+   JSON fields `v`, `msg_id`, `pairing_id`, `seq` (per-sender
+   monotonic), `kind`, `sender_jumi`, `recipient_jumi`,
+   `project_id`, `flow_id_hint`, `issued_at_epoch`,
+   `expires_at_epoch`, `body`, `sig`. `sig` is HMAC-SHA256
+   (stdlib `hmac`/`hashlib`, verified with
+   `hmac.compare_digest`) over the canonical JSON without
+   `sig`. Envelope expiry is host-supplied epoch seconds
+   (existing monotonic flow TTLs stay local and untouched);
+   expired, tampered, wrong-pairing, wrong-recipient or
+   replayed (`msg_id` seen, or `seq` not exactly next)
+   envelopes are rejected content-free. Out-of-order in the
+   manual channel is fail-closed (`out_of_order`): the
+   sender re-presents envelopes in order - no buffering
+   state to abuse.
+4. Kinds map onto shipped operations, and the receiver
+   re-checks locally - importing an envelope never skips a
+   gate: `invite` (receiver creates its mirror pending
+   project + INVITED run), `check`/`check_result`
+   (presence only, grants nothing), `approve`/`decline`
+   (peer decision mirrored through the same state checks),
+   `create` (owner space notice mirrored), `grant` (mirror
+   grant row imported, PROJECT kind + flow participants
+   only), `sync` (PROJECT-scope entry written only when the
+   receiver's own `can_collaborate(write)` passes),
+   `revoke` (flow terminal on the receiver), `revoke_grant`
+   (that one mirror grant revoked, grantor-checked),
+   `forget` (registered mirror entry removed).
+5. Transport carries only those kinds for PROJECT-scope
+   entries. Personal/Shared/Temporary memory and private
+   data never traverse: the envelope maker refuses any
+   scope other than the fixed create-notice and PROJECT
+   sync text, and the importer re-checks the stored entry's
+   author/scope/project before any delete. Every message
+   and flow action is audited content-free (ids, kinds,
+   state, counts - never entry text, nonces or secrets).
+6. Each device keeps its own local `flow_id` and entry ids;
+   envelopes resolve the local run by (pairing, project,
+   owner, peer), using `flow_id_hint` only as a hint.
+   Revoke/expiry/single-grant revoke/owner-forget semantics
+   propagate as envelopes and close sync on the peer;
+   a peer-made grant surviving a local `revoke_project`
+   (slice-48 semantics) is mirrored honestly, not widened.
+
+#### 1e. Execution-ready plan for slice 58 (next portion, not started here)
+
+1. NEW `jumi_runtime/pairing.py` (stdlib only): `PairingBook`
+   (pairing id, local/peer jumi ids, secret fingerprint,
+   state pending/paired/declined/expired/revoked, epoch
+   expiry, per-sender next-seq, seen `msg_id` cap) and
+   envelope make/parse/verify (canonical JSON, HMAC-SHA256,
+   `hmac.compare_digest`, epoch expiry, replay/sequence
+   checks). Content-free audit, strict fail-closed import.
+2. `network.py`: `import_grant` for mirror grants -
+   PROJECT kind only, grantor/grantee must be the flow
+   participants, pairing binding checked by the caller,
+   content-free `grant_imported` audit; all shipped ledger
+   semantics otherwise unchanged.
+3. `network_flow.py`: receiver methods `receive_invite`,
+   `receive_approve`, `receive_decline`,
+   `receive_create_space`, `receive_grant`,
+   `receive_sync`, `receive_revoke`,
+   `receive_revoke_grant`, `receive_forget` - each
+   re-runs the shipped state/participant/`can_collaborate`
+   checks on local books and records content-free audit
+   kinds; no existing method's semantics change.
+4. `shared_books.py`: snapshot v2 adds the pairing book;
+   the loader still reads snapshot v1 (empty pairing book);
+   malformed v2 fails closed exactly like v1.
+5. `orchestrator.py`: pairing/envelope delegation
+   (create/accept/confirm pairing; make invite/check/
+   approve/create/grant/sync/revoke/revoke_grant/forget
+   envelopes; import envelope by kind). With no pairing
+   book configured every import fails closed
+   (`no_pairing_book`).
+6. `android_bridge.py`: host-invoked
+   `create_pairing_invite`, `accept_pairing_invite`,
+   `confirm_pairing`, `export_shared_envelope`,
+   `import_shared_envelope` over the installed books -
+   fresh Orchestrator per call, persist only after a
+   successful mutation, content-free returns (the envelope
+   text itself is the host's payload for QR/file display;
+   returns never echo secrets, nonces or entry text beyond
+   ids), never reached from transcript/`handle()` text.
+7. Kotlin: parity wrappers for the five new bridge
+   functions in BOTH hosts returning `SharedProjectReply`
+   (plus a `PairingReply` only if implementation proves it
+   cleaner). Manifest unchanged in slice 58: no INTERNET;
+   CAMERA is a later UI-slice decision, not smuggled in.
+8. Tests required: two independent book sets A/B in one
+   process passing envelope strings - full lifecycle
+   (pair both approvals -> invite -> check -> approve ->
+   create -> grant mirror -> sync both ways -> revoke
+   closes peer sync), replay/tamper/expiry/wrong-pairing/
+   out-of-order rejections, grant-less sync denied on the
+   receiver, single-grant revoke and forget propagation,
+   non-PROJECT scope refused at maker and importer, audits
+   and returns free of entry text/secrets, persistence
+   across reopen, v1-snapshot load, fail-closed with no
+   pairing book. CI proof: targeted slice-58 tests plus
+   the full exact-CI-list suite on the feature branch.
+9. Rollback: the pairing book is additive (snapshot v2
+   still loads v1 books; older code ignores pairs it
+   cannot see because pairing functions fail closed
+   without a configured book). Reverting the slice-58
+   commit restores slice-57 behaviour exactly; no shipped
+   gate depends on pairing existing.
+
+**Verdict: READY** for the slice-58 implementation above,
+on the same hard gates (stdlib only, no new dependency, no
+permission change, no Pixel/device claim, main untouched).
+No BLOCKED item: the manual channel needs no permission,
+server or new library decision before implementation.
+
+### 2. Gates preserved
+
+This slice changes no runtime code, so every shipped gate
+is preserved by construction: fail-closed `no_shared_books`
+with no books installed, default deny, check records
+presence without granting, approve alone grants nothing,
+sync still requires `can_collaborate(write)`, revoke/
+expiry close future collaboration, single-grant revoke
+stays grantor-only, owner-forget stays registered-peer-
+entry-only, explicit blank/wrong ids stay fail-closed, and
+`handle()` stays check-only for shared-project routes.
+The frozen three-key wire dict (`spoken`, `status`,
+`pending_token`) is unchanged. The legacy
+`SqliteLongTermMemory` remains the persistence/context
+authority. No transport: no sockets, QR, pairing or
+sync-over-network entered any module in this slice - the
+design above is paper only, the model still cannot reach
+the books, and the manifest still has no INTERNET or
+CAMERA permission.
+
+### 3. Residuals carried unchanged
+
+- Tier names are labels, not weights (slice 49), unchanged.
+- Sensitive permissions (`contacts.read`, `photos.read`,
+  `location.precise`, `private_files.read/write`) still
+  have no tool mapping/policy pathway; the manifest gate
+  keeps them denied by default (slice 50), unchanged.
+- Peer-owned sync entries remain in the scoped store after
+  revoke until their author forgets them at the library
+  level, or the flow owner forgets that one registered
+  peer entry through the slice-56 surface; the ledger
+  revoke still closes future collaboration. Transport
+  propagation of revoke/forget is designed above, not
+  built in this slice.
+- Snapshot timestamps are still the books' existing
+  monotonic clocks, not wall-clock promises across
+  reboots (slice 52). Cross-device envelope expiry is
+  designed on host epoch seconds, untouched here.
+- Lifecycle calls are host-side book calls only; there is
+  still no pairing/transport, and transcript text alone
+  starts, revokes or forgets nothing.
+- Android/device runtime still NOT PROVEN: no Pixel
+  install, screenshot or log exists in this slice.
+  Slice-44 STL/ABI caveat unchanged (1533 strong incl.
+  1103 STL/ABI, 1102 weak, zero API collisions, 94/94
+  LOAD >= 0x4000 in the slice-47 merged proof).
+- Real Jumi^2 weights chat-template re-proof still owed
+  when weights exist; slot `filesDir/models/jumi-1.gguf`
+  stays `loaded=False`.
+- EN ASR still excluded (~339MB acceptance still needed).
+- Pixel proof waits until Rizvi says the architecture has
+  ended; no Pixel step is proposed or requested here.
+
+Rankings/KEEP-PINs unchanged: llama.cpp
+`261cd49cda06bcecb74380acc9c6565a22fd0a79` KEEP-PIN;
+LiteRT-LM `61c2248d536c4f7519490df43dae367baf0c38ef`
+KEEP-PIN; ORT GenAI
+`13c2f68d48ef6df293a54e16dee0622545dbfdd5` KEEP-PIN;
+MediaPipe/sherpa-as-runner NO-GO. smolagents 1.23.0 remains
+the only reused Python library (llama.cpp vendored native
+runner as wired; sherpa-onnx 2.0.4 ASR/KWS runtime;
+Chaquopy 16.1.0 infrastructure, 25 pip entries).
+Guarded by `test_beast_slice57.py`. Not a device claim: no
+Pixel install/screenshot/log exists; phone operation
+remains unproven.
