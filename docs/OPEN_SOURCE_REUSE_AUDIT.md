@@ -8998,3 +8998,94 @@ is reported to Main per these residuals only, not started here.
 Guarded by `test_beast_slice47.py`. Not a device claim: no
 Pixel install/screenshot/log exists; phone operation remains
 unproven.
+
+## Slice 48 — v1-lock audit + scoped memory & Jumi Network permission book
+
+FOUNDATION slice on top of slice-47 head
+`c86793617ebadd8b3fb8558b844a85b4014a7849` (feat branch only, main
+untouched at `5b5c83bf4427126755d8756a6f1edcd2cde2b079`; baseline
+exact-CI-list re-confirmed 509 passed / 52 files pre-edit). Trigger:
+Rizvi's 14 Dec order to finish the remaining work, with the identity
+direction Jumi = "AI You Own" / Personal AI Sovereignty (moat = trust,
+ownership, privacy, permission-scoped collaboration, not benchmark).
+This slice supersedes slice 47's "no remaining un-gated code slice is
+assumed" ONLY where the lock audit below found foundations missing as
+code rather than gated by weights/device/EN acceptance. It approves
+nothing gated: no Pixel testing, no model training, no EN ASR, no
+merge, no main change, no new dependency.
+
+### 1. Lock-layer audit at `c867936` (present / partial / missing)
+
+| Lock layer | Verdict at `c867936` | Evidence |
+|---|---|---|
+| 1 Device | PRESENT (code) / runtime NOT PROVEN | Kotlin voice stack (`JumiAsr.kt`, `KwsEngine.kt`, `JumiTts.kt`, `JumiMicForegroundService.kt`, `MicGate.kt`, `JumiVoiceInteractionService.kt`), Chaquopy bridge (`JumiRuntime.kt`, `ChaquopyVoiceTransport.kt`), `LocalKnowledgeVault` in `knowledge_vault.py`, gated local tools in `tools.py`/`security.py`. Always-running/offline/battery behaviour is device-owed, not proven here. |
+| 2 Router | PARTIAL | `micro_agents.py` keyword-routes file/photo/chat/browser/voice one at a time; `orchestrator.py` uses the label as a read-only hint. No Nano/Core/Reasoner/Network routing exists (single model slot, no tiers). |
+| 3 Model stack | PARTIAL | `on_device_llm.py` is one honest slot (`loaded=False` without runner+manifest+file); `MODEL_FAMILY` names a test family incl. `jumi-1`. Nano/Core/Reasoner tiers and real Jumi^2 weights are missing/gated. |
+| 4 Memory | PARTIAL at `c867936`; foundation landed in slice 48 | `memory.py` owner-scoped RAM/SQLite stores + `WorkingMemory` scratch + `knowledge_vault.py` collections. No Personal/Project/Shared/Temporary scope, ACL or expiry existed. Slice 48 adds `ScopedMemoryStore` (below). |
+| 5 Jumi Network | MISSING as transport; permission-book skeleton landed in slice 48 | At `c867936` there was no network/shared-project code at all (`security.py`/`tools.py` state no network). Slice 48 adds the local permission book only (below): no pairing, transport or sync. |
+| 6 Agent system | PRESENT core / PARTIAL specialists | `orchestrator.py` + `agent.py` share the one gate in `security.py` (allowlist, approval ledger, verifier); `workflow.py` is the LangGraph-pattern state machine with no framework dependency. Research/Developer/Project/Personal-Assistant executors do not exist; micro-agent labels only select hints. |
+| Principles | PRESENT in core | Privacy/local-first/voice-first shapes exist in code; Permission Before Action is structural (model proposes, gate disposes). Benchmark-chasing is absent by design. |
+
+Actually installed today (unchanged by this slice): smolagents 1.23.0
+(the only reused Python library), llama.cpp pin
+`261cd49cda06bcecb74380acc9c6565a22fd0a79` KEEP-PIN, LiteRT-LM
+`61c2248d536c4f7519490df43dae367baf0c38ef` KEEP-PIN, ORT GenAI
+`13c2f68d48ef6df293a54e16dee0622545dbfdd5` KEEP-PIN, sherpa-onnx 2.0.4,
+Chaquopy 16.1.0 (25 pip entries). Hermes/OpenClaw/LangGraph remain
+pattern/concept sources only - no code copied, no LangGraph package
+added (`workflow.py` already expresses the flow pattern in stdlib).
+
+### 2. Scoped memory foundation (Layer 4, code)
+
+`memory.py` gains `MemoryScope` (personal/project/shared/temporary),
+`ScopedMemoryEntry` and RAM-only `ScopedMemoryStore`: same validation
+and redaction as `LongTermMemory`, scope checked on every recall.
+Personal is owner-only (any smuggled ACL/project/TTL fails closed);
+Project requires a project id plus participants including the owner;
+Shared requires named grantees (owner excluded); Temporary requires a
+positive TTL and is purged at expiry. `revoke_access` removes a
+grantee/participant (owner-only, never self-revoke); `forget` stays
+owner-only. Audit records are content-free (ids/scope/project only).
+The store is `build_context`-compatible by duck typing but is NOT yet
+wired into the orchestrator/Android bridge, and has no SQLite backend:
+both are later slices, said plainly. No disk surface.
+
+### 3. Jumi Network permission book (Layer 5 skeleton, code)
+
+New `network.py` (stdlib only): `ResourceKind` (project/file/calendar),
+`NetworkGrant`, `NetworkAuditEvent`, `SharedProject` and
+`NetworkPermissionLedger`. Default = No Access: `can_access` is False
+until an explicit grant matches grantee+resource+action; grants are
+narrow (one grantor, one grantee Jumi, one resource, read/write,
+optional TTL), revocable by their grantor alone, and every
+grant/revoke/access/project event is auditable in a content-free audit
+log. Shared-project lifecycle is invite -> peer approve/decline ->
+owner revoke; approval by itself grants nothing, and
+`can_collaborate` requires BOTH an active project with the caller as
+participant AND a matching explicit project grant. Revoking a project
+revokes the owner's project grants for it. No transport: no sockets,
+no pairing handshake, no identity verification, no sync and no disk -
+this is the local permission book a future transport must consult,
+nothing more. The model cannot reach it, exactly like the tool
+approval ledger.
+
+### 4. Residuals carried unchanged
+
+- Android/device runtime still NOT PROVEN: no Pixel install,
+  screenshot or log exists in this slice. Slice-44 STL/ABI caveat
+  unchanged (1533 strong incl. 1103 STL/ABI, 1102 weak, zero API
+  collisions, 94/94 LOAD >= 0x4000 in the slice-47 merged proof).
+- Real Jumi^2 weights chat-template re-proof still owed when weights
+  exist; slot `filesDir/models/jumi-1.gguf` stays `loaded=False`.
+- Router tiers (Nano/Core/Reasoner/Network routing), orchestrator
+  wiring of the scoped store and permission book, SQLite scoped
+  persistence, and any Network transport/pairing/identity/sync remain
+  later slices - none is claimed here.
+- EN ASR still excluded (~339MB acceptance still needed).
+- Pixel proof waits until Rizvi says the architecture has ended;
+  no Pixel step is proposed or requested here.
+
+Rankings/KEEP-PINs unchanged (llama.cpp / LiteRT-LM / ORT GenAI above;
+MediaPipe/sherpa-as-runner NO-GO). Guarded by
+`test_beast_slice48.py`. Not a device claim: phone operation remains
+unproven.

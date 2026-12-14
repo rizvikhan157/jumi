@@ -248,7 +248,7 @@ def test_inventory_slice15_record_and_header():
 
     # Scope header bumped by slice 17 (prior slice scope assertions in
     # test_beast_slice13/14/16 were minimally bumped to match, guards kept).
-    assert "at commit `cbff13b` (slice 46), updated" in _inventory(root)
+    assert "at commit `c867936` (slice 47), updated" in _inventory(root)
 
 
 def test_slice14_skills_behavior_still_present_and_gated():

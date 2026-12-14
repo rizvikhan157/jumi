@@ -127,11 +127,11 @@ def test_inventory_slice47_record_and_header():
     assert "loaded=False" in rec and "339MB" in rec
     assert "test_beast_slice47.py" in rec
     # Header bumped for slice 47 (older tests bumped with it)
-    assert "at commit `cbff13b` (slice 46), updated" in inv
-    assert "in slice 47 on 2026-12-14" in inv
+    assert "at commit `c867936` (slice 47), updated" in inv
+    assert "in slice 48 on 2026-12-14" in inv
     assert "slice 47 added the merged-lite notices proof" in _norm(inv)
     assert "Since slice 47, `test_beast_slice47.py` additionally checks" in _norm(inv)
-    assert "at commit `b722cd2` (slice 45), updated" not in inv
+    assert "at commit `cbff13b` (slice 46), updated" not in inv
 
 
 def test_notices_state_unchanged_slice47():

@@ -9,6 +9,12 @@ Two stores, deliberately separate:
     SQLite file. Durable ONLY when the host explicitly supplies a path (the
     Android bridge does, with an app-private file). No path, no disk writes:
     persistence is an explicit host decision, never a silent default.
+  * `ScopedMemoryStore` (slice 48) - the v1-lock memory scopes
+    (Personal / Project / Shared / Temporary) over RAM only. Owner-scoped
+    stores answer "whose entry is this?"; scoped entries also answer
+    "who may recall this, in which project, and until when?". No disk
+    surface and no transport: shared/project ACLs are local permission
+    records a future Jumi Network sync must honour, not a sync itself.
 
 The model never writes memory. `AgentRuntime` decides to remember, and only
 after a verified success, and only through `redact()`.
@@ -16,10 +22,13 @@ after a verified success, and only through `redact()`.
 
 from __future__ import annotations
 
+import math
 import sqlite3
 import threading
-from dataclasses import dataclass, field
-from typing import Any
+import time
+from dataclasses import dataclass, field, replace
+from enum import Enum
+from typing import Any, Callable
 
 from .security import redact
 
@@ -272,3 +281,393 @@ def as_dict(entry: MemoryEntry) -> dict[str, Any]:
         "text": entry.text,
         "source": entry.source,
     }
+
+
+# ---------------------------------------------------------------------------
+# Slice 48: scoped memory (Personal / Project / Shared / Temporary)
+# ---------------------------------------------------------------------------
+#
+# The owner-scoped stores above isolate one owner from another. That is
+# necessary but not sufficient for the v1 lock: a project entry must be
+# visible to its participants and nobody else, a shared entry only to its
+# named grantees, a temporary entry only until its expiry, and a personal
+# entry only to its owner. Scopes are therefore part of the entry and are
+# checked on every recall - never by caller convention.
+
+
+class MemoryScope(str, Enum):
+    PERSONAL = "personal"
+    PROJECT = "project"
+    SHARED = "shared"
+    TEMPORARY = "temporary"
+
+
+def _coerce_scope(value: Any) -> MemoryScope | None:
+    if isinstance(value, MemoryScope):
+        return value
+    if isinstance(value, str):
+        try:
+            return MemoryScope(value.strip().lower())
+        except ValueError:
+            return None
+    return None
+
+
+def _clean_people(values: Any) -> tuple[str, ...] | None:
+    """Clean an ACL tuple. None means the caller passed something invalid."""
+    if values is None:
+        return ()
+    if isinstance(values, str):
+        items: tuple[Any, ...] = (values,)
+    elif isinstance(values, (list, tuple, set, frozenset)):
+        items = tuple(values)
+    else:
+        return None
+    out: list[str] = []
+    for item in items:
+        if not isinstance(item, str) or not item.strip():
+            return None
+        cleaned = item.strip()
+        if cleaned not in out:
+            out.append(cleaned)
+    return tuple(out)
+
+
+def _positive_ttl(value: Any) -> float | None:
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    if not math.isfinite(number) or number <= 0:
+        return None
+    return number
+
+
+@dataclass(frozen=True)
+class ScopedMemoryEntry:
+    id: int
+    owner: str
+    text: str
+    source: str
+    seq: int
+    scope: MemoryScope
+    project_id: str = ""
+    shared_with: tuple[str, ...] = ()
+    participants: tuple[str, ...] = ()
+    expires_at: float | None = None
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "id": self.id,
+            "owner": self.owner,
+            "text": self.text,
+            "source": self.source,
+            "seq": self.seq,
+            "scope": self.scope.value,
+            "project_id": self.project_id,
+            "shared_with": list(self.shared_with),
+            "participants": list(self.participants),
+            "expires_at": self.expires_at,
+        }
+
+
+class ScopedMemoryStore:
+    """RAM-only scoped memory: Personal / Project / Shared / Temporary.
+
+    Same validation and redaction as `LongTermMemory`. Scope rules fail
+    closed (`remember` returns -1, `recall` returns []):
+
+      * PERSONAL  - owner only; no project, ACL or TTL may be attached.
+      * PROJECT   - requires a project id and a participant list that
+                    includes the owner; participants recall it, nobody
+                    else does.
+      * SHARED    - requires a non-empty grantee list; the owner and
+                    listed grantees recall it. `revoke_access` removes a
+                    grantee (or project participant) permanently here.
+      * TEMPORARY - requires a positive TTL; owner only, and the entry
+                    is purged once its expiry passes.
+
+    The signature stays `build_context`-compatible (`recall(owner, query,
+    limit=...)` works, and entries carry `.text`), but the orchestrator
+    does not use this store yet - wiring it is a later slice, stated
+    honestly rather than implied.
+    """
+
+    def __init__(
+        self,
+        cap: int = DEFAULT_CAP,
+        clock: Callable[[], float] | None = None,
+    ) -> None:
+        self.cap = max(1, int(cap))
+        self._clock = clock or time.monotonic
+        self._rows: list[ScopedMemoryEntry] = []
+        self._next_id = 1
+        self._seq = 0
+        self._audit: list[dict[str, Any]] = []
+
+    def _now(self, now: float | None) -> float:
+        return float(self._clock()) if now is None else float(now)
+
+    def _record(self, kind: str, entry: ScopedMemoryEntry, actor: str, at: float) -> None:
+        # Content-free audit: ids, scope and project only - never text.
+        self._audit.append(
+            {
+                "kind": kind,
+                "actor": actor,
+                "entry_id": entry.id,
+                "owner": entry.owner,
+                "scope": entry.scope.value,
+                "project_id": entry.project_id,
+                "at": at,
+            }
+        )
+        while len(self._audit) > 1000:
+            del self._audit[0]
+
+    def purge_expired(self, now: float | None = None) -> int:
+        stamp = self._now(now)
+        before = len(self._rows)
+        self._rows = [
+            r for r in self._rows if r.expires_at is None or r.expires_at > stamp
+        ]
+        return before - len(self._rows)
+
+    def remember(
+        self,
+        owner: str,
+        text: str,
+        scope: Any = MemoryScope.PERSONAL,
+        *,
+        project_id: str = "",
+        shared_with: Any = (),
+        participants: Any = (),
+        ttl_seconds: Any = None,
+        source: str = "chat",
+        now: float | None = None,
+    ) -> int:
+        if not isinstance(owner, str) or not owner.strip():
+            return -1
+        if not isinstance(text, str):
+            return -1
+        clean = redact(text.strip())
+        if not clean or len(clean) > MAX_ENTRY_CHARS:
+            return -1
+        parsed_scope = _coerce_scope(scope)
+        if parsed_scope is None:
+            return -1
+        owner_clean = owner.strip()
+        if not isinstance(project_id, str):
+            return -1
+        project_clean = project_id.strip()
+        shared_clean = _clean_people(shared_with)
+        participants_clean = _clean_people(participants)
+        if shared_clean is None or participants_clean is None:
+            return -1
+        ttl: float | None = None
+        if ttl_seconds is not None:
+            ttl = _positive_ttl(ttl_seconds)
+            if ttl is None:
+                return -1
+
+        expires_at: float | None = None
+        stamp = self._now(now)
+        if parsed_scope is MemoryScope.PERSONAL:
+            if project_clean or shared_clean or participants_clean or ttl is not None:
+                return -1
+        elif parsed_scope is MemoryScope.PROJECT:
+            if not project_clean or shared_clean or ttl is not None:
+                return -1
+            if owner_clean not in participants_clean:
+                return -1
+        elif parsed_scope is MemoryScope.SHARED:
+            if participants_clean or ttl is not None:
+                return -1
+            # The owner never needs to be their own grantee.
+            shared_clean = tuple(p for p in shared_clean if p != owner_clean)
+            if not shared_clean:
+                return -1
+        elif parsed_scope is MemoryScope.TEMPORARY:
+            if project_clean or shared_clean or participants_clean or ttl is None:
+                return -1
+            expires_at = stamp + ttl
+
+        self.purge_expired(stamp)
+        self._seq += 1
+        entry = ScopedMemoryEntry(
+            id=self._next_id,
+            owner=owner_clean,
+            text=clean,
+            source=redact(source) if isinstance(source, str) else "chat",
+            seq=self._seq,
+            scope=parsed_scope,
+            project_id=project_clean,
+            shared_with=shared_clean,
+            participants=participants_clean,
+            expires_at=expires_at,
+        )
+        self._next_id += 1
+        self._rows.append(entry)
+        while len(self._rows) > self.cap:
+            del self._rows[0]
+        self._record("remember", entry, owner_clean, stamp)
+        return entry.id
+
+    def _visible_to(self, entry: ScopedMemoryEntry, requester: str) -> bool:
+        if entry.owner == requester:
+            return True
+        if entry.scope is MemoryScope.PROJECT:
+            return requester in entry.participants
+        if entry.scope is MemoryScope.SHARED:
+            return requester in entry.shared_with
+        return False  # PERSONAL and TEMPORARY are owner-only, always.
+
+    def recall(
+        self,
+        requester: str,
+        query: str = "",
+        *,
+        scope: Any = None,
+        project_id: str | None = None,
+        limit: int = 20,
+        now: float | None = None,
+    ) -> list[ScopedMemoryEntry]:
+        if not isinstance(requester, str) or not requester.strip():
+            return []
+        who = requester.strip()
+        parsed_scope: MemoryScope | None = None
+        if scope is not None:
+            parsed_scope = _coerce_scope(scope)
+            if parsed_scope is None:
+                return []  # unknown scope filter: fail closed, show nothing
+        if project_id is not None and not isinstance(project_id, str):
+            return []
+        wanted_project = project_id.strip() if isinstance(project_id, str) else None
+        self.purge_expired(now)
+        rows = [r for r in self._rows if self._visible_to(r, who)]
+        if parsed_scope is not None:
+            rows = [r for r in rows if r.scope is parsed_scope]
+        if wanted_project is not None:
+            rows = [r for r in rows if r.project_id == wanted_project]
+        if query:
+            needle = str(query).lower()
+            rows = [r for r in rows if needle in r.text.lower()]
+        try:
+            cap = max(0, int(limit))
+        except (TypeError, ValueError):
+            return []
+        rows.sort(key=lambda r: r.seq, reverse=True)
+        return rows[:cap]
+
+    def forget(self, owner: str, entry_id: int, *, now: float | None = None) -> bool:
+        """Owner-only delete. A grantee can never delete the owner's entry."""
+        if not isinstance(owner, str) or not owner.strip():
+            return False
+        who = owner.strip()
+        self.purge_expired(now)
+        for index, entry in enumerate(self._rows):
+            if entry.owner == who and entry.id == entry_id:
+                del self._rows[index]
+                self._record("forget", entry, who, self._now(now))
+                return True
+        return False
+
+    def revoke_access(
+        self, owner: str, entry_id: int, grantee: Any, *, now: float | None = None
+    ) -> bool:
+        """Remove one grantee/participant from an entry. Owner only.
+
+        This is the memory-side revoke: after it returns True the grantee's
+        recall no longer sees the entry. The owner themselves can never be
+        revoked from their own entry.
+        """
+        if not isinstance(owner, str) or not owner.strip():
+            return False
+        who = owner.strip()
+        target = _clean_people(grantee)
+        if not target or len(target) != 1:
+            return False
+        person = target[0]
+        if person == who:
+            return False
+        self.purge_expired(now)
+        for index, entry in enumerate(self._rows):
+            if entry.owner != who or entry.id != entry_id:
+                continue
+            if entry.scope is MemoryScope.SHARED and person in entry.shared_with:
+                updated = replace(
+                    entry,
+                    shared_with=tuple(p for p in entry.shared_with if p != person),
+                )
+            elif entry.scope is MemoryScope.PROJECT and person in entry.participants:
+                updated = replace(
+                    entry,
+                    participants=tuple(p for p in entry.participants if p != person),
+                )
+            else:
+                return False
+            self._rows[index] = updated
+            self._record("revoke_access", updated, who, self._now(now))
+            return True
+        return False
+
+    def clear(
+        self,
+        owner: str,
+        *,
+        scope: Any = None,
+        project_id: str | None = None,
+        now: float | None = None,
+    ) -> None:
+        """Remove the owner's own entries, optionally narrowed by scope."""
+        if not isinstance(owner, str) or not owner.strip():
+            return
+        who = owner.strip()
+        parsed_scope: MemoryScope | None = None
+        if scope is not None:
+            parsed_scope = _coerce_scope(scope)
+            if parsed_scope is None:
+                return
+        wanted_project = project_id.strip() if isinstance(project_id, str) else None
+        self.purge_expired(now)
+        self._rows = [
+            r
+            for r in self._rows
+            if not (
+                r.owner == who
+                and (parsed_scope is None or r.scope is parsed_scope)
+                and (wanted_project is None or r.project_id == wanted_project)
+            )
+        ]
+
+    def count(
+        self,
+        owner: str | None = None,
+        *,
+        scope: Any = None,
+        project_id: str | None = None,
+        now: float | None = None,
+    ) -> int:
+        parsed_scope: MemoryScope | None = None
+        if scope is not None:
+            parsed_scope = _coerce_scope(scope)
+            if parsed_scope is None:
+                return 0
+        wanted_project = project_id.strip() if isinstance(project_id, str) else None
+        self.purge_expired(now)
+        rows = self._rows
+        if owner is not None:
+            if not isinstance(owner, str):
+                return 0
+            rows = [r for r in rows if r.owner == owner.strip()]
+        if parsed_scope is not None:
+            rows = [r for r in rows if r.scope is parsed_scope]
+        if wanted_project is not None:
+            rows = [r for r in rows if r.project_id == wanted_project]
+        return len(rows)
+
+    def audit_events(self) -> list[dict[str, Any]]:
+        return [dict(event) for event in self._audit]
+
+    def has_disk_surface(self) -> bool:
+        """Explicit, testable statement: this store never persists."""
+        return False

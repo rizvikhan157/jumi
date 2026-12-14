@@ -11,6 +11,7 @@ Architecture layers (this milestone, composed on top):
   contracts.py      the Protocol seams every layer talks through
   voice.py          Bangla / Banglish / English detection + normalisation
   memory.py         working + long-term memory (owner-scoped, redacted)
+                    + slice-48 scoped memory (Personal/Project/Shared/Temporary)
   skills.py         reusable skill registry + lifecycle
   tool_registry.py  typed tool registry + platform adapters
   providers.py      model/provider abstraction for Jumi-1
@@ -18,6 +19,7 @@ Architecture layers (this milestone, composed on top):
   observability.py  redacted logging and tracing
   platform.py       Windows companion + robotics interfaces
   orchestrator.py   composes all of the above into one turn
+  network.py        Jumi Network permission book (slice 48, local policy only)
 
 Security invariant across every layer: the model only proposes. The gate,
 approval ledger and verifier all live outside it, and `Verifier` refuses to
@@ -47,7 +49,15 @@ from .providers import (
     ProviderRegistry,
     UnconfiguredProvider,
 )
-from .memory import LongTermMemory, MemoryEntry, SqliteLongTermMemory, WorkingMemory
+from .memory import (
+    LongTermMemory,
+    MemoryEntry,
+    MemoryScope,
+    ScopedMemoryEntry,
+    ScopedMemoryStore,
+    SqliteLongTermMemory,
+    WorkingMemory,
+)
 from .skills import Skill, SkillError, SkillRegistry
 from .voice import detect_language, normalize, reply_language
 from .workflow import InMemoryCheckpoints, Node, WorkflowEngine, WorkflowError, WorkflowState
@@ -58,6 +68,13 @@ from .knowledge_vault import LocalKnowledgeVault
 from .shadow_mode import ShadowMode
 from .emotion import detect_emotion
 from .micro_agents import route as route_micro_agent
+from .network import (
+    NetworkAuditEvent,
+    NetworkGrant,
+    NetworkPermissionLedger,
+    ResourceKind,
+    SharedProject,
+)
 
 __all__ = [
     "Orchestrator",
@@ -70,6 +87,9 @@ __all__ = [
     "SqliteLongTermMemory",
     "MemoryEntry",
     "WorkingMemory",
+    "MemoryScope",
+    "ScopedMemoryEntry",
+    "ScopedMemoryStore",
     "Skill",
     "SkillError",
     "SkillRegistry",
@@ -105,4 +125,9 @@ __all__ = [
     "ShadowMode",
     "detect_emotion",
     "route_micro_agent",
+    "NetworkAuditEvent",
+    "NetworkGrant",
+    "NetworkPermissionLedger",
+    "ResourceKind",
+    "SharedProject",
 ]
