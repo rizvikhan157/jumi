@@ -7453,3 +7453,39 @@ upstream.
   `filesDir/models/jumi-1.gguf`) and all prior slice verdicts
   remain intact except where this execution explicitly
   supersedes the Chaquopy plugin version state.
+
+### Evidence update (commit-2): merged lite-APK shim inspection
+
+CI run `49194928684` (commit `4151809bfba40dbdbc0095907944cf6f516fddc3`,
+4/4 attempt 1, lite artifact 98402179 bytes id 16710425188, debug
+117617136 bytes id 16708834727, artifact-store sizes). The lite
+APK (extracted `app-debug.apk` 147617945 bytes, sha256
+`21ef23ee332dc0c406d1ea0e1a0ebdb4f9251d478604361d5ae2c140399c325d`)
+was inspected from own temp `/dev/shm/s41apk` (deleted after;
+debug artifact NOT downloaded):
+
+- `lib/arm64-v8a/libcrypto_chaquopy.so` (3784 bytes, was 3688):
+  LOAD align 0x4000 (both LOAD segments), SONAME
+  `libcrypto_chaquopy.so`, DT_NEEDED libm / `libcrypto_python.so`
+  / libdl / libc.
+- `libssl_chaquopy.so` (3768 bytes): LOAD align 0x4000, SONAME
+  `libssl_chaquopy.so`, DT_NEEDED libm / `libssl_python.so` /
+  libdl / libc.
+- `libsqlite3_chaquopy.so` (3784 bytes): LOAD align 0x4000,
+  SONAME `libsqlite3_chaquopy.so`, DT_NEEDED libm /
+  `libsqlite3_python.so` / libdl / libc.
+- Across all 82 `.so` files (outer APK + imy layers), 81/82 have
+  LOAD align >= 0x4000; the single exception is
+  `chaquopy/lib/libfreetype.so` at 0x1000 (the slice-40 companion
+  wheel, unchanged by this slice), so the merged APK remains NOT
+  every-.so-16KB solely on that wheel.
+- Notices asset inside the APK is 289859 bytes, `asr/en` has 0
+  entries, and the binary manifest contains no INTERNET string.
+
+Verdict: slice-38 option (1) is PROVEN by the CI build — the
+16.1.0 bump fixed all three shim aligns with SONAME/DT_NEEDED
+unchanged. Option (2) relink and option (4) acceptance are NOT
+needed for the shims and were not implemented; the remaining
+`libfreetype.so` 0x1000 exception is wheel-inherent and would
+need its own explicit later decision. On-device operation
+remains UNPROVEN until a Pixel log.
