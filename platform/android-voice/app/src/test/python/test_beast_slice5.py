@@ -71,7 +71,7 @@ def test_bundled_asset_names_every_pip_install():
         _android(root) / "assets/third_party_notices.md"
     ).read_text(encoding="utf-8").lower()
     for entry in installs:
-        name = entry.split("==")[0].strip().lower()
+        name = entry.split("==")[0].split(" @ ")[0].strip().lower()  # slice 42: freetype exact-URL pin
         assert name in asset, f"{name} missing from bundled notices asset"
 
 

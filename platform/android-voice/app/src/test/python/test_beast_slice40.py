@@ -41,11 +41,11 @@ ORT_PIN = "13c2f68d48ef6df293a54e16dee0622545dbfdd5"
 # pip-companion state; that guard only.
 # Slice 41 supersedes the live constants below with the Chaquopy
 # 16.1.0 repoint state; historical record asserts keep literals.
-NOTICES_SHA256 = "2f1ba1c7edfbd0a318a88126559e50a220b762c1c00eb5983a079595958921d0"
-NOTICES_BYTES = 289859
+NOTICES_SHA256 = "8af00233b40c39a36994618da82e415adcafd33b37c6a2f036b4720bec82e1b2"
+NOTICES_BYTES = 291104
 OLD_NOTICES_SHA256 = "4007923610caa7164c343852d4667e86af6f6d88697dfa8abb7fb70047937703"
 LIBJPEG_WHEEL_SHA = "5555be57a2633fb5a3c0c810e89c8b705c471e3dabd95aa596fc7fdd48322728"
-FREETYPE_WHEEL_SHA = "7a8262dc69d1bbf7209b3b7576744743670bd5a8cba48c7d8f08c151943ccbc7"
+FREETYPE_WHEEL_SHA = "c2261797b0162e4015f1f26d6a667df890c07e86ea0ddfc93c852cc0d54dda2f"  # slice 42: build-1 URL pin supersedes build 2 (7a8262dc...)
 LIBYAML_WHEEL_SHA = "77f594d82adf2a1baf5f8340324ef06b7f54b1b0725b7d9b4ce8367e270ad5a2"
 LIBJPEG_LICENSE_SHA = "5c08657eda60b7946a913ee22ac73603335a468a6aa95204506a1586a8d677ee"
 FREETYPE_LICENSE_SHA = "08c135755dd589039470f1fdbb400daaabaaa50d0b366d19cebff4d22986baa1"
@@ -103,9 +103,9 @@ def test_gradle_pip_block_slice40():
     installs = re.findall(r'install\("([^"]+)"\)', gradle)
     assert len(installs) == 25, installs
     for e in installs:
-        assert "==" in e, e
+        assert "==" in e or " @ https://" in e, e  # slice 42: freetype exact-URL pin
     assert 'install("chaquopy-libjpeg==1.5.3")' in gradle
-    assert 'install("chaquopy-freetype==2.9.1")' in gradle
+    assert 'install("chaquopy-freetype @ https://chaquo.com/pypi-13.1/chaquopy-freetype/chaquopy_freetype-2.9.1-1-py3-none-android_21_arm64_v8a.whl")' in gradle  # slice 42 URL pin supersedes ==2.9.1
     assert 'install("chaquopy-libyaml==0.2.5")' in gradle
     # Original 22 unchanged (spot-checked exact pins) + plugin NOT bumped.
     assert 'install("smolagents==1.23.0")' in gradle
@@ -124,9 +124,10 @@ def test_notices_25_entries_and_full_texts():
     root = _root()
     text = (root / "THIRD_PARTY_NOTICES.md").read_text(encoding="utf-8")
     flat = _norm(text)
-    assert "All 25 pip entries are version-pinned" in flat
+    assert "24 of 25 pip entries are version-pinned" in flat  # slice 42 supersedes slice-40/41 wording
     assert "**25 `install(...)` entries**" in flat
-    for row in ("`chaquopy-libjpeg` **1.5.3**", "`chaquopy-freetype` **2.9.1**", "`chaquopy-libyaml` **0.2.5**"):
+    # Slice 42 supersedes the freetype row to build 1 (exact URL pin).
+    for row in ("`chaquopy-libjpeg` **1.5.3**", "`chaquopy-freetype` **2.9.1 build 1**", "`chaquopy-libyaml` **0.2.5**"):
         assert row in text, row
     assert "### Full license text: chaquopy-libjpeg 1.5.3 (IJG + Modified BSD + zlib)" in text
     assert "### Full license text: chaquopy-freetype 2.9.1 (FTL)" in text
@@ -142,7 +143,7 @@ def test_notices_25_entries_and_full_texts():
     assert "Copyright (c) 2006-2016 Kirill Simonov" in flat
     assert LIBJPEG_WHEEL_SHA in text and FREETYPE_WHEEL_SHA in text and LIBYAML_WHEEL_SHA in text
     assert "chaquopy_libjpeg-1.5.3-1-py3-none-android_21_arm64_v8a.whl" in text
-    assert "chaquopy_freetype-2.9.1-2-py3-none-android_21_arm64_v8a.whl" in text
+    assert "chaquopy_freetype-2.9.1-1-py3-none-android_21_arm64_v8a.whl" in text  # slice 42: build-1 URL pin
     assert "chaquopy_libyaml-0.2.5-0-py3-none-android_24_arm64_v8a.whl" in text
 
 
@@ -204,7 +205,7 @@ def test_inventory_slice40():
     assert "KEEP-PIN" in rec and "coexistence still NOT proven" in flat
     assert "CapNumThreads" in rec and "device/log-owed" in flat
     assert "loaded=False" in rec and "test_beast_slice40.py" in rec
-    assert "at commit `6e72d31` (slice 40), updated" in inv
+    assert "at commit `5624173` (slice 41), updated" in inv
     assert "49192638690" in rec and "requirements-common.imy" in rec and "78/82" in rec
     assert "no packaged `libz.so` provider" in _norm(rec)
     assert "Since slice 40, `test_beast_slice40.py` additionally checks" in _norm(inv)

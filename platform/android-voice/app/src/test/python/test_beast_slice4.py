@@ -58,7 +58,7 @@ def test_every_pip_install_is_named_in_third_party_notices():
     assert len(installs) >= 20, installs
     notices = (root / "THIRD_PARTY_NOTICES.md").read_text(encoding="utf-8").lower()
     for entry in installs:
-        name = entry.split("==")[0].strip().lower()
+        name = entry.split("==")[0].split(" @ ")[0].strip().lower()  # slice 42: freetype exact-URL pin
         assert name in notices, f"{name} missing from THIRD_PARTY_NOTICES.md"
 
 

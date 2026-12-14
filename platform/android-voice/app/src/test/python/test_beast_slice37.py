@@ -38,8 +38,8 @@ LITERTLM_PIN = "61c2248d536c4f7519490df43dae367baf0c38ef"
 ORT_PIN = "13c2f68d48ef6df293a54e16dee0622545dbfdd5"
 # Audit-only slice: notices guard stays at slice-35 state.
 # Slice 40 supersedes that guard with the 25-entry pip-companion state; that guard only.
-NOTICES_SHA256 = "2f1ba1c7edfbd0a318a88126559e50a220b762c1c00eb5983a079595958921d0"
-NOTICES_BYTES = 289859
+NOTICES_SHA256 = "8af00233b40c39a36994618da82e415adcafd33b37c6a2f036b4720bec82e1b2"
+NOTICES_BYTES = 291104
 
 
 def _root():
@@ -139,7 +139,7 @@ def test_inventory_slice37():
     assert "KEEP-PIN" in rec and "coexistence still NOT proven" in flat
     assert "CapNumThreads" in rec and "device/log-owed" in flat
     assert "loaded=False" in rec and "test_beast_slice37.py" in rec
-    assert "at commit `6e72d31` (slice 40), updated" in inv
+    assert "at commit `5624173` (slice 41), updated" in inv
     assert "Since slice 37, `test_beast_slice37.py` additionally checks" in _norm(inv)
 
 

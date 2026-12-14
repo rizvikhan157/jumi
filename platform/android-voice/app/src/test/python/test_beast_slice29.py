@@ -108,9 +108,9 @@ ORT_PIN = "13c2f68d48ef6df293a54e16dee0622545dbfdd5"
 # prebuilt ONNX Runtime 1.28.2 repointed state; that guard only.
 # Slice 40 supersedes that guard with the 25-entry pip-companion state; that guard only.
 NOTICES_SHA256 = (
-    "2f1ba1c7edfbd0a318a88126559e50a220b762c1c00eb5983a079595958921d0"
+    "8af00233b40c39a36994618da82e415adcafd33b37c6a2f036b4720bec82e1b2"
 )
-NOTICES_BYTES = 289859
+NOTICES_BYTES = 291104
 
 
 def _repo_root() -> Path:
@@ -356,7 +356,7 @@ def test_audit_and_inventory_slice29_records():
     assert "condition (b)" in rflat and "condition (c)" in rflat
 
     inventory = _inventory(root)
-    assert "at commit `6e72d31` (slice 40), updated" in inventory
+    assert "at commit `5624173` (slice 41), updated" in inventory
     assert (
         "Since slice 29, `test_beast_slice29.py` additionally checks"
         in _norm(inventory)
@@ -378,7 +378,7 @@ def test_prior_hash_guards_superseded_only_for_notices():
         assert f"NOTICES_BYTES = {NOTICES_BYTES}" in t
     # Scope headers bumped in an older slice test as a spot check.
     t13 = (base / "test_beast_slice13.py").read_text(encoding="utf-8")
-    assert "at commit `6e72d31` (slice 40), updated" in t13
+    assert "at commit `5624173` (slice 41), updated" in t13
 
 
 def test_no_prebuilt_integration_in_executable_surfaces():

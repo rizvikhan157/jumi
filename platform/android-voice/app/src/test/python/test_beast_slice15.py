@@ -62,9 +62,9 @@ EXPORT_SCRIPT_SHA256 = (
 # prebuilt ONNX Runtime 1.28.2 repointed state; that guard only.
 # Slice 40 supersedes that guard with the 25-entry pip-companion state; that guard only.
 NOTICES_SHA256 = (
-    "2f1ba1c7edfbd0a318a88126559e50a220b762c1c00eb5983a079595958921d0"
+    "8af00233b40c39a36994618da82e415adcafd33b37c6a2f036b4720bec82e1b2"
 )
-NOTICES_BYTES = 289859
+NOTICES_BYTES = 291104
 
 
 def _repo_root() -> Path:
@@ -247,7 +247,7 @@ def test_inventory_slice15_record_and_header():
 
     # Scope header bumped by slice 17 (prior slice scope assertions in
     # test_beast_slice13/14/16 were minimally bumped to match, guards kept).
-    assert "at commit `6e72d31` (slice 40), updated" in _inventory(root)
+    assert "at commit `5624173` (slice 41), updated" in _inventory(root)
 
 
 def test_slice14_skills_behavior_still_present_and_gated():

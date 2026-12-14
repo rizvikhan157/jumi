@@ -7489,3 +7489,150 @@ needed for the shims and were not implemented; the remaining
 `libfreetype.so` 0x1000 exception is wheel-inherent and would
 need its own explicit later decision. On-device operation
 remains UNPROVEN until a Pixel log.
+
+## Slice 42 — freetype build-1 exact-URL pin EXECUTED + libz system-supply verdict
+
+On top of slice-41 head `56241738a47916422fc4547c90daf67722dfa600` (Chaquopy 16.1.0 shims proven
+0x4000 by CI; sole lite-APK 16KB exception `libfreetype.so`
+@0x1000). Bounded scope only: the two remaining merged-APK gaps
+from slices 40-41 — (1) `libfreetype.so` @0x1000 from the Pillow
+freetype 2.9.1 build-2 companion wheel, (2) `libz.so` DT_NEEDED
+with no packaged provider found in slice 40. No runtime, Kotlin,
+fetch_deps or sherpa change; plugin stays 16.1.0
+(`0500374981298fb3a8e5879b56afd64f4b9bc9e0`); runner KEEP-PINs unchanged: llama.cpp rank 1
+`261cd49cda06bcecb74380acc9c6565a22fd0a79`, LiteRT-LM rank 2
+`61c2248d536c4f7519490df43dae367baf0c38ef`, ONNX Runtime GenAI
+rank 3 `13c2f68d48ef6df293a54e16dee0622545dbfdd5` (all KEEP-PIN).
+Coexistence is NOT proven. CapNumThreads ASR/KWS threading
+remains device/log-owed and is not claimed. Shipped slot still
+honestly empty (`loaded=False`, `filesDir/models/jumi-1.gguf`).
+Only smolagents 1.23.0 actually reused as a library (Chaquopy
+pre-existing build/runtime infrastructure). On-device import
+remains UNPROVEN until a Pixel log exists. English ASR remains
+excluded (9-entry `ASSET_SHA256SUMS.txt`, gate intact).
+
+### Step-0 verification of the freetype candidates (exact hashes, else stop)
+
+Index `https://chaquo.com/pypi-13.1/` (the index Chaquopy
+16.1.0 uses by default): `chaquopy-freetype` exists only as
+2.9.1 builds 1 and 2 per ABI; `pillow` exists only as 11.0.0.
+No newer freetype or Pillow companion pin exists on this index.
+
+- Build 1 arm64 wheel
+  `chaquopy_freetype-2.9.1-1-py3-none-android_21_arm64_v8a.whl`:
+  668735 bytes, sha256 `c2261797b0162e4015f1f26d6a667df890c07e86ea0ddfc93c852cc0d54dda2f`; its `libfreetype.so` is
+  1122992 bytes, sha256 `3103254a90125d454eb8820a4dd677529523405a9b849907f5902a5790306a58`, LOAD align 0x10000 (both
+  segments), SONAME `libfreetype.so`, DT_NEEDED
+  libm/libz/libdl/libc.
+- Build 2 arm64 wheel (current slice-40 resolution):
+  533849 bytes, sha256 `7a8262dc69d1bbf7209b3b7576744743670bd5a8cba48c7d8f08c151943ccbc7`; `libfreetype.so` 834864
+  bytes, sha256 `8301778e995a698b9273cd0a95d4e884fd30be6802b55a246cbf60ae09216172`, LOAD align 0x1000.
+- Equivalence: METADATA identical between builds; WHEEL differs
+  only in the Build tag; FTL.TXT identical (6743 bytes, sha256
+  `08c135755dd589039470f1fdbb400daaabaaa50d0b366d19cebff4d22986baa1`) in both; exported FUNC symbol sets identical
+  (199 each, zero in either-only). The only header diff is
+  `ftoption.h`: build 1 defines `FT_CONFIG_OPTION_USE_BZIP2`,
+  build 2 undefines it (feature superset; build 1 still has no
+  libbz2 DT_NEEDED). Build 2's extra `libfreetype.la`/`pkgconfig`
+  files are excluded at packaging anyway.
+- armeabi-v7a: build 1 wheel 542631 bytes sha256
+  `edc153571ec1441890b2779dcbd94c7bde71a6aee9cddaac042f40aa6187bdc0`
+  (`libfreetype.so` 636140 bytes, LOAD 0x1000); build 2 wheel
+  508434 bytes sha256
+  `f5966d17b2e1ac48491c52d87d548451aa2eebf78c748290330d2123d05d2f26`
+  (`libfreetype.so` 569864 bytes, LOAD 0x1000). No wheel choice
+  fixes v7a alignment.
+- Pillow consumer: `pillow-11.0.0-0-cp311-cp311-android_24_arm64_v8a.whl`
+  582690 bytes, sha256 `c40b2d55a04720f60792769717c54442924dfb776d73a4312e9c2e7ae6aee3dc`. Its METADATA Android
+  companions are only `chaquopy-freetype (>=2.9.1)` and
+  `chaquopy-libjpeg (>=1.5.3)` — no libz companion declared.
+  `PIL/_imagingft.so` DT_NEEDED includes `libfreetype.so` (not
+  libz directly) and has 27 undefined `FT_*` symbols; missing in
+  neither build (both builds provide all 27). `PIL/_imaging.so`
+  DT_NEEDED includes `libz.so` (pre-existing).
+- Resolver behaviour (host pip with Chaquopy-equivalent flags
+  `--platform android_21_arm64_v8a --implementation cp
+  --python-version 3.11 --abi cp311 --index-url
+  https://chaquo.com/pypi-13.1/`): `chaquopy-freetype==2.9.1`
+  resolves build 2; `==2.9.1-1` and `==2.9.1+1` find no matching
+  version, so a simple version spec cannot pin build 1. The
+  direct-URL spec `chaquopy-freetype @ https://chaquo.com/pypi-13.1/chaquopy-freetype/chaquopy_freetype-2.9.1-1-py3-none-android_21_arm64_v8a.whl`
+  downloaded build 1 exactly (668735 bytes, hash above).
+- Chaquopy mechanism at 16.1.0 (commit `0500374981298fb3a8e5879b56afd64f4b9bc9e0`): bundled pip
+  20.1 (`pip_install.py`) parses direct-URL requirements;
+  `PythonDsl.install(singleString)` appends the spec verbatim;
+  the first ABI gets the Gradle reqs verbatim, later ABIs get
+  reconstructed `name==version` reqs (build tag lost) with
+  `--no-deps`. `PythonPlugin.kt` orders ABIs with a TreeSet, so
+  `arm64-v8a` sorts before `armeabi-v7a` and arm64 is
+  `android_abis[0]`. EXCLUDE_PATTERNS drops `.la`/`pkgconfig`
+  payloads, so the only shipped difference is the
+  `libfreetype.so` bytes.
+
+### libz verdict (no packaged provider, no code change)
+
+Android's NDK stable-APIs documentation lists `libz.so` as a
+system library for dynamic linking available since API level 3
+(the device supplies it; Jumi minSdk 26 is covered). The
+Chaquopy index has no `chaquopy-libz`, `zlib` or `chaquopy-zlib`
+package (404 on both the Chaquopy index and PyPI), Pillow
+declares no libz companion (above), and Chaquopy's own shipped
+libraries already DT_NEEDED `libz.so` pre-existing (slice-37
+evidence: CPython bootstrap `zlib.so` ships in the APK and
+`libsqlite3_python.so` DT_NEEDED includes `libz.so`). Verdict:
+`libz.so` is system-library supply by design; no packaged zlib
+provider is added and no zlib license text is added by this
+slice because no zlib code is packaged here. Device supply
+still settles only on the Pixel log — UNPROVEN until then.
+
+### Implementation (GO, pending CI merged-APK re-proof)
+
+- Gradle: `install("chaquopy-freetype==2.9.1")` ->
+  `install("chaquopy-freetype @ https://chaquo.com/pypi-13.1/chaquopy-freetype/chaquopy_freetype-2.9.1-1-py3-none-android_21_arm64_v8a.whl")`
+  (25 installs kept, `--no-deps` preserved, all other entries
+  unchanged). The build-file comment records the build-2 float,
+  build-1 alignment, second-ABI `name==version` reconstruction
+  and the arm64-first TreeSet order.
+- Scoped honest claim: the 16KB result is scoped to the lite
+  (arm64) APK. In the full APK, armeabi-v7a still resolves
+  build 2 by reconstruction and v7a build 1 is also 0x1000, so
+  the full-debug merged APK keeps a v7a freetype exception
+  (wheel-level evidence only; the full-debug artifact is not
+  downloaded for this slice, by prior pattern).
+- Risks recorded: build 1 enables BZIP2 in freetype config (no
+  new DT_NEEDED, exported symbols unchanged); the URL pin
+  removes build-tag float but adds index-removal risk if
+  Chaquo prunes build 1. Relink/rebuild-from-source and a
+  vendored wheel were considered and rejected for this slice
+  (heavy; vendoring would violate the no-tracked-binaries
+  gate) and remain recorded fallbacks.
+- Notices root + bundled asset byte-identical: freetype entries
+  repointed to the build-1 URL pin (FTL text unchanged), limit 2
+  now reads 24 version-pinned + 1 exact-URL pinned. NEW notices
+  291104 bytes, sha256 `8af00233b40c39a36994618da82e415adcafd33b37c6a2f036b4720bec82e1b2`, superseding 289859
+  bytes / sha256 `2f1ba1c7edfbd0a318a88126559e50a220b762c1c00eb5983a079595958921d0` (historical records unchanged).
+- If CI proves the bundled pip-20.1 URL mechanism fails, the
+  verdict becomes NOT proven by build: revert the pin and keep
+  this audit as the record rather than forcing it. CI
+  merged-APK re-proof is recorded in the evidence update below.
+- Guarded by `test_beast_slice42.py`. Not a device claim.
+
+### Sampling limits and explicit non-goals of slice 42
+
+- Read/verified: both freetype builds (arm64 + v7a) and the
+  Pillow wheel from the Chaquopy index (exact hashes above),
+  host-pip resolver tests, Chaquopy 16.1.0 pip/ABI mechanism
+  texts at the exact commit, NDK stable-API libz listing.
+  NOT read: Chaquopy native/runtime bodies beyond the files
+  named, freetype/Pillow sources beyond the named headers and
+  METADATA, model/runner files.
+- Upstream wheels/texts went to own temp (`/dev/shm/s42*`) and
+  were deleted after inspection; no upstream binary tracked or
+  committed.
+- No pip-block change beyond the one freetype spec; no
+  runtime/Kotlin/fetch_deps/sherpa/EN change, no
+  runner/weights/training, no main/merge, no Pixel/device
+  claim. Frozen wire, empty slot (`loaded=False`,
+  `filesDir/models/jumi-1.gguf`) and all prior slice verdicts
+  remain intact except where this execution explicitly
+  supersedes the freetype build-2 resolution state.

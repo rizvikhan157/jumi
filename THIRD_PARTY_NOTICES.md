@@ -31,7 +31,14 @@ texts are bundled at the end of the slice-7 appendix below. In slice 41
 (commit `0500374981298fb3a8e5879b56afd64f4b9bc9e0`) so the `_chaquopy`
 stub libraries link in 16 KB mode; its `LICENSE.txt` is byte-identical
 to the 16.0.0 text bundled in slice 8 and CPython 3.11.10 is unchanged,
-so no license text changed in slice 41. In slice 11
+so no license text changed in slice 41. In slice 42
+(2026-12-14) the chaquopy-freetype install was pinned by exact
+build-1 direct URL (arm64 wheel sha256 `c2261797b0162e4015f1f26d6a667df890c07e86ea0ddfc93c852cc0d54dda2f`)
+so the lite (arm64) `libfreetype.so` LOAD align is 0x10000 instead
+of build 2's 0x1000; the license text (FTL) is unchanged, and
+`libz.so` remains a system-supplied NDK library with no packaged
+provider (no zlib code is packaged by this slice; device supply
+still settles only on a Pixel log). In slice 11
 (2026-12-14) that gate was enforced in the build itself: the English
 whisper asset is excluded from all CI APK builds (see limit 4).
 
@@ -68,7 +75,7 @@ present and which open-source projects contributed patterns only (no code).
    longer fetches it, so it is excluded from all CI APK builds; it
    must not ship in a public APK until its license is resolved
    (see `docs/DEPENDENCY_LICENSE_INVENTORY.md` section 5).
-2. **All 25 pip entries are version-pinned** in
+2. **24 of 25 pip entries are version-pinned; chaquopy-freetype is exact-URL pinned** in
    `platform/android-voice/app/build.gradle.kts` (slice 6, base commit
    `bda9e05`). The pinned versions are the exact versions Chaquopy
    downloaded in CI run 49145716980 (2026-12-13; APK jobs succeeded for
@@ -85,11 +92,15 @@ present and which open-source projects contributed patterns only (no code).
    whisper-small.en license gate (limit 4) is since slice 11
    (2026-12-14) enforced by exclusion from all CI APK builds, not
    merely recorded as advice. Slice 40 added the 3 Chaquopy
-   companions below at exact pins (`chaquopy-libjpeg==1.5.3`,
-   `chaquopy-freetype==2.9.1` — `==` resolves the highest build
-   tag, build 2 at slice-40 re-verification, wheel SHA-256 recorded
-   in the appendix — and `chaquopy-libyaml==0.2.5`); no other entry
-   or version changed then.
+   companions below (`chaquopy-libjpeg==1.5.3`,
+   `chaquopy-freetype==2.9.1` at slice 40 resolved build 2; in
+   slice 42 (2026-12-14) chaquopy-freetype is pinned by exact
+   build-1 direct URL `https://chaquo.com/pypi-13.1/chaquopy-freetype/chaquopy_freetype-2.9.1-1-py3-none-android_21_arm64_v8a.whl`
+   (668735-byte arm64 wheel sha256 `c2261797b0162e4015f1f26d6a667df890c07e86ea0ddfc93c852cc0d54dda2f`; its
+   `libfreetype.so` is 1122992 bytes with LOAD align 0x10000,
+   superseding build 2's 0x1000 in the arm64 lite APK, and
+   `chaquopy-libyaml==0.2.5`); slice 42 changed only that one
+   freetype spec, no other entry or version changed then.
 3. **25 `install(...)` entries** exist in `build.gradle.kts` (7 roots +
    15 transitive + 3 Chaquopy companions from slice 40, listed below).
    The build-file comment previously claimed
@@ -146,7 +157,7 @@ source was checked instead and is noted.
 | `typing-extensions` **4.16.0** (pinned) | Transitive | PSF-2.0 (PyPI `license_expression`) |
 | `urllib3` **2.8.0** (pinned) | Transitive | MIT (PyPI `license_expression`) |
 | `chaquopy-libjpeg` **1.5.3** (pinned) | Chaquopy companion (slice 40): supplies `libjpeg_chaquopy.so` declared by pillow | IJG License + Modified (3-clause) BSD + zlib License (libjpeg-turbo `LICENSE.md` shipped in the wheel) |
-| `chaquopy-freetype` **2.9.1** (pinned; resolves highest build tag, build 2 at slice-40 verification) | Chaquopy companion (slice 40): supplies `libfreetype.so` declared by pillow | FreeType License (FTL) (wheel `FTL.TXT`) |
+| `chaquopy-freetype` **2.9.1 build 1** (exact direct-URL pin, slice 42; arm64 LOAD align 0x10000) | Chaquopy companion (slice 40): supplies `libfreetype.so` declared by pillow | FreeType License (FTL) (wheel `FTL.TXT`) |
 | `chaquopy-libyaml` **0.2.5** (pinned) | Chaquopy companion (slice 40): supplies `libyaml-0.so` declared by pyyaml | MIT-style (libyaml `License` shipped in the wheel) |
 
 Deliberately **excluded** (not bundled, therefore no notice obligation):
@@ -3326,7 +3337,7 @@ freely, subject to the following restrictions:
 3. This notice may not be removed or altered from any source distribution.
 
 ### Full license text: chaquopy-freetype 2.9.1 (FTL)
-Source: Chaquopy index wheel `chaquopy_freetype-2.9.1-2-py3-none-android_21_arm64_v8a.whl` for chaquopy-freetype==2.9.1 resolved to build 2 (the `==2.9.1` pin resolves the highest build tag; build 1 also exists in the index — build-tag float risk recorded in slice 40) (index https://chaquo.com/pypi-13.1/), collected 2026-12-14 in slice 40; wheel SHA-256 verified (7a8262dc69d1bbf7209b3b7576744743670bd5a8cba48c7d8f08c151943ccbc7). License file(s) from the wheel's dist-info, reproduced verbatim below.
+Source: Chaquopy index wheel `chaquopy_freetype-2.9.1-1-py3-none-android_21_arm64_v8a.whl` pinned by exact direct URL in slice 42 (2026-12-14) (direct URL https://chaquo.com/pypi-13.1/chaquopy-freetype/chaquopy_freetype-2.9.1-1-py3-none-android_21_arm64_v8a.whl; at slice 40 `chaquopy-freetype==2.9.1` resolved build 2 — the `==2.9.1` pin floats to the highest build tag, whose arm64 `libfreetype.so` LOAD align is 0x1000; build 1's `libfreetype.so` is 1122992 bytes sha256 `3103254a90125d454eb8820a4dd677529523405a9b849907f5902a5790306a58` with LOAD align 0x10000, same SONAME `libfreetype.so` and DT_NEEDED libm/libz/libdl/libc) (index https://chaquo.com/pypi-13.1/); wheel SHA-256 verified (c2261797b0162e4015f1f26d6a667df890c07e86ea0ddfc93c852cc0d54dda2f). License file(s) from the wheel's dist-info, reproduced verbatim below (FTL.TXT is byte-identical in builds 1 and 2).
 
 #### chaquopy_freetype-2.9.1.dist-info/FTL.TXT
                     The FreeType Project LICENSE

@@ -66,9 +66,9 @@ LLAMA_SHA = "261cd49cda06bcecb74380acc9c6565a22fd0a79"
 # prebuilt ONNX Runtime 1.28.2 repointed state; that guard only.
 # Slice 40 supersedes that guard with the 25-entry pip-companion state; that guard only.
 NOTICES_SHA256 = (
-    "2f1ba1c7edfbd0a318a88126559e50a220b762c1c00eb5983a079595958921d0"
+    "8af00233b40c39a36994618da82e415adcafd33b37c6a2f036b4720bec82e1b2"
 )
-NOTICES_BYTES = 289859
+NOTICES_BYTES = 291104
 
 
 def _repo_root() -> Path:
@@ -276,7 +276,7 @@ def test_audit_and_inventory_slice17_records():
     assert "test_beast_slice3.py" in record
 
     inventory = _inventory(root)
-    assert "at commit `6e72d31` (slice 40), updated" in inventory
+    assert "at commit `5624173` (slice 41), updated" in inventory
     assert (
         "Since slice 17, `test_beast_slice17.py` additionally checks"
         in _norm(inventory)

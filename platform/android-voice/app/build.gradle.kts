@@ -133,11 +133,18 @@ chaquopy {
             // (chaquopy-libjpeg >=1.5.3, chaquopy-freetype >=2.9.1,
             // chaquopy-libyaml >=0.2.5) but excluded by --no-deps before
             // slice 40; each supplies its chaquopy/lib/*.so at runtime.
-            // chaquopy-freetype==2.9.1 resolves the highest build tag
-            // (build 2 at slice-40 re-verification; build-tag float risk
-            // recorded in docs/OPEN_SOURCE_REUSE_AUDIT.md slice 40).
+            // chaquopy-freetype is pinned by exact build-1 direct URL
+            // (slice 42): ==2.9.1 floats to build 2, whose arm64
+            // libfreetype.so LOAD align is 0x1000; build 1 wheel
+            // (668735 bytes, sha256 c2261797b0162e4015f1f26d6a667df890c07e86ea0ddfc93c852cc0d54dda2f)
+            // has libfreetype.so LOAD 0x10000 with the same SONAME/
+            // DT_NEEDED/license (FTL). Chaquopy reconstructs later-ABI
+            // reqs as name==version, so armeabi-v7a (full APK) still
+            // resolves build 2 and stays 0x1000; the 16KB claim is
+            // scoped to the arm64 lite APK (arm64 is android_abis[0]
+            // by TreeSet order and receives the Gradle reqs verbatim).
             install("chaquopy-libjpeg==1.5.3")
-            install("chaquopy-freetype==2.9.1")
+            install("chaquopy-freetype @ https://chaquo.com/pypi-13.1/chaquopy-freetype/chaquopy_freetype-2.9.1-1-py3-none-android_21_arm64_v8a.whl")
             install("chaquopy-libyaml==0.2.5")
             // hf-xet: EXCLUDED on purpose (see above).
             // numpy:  EXCLUDED - not imported by smolagents at all.

@@ -96,6 +96,13 @@ def _installs(build: str):
 def _pinned(build: str):
     pinned = {}
     for entry in _installs(build):
+        # Slice 42 supersedes the ==-only guard: chaquopy-freetype is
+        # pinned by exact build-1 direct URL (still an exact pin).
+        if " @ " in entry:
+            name, url = entry.split(" @ ", 1)
+            assert "chaquopy_freetype-2.9.1-1-py3-none-android_21_arm64_v8a.whl" in url, entry
+            pinned[name.strip()] = "2.9.1"
+            continue
         assert "==" in entry, f"pip entry left unpinned: {entry}"
         name, version = entry.split("==", 1)
         pinned[name.strip()] = version.strip()
@@ -135,7 +142,9 @@ def test_pin_table_recorded_in_inventory_and_notices():
     slice6 = inventory[inventory.index("**Slice 6 record"):]
     for name, version in EXPECTED_PINS.items():
         assert f"{name}=={version}" in slice6, f"{name}=={version} not in inventory slice-6 record"
-        assert f"`{name}` **{version}**" in notices, f"{name} {version} not in notices table"
+        # Slice 42 supersedes the freetype notices row to build 1.
+        row = "`chaquopy-freetype` **2.9.1 build 1**" if name == "chaquopy-freetype" else f"`{name}` **{version}**"
+        assert row in notices, f"{name} {version} not in notices table"
     assert "no entry needed an unpinned exception" in inventory
 
 
@@ -150,7 +159,7 @@ def test_root_notices_and_bundled_asset_identical_and_honest():
         encoding="utf-8"
     )
     assert "(unpinned)" not in notices
-    assert "all 25 pip entries are version-pinned" in notices.lower()  # slice 40 count
+    assert "24 of 25 pip entries are version-pinned" in notices.lower()  # slice 42: 24 pinned + freetype exact-URL
     for text in (notices, inventory):
         lowered = text.lower()
         # Slice 7 bundled the pinned wheels' texts; platform texts remain open.
