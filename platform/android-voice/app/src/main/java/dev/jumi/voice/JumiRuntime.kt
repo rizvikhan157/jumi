@@ -236,6 +236,13 @@ object JumiRuntime {
         ): JumiCoreBridge.SharedProjectReply =
             sharedCall("revoke_shared_grant", grantId, by, flowId)
 
+        fun forgetSharedProjectEntry(
+            entryId: Int? = null,
+            by: String? = null,
+            flowId: String? = null,
+        ): JumiCoreBridge.SharedProjectReply =
+            sharedCall("forget_shared_project_entry", entryId, by, flowId)
+
         fun sharedProjectStatus(
             flowId: String? = null,
         ): JumiCoreBridge.SharedProjectReply =

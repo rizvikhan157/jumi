@@ -575,6 +575,26 @@ class ScopedMemoryStore:
                 return True
         return False
 
+    def entry_by_id(
+        self, entry_id: int, *, now: float | None = None
+    ) -> ScopedMemoryEntry | None:
+        """Host-side metadata lookup by id (slice 56).
+
+        Returns the live entry or None. This is a read for the
+        host's own books (the slice-56 owner-forget surface uses
+        it to classify scope/owner/project before deleting); it
+        changes no visibility rule - `recall()` stays the only
+        visibility-checked read, and `forget()` stays owner-only
+        keyed by the entry's recorded author.
+        """
+        if isinstance(entry_id, bool) or not isinstance(entry_id, int):
+            return None
+        self.purge_expired(now)
+        for entry in self._rows:
+            if entry.id == entry_id:
+                return entry
+        return None
+
     def revoke_access(
         self, owner: str, entry_id: int, grantee: Any, *, now: float | None = None
     ) -> bool:

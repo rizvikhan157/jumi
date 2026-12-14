@@ -653,6 +653,27 @@ class Orchestrator:
             self._resolve_flow_id(flow_id), self.owner if by is None else by
         )
 
+    def forget_shared_project_entry(
+        self, entry_id: Any, flow_id: Any = None, by: Any = None
+    ) -> bool:
+        """Slice 56: flow owner forgets one peer sync entry (local books).
+
+        Delegates to the flow, which re-checks flow ownership and
+        peer-sync registration; the default actor is this
+        orchestrator's owner. Returns False fail-closed for
+        unknown, foreign or wrong-actor cases.
+        """
+        forget = getattr(self.shared_project_flow, "forget_peer_entry", None)
+        if not callable(forget):
+            return False
+        return bool(
+            forget(
+                self._resolve_flow_id(flow_id),
+                entry_id,
+                self.owner if by is None else by,
+            )
+        )
+
     def _defer(self, tool: str, args: dict[str, Any]) -> str:
         return self._approvals.mint(tool, args)
 

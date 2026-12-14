@@ -47,6 +47,12 @@ SESSION POLICY (slice 2, revised explicitly):
     Only the grant's own grantor may revoke it (the ledger decides),
     unknown/foreign/blank ids fail closed, and the flow-level
     `revoke_shared_project` is unchanged.
+  - slice 56: host-invoked owner-forget (`forget_shared_project_entry`)
+    forgets ONE peer-written PROJECT sync entry of a flow over
+    those same books. Only the configured owner may use it, the
+    entry must be that flow's registered peer sync entry, and
+    owner/personal/shared/temporary or other-project entries are
+    untouched. Grants and flow state are unchanged.
   - with no `configure_storage` call the bridge behaves exactly as before:
     RAM-only memory, nothing written to disk. It never enables disk
     writes on its own, and invents no persistence path.
@@ -1005,6 +1011,103 @@ def revoke_shared_grant(
         return _shared_result(True, "ok", orch, resolved, grant_id=gid)
     except Exception:  # noqa: BLE001 - boundary never raises into Kotlin
         return _shared_result(False, "failed", orch, grant_id=gid)
+
+
+def forget_shared_project_entry(
+    entry_id: Any = None, by: Any = None, flow_id: Any = None
+) -> dict[str, Any]:
+    """Host-invoked owner-only forget of ONE peer sync entry.
+
+    Slice 56: clears the slice-49 residual where a peer-written
+    PROJECT entry stayed in the local scoped store after revoke.
+    Audit basis: `ScopedMemoryStore.forget` deletes an entry only
+    for its recorded author, and the flow registers every sync
+    entry with its author in its entry book - so this surface
+    gates *who may ask* (the configured owner, who must also be
+    the flow's owner) and *which entry* (that flow's registered
+    peer PROJECT sync entry, re-checked against the stored
+    entry's author/scope/project), then deletes through that
+    existing primitive via the flow's `forget_peer_entry`. It
+    invents no broader store authority: owner-authored entries
+    (including the shared-space entry), personal/shared/
+    temporary entries, other projects' entries and unregistered
+    ids all fail closed, and the peer themselves cannot use this
+    surface (their own forget stays the store-level primitive).
+    The return is content-free (ids/state/booleans only, plus the
+    host-supplied entry id - never entry text), and a successful
+    forget is flushed via `persist_shared_books()`. Ledger
+    grants, flow state and flow-level revoke are unchanged.
+    Never reached from transcript/handle() text.
+    """
+    eid = (
+        entry_id
+        if isinstance(entry_id, int) and not isinstance(entry_id, bool)
+        else -1
+    )
+    orch = _shared_lifecycle_orchestrator()
+    if orch is None:
+        return _shared_result(False, "no_shared_books", entry_id=eid)
+    try:
+        if eid <= 0:
+            return _shared_result(False, "entry_id_required", orch, entry_id=-1)
+        actor_raw = _OWNER if by is None else by
+        actor = actor_raw.strip() if isinstance(actor_raw, str) else ""
+        if not actor:
+            return _shared_result(False, "actor_required", orch, entry_id=eid)
+        owners_by_flow = {}
+        try:
+            exported = orch.shared_project_flow.export_state()
+            if isinstance(exported, dict) and isinstance(exported.get("entry_owners"), dict):
+                owners_by_flow = exported["entry_owners"]
+        except Exception:  # noqa: BLE001
+            owners_by_flow = {}
+        resolved = ""
+        run = None
+        if flow_id is not None:
+            resolved = _shared_resolve(orch, flow_id)
+            if not resolved:
+                return _shared_result(False, "no_active_flow", orch, entry_id=eid)
+            run = orch.shared_project_flow.get_run(resolved)
+            if run is None:
+                return _shared_result(False, "no_active_flow", orch, resolved, entry_id=eid)
+        else:
+            for fid, owners in owners_by_flow.items():
+                if isinstance(owners, dict) and str(eid) in owners:
+                    candidate = orch.shared_project_flow.get_run(str(fid))
+                    if candidate is not None:
+                        resolved = candidate.flow_id
+                        run = candidate
+                        break
+            if run is None:
+                resolved = _shared_resolve(orch, None)
+                if resolved:
+                    run = orch.shared_project_flow.get_run(resolved)
+                if run is None:
+                    return _shared_result(False, "no_active_flow", orch, entry_id=eid)
+        configured = _OWNER.strip() if isinstance(_OWNER, str) else ""
+        if actor != configured or actor != run.owner_jumi:
+            return _shared_result(False, "forget_denied", orch, resolved, entry_id=eid)
+        lookup = getattr(orch.scoped_memory, "entry_by_id", None)
+        entry = lookup(eid) if callable(lookup) else None
+        if entry is None:
+            return _shared_result(False, "unknown_entry", orch, resolved, entry_id=eid)
+        registered = owners_by_flow.get(resolved, {})
+        registered_owner = registered.get(str(eid)) if isinstance(registered, dict) else None
+        scope_value = getattr(entry.scope, "value", entry.scope)
+        if (
+            scope_value != "project"
+            or getattr(entry, "project_id", "") != run.project_id
+            or getattr(entry, "owner", "") != run.peer_jumi
+            or registered_owner != run.peer_jumi
+        ):
+            return _shared_result(False, "foreign_entry", orch, resolved, entry_id=eid)
+        forgotten = orch.forget_shared_project_entry(eid, resolved, actor)
+        if not forgotten:
+            return _shared_result(False, "forget_denied", orch, resolved, entry_id=eid)
+        persist_shared_books()
+        return _shared_result(True, "ok", orch, resolved, entry_id=eid)
+    except Exception:  # noqa: BLE001 - boundary never raises into Kotlin
+        return _shared_result(False, "failed", orch, entry_id=eid)
 
 
 def shared_project_status(flow_id: Any = None) -> dict[str, Any]:

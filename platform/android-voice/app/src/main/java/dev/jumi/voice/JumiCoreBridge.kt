@@ -86,7 +86,7 @@ class JumiCoreBridge(private val context: Context) {
      * Content-free by construction: ids, state and booleans only -
      * never synced entry text or other private data. Field names
      * match the Python lifecycle dict keys (`ok`/`reason`/`flow_id`/
-     * `project_id`/`state`/`grant_present`, plus `entry_id` on sync
+     * `project_id`/`state`/`grant_present`, plus `entry_id` on sync / owner-forget
      * and `grant_id` on grant / single-grant revoke). The lifecycle runs only when a
      * Kotlin host invokes a wrapper by name; transcript text never
      * reaches it.

@@ -324,8 +324,8 @@ def test_inventory_slice48_record_and_header():
     assert "loaded=False" in rec and "339MB" in rec
     assert "test_beast_slice48.py" in rec
     # Header bumped for slice 48 (older tests bumped with it).
-    assert "at commit `ccc5f9a` (slice 54), updated" in inv
-    assert "in slice 55 on 2026-12-14" in inv
+    assert "at commit `8300d46` (slice 55), updated" in inv
+    assert "in slice 56 on 2026-12-14" in inv
     assert "slice 48 added the lock-layer audit" in _norm(inv)
     assert "Since slice 48, `test_beast_slice48.py` additionally checks" in _norm(inv)
     assert "at commit `c867936` (slice 47), updated" not in inv

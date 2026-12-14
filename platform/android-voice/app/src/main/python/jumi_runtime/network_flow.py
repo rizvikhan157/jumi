@@ -24,8 +24,11 @@ The model cannot reach it.
 
 Residual: revoking removes the peer from the owner's own flow entries.
 Entries the peer wrote under their own ownership stay in the scoped
-store until their owner forgets them; the ledger revoke still closes future
-collaboration because every later sync check fails.
+store until their author forgets them through the scoped store's
+owner-only forget, or the flow owner forgets that one peer sync
+entry through the slice-56 host surface (`forget_peer_entry`); the
+ledger revoke still closes future collaboration because every
+later sync check fails.
 """
 
 from __future__ import annotations
@@ -371,6 +374,62 @@ class SharedProjectFlow:
         self._revoke_memory_access(updated, stamp)
         self._save(updated)
         self._record("revoked", updated, run.owner_jumi, stamp)
+        return True
+
+    def forget_peer_entry(self, flow_id, entry_id, by, *, now=None):
+        """Slice 56: the flow owner forgets ONE peer-written sync entry.
+
+        Owner-only and fail-closed: `by` must be this run's
+        `owner_jumi`, the id must be registered in this flow's
+        entry book as a peer-authored entry (only `sync` registers
+        peer entries; the owner-written space entry is registered
+        to the owner and stays out of reach here), and the stored
+        entry itself must still be a PROJECT entry of this project
+        authored by the peer. The deletion itself goes through the
+        scoped store's existing owner-only `forget` primitive,
+        keyed by the entry's recorded author - this method adds
+        no store-level authority, it only gates *who may ask* for
+        that one registered peer entry. Flow state, ledger grants
+        and every other entry are untouched; a forgotten id is
+        also dropped from the run's entry lists so snapshots stay
+        consistent.
+        """
+        stamp = self._stamp(now)
+        run = self._live(flow_id, stamp)
+        if run is None:
+            return False
+        if _clean_id(by) != run.owner_jumi:
+            return False
+        if isinstance(entry_id, bool) or not isinstance(entry_id, int):
+            return False
+        owners = self._entry_owners.get(run.flow_id, {})
+        if owners.get(entry_id) != run.peer_jumi:
+            return False
+        lookup = getattr(self._memory, "entry_by_id", None)
+        if callable(lookup):
+            try:
+                entry = lookup(entry_id, now=stamp)
+            except Exception:  # noqa: BLE001 - book fault fails closed
+                return False
+            if (
+                entry is None
+                or getattr(entry, "owner", "") != run.peer_jumi
+                or getattr(entry, "scope", None) is not MemoryScope.PROJECT
+                or getattr(entry, "project_id", "") != run.project_id
+            ):
+                return False
+        if not self._memory.forget(run.peer_jumi, entry_id, now=stamp):
+            return False
+        remaining = dict(self._entry_owners.get(run.flow_id, {}))
+        remaining.pop(entry_id, None)
+        self._entry_owners[run.flow_id] = remaining
+        updated = replace(
+            run,
+            entry_ids=tuple(e for e in run.entry_ids if e != entry_id),
+            updated_at=stamp,
+        )
+        self._save(updated)
+        self._record("peer_entry_forgotten", updated, run.owner_jumi, stamp)
         return True
 
     def get_run(self, flow_id, *, now=None):

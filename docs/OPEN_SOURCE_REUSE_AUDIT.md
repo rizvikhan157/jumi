@@ -9820,3 +9820,112 @@ infrastructure, 25 pip entries).
 Guarded by `test_beast_slice55.py`. Not a device claim: no
 Pixel install/screenshot/log exists; phone operation remains
 unproven.
+
+## Slice 56
+
+Slice 56 (on top of slice 55,
+see the slice-55 section above) adds the owner-forget bridge
+surface for peer-owned sync entries. Baseline
+exact-CI-list before this slice: 629 passed / 60 files at
+`8300d46cd3b5fd2c7b0909129034339578ce3d9c`; main
+`5b5c83bf4427126755d8756a6f1edcd2cde2b079` untouched.
+
+### 1. What was added (owner-forget)
+
+One host-invoked bridge function,
+`forget_shared_project_entry(entry_id, by, flow_id)`, over the
+installed durable shared books (fresh Orchestrator per call,
+exactly like slice 53/55), plus the typed Kotlin parity wrapper
+`forgetSharedProjectEntry` in both hosts
+(`ChaquopyVoiceTransport` direct `mod.callAttr` and
+`JumiRuntime.EmbeddedPythonTransport` reflective `callAttr`
+invoke, each delegating by the quoted name
+`forget_shared_project_entry` once) returning the content-free
+`SharedProjectReply`. Audit basis:
+`ScopedMemoryStore.forget(owner, entry_id)` deletes an entry
+only for its recorded author, and `SharedProjectFlow` registers
+every sync entry with its author in its entry book - so the
+bridge adds no new store authority: it gates *who may ask*
+(the configured owner, who must also be the flow's
+`owner_jumi`; the peer themselves cannot use this surface) and
+*which entry* (that flow's registered peer PROJECT sync entry,
+re-checked against the stored entry's author/scope/project via
+the new read-only `entry_by_id` lookup, and deleted through the
+flow's `forget_peer_entry` which reuses the existing
+author-keyed store `forget` primitive). `entry_by_id` changes
+no visibility rule - `recall()` stays the visibility-checked
+read. Fail-closed reasons: `no_shared_books` with no books
+installed, `entry_id_required` for a blank/non-string/non-int
+or non-positive id, `actor_required` for an explicit blank
+actor, `unknown_entry`, `foreign_entry` for owner-authored
+(including the shared-space entry), personal/shared/temporary,
+other-project or unregistered entries, `forget_denied` for a
+non-owner actor, and `no_active_flow` for an explicit
+blank/wrong flow id. With no explicit flow id the entry's
+registered flow is inferred from the entry book, so a terminal
+(revoked) flow still resolves; forget is allowed in any flow
+state, leaves grants, flow state and every other entry
+untouched, removes the forgotten id from the flow's entry
+lists, and is flushed with `persist_shared_books()`. Returns
+are content-free (ok/reason/ids/state/grant_present/entry_id
+only - never entry text), never reached from
+transcript/handle() text, no new UI, no
+transport/network/pairing, stdlib/existing patterns only, no
+new dependency. Flow-level `revoke_shared_project` and
+single-grant `revoke_shared_grant` are unchanged.
+
+### 2. Gates preserved
+
+Fail-closed `no_shared_books`, default deny, check records
+presence without granting, approve alone grants nothing, sync
+still requires `can_collaborate(write)`, revoke/expiry close
+future collaboration, a peer-owned entry stays forgettable by
+its author at the library level exactly as before, and
+explicit blank/wrong ids stay fail-closed. The frozen
+three-key wire dict (`spoken`, `status`, `pending_token`) is
+unchanged - lifecycle replies are a separate host surface.
+The legacy `SqliteLongTermMemory` remains the
+persistence/context authority. No transport: no sockets,
+pairing or sync-over-network entered any module; the model
+still cannot reach the books.
+
+### 3. Residuals carried unchanged
+
+- Tier names are labels, not weights (slice 49), unchanged.
+- Sensitive permissions (`contacts.read`, `photos.read`,
+  `location.precise`, `private_files.read/write`) still have no
+  tool mapping/policy pathway; the manifest gate keeps them
+  denied by default (slice 50), unchanged.
+- Peer-owned sync entries remain in the scoped store after
+  revoke until their author forgets them at the library level,
+  or the flow owner forgets that one registered peer entry
+  through this slice-56 surface; the ledger revoke still
+  closes future collaboration.
+- Snapshot timestamps are still the books' existing monotonic
+  clocks, not wall-clock promises across reboots (slice 52).
+- Lifecycle calls are host-side book calls only; there is still
+  no pairing/transport, and transcript text alone starts,
+  revokes or forgets nothing.
+- Android/device runtime still NOT PROVEN: no Pixel install,
+  screenshot or log exists in this slice. Slice-44 STL/ABI
+  caveat unchanged (1533 strong incl. 1103 STL/ABI, 1102 weak,
+  zero API collisions, 94/94 LOAD >= 0x4000 in the slice-47
+  merged proof).
+- Real Jumi^2 weights chat-template re-proof still owed when
+  weights exist; slot `filesDir/models/jumi-1.gguf` stays
+  `loaded=False`.
+- EN ASR still excluded (~339MB acceptance still needed).
+- Pixel proof waits until Rizvi says the architecture has
+  ended; no Pixel step is proposed or requested here.
+
+Rankings/KEEP-PINs unchanged: llama.cpp
+`261cd49cda06bcecb74380acc9c6565a22fd0a79` KEEP-PIN; LiteRT-LM
+`61c2248d536c4f7519490df43dae367baf0c38ef` KEEP-PIN; ORT GenAI
+`13c2f68d48ef6df293a54e16dee0622545dbfdd5` KEEP-PIN;
+MediaPipe/sherpa-as-runner NO-GO. smolagents 1.23.0 remains the
+only reused Python library (llama.cpp vendored native runner
+as wired; sherpa-onnx 2.0.4 ASR/KWS runtime; Chaquopy 16.1.0
+infrastructure, 25 pip entries).
+Guarded by `test_beast_slice56.py`. Not a device claim: no
+Pixel install/screenshot/log exists; phone operation remains
+unproven.
