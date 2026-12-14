@@ -7303,20 +7303,39 @@ libyaml `License` (1101 bytes, sha256
   superseding 272038 bytes /
   `4007923610caa7164c343852d4667e86af6f6d88697dfa8abb7fb70047937703`.
   Historical slice records keep their original counts.
-- Verdict at this commit: **PIP COMPANION SUPPLY FIX APPLIED
-  IN GRADLE + NOTICES; MERGED-APK INSPECTION OF THIS SLICE'S
-  CI LITE ARTIFACT OWED AS THE PROOF STEP; ON-DEVICE IMPORT
-  UNPROVEN UNTIL A PIXEL LOG**. The merged-APK inspection
-  (companion `.so` presence by filename + DT_SONAME, LOAD
-  aligns, `libfreetype` DT_NEEDED/`libz` supply, PIL
-  `_imaging`/`_imagingft` DT_NEEDED satisfiable by packaged
-  name/SONAME) is recorded against the CI run of this commit
-  in the slice-40 evidence update; it is not claimed here
-  before that evidence exists. The 16KB shim fix remains owed
+- Verdict (evidence update): **PIP COMPANION SUPPLY FIX APPLIED
+  AND STATIC SUPPLY FIXED IN THE MERGED APK; ON-DEVICE IMPORT
+  UNPROVEN UNTIL A PIXEL LOG**. CI run `49192638690` for commit
+  `4aa9745c2e5d3e1b5e957e1f319d793d5c670b36` succeeded 4/4
+  attempt 1 (lite artifact 98401419 bytes, debug 117615755 bytes,
+  artifact-store sizes). The merged lite APK was inspected from
+  own temp (deleted immediately after; debug not downloaded):
+  Python packages live in
+  `assets/chaquopy/requirements-common.imy`, which now carries
+  `chaquopy/lib/libjpeg_chaquopy.so` (483520 bytes, SONAME
+  `libjpeg_chaquopy.so`, LOAD align 0x10000),
+  `chaquopy/lib/libfreetype.so` (834864 bytes, SONAME
+  `libfreetype.so`, LOAD align 0x1000) and
+  `chaquopy/lib/libyaml-0.so` (193040 bytes, SONAME
+  `libyaml-0.so`, LOAD align 0x4000) by filename + DT_SONAME,
+  with matching dist-info directories. Consumer DT_NEEDED is
+  now satisfiable by packaged name/SONAME: `PIL/_imaging.so`
+  needs `libjpeg_chaquopy.so`, `PIL/_imagingft.so` needs
+  `libfreetype.so`, `yaml/_yaml.so` needs `libyaml-0.so`.
+  `libfreetype.so` DT_NEEDED includes `libz.so`, but there is
+  no packaged `libz.so` provider by filename or DT_SONAME in
+  any checked layer; `PIL/_imaging.so` itself also DT_NEEDS
+  `libz.so` (pre-existing), so libz remains an Android
+  system-library dependency evidenced only as DT_NEEDED, not
+  as packaged supply. Across all 82 `.so` files (outer APK +
+  imy layers), 78/82 have LOAD align >= 0x4000; the 4 below
+  are the 3 Chaquopy shims at 0x1000 plus the new
+  `libfreetype.so` at 0x1000, so the merged APK remains NOT
+  every-.so-16KB. The notices asset inside the APK is 288564
+  bytes, `asr/en` has 0 entries, and the binary manifest
+  contains no INTERNET string. The 16KB shim fix remains owed
   as the next separate slice (Chaquopy 16.1.0 option-1 GO from
-  slice 39; plugin bump + CI re-proof then), and the freetype
-  companion's own 0x1000 align means the merged APK stays NOT
-  every-.so-16KB regardless.
+  slice 39; plugin bump + CI re-proof then).
 - Guarded by `test_beast_slice40.py`. Not a device claim.
 
 ### Sampling limits and explicit non-goals of slice 40

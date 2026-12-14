@@ -173,6 +173,11 @@ def test_audit_slice40_section():
     assert "loaded=False" in sec and "filesDir/models/jumi-1.gguf" in sec
     assert "smolagents 1.23.0" in sec
     assert CHAQUOPY_161_COMMIT in flat or "16.1.0 option-1 GO" in flat
+    # Evidence update (commit-2): merged-APK inspection of CI run 49192638690.
+    assert "49192638690" in sec and "98401419" in sec and "117615755" in sec
+    assert "requirements-common.imy" in sec and "78/82" in sec
+    assert "no packaged `libz.so` provider" in flat
+    assert "STATIC SUPPLY FIXED IN THE MERGED APK" in flat
 
 
 def test_inventory_slice40():
@@ -197,6 +202,8 @@ def test_inventory_slice40():
     assert "CapNumThreads" in rec and "device/log-owed" in flat
     assert "loaded=False" in rec and "test_beast_slice40.py" in rec
     assert "at commit `0b08941` (slice 39), updated" in inv
+    assert "49192638690" in rec and "requirements-common.imy" in rec and "78/82" in rec
+    assert "no packaged `libz.so` provider" in _norm(rec)
     assert "Since slice 40, `test_beast_slice40.py` additionally checks" in _norm(inv)
 
 
