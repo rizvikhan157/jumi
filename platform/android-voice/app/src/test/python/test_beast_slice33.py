@@ -98,10 +98,11 @@ LLAMA_PIN = "261cd49cda06bcecb74380acc9c6565a22fd0a79"
 LITERTLM_PIN = "61c2248d536c4f7519490df43dae367baf0c38ef"
 ORT_PIN = "13c2f68d48ef6df293a54e16dee0622545dbfdd5"
 # Slice 40 supersedes that guard with the 25-entry pip-companion state; that guard only.
+# Slice 44 supersedes notices (llama.cpp MIT Appendix 2): new size/hash.
 NOTICES_SHA256 = (
-    "8af00233b40c39a36994618da82e415adcafd33b37c6a2f036b4720bec82e1b2"
+    "3721072bf418b64471101164a05b7514fb0dd2defb850f1737f7849714d41a43"
 )
-NOTICES_BYTES = 291104
+NOTICES_BYTES = 293735
 
 
 def _repo_root() -> Path:
@@ -346,7 +347,7 @@ def test_audit_and_inventory_slice33_records():
     assert "scope-header" in rflat
 
     inventory = _inventory(root)
-    assert "at commit `b34e20c` (slice 42), updated" in inventory
+    assert "at commit `94a798d` (slice 43), updated" in inventory
     assert (
         "Since slice 33, `test_beast_slice33.py` additionally checks"
         in _norm(inventory)

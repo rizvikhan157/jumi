@@ -30,9 +30,51 @@ android {
         if (lite) {
             versionNameSuffix = "-lite"
         }
+        // Beast slice 44 (llama.cpp Route A integration): the vendored
+        // text-only runner builds ONLY for arm64-v8a (see
+        // src/main/cpp/CMakeLists.txt); armeabi-v7a in the full flavor
+        // ships without llama by design (slice-26 option 1) and the
+        // on-device slot stays loaded=False there. Toolchain is pinned:
+        // NDK 27.0.12077973 + CMake 3.22.1 (the AGP 8.5.2-era pairing;
+        // the upstream example's NDK 29 / CMake 3.31.6 / minSdk 33 /
+        // android-28 route is recorded in the slice-44 audit, not copied:
+        // Jumi is compile/target 34, minSdk 26, so AGP passes
+        // ANDROID_PLATFORM=android-26 and the bridge uses only
+        // android/log + the C++ STL, both fine at API 26).
+        externalNativeBuild {
+            cmake {
+                arguments += listOf(
+                    "-DCMAKE_BUILD_TYPE=Release",
+                    "-DBUILD_SHARED_LIBS=ON",
+                    "-DLLAMA_BUILD_COMMON=OFF",
+                    "-DLLAMA_BUILD_TESTS=OFF",
+                    "-DLLAMA_BUILD_TOOLS=OFF",
+                    "-DLLAMA_BUILD_EXAMPLES=OFF",
+                    "-DLLAMA_BUILD_SERVER=OFF",
+                    "-DLLAMA_BUILD_APP=OFF",
+                    "-DLLAMA_OPENSSL=OFF",
+                    "-DLLAMA_LLGUIDANCE=OFF",
+                    "-DGGML_NATIVE=OFF",
+                    "-DGGML_BACKEND_DL=ON",
+                    "-DGGML_CPU_ALL_VARIANTS=ON",
+                    "-DGGML_CPU_KLEIDIAI=OFF",
+                    "-DGGML_LLAMAFILE=OFF",
+                    "-DGGML_OPENMP=ON",
+                )
+            }
+        }
         // The wake-word self-test recording is a build input, not a download.
         // It is copied into assets by scripts/fetch_deps.sh and checksummed in
         // ASSET_SHA256SUMS.txt, so a corrupted copy fails the build.
+    }
+
+    ndkVersion = "27.0.12077973"
+
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+            version = "3.22.1"
+        }
     }
 
     buildTypes {

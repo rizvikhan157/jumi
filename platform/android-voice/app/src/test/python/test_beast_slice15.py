@@ -61,10 +61,11 @@ EXPORT_SCRIPT_SHA256 = (
 # Slice 35 supersedes that guard with the sherpa-onnx 2.0.4 /
 # prebuilt ONNX Runtime 1.28.2 repointed state; that guard only.
 # Slice 40 supersedes that guard with the 25-entry pip-companion state; that guard only.
+# Slice 44 supersedes notices (llama.cpp MIT Appendix 2): new size/hash.
 NOTICES_SHA256 = (
-    "8af00233b40c39a36994618da82e415adcafd33b37c6a2f036b4720bec82e1b2"
+    "3721072bf418b64471101164a05b7514fb0dd2defb850f1737f7849714d41a43"
 )
-NOTICES_BYTES = 291104
+NOTICES_BYTES = 293735
 
 
 def _repo_root() -> Path:
@@ -247,7 +248,7 @@ def test_inventory_slice15_record_and_header():
 
     # Scope header bumped by slice 17 (prior slice scope assertions in
     # test_beast_slice13/14/16 were minimally bumped to match, guards kept).
-    assert "at commit `b34e20c` (slice 42), updated" in _inventory(root)
+    assert "at commit `94a798d` (slice 43), updated" in _inventory(root)
 
 
 def test_slice14_skills_behavior_still_present_and_gated():

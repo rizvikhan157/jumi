@@ -8095,3 +8095,194 @@ clone, no downloads beyond small texts already evidenced,
 no builds. Guarded by `test_beast_slice43.py`. Not a
 device claim: no Pixel install/screenshot/log exists for
 any of this; phone operation remains unproven.
+
+## Slice 44 — EXECUTION llama.cpp rank-1 text-only runner integration (Route A) (2026-12-14)
+
+Execution of the slice-43 plan under Rizvi's 2026-12-14 authorization
+("ok done hole push koro ar baki kaj start Kore dao open source
+architecture use koro and jumi k beast banao"), feat branch only, main
+untouched at `5b5c83bf4427126755d8756a6f1edcd2cde2b079`, no merge. On
+top of slice-43 head
+`94a798d75acc423597b1901c907d7b5a06fc945a`
+(`audit(beast-slice43): llama.cpp integration plan`), baseline
+exact-CI-list 476 passed (48 files) re-confirmed pre-edit. Step 0
+re-verified unchanged (else stop): ggml-org/llama.cpp exact pin
+`261cd49cda06bcecb74380acc9c6565a22fd0a79`, LICENSE MIT blob
+`e7dca554bcb802f98408383a864404e3aa4eacca` 1078 bytes (LICENSE sha256
+`94f29bbed6a22c35b992c5c6ebf0e7c92f13b836b90f36f461c9cf2f0f1d010d`);
+pin NOT moved, HEAD never floated. The pin codeload tarball was
+fetched into own `/dev/shm` temp only (40M, 5676 entries), only the
+minimal vendored surface was extracted/copied, the tarball was
+deleted immediately, and the extracted tree temp is deleted before
+this slice closes. Disk stayed tight throughout; no GGUF/weights
+download, no training, no EN conversion.
+
+### What landed (recorded decisions, none silent)
+
+- Vendoring: tracked SOURCE-ONLY subtree at
+  `platform/android-voice/app/src/main/cpp/third_party/llama.cpp` at
+  the exact pin — 403 files, ~12M: root LICENSE + CMakeLists.txt,
+  `cmake/` whole, `include/` (llama.h, llama-cpp.h), `src/` llama
+  core whole (incl. `src/models/`), `ggml/CMakeLists.txt`,
+  `ggml/cmake/` whole, `ggml/include/` whole, `ggml/src/` top-level
+  files + `ggml/src/ggml-cpu/` whole. NOT the full 5676-entry tree,
+  NOT tools/server/tests/examples/common shipped code, NO tracked
+  `.so`/`.gguf`/archives/binaries. `vendor/CMakeLists.txt` is a
+  Jumi-recorded trim patch (slice-44 comment header): only the
+  cpp-httplib subdir under `LLAMA_BUILD_COMMON`; hash/miniaudio/
+  nlohmann/sheredom/wuffs are NOT vendored because Route A builds no
+  llama-common and no mtmd (grep-verified: no `vendor::` references
+  in the shipped llama/ggml CMake surface with common OFF).
+- Bridge Route A (chosen; Route B not needed, no evidenced bridge
+  need): Jumi-owned thin JNI bridge
+  `platform/android-voice/app/src/main/cpp/jumi_llama_jni.cpp`
+  (338 lines, shipped `.so` name `libjumi_llama_jni.so`), text-only
+  sync load-by-path / generate-one-bounded-answer / unload, derived
+  from the ai_chat patterns of slices 21-24 but llama+ggml ONLY —
+  NO llama-common compiled, so the download/http/hf/file-lock trim
+  surface is not shipped at all, and no grammar sampler is wired
+  (the `llama_sampler_init_grammar*` surfaces stay unused). The
+  bridge proposes nothing and calls no tools; text returns only on
+  the Python `propose()` answer-only shape. `llama_process`
+  DECODE is the process API (the deprecated `llama_decode` is not
+  used). Explicit sampler chain with Jumi-recorded parameters
+  (never silently inherited common defaults, slice 22): top_k=40,
+  top_p=0.95 with min_keep=1, min_p=0.05 with min_keep=1, temp=0.80,
+  then dist(seed) with the Kotlin-supplied seed 42. Context is
+  clamped DOWN to `llama_model_n_ctx_train` (requested 2048; the
+  slice-21 example unclamped-assignment bug is NOT copied). Thread
+  count is clamped 2..4 in Kotlin (`availableProcessors - 2`) and
+  again 1..8 natively, recorded here. Chat template comes from
+  `llama_model_chat_template(model, nullptr)` via the legacy
+  `llama_chat_apply_template` path (no jinja parser compiled,
+  use_jinja=false semantics); when the GGUF carries no template the
+  bridge falls back to a Jumi-owned CHATML rendering
+  (`<|im_start|>user` ... `<|im_end|>`, `<|im_start|>assistant`) —
+  recorded slice-44 decision. Tokenize uses add_special=true,
+  parse_special=false. `n_gpu_layers=0` (CPU-only runner).
+- KleidiAI: OFF (plan default ii). `GGML_CPU_KLEIDIAI=OFF` in both
+  the top CMakeLists and the Gradle arguments, so the v1.32.0
+  FetchContent tarball (MD5 `05f1953428ffe8e8c7f585dc6d508887`,
+  slice 23) is never fetched in CI and no MD5 gate is needed; no
+  KleidiAI license texts ship in this build. Recorded either way,
+  per plan: the choice is OFF, not silent.
+- ABI: slice-26 option (1) implemented — lite arm64-v8a is the only
+  llama target; armeabi-v7a stays in the full flavor WITHOUT llama
+  (top CMakeLists else-branch STATUS only, Kotlin `supportedAbi()`
+  arm64 check, no v7a llama claim, slot honestly loaded=False on
+  that ABI). Flavor ABI filters unchanged. x86_64 remains
+  emulator-only, not shipping.
+- Build route: `BUILD_SHARED_LIBS=ON` + `GGML_BACKEND_DL=ON` +
+  `GGML_CPU_ALL_VARIANTS=ON` (the evidenced example route; the
+  Android CPU backend-DL variants, e.g. `android_armv8.0_1` ..
+  `android_armv9.2_2`, are counted in the merged lite APK below),
+  `GGML_OPENMP=ON`, `GGML_NATIVE=OFF`, `GGML_LLAMAFILE=OFF`,
+  `LLAMA_OPENSSL=OFF`, `LLAMA_LLGUIDANCE=OFF`; 16KB alignment via
+  directory-wide and bridge-target `-Wl,-z,max-page-size=16384`.
+  Toolchain pinned: NDK 27.0.12077973 + CMake 3.22.1 (AGP 8.5.2-era
+  pairing), installed in CI with `cmake;3.22.1` / `ndk;27.0.12077973`.
+- SDK alignment (recorded, not assumed): the example's
+  android-28/minSdk-33/NDK-29/CMake-3.31.6 route is NOT copied.
+  Jumi stays compileSdk/targetSdk 34, minSdk 26, so AGP passes
+  `ANDROID_PLATFORM=android-26`; the bridge uses only android/log +
+  the C++ STL, both fine at API 26. Recorded in `build.gradle.kts`.
+- Wiring / backend mapping (recorded): Kotlin
+  `JumiLlamaNative` owns the library (loads `libjumi_llama_jni`
+  only on arm64-v8a; constants REQUESTED_CTX=2048, MAX_TOKENS=256,
+  TIMEOUT_MS=30000, SEED=42). `ChaquopyVoiceTransport` hands the
+  runner to Python ONLY when init + model load both succeed.
+  Python `make_native_runner` wraps it as `prompt -> str`
+  (exceptions degrade to ""), and `install_on_device_slot` gained a
+  `platform` parameter (default "android", existing callers/tests
+  unchanged). Backend mapping decision: `BACKENDS` is UNCHANGED
+  (`android` still labels `NNAPI` for the generic manifest
+  defaults); the native CPU path passes platform `android-cpu`,
+  which `BACKENDS.get(., "CPU")` resolves to the `CPU` manifest
+  label — recorded here and in `android_bridge.py`. Slot semantics
+  frozen: `filesDir/models/jumi-1.gguf`, manifest
+  model_id/path/quant/backend, loaded=True ONLY when runner handed
+  in AND manifest validates AND file present, otherwise
+  loaded=False honestly.
+
+### Conditions — verdict each separately
+
+(a) TIMEOUT/ABORT: WIRING PROVEN IN SOURCE + BUILD, RUNTIME PROOF
+OWED WITH A REAL GGUF. The bridge installs `abort_callback` +
+`abort_callback_data` pointing at Jumi-owned atomic state in the
+context params BEFORE `llama_init_from_model`/any decode (slice-24
+design); mid-flight only the atomic is flipped, by a watchdog
+thread at the deadline that exits promptly on finish; the callback
+is a single lock-free atomic load with no llama API inside;
+`llama_process` return 2 is treated as abandonment (partial answer
+returned), never `ggml_abort`. What CI proves: the Android CPU
+native build compiles/links this wiring and the guards assert the
+install-before-decode order in source. What remains owed: a native
+runtime abort test against a real GGUF (prompt processing bounded
+by the deadline), which cannot exist until weights land; no
+single-op interruption is claimed (promptness is bounded by the
+longest single op, slice 24). If that runtime proof fails at the
+weights slice, the verdict there is NO-GO and the bridge does not
+advance — this slice does not override that gate.
+(b) CHAT TEMPLATE: NOT PROVEN — transfers to the weights slice. No
+Jumi-1 GGUF artifact exists (weights are a later gate), so the
+wiring lands with the slot loaded=False and no template/load claim
+is made; the in-GGUF template + tokenizer proof is owed from the
+real artifact.
+(c) APPENDIX 2: LANDED from the shipped Route A surface —
+`THIRD_PARTY_NOTICES.md` root+asset byte-identical gained the
+llama.cpp MIT text in Appendix 2 plus the platform-components row,
+NEW notices 293735 bytes sha256
+`3721072bf418b64471101164a05b7514fb0dd2defb850f1737f7849714d41a43`,
+superseding 291104 bytes sha256
+`8af00233b40c39a36994618da82e415adcafd33b37c6a2f036b4720bec82e1b2`.
+Exactly-shipped-subtree rule applied: KleidiAI OFF so no KleidiAI
+texts; Route A common vendor (nlohmann/sheredom/cpp-httplib) NOT
+compiled and NOT listed. Final confirmation of the shipped `.so`
+set vs this list is in the merged-lite evidence update below.
+
+### CI / merged-APK proof
+
+Local: baseline 476 pre-edit, targeted slice-44 tests, full
+regenerated exact-CI-list, secret scan 0, `git diff --check` clean,
+no tracked binaries. Commits are separable feat-only (bridge/
+wiring commit separate from the notices commit; this docs/tests
+commit rides with the wiring commit pattern of slice 43 — see git
+log for exact hashes). CI run for this push (Python + Kotlin +
+lite + debug, per-attempt honesty; one transient Chaquopy-plugin
+rerun rule stands, native build errors are in-scope fixes) and the
+merged lite inspection are recorded in the evidence update appended
+to this section after the run: every `.so` listed side-by-side
+(sherpa 2.0.4 actual names, Chaquopy, llama/ggml/bridge), zero
+duplicate defined symbols, DT_NEEDED incl. OpenMP + prebuilt
+libonnxruntime check, every `.so` LOAD >=0x4000, backend-DL
+variants counted, sequential ASR-then-generate thread contract,
+libz system-only unchanged, zero INTERNET in the binary manifest,
+asr/en 0, notices asset matches root, APK delta vs slice-42 lite
+98539886 bytes metadata-only. Until that update lands, coexistence
+is NOT proven by this section alone.
+
+### Verdict: INTEGRATION LANDED (feat-only, not device-verified)
+
+Route A llama.cpp text-only runner is integrated and wired at the
+exact pin (pin NOT moved), slot honestly empty until real weights
+exist (`loaded=False`, `filesDir/models/jumi-1.gguf`); condition
+(a) wiring proven, runtime proof owed with a GGUF; condition (b)
+transfers to the weights slice; condition (c) texts landed from
+the shipped surface. Rankings unchanged (llama.cpp rank 1
+`261cd49cda06bcecb74380acc9c6565a22fd0a79` KEEP-PIN; LiteRT-LM
+rank 2 `61c2248d536c4f7519490df43dae367baf0c38ef` KEEP-PIN; ORT
+GenAI rank 3 `13c2f68d48ef6df293a54e16dee0622545dbfdd5` KEEP-PIN;
+MediaPipe/sherpa-as-runner NO-GO). Coexistence is NOT proven until
+the merged-lite evidence update below. CapNumThreads observation
+remains device/log-owed and is not claimed. Frozen wire unchanged;
+EN excluded (9-entry `ASSET_SHA256SUMS.txt`, gate intact, licensed
+conversion still needs Rizvi's ~339MB acceptance); sherpa 2.0.4
+fetch pin/hash unchanged; Chaquopy 16.1.0 pip block unchanged (25
+entries: 24 version-pinned + 1 exact-URL pinned). llama.cpp is now
+the first native runner integrated beyond smolagents 1.23.0 (still
+the only reused Python library; sherpa-onnx remains the ASR/KWS
+runtime via fetch_deps, Chaquopy remains build/runtime
+infrastructure). Guarded by `test_beast_slice44.py`. Not a device
+claim: no Pixel install/screenshot/log exists for any of this;
+phone operation remains unproven, and Pixel proof waits until
+Rizvi says the architecture has ended.

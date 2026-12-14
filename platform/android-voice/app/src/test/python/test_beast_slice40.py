@@ -41,8 +41,9 @@ ORT_PIN = "13c2f68d48ef6df293a54e16dee0622545dbfdd5"
 # pip-companion state; that guard only.
 # Slice 41 supersedes the live constants below with the Chaquopy
 # 16.1.0 repoint state; historical record asserts keep literals.
-NOTICES_SHA256 = "8af00233b40c39a36994618da82e415adcafd33b37c6a2f036b4720bec82e1b2"
-NOTICES_BYTES = 291104
+# Slice 44 supersedes notices (llama.cpp MIT Appendix 2): new size/hash.
+NOTICES_SHA256 = "3721072bf418b64471101164a05b7514fb0dd2defb850f1737f7849714d41a43"
+NOTICES_BYTES = 293735
 OLD_NOTICES_SHA256 = "4007923610caa7164c343852d4667e86af6f6d88697dfa8abb7fb70047937703"
 LIBJPEG_WHEEL_SHA = "5555be57a2633fb5a3c0c810e89c8b705c471e3dabd95aa596fc7fdd48322728"
 FREETYPE_WHEEL_SHA = "c2261797b0162e4015f1f26d6a667df890c07e86ea0ddfc93c852cc0d54dda2f"  # slice 42: build-1 URL pin supersedes build 2 (7a8262dc...)
@@ -205,7 +206,7 @@ def test_inventory_slice40():
     assert "KEEP-PIN" in rec and "coexistence still NOT proven" in flat
     assert "CapNumThreads" in rec and "device/log-owed" in flat
     assert "loaded=False" in rec and "test_beast_slice40.py" in rec
-    assert "at commit `b34e20c` (slice 42), updated" in inv
+    assert "at commit `94a798d` (slice 43), updated" in inv
     assert "49192638690" in rec and "requirements-common.imy" in rec and "78/82" in rec
     assert "no packaged `libz.so` provider" in _norm(rec)
     assert "Since slice 40, `test_beast_slice40.py` additionally checks" in _norm(inv)

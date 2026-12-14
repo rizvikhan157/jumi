@@ -204,6 +204,7 @@ jobs:
             app/src/test/python/test_beast_slice41.py \
             app/src/test/python/test_beast_slice42.py \
             app/src/test/python/test_beast_slice43.py \
+            app/src/test/python/test_beast_slice44.py \
             app/src/test/python/test_architecture.py \
             app/src/test/python/test_runtime_s2.py \
             app/src/test/python/tests/test_m5_bridge.py \
@@ -254,7 +255,9 @@ jobs:
           set -euo pipefail
           sdkmanager --install \
             "platforms;android-34" \
-            "build-tools;34.0.0" 2>&1 | tee /tmp/sdk.log
+            "build-tools;34.0.0" \
+            "cmake;3.22.1" \
+            "ndk;27.0.12077973" 2>&1 | tee /tmp/sdk.log
 
       - name: Ensure Gradle wrapper
         run: |
@@ -350,7 +353,9 @@ jobs:
         run: |
           sdkmanager --install \
             "platforms;android-34" \
-            "build-tools;34.0.0"
+            "build-tools;34.0.0" \
+            "cmake;3.22.1" \
+            "ndk;27.0.12077973"
 
       - name: Ensure Gradle wrapper
         run: |

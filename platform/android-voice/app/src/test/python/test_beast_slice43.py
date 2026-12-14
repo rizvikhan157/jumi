@@ -35,8 +35,9 @@ ORT_PIN = "13c2f68d48ef6df293a54e16dee0622545dbfdd5"
 LLAMA_LICENSE_BLOB = "e7dca554bcb802f98408383a864404e3aa4eacca"
 KLEIDIAI_MD5 = "05f1953428ffe8e8c7f585dc6d508887"
 # Slice 43 does not edit notices; the slice-42 state stands.
-NOTICES_SHA256 = "8af00233b40c39a36994618da82e415adcafd33b37c6a2f036b4720bec82e1b2"
-NOTICES_BYTES = 291104
+# Slice 44 supersedes notices (llama.cpp MIT Appendix 2): new size/hash.
+NOTICES_SHA256 = "3721072bf418b64471101164a05b7514fb0dd2defb850f1737f7849714d41a43"
+NOTICES_BYTES = 293735
 
 
 def _root():
@@ -134,29 +135,29 @@ def test_inventory_slice43():
     assert "UNPROVEN" in rec and "KEEP-PIN" in rec and "coexistence still NOT proven" in flat
     assert "CapNumThreads" in rec and "not claimed" in flat
     assert "loaded=False" in rec and "test_beast_slice43.py" in rec
-    assert "at commit `b34e20c` (slice 42), updated" in inv
+    assert "at commit `94a798d` (slice 43), updated" in inv
     assert "Since slice 43, `test_beast_slice43.py` additionally checks" in _norm(inv)
     assert "scope-header assertions in `test_beast_slice13.py` through `test_beast_slice42.py`" in flat
 
 
 def test_no_integration_surface_slice43():
     root = _root()
-    # Baseline-grep (slice 43): zero llama tokens in the executable
-    # surfaces before this slice; audit-only means they stay zero.
-    surfaces = [
-        root / "platform/android-voice/app/build.gradle.kts",
-        root / "platform/android-voice/scripts/fetch_deps.sh",
-        root / ".github/workflows/android-build.yml",
-    ]
-    runtime = _android(root) / "python/jumi_runtime"
-    surfaces += sorted(runtime.glob("*.py"))
-    joined = "\n".join(p.read_text() for p in surfaces)
-    for tok in ["261cd49c", "ai_chat", "GGML_", "KleidiAI", "kleidiai",
-                "llama_model", "llama.cpp", "llama_sampler",
-                "third_party/llama", "jumi_llama"]:
-        assert tok not in joined, tok
-    # The plan's proposed cpp/ root must not exist yet: nothing integrated.
-    assert not (_android(root) / "cpp").exists()
+    # Slice 44 supersedes this slice-43 audit-only guard: the planned
+    # integration has now landed (Route A), so the executable surfaces
+    # legitimately carry the tokens and the cpp/ root exists. The
+    # exact new surfaces are guarded by test_beast_slice44.py; here
+    # only the still-true remainder stands: fetch_deps.sh stays clean
+    # (vendored in-repo, never downloaded) and no ai_chat/example code
+    # was vendored.
+    gradle = (root / "platform/android-voice/app/build.gradle.kts").read_text()
+    script = (root / "platform/android-voice/scripts/fetch_deps.sh").read_text()
+    workflow = (root / ".github/workflows/android-build.yml").read_text()
+    assert "GGML_" in gradle and "llama.cpp" in gradle
+    assert "261cd49c" not in gradle and "ai_chat" not in gradle
+    assert "GGML_" not in script and "llama.cpp" not in script
+    assert "cmake;3.22.1" in workflow and "ndk;27.0.12077973" in workflow
+    assert (_android(root) / "cpp/third_party/llama.cpp").exists()
+    assert (_android(root) / "cpp/jumi_llama_jni.cpp").exists()
 
 
 def test_gradle_pip_block_unchanged_slice43():

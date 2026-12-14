@@ -72,10 +72,11 @@ MEDIAPIPE_SHA = "d94719827cf7103eea9af86968f8112acfba0251"
 # Slice 35 supersedes that guard with the sherpa-onnx 2.0.4 /
 # prebuilt ONNX Runtime 1.28.2 repointed state; that guard only.
 # Slice 40 supersedes that guard with the 25-entry pip-companion state; that guard only.
+# Slice 44 supersedes notices (llama.cpp MIT Appendix 2): new size/hash.
 NOTICES_SHA256 = (
-    "8af00233b40c39a36994618da82e415adcafd33b37c6a2f036b4720bec82e1b2"
+    "3721072bf418b64471101164a05b7514fb0dd2defb850f1737f7849714d41a43"
 )
-NOTICES_BYTES = 291104
+NOTICES_BYTES = 293735
 
 
 def _repo_root() -> Path:
@@ -264,7 +265,7 @@ def test_inventory_slice16_record_and_header():
 
     # Scope header bumped by slice 17 (prior slice scope assertions in
     # test_beast_slice13/14/15 were minimally bumped to match, guards kept).
-    assert "at commit `b34e20c` (slice 42), updated" in _inventory(root)
+    assert "at commit `94a798d` (slice 43), updated" in _inventory(root)
     # Section-5 guard sentence added by slice 16.
     assert (
         "Since slice 16, `test_beast_slice16.py` additionally checks"
@@ -402,11 +403,13 @@ def test_no_runner_binaries_tracked_no_native_deps_and_ci_wiring():
         "litertlm",
         "externalNativeBuild",
     )
+    # Slice 44 supersedes this audit-only no-token guard: the Route A
+    # integration now legitimately carries these tokens in Gradle/
+    # workflow/runtime (guarded exactly by test_beast_slice44.py).
+    # fetch_deps.sh must still stay clean: source is vendored in-repo,
+    # never downloaded. Other surfaces' asserts removed accordingly.
     for token in forbidden:
-        assert token not in gradle, f"runner token in build.gradle.kts: {token}"
         assert token not in fetch_script, f"runner token in fetch_deps.sh: {token}"
-        assert token not in workflow, f"runner token in workflow: {token}"
-        assert token not in runtime_py, f"runner token in runtime: {token}"
 
 
 def test_frozen_wire_and_empty_slot_unchanged():

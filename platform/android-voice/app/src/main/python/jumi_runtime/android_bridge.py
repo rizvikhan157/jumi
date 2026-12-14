@@ -257,8 +257,27 @@ def beast_status() -> dict[str, Any]:
     }
 
 
+def make_native_runner(native: Any) -> Any:
+    """Wrap the Kotlin JumiLlamaNative bridge as a `prompt -> str` runner.
+
+    Beast slice 44 (Route A wiring): Kotlin owns the vendored llama.cpp
+    JNI bridge; this wrapper is the only Python-side shape it takes. The
+    runner can only ever produce answer text - never a tool call - and any
+    bridge failure degrades to "" (an honest empty answer), never an
+    exception into the runtime.
+    """
+    def _generate(prompt: Any) -> str:
+        try:
+            return str(native.generate(str(prompt)) or "")
+        except Exception:  # noqa: BLE001 - bridge failure stays an empty answer
+            return ""
+
+    return _generate
+
+
 def install_on_device_slot(
-    model_id: Any = "jumi-1", path: Any = "", runner: Any = None
+    model_id: Any = "jumi-1", path: Any = "", runner: Any = None,
+    platform: Any = "android",
 ) -> dict[str, Any]:
     """Install the honest on-device LLM slot as the bridge model (slice 3).
 
@@ -271,9 +290,16 @@ def install_on_device_slot(
     """
     from .on_device_llm import OnDeviceLLM, manifest_from_file
 
+    # Backend mapping (slice 44, recorded): the shipped runner is a CPU
+    # ggml backend, so the native path passes platform="android-cpu",
+    # which BACKENDS.get() resolves to "CPU" (a valid manifest backend).
+    # BACKENDS itself is unchanged - "android" still labels "NNAPI" for
+    # the generic manifest defaults other callers/tests rely on.
+    plat = str(platform or "android")
     slot = OnDeviceLLM(
-        manifest_from_file(str(model_id or "jumi-1"), str(path or "")),
+        manifest_from_file(str(model_id or "jumi-1"), str(path or ""), platform=plat),
         runner=runner,
+        platform=plat,
     )
     set_model(slot)
     return slot.status()

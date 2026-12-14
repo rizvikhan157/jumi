@@ -81,10 +81,11 @@ ORT_PIN = "13c2f68d48ef6df293a54e16dee0622545dbfdd5"
 # Slice 35 supersedes that guard with the sherpa-onnx 2.0.4 /
 # prebuilt ONNX Runtime 1.28.2 repointed state; that guard only.
 # Slice 40 supersedes that guard with the 25-entry pip-companion state; that guard only.
+# Slice 44 supersedes notices (llama.cpp MIT Appendix 2): new size/hash.
 NOTICES_SHA256 = (
-    "8af00233b40c39a36994618da82e415adcafd33b37c6a2f036b4720bec82e1b2"
+    "3721072bf418b64471101164a05b7514fb0dd2defb850f1737f7849714d41a43"
 )
-NOTICES_BYTES = 291104
+NOTICES_BYTES = 293735
 
 
 def _repo_root() -> Path:
@@ -293,7 +294,7 @@ def test_audit_and_inventory_slice28_records():
     assert "top_k = 40" in rflat and "silently inherited" in rflat
 
     inventory = _inventory(root)
-    assert "at commit `b34e20c` (slice 42), updated" in inventory
+    assert "at commit `94a798d` (slice 43), updated" in inventory
     assert (
         "Since slice 28, `test_beast_slice28.py` additionally checks"
         in _norm(inventory)

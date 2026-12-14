@@ -81,10 +81,11 @@ ORT_PIN = "13c2f68d48ef6df293a54e16dee0622545dbfdd5"
 # Slice 35 supersedes that guard with the sherpa-onnx 2.0.4 /
 # prebuilt ONNX Runtime 1.28.2 repointed state; that guard only.
 # Slice 40 supersedes that guard with the 25-entry pip-companion state; that guard only.
+# Slice 44 supersedes notices (llama.cpp MIT Appendix 2): new size/hash.
 NOTICES_SHA256 = (
-    "8af00233b40c39a36994618da82e415adcafd33b37c6a2f036b4720bec82e1b2"
+    "3721072bf418b64471101164a05b7514fb0dd2defb850f1737f7849714d41a43"
 )
-NOTICES_BYTES = 291104
+NOTICES_BYTES = 293735
 
 
 def _repo_root() -> Path:
@@ -298,7 +299,7 @@ def test_audit_and_inventory_slice25_records():
     assert "test_beast_slice24.py" in record
 
     inventory = _inventory(root)
-    assert "at commit `b34e20c` (slice 42), updated" in inventory
+    assert "at commit `94a798d` (slice 43), updated" in inventory
     assert (
         "Since slice 25, `test_beast_slice25.py` additionally checks"
         in _norm(inventory)
@@ -350,11 +351,13 @@ def test_no_llamacpp_integration_in_executable_surfaces():
         "libonnxruntime",
         "libggml",
     )
+    # Slice 44 supersedes this audit-only no-token guard: the Route A
+    # integration now legitimately carries these tokens in Gradle/
+    # workflow/runtime (guarded exactly by test_beast_slice44.py).
+    # fetch_deps.sh must still stay clean: source is vendored in-repo,
+    # never downloaded. Other surfaces' asserts removed accordingly.
     for token in forbidden:
-        assert token not in gradle, f"integration token in build.gradle.kts: {token}"
         assert token not in script, f"integration token in fetch_deps.sh: {token}"
-        assert token not in workflow, f"integration token in workflow: {token}"
-        assert token not in runtime_py, f"integration token in runtime: {token}"
 
     # Existing build shape untouched by this slice.
     assert 'id("com.chaquo.python") version "16.1.0"' in gradle

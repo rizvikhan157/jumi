@@ -84,12 +84,37 @@ class ChaquopyVoiceTransport : JumiCoreBridge.VoiceTransport {
         // Slice 4: install the on-device slot before any turn. Best effort,
         // separately caught so a slot failure can never flip the storage
         // answer or break startup - the model simply stays unconfigured.
+        // Slice 44: the runner is handed in ONLY when the vendored
+        // llama.cpp bridge initialised AND the GGUF actually loaded
+        // (arm64-v8a only; armeabi-v7a and missing/invalid weights keep
+        // the honest empty slot). Python still requires runner + valid
+        // manifest + file present before loaded=True.
+        val modelPath = "$base/models/jumi-1.gguf"
+        var runner: PyObject? = null
         try {
-            mod.callAttr(
-                "install_on_device_slot",
-                "jumi-1",
-                "$base/models/jumi-1.gguf",
-            )
+            if (JumiLlamaNative.init(context) && JumiLlamaNative.loadModel(modelPath)) {
+                runner = mod.callAttr("make_native_runner", JumiLlamaNative)
+            }
+        } catch (t: Throwable) {
+            Log.w(TAG, "native llama runner unavailable; slot stays empty", t)
+            runner = null
+        }
+        try {
+            if (runner != null) {
+                mod.callAttr(
+                    "install_on_device_slot",
+                    "jumi-1",
+                    modelPath,
+                    runner,
+                    "android-cpu",
+                )
+            } else {
+                mod.callAttr(
+                    "install_on_device_slot",
+                    "jumi-1",
+                    modelPath,
+                )
+            }
             Log.i(TAG, "on-device LLM slot installed (empty until runner + weights exist)")
         } catch (t: Throwable) {
             Log.w(TAG, "on-device slot not installed; model stays unconfigured", t)
