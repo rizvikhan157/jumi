@@ -536,8 +536,8 @@ def test_inventory_slice53_record_and_header():
     assert "loaded=False" in rec and "339MB" in rec
     assert "test_beast_slice53.py" in rec
     # Header bumped for slice 53 (older tests bumped with it).
-    assert "at commit `54697d0` (slice 57), updated" in inv
-    assert "in slice 58 on 2026-12-14" in inv
+    assert "at commit `97ab4d0` (slice 58), updated" in inv
+    assert "in slice 59 on 2026-12-14" in inv
     assert "slice 53 added bridge host lifecycle" in _norm(inv)
     assert "at commit `b008fd2` (slice 51), updated" not in inv
 

@@ -40,6 +40,14 @@
             android:name=".ThirdPartyNoticesActivity"
             android:exported="false"
             android:label="@string/third_party_notices_title" />
+        <!-- Slice 59: minimal shared-project / pairing caller screen.
+             Wiring only over the slice 53-58 host wrappers; the
+             signed envelope travels as copied text, so no new
+             permission arrives with this screen. -->
+        <activity
+            android:name=".SharedProjectsActivity"
+            android:exported="false"
+            android:label="@string/shared_projects_title" />
 
         <!-- Always-Ready entry point. The system binds this when Jumi is the selected
              digital assistant. It must stay lightweight: it only arms the detector.

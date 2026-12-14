@@ -10338,3 +10338,94 @@ at `54697d0d1b24a4c1e5bdea4c39d82106a69b03bd`; main `5b5c83bf4427126755d8756a6f1
   Pixel install/screenshot/log exists; phone operation
   remains unproven, and no Pixel step is proposed or
   requested here.
+
+## Slice 59
+
+Slice 59 (on top of slice 58,
+see the slice-58 section above) adds the minimal UI caller
+surface only: **UI-CALLER-SURFACE** lets the existing app UI
+invoke the already-built pairing/transport (signed-envelope
+manual QR/code handoff, the same envelope as copied text) and
+shared-project flow surfaces on both Kotlin hosts. Wiring
+only - no new transport channel, no network code, no sockets,
+no relay, no manifest permission change, no new dependency and
+no Python behaviour change. Baseline exact-CI-list before this
+slice: 672 passed / 63 files
+at `97ab4d04af36b035e282fd74e0417a1007267f33`; main `5b5c83bf4427126755d8756a6f1edcd2cde2b079` untouched.
+
+### 1. What was added
+
+- `SharedProjectsActivity` (new, Jumi-owned): programmatic
+  screen in the MainActivity style with host-supplied text
+  fields (peer, project, flow, grant, entry, kind, sync text and
+  the handed-in envelope) and one button per already-built
+  surface - start/check/approve/create/grant/sync/revoke/
+  revoke-grant/forget/status plus createPairingInvite,
+  acceptPairingInvite, confirmPairing, exportSharedEnvelope and
+  importSharedEnvelope. `MainActivity` gains one button opening
+  it (the notices-screen pattern); the activity is registered
+  in the manifest with exported=false and opens no network
+  surface.
+- `JumiCoreBridge.SharedProjectTransport` (new interface):
+  the 15 slice 53-58 wrappers declared once with their defaults;
+  `ChaquopyVoiceTransport` and the reflective
+  `EmbeddedPythonTransport` in `JumiRuntime` now implement it
+  (override, defaults stripped from the implementations), so the
+  UI caller reaches both hosts through `JumiRuntime.install`
+  with parity and no compile-time runtime type. The python-side
+  names (`create_pairing_invite`, `accept_pairing_invite`,
+  `confirm_pairing`, `export_shared_envelope`,
+  `import_shared_envelope`, `sync_shared_project`,
+  `shared_project_status`) and the `sharedCall` mechanisms are
+  unchanged.
+- Caller behaviour is fail-closed by construction: blank fields
+  pass null/blank and Python decides (`no_shared_books` /
+  `no_pairing_book` / denied reasons pass through unchanged);
+  with no embedded runtime the transport is null and the screen
+  reports unavailable. Replies render content-free
+  (ok/reason/flow/project/state/grant/entry/pairing/kind); the
+  signed envelope is the one payload shown selectable for
+  handoff (`reply.envelope`), never synced entry text. The
+  frozen three-key transcript wire dict is unchanged and
+  transcript text starts nothing: the caller is invoked from
+  buttons only.
+- Tests in `test_beast_slice59.py`: UI caller wiring on both
+  hosts (interface parity, override wrappers, activity invokes
+  every surface, MainActivity/manifest/strings entry points),
+  fail-closed through the caller surface including the
+  no-pairing-book case, a pairing handshake through the bridge
+  surfaces the caller invokes, frozen-wire/model-slot/no-network
+  guards, and audit/inventory/notices/CI guards. Honest
+  maintenance: inventory scope-header assertions in earlier
+  slice tests bumped (`54697d0` slice 57 to `97ab4d0` slice 58,
+  `in slice 58 on` to `in slice 59 on`); no shipped guard was
+  weakened and no implementation guard changed.
+
+### 2. Carried truths (unchanged)
+
+- Sensitive permissions (`contacts.read`, `photos.read`,
+  `location.precise`, `private_files.read/write`) are denied
+  by default with no tool mapping or policy pathway; no
+  manifest permission was added (no INTERNET, no CAMERA).
+- Tier names are labels, not weights; the real Jumi^2 slot
+  `filesDir/models/jumi-1.gguf` stays `loaded=False`, no
+  training, no weights download. EN ASR stays excluded
+  (~339MB acceptance still needed).
+- Android/device runtime still NOT PROVEN: slice-44 STL/ABI
+  caveat unchanged (1533 strong incl. 1103 STL/ABI, 1102 weak,
+  zero API collisions). Snapshot timestamps remain monotonic
+  clocks, not wall-clock promises across reboots; snapshot v2
+  still reads v1.
+- Rankings/KEEP-PINs unchanged: llama.cpp
+  `261cd49cda06bcecb74380acc9c6565a22fd0a79` KEEP-PIN;
+  LiteRT-LM `61c2248d536c4f7519490df43dae367baf0c38ef`
+  KEEP-PIN; ORT GenAI
+  `13c2f68d48ef6df293a54e16dee0622545dbfdd5` KEEP-PIN;
+  MediaPipe/sherpa-as-runner NO-GO. smolagents 1.23.0 remains
+  the only reused Python library (sherpa-onnx 2.0.4 ASR/KWS
+  runtime; Chaquopy 16.1.0 infrastructure).
+  `THIRD_PARTY_NOTICES.md` byte-identical.
+- Guarded by `test_beast_slice59.py`. Not a device claim: no
+  Pixel install/screenshot/log exists; phone operation
+  remains unproven, and no Pixel step is proposed or
+  requested here.

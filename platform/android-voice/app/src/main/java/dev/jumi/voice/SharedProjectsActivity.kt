@@ -1,0 +1,251 @@
+package dev.jumi.voice
+
+import android.os.Bundle
+import android.text.InputType
+import android.widget.Button
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import androidx.appcompat.app.AppCompatActivity
+
+/**
+ * Slice 59: the minimal app-UI caller for the already-built
+ * shared-project and pairing surfaces (slices 53-58).
+ *
+ * This screen is wiring only. Every button calls one existing
+ * [JumiCoreBridge.SharedProjectTransport] wrapper on the transport
+ * that `JumiRuntime.install` returns; both Kotlin hosts implement
+ * that interface, so the caller needs no compile-time runtime type
+ * of its own and no new passthrough was added for this slice.
+ * Field text is host-supplied input exactly as the wrappers expect:
+ * blank fields pass null (or blank text where a value is required)
+ * and every gate downstream stays fail-closed in Python - with no
+ * books or no pairing book installed the reply reason says so and
+ * nothing is invented here.
+ *
+ * The one payload a reply may carry is the signed envelope text,
+ * shown in a selectable view for manual handoff (copied text; the
+ * same envelope is the QR/file payload by design). Everything else
+ * shown is content-free ids and state from the reply. Nothing here
+ * is reached from transcript text, and this screen opens no network
+ * surface: no socket, no relay and no camera permission arrived
+ * with it.
+ *
+ * Calls run on a short-lived thread and the reply is rendered back
+ * on the UI thread, matching the wake-word self-test pattern in
+ * MainActivity. If this build has no embedded runtime the transport
+ * is null and every button honestly reports unavailable instead.
+ */
+class SharedProjectsActivity : AppCompatActivity() {
+
+    private var sharedTransport: JumiCoreBridge.SharedProjectTransport? = null
+
+    private lateinit var peerEdit: EditText
+    private lateinit var projectEdit: EditText
+    private lateinit var flowEdit: EditText
+    private lateinit var grantEdit: EditText
+    private lateinit var entryEdit: EditText
+    private lateinit var kindEdit: EditText
+    private lateinit var textEdit: EditText
+    private lateinit var envelopeEdit: EditText
+    private lateinit var resultText: TextView
+    private lateinit var envelopeText: TextView
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+
+        // The session installs its transport the same way. The
+        // concrete hosts also implement SharedProjectTransport, so
+        // this screen reaches the slice 53-58 wrappers through the
+        // one interface both builds share.
+        sharedTransport =
+            JumiRuntime.install(applicationContext) as? JumiCoreBridge.SharedProjectTransport
+
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(48, 64, 48, 48)
+        }
+        val title = TextView(this).apply {
+            text = getString(R.string.shared_projects_title)
+            textSize = 24f
+        }
+        val intro = TextView(this).apply {
+            text = getString(R.string.shared_intro)
+            textSize = 13f
+            setPadding(0, 8, 0, 24)
+        }
+
+        peerEdit = field(R.string.shared_peer_hint, multiline = false)
+        projectEdit = field(R.string.shared_project_hint, multiline = false)
+        flowEdit = field(R.string.shared_flow_hint, multiline = false)
+        grantEdit = field(R.string.shared_grant_hint, multiline = false)
+        entryEdit = field(R.string.shared_entry_hint, multiline = false).apply {
+            inputType = InputType.TYPE_CLASS_NUMBER
+        }
+        kindEdit = field(R.string.shared_kind_hint, multiline = false)
+        textEdit = field(R.string.shared_text_hint, multiline = true)
+        envelopeEdit = field(R.string.shared_envelope_hint, multiline = true)
+
+        val resultHeader = TextView(this).apply {
+            text = getString(R.string.shared_result_header)
+            textSize = 16f
+            setPadding(0, 32, 0, 8)
+        }
+        resultText = TextView(this).apply {
+            textSize = 13f
+            setTextIsSelectable(true)
+            text = sharedTransport?.let { "" }
+                ?: getString(R.string.shared_unavailable)
+        }
+        val envelopeHeader = TextView(this).apply {
+            text = getString(R.string.shared_envelope_header)
+            textSize = 16f
+            setPadding(0, 24, 0, 8)
+        }
+        envelopeText = TextView(this).apply {
+            textSize = 12f
+            setTextIsSelectable(true)
+        }
+
+        root.addView(title)
+        root.addView(intro)
+        root.addView(peerEdit)
+        root.addView(projectEdit)
+        root.addView(flowEdit)
+        root.addView(grantEdit)
+        root.addView(entryEdit)
+        root.addView(kindEdit)
+        root.addView(textEdit)
+        root.addView(envelopeEdit)
+        root.addView(resultHeader)
+        root.addView(resultText)
+        root.addView(envelopeHeader)
+        root.addView(envelopeText)
+
+        // Shared-project lifecycle buttons (slices 53-56 surfaces).
+        root.addView(button(R.string.shared_start_button) {
+            it.startSharedProject(textValue(projectEdit), textValue(peerEdit), null)
+        })
+        root.addView(button(R.string.shared_check_button) {
+            it.checkSharedProject(textOrNull(flowEdit))
+        })
+        root.addView(button(R.string.shared_approve_button) {
+            it.approveSharedProject(textOrNull(flowEdit), null)
+        })
+        root.addView(button(R.string.shared_create_button) {
+            it.createSharedSpace(textOrNull(flowEdit), null)
+        })
+        root.addView(button(R.string.shared_grant_button) {
+            it.grantSharedProject(
+                textOrNull(flowEdit), null, null, listOf("write"), null
+            )
+        })
+        root.addView(button(R.string.shared_sync_button) {
+            it.syncSharedProject(textValue(textEdit), textOrNull(flowEdit), null)
+        })
+        root.addView(button(R.string.shared_revoke_button) {
+            it.revokeSharedProject(textOrNull(flowEdit), null)
+        })
+        root.addView(button(R.string.shared_revoke_grant_button) {
+            it.revokeSharedGrant(textOrNull(grantEdit), null, textOrNull(flowEdit))
+        })
+        root.addView(button(R.string.shared_forget_button) {
+            it.forgetSharedProjectEntry(entryValue(), null, textOrNull(flowEdit))
+        })
+        root.addView(button(R.string.shared_status_button) {
+            it.sharedProjectStatus(textOrNull(flowEdit))
+        })
+
+        // Pairing / signed-envelope buttons (slice 58 surfaces):
+        // create shows an envelope for handoff; accept, confirm and
+        // import take the handed-in envelope text from the field.
+        root.addView(button(R.string.shared_pairing_invite_button) {
+            it.createPairingInvite(textOrNull(peerEdit), null, null, null)
+        })
+        root.addView(button(R.string.shared_pairing_accept_button) {
+            it.acceptPairingInvite(textOrNull(envelopeEdit), null)
+        })
+        root.addView(button(R.string.shared_pairing_confirm_button) {
+            it.confirmPairing(textOrNull(envelopeEdit))
+        })
+        root.addView(button(R.string.shared_export_button) {
+            it.exportSharedEnvelope(
+                textOrNull(kindEdit),
+                textOrNull(flowEdit),
+                textOrNull(textEdit),
+                entryValue(),
+                textOrNull(grantEdit),
+                null,
+            )
+        })
+        root.addView(button(R.string.shared_import_button) {
+            it.importSharedEnvelope(textOrNull(envelopeEdit))
+        })
+
+        setContentView(ScrollView(this).apply { addView(root) })
+    }
+
+    private fun field(hintRes: Int, multiline: Boolean): EditText =
+        EditText(this).apply {
+            hint = getString(hintRes)
+            if (multiline) {
+                inputType = InputType.TYPE_CLASS_TEXT or
+                    InputType.TYPE_TEXT_FLAG_MULTI_LINE
+                minLines = 3
+            }
+        }
+
+    private fun button(
+        labelRes: Int,
+        call: (JumiCoreBridge.SharedProjectTransport) -> JumiCoreBridge.SharedProjectReply,
+    ): Button = Button(this).apply {
+        text = getString(labelRes)
+        setOnClickListener { runShared(call) }
+    }
+
+    /**
+     * Runs one wrapper off the UI thread and renders its reply.
+     * With no runtime on this build every caller fails closed here
+     * with the honest unavailable text; Python-side reasons (no
+     * books, no pairing book, denied gates) pass through unchanged.
+     */
+    private fun runShared(
+        call: (JumiCoreBridge.SharedProjectTransport) -> JumiCoreBridge.SharedProjectReply,
+    ) {
+        val transport = sharedTransport
+        if (transport == null) {
+            resultText.text = getString(R.string.shared_unavailable)
+            envelopeText.text = ""
+            return
+        }
+        Thread {
+            val reply = try {
+                call(transport)
+            } catch (t: Throwable) {
+                // The hosts already convert Python failures into a
+                // reply; this keeps any surprise fail-closed too.
+                JumiCoreBridge.SharedProjectReply(ok = false, reason = "caller_error")
+            }
+            runOnUiThread { showReply(reply) }
+        }.start()
+    }
+
+    /** Content-free rendering: ids/state only, plus the envelope. */
+    private fun showReply(reply: JumiCoreBridge.SharedProjectReply) {
+        resultText.text =
+            "ok=${reply.ok} reason=${reply.reason}\n" +
+                "flow=${reply.flowId} project=${reply.projectId}\n" +
+                "state=${reply.state} grant_present=${reply.grantPresent}\n" +
+                "entry=${reply.entryId} grant=${reply.grantId}\n" +
+                "pairing=${reply.pairingId} kind=${reply.kind}"
+        envelopeText.text = reply.envelope.orEmpty()
+    }
+
+    private fun textValue(edit: EditText): String = edit.text.toString().trim()
+
+    private fun textOrNull(edit: EditText): String? =
+        edit.text.toString().trim().ifEmpty { null }
+
+    private fun entryValue(): Int? = entryEdit.text.toString().trim().toIntOrNull()
+}

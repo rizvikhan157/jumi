@@ -301,8 +301,8 @@ def test_inventory_slice54_record_and_header():
     assert "loaded=False" in rec and "339MB" in rec
     assert "test_beast_slice54.py" in rec
     # Header bumped for slice 54 (older tests bumped with it).
-    assert "at commit `54697d0` (slice 57), updated" in inv
-    assert "in slice 58 on 2026-12-14" in inv
+    assert "at commit `97ab4d0` (slice 58), updated" in inv
+    assert "in slice 59 on 2026-12-14" in inv
     assert "slice 54 added Kotlin host parity" in _norm(inv)
     assert "at commit `f57c664` (slice 52), updated" not in inv
 

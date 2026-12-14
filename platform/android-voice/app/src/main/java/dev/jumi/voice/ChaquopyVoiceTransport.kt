@@ -42,7 +42,8 @@ import com.chaquo.python.Python
  * they are never reached from transcript text and surface only
  * the Python content-free lifecycle dict.
  */
-class ChaquopyVoiceTransport : JumiCoreBridge.VoiceTransport {
+class ChaquopyVoiceTransport : JumiCoreBridge.VoiceTransport,
+    JumiCoreBridge.SharedProjectTransport {
 
     private val module: PyObject? = try {
         Python.getInstance().getModule(PY_ENTRY)
@@ -150,70 +151,70 @@ class ChaquopyVoiceTransport : JumiCoreBridge.VoiceTransport {
     // persist after every mutation). Returns surface the Python
     // content-free dict unchanged - never synced entry text.
 
-    fun startSharedProject(
+    override fun startSharedProject(
         projectId: String,
         peerJumi: String,
-        ttlSeconds: Int? = null,
+        ttlSeconds: Int?,
     ): JumiCoreBridge.SharedProjectReply =
         sharedCall("start_shared_project", projectId, peerJumi, ttlSeconds)
 
-    fun checkSharedProject(
-        flowId: String? = null,
+    override fun checkSharedProject(
+        flowId: String?,
     ): JumiCoreBridge.SharedProjectReply =
         sharedCall("check_shared_project", flowId)
 
-    fun approveSharedProject(
-        flowId: String? = null,
-        by: String? = null,
+    override fun approveSharedProject(
+        flowId: String?,
+        by: String?,
     ): JumiCoreBridge.SharedProjectReply =
         sharedCall("approve_shared_project", flowId, by)
 
-    fun createSharedSpace(
-        flowId: String? = null,
-        by: String? = null,
+    override fun createSharedSpace(
+        flowId: String?,
+        by: String?,
     ): JumiCoreBridge.SharedProjectReply =
         sharedCall("create_shared_space", flowId, by)
 
-    fun grantSharedProject(
-        flowId: String? = null,
-        grantor: String? = null,
-        grantee: String? = null,
-        actions: List<String> = listOf("write"),
-        ttlSeconds: Int? = null,
+    override fun grantSharedProject(
+        flowId: String?,
+        grantor: String?,
+        grantee: String?,
+        actions: List<String>,
+        ttlSeconds: Int?,
     ): JumiCoreBridge.SharedProjectReply =
         sharedCall(
             "grant_shared_project", flowId, grantor, grantee, actions, ttlSeconds
         )
 
-    fun syncSharedProject(
+    override fun syncSharedProject(
         text: String,
-        flowId: String? = null,
-        by: String? = null,
+        flowId: String?,
+        by: String?,
     ): JumiCoreBridge.SharedProjectReply =
         sharedCall("sync_shared_project", text, flowId, by)
 
-    fun revokeSharedProject(
-        flowId: String? = null,
-        by: String? = null,
+    override fun revokeSharedProject(
+        flowId: String?,
+        by: String?,
     ): JumiCoreBridge.SharedProjectReply =
         sharedCall("revoke_shared_project", flowId, by)
 
-    fun revokeSharedGrant(
-        grantId: String? = null,
-        by: String? = null,
-        flowId: String? = null,
+    override fun revokeSharedGrant(
+        grantId: String?,
+        by: String?,
+        flowId: String?,
     ): JumiCoreBridge.SharedProjectReply =
         sharedCall("revoke_shared_grant", grantId, by, flowId)
 
-    fun forgetSharedProjectEntry(
-        entryId: Int? = null,
-        by: String? = null,
-        flowId: String? = null,
+    override fun forgetSharedProjectEntry(
+        entryId: Int?,
+        by: String?,
+        flowId: String?,
     ): JumiCoreBridge.SharedProjectReply =
         sharedCall("forget_shared_project_entry", entryId, by, flowId)
 
-    fun sharedProjectStatus(
-        flowId: String? = null,
+    override fun sharedProjectStatus(
+        flowId: String?,
     ): JumiCoreBridge.SharedProjectReply =
         sharedCall("shared_project_status", flowId)
 
@@ -228,39 +229,39 @@ class ChaquopyVoiceTransport : JumiCoreBridge.VoiceTransport {
     // Python. The returned `envelope` is the one payload a pairing
     // reply carries; everything else stays content-free ids/state.
 
-    fun createPairingInvite(
-        peerJumi: String? = null,
-        ttlSeconds: Int? = null,
-        pairingId: String? = null,
-        nonce: String? = null,
+    override fun createPairingInvite(
+        peerJumi: String?,
+        ttlSeconds: Int?,
+        pairingId: String?,
+        nonce: String?,
     ): JumiCoreBridge.SharedProjectReply =
         sharedCall("create_pairing_invite", peerJumi, ttlSeconds, pairingId, nonce)
 
-    fun acceptPairingInvite(
-        envelopeText: String? = null,
-        nonce: String? = null,
+    override fun acceptPairingInvite(
+        envelopeText: String?,
+        nonce: String?,
     ): JumiCoreBridge.SharedProjectReply =
         sharedCall("accept_pairing_invite", envelopeText, nonce)
 
-    fun confirmPairing(
-        envelopeText: String? = null,
+    override fun confirmPairing(
+        envelopeText: String?,
     ): JumiCoreBridge.SharedProjectReply =
         sharedCall("confirm_pairing", envelopeText)
 
-    fun exportSharedEnvelope(
-        kind: String? = null,
-        flowId: String? = null,
-        text: String? = null,
-        entryId: Int? = null,
-        grantId: String? = null,
-        ttlSeconds: Int? = null,
+    override fun exportSharedEnvelope(
+        kind: String?,
+        flowId: String?,
+        text: String?,
+        entryId: Int?,
+        grantId: String?,
+        ttlSeconds: Int?,
     ): JumiCoreBridge.SharedProjectReply =
         sharedCall(
             "export_shared_envelope", kind, flowId, text, entryId, grantId, ttlSeconds
         )
 
-    fun importSharedEnvelope(
-        envelopeText: String? = null,
+    override fun importSharedEnvelope(
+        envelopeText: String?,
     ): JumiCoreBridge.SharedProjectReply =
         sharedCall("import_shared_envelope", envelopeText)
 

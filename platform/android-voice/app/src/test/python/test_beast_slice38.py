@@ -138,7 +138,7 @@ def test_inventory_slice38():
     assert "KEEP-PIN" in rec and "coexistence still NOT proven" in flat
     assert "CapNumThreads" in rec and "device/log-owed" in flat
     assert "loaded=False" in rec and "test_beast_slice38.py" in rec
-    assert "at commit `54697d0` (slice 57), updated" in inv
+    assert "at commit `97ab4d0` (slice 58), updated" in inv
     assert "Since slice 38, `test_beast_slice38.py` additionally checks" in _norm(inv)
 
 

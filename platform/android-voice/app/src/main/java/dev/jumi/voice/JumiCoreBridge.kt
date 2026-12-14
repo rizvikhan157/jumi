@@ -107,6 +107,102 @@ class JumiCoreBridge(private val context: Context) {
         val envelope: String? = null,
     )
 
+    /**
+     * Slice 59: the shared-project / pairing caller seam.
+     *
+     * The fifteen slice 53-58 host wrappers declared once, with
+     * their defaults, so the app UI can invoke them through the
+     * transport `JumiRuntime.install` returns - on the direct
+     * Chaquopy host and on the reflective host alike, without the
+     * caller depending on either concrete runtime type. Both
+     * hosts implement this interface with `override` and carry no
+     * defaults of their own any more.
+     *
+     * Host-invoked only: a caller hands ids and envelope text in
+     * and gets the content-free [SharedProjectReply] back, where
+     * `envelope` is the one signed-envelope handoff payload.
+     * Nothing here is reachable from transcript text, and no
+     * network surface exists behind it - pairing transport stays
+     * manual handoff with every gate downstream in Python.
+     */
+    interface SharedProjectTransport {
+        fun startSharedProject(
+            projectId: String,
+            peerJumi: String,
+            ttlSeconds: Int? = null,
+        ): SharedProjectReply
+
+        fun checkSharedProject(flowId: String? = null): SharedProjectReply
+
+        fun approveSharedProject(
+            flowId: String? = null,
+            by: String? = null,
+        ): SharedProjectReply
+
+        fun createSharedSpace(
+            flowId: String? = null,
+            by: String? = null,
+        ): SharedProjectReply
+
+        fun grantSharedProject(
+            flowId: String? = null,
+            grantor: String? = null,
+            grantee: String? = null,
+            actions: List<String> = listOf("write"),
+            ttlSeconds: Int? = null,
+        ): SharedProjectReply
+
+        fun syncSharedProject(
+            text: String,
+            flowId: String? = null,
+            by: String? = null,
+        ): SharedProjectReply
+
+        fun revokeSharedProject(
+            flowId: String? = null,
+            by: String? = null,
+        ): SharedProjectReply
+
+        fun revokeSharedGrant(
+            grantId: String? = null,
+            by: String? = null,
+            flowId: String? = null,
+        ): SharedProjectReply
+
+        fun forgetSharedProjectEntry(
+            entryId: Int? = null,
+            by: String? = null,
+            flowId: String? = null,
+        ): SharedProjectReply
+
+        fun sharedProjectStatus(flowId: String? = null): SharedProjectReply
+
+        fun createPairingInvite(
+            peerJumi: String? = null,
+            ttlSeconds: Int? = null,
+            pairingId: String? = null,
+            nonce: String? = null,
+        ): SharedProjectReply
+
+        fun acceptPairingInvite(
+            envelopeText: String? = null,
+            nonce: String? = null,
+        ): SharedProjectReply
+
+        fun confirmPairing(envelopeText: String? = null): SharedProjectReply
+
+        fun exportSharedEnvelope(
+            kind: String? = null,
+            flowId: String? = null,
+            text: String? = null,
+            entryId: Int? = null,
+            grantId: String? = null,
+            ttlSeconds: Int? = null,
+        ): SharedProjectReply
+
+        fun importSharedEnvelope(envelopeText: String? = null): SharedProjectReply
+    }
+
     private var transport: VoiceTransport? = null
 
     /** Installs the runtime transport. Called once during app start-up. */

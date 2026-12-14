@@ -390,8 +390,8 @@ def test_inventory_slice50_record_and_header():
     assert "loaded=False" in rec and "339MB" in rec
     assert "test_beast_slice50.py" in rec
     # Header bumped for slice 50 (older tests bumped with it).
-    assert "at commit `54697d0` (slice 57), updated" in inv
-    assert "in slice 58 on 2026-12-14" in inv
+    assert "at commit `97ab4d0` (slice 58), updated" in inv
+    assert "in slice 59 on 2026-12-14" in inv
     assert "slice 50 added the skill manifest" in _norm(inv)
     assert "Since slice 50, `test_beast_slice50.py` additionally checks" in _norm(inv)
     assert "at commit `b3f6e9c` (slice 48), updated" not in inv

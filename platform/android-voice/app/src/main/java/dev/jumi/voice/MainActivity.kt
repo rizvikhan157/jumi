@@ -52,6 +52,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var batteryText: TextView
     private lateinit var batteryButton: Button
     private lateinit var noticesButton: Button
+    private lateinit var sharedProjectsButton: Button
 
     private val transcriptListener: (List<JumiTranscriptLog.Entry>) -> Unit = { renderLog(it) }
     private val stateListener: (JumiState) -> Unit = { refresh() }
@@ -142,6 +143,12 @@ class MainActivity : AppCompatActivity() {
             setOnClickListener { onOpenNotices() }
         }
 
+        // Slice 59: shared-project / pairing caller screen.
+        sharedProjectsButton = Button(this).apply {
+            text = getString(R.string.shared_projects_button)
+            setOnClickListener { onOpenSharedProjects() }
+        }
+
         // --- transcript area (new) -------------------------------------------
         val transcriptHeader = TextView(this).apply {
             text = getString(R.string.transcript_header)
@@ -192,6 +199,7 @@ class MainActivity : AppCompatActivity() {
         root.addView(batteryText)
         root.addView(batteryButton)
         root.addView(noticesButton)
+        root.addView(sharedProjectsButton)
         root.addView(languageHint)
         root.addView(transcriptHeader)
         root.addView(heardText)
@@ -334,6 +342,11 @@ class MainActivity : AppCompatActivity() {
     /** Opens the read-only third-party notices screen (slice 5). */
     private fun onOpenNotices() {
         startActivity(Intent(this, ThirdPartyNoticesActivity::class.java))
+    }
+
+    /** Opens the shared-project / pairing caller screen (slice 59). */
+    private fun onOpenSharedProjects() {
+        startActivity(Intent(this, SharedProjectsActivity::class.java))
     }
 
     /**

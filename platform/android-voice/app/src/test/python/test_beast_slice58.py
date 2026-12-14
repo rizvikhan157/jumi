@@ -854,8 +854,8 @@ def test_inventory_slice58_record_and_header():
     assert "contacts.read" in rec and "private_files" in rec
     assert "loaded=False" in rec and "339MB" in rec
     assert "test_beast_slice58.py" in rec
-    assert "at commit `54697d0` (slice 57), updated" in inv
-    assert "in slice 58 on 2026-12-14" in inv
+    assert "at commit `97ab4d0` (slice 58), updated" in inv
+    assert "in slice 59 on 2026-12-14" in inv
     assert "slice 58 added" in _norm(inv)
     assert "at commit `b8e0562` (slice 56), updated" not in inv
 
