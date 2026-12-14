@@ -8874,3 +8874,127 @@ explicit ~339MB acceptance). Guarded by `test_beast_slice46.py`.
 Not a device claim: no Pixel install/screenshot/log exists; phone
 operation remains unproven, and Pixel proof waits until Rizvi
 says the architecture has ended.
+
+## Slice 47 — merged-lite notices proof + slice-46 artifact-variance evidence record (2026-12-14)
+
+Evidence/docs only. NO runtime/code/notices-content change in this
+slice (the Step-1 inspection evidenced no defect in shipped
+content, so nothing shipped was edited). On top of slice-46 head
+`cbff13b257848e59accbf081b7158772eae54aba` (feat branch only, main
+untouched at `5b5c83bf4427126755d8756a6f1edcd2cde2b079`; CI run
+`49262083491` at `cbff13b` completed success attempt 1). Baseline
+exact-CI-list re-confirmed 504 passed / 51 files pre-edit. Own
+`/dev/shm/s47` temp only, deleted after inspection and verified
+absent.
+
+### 1. Slice-46 artifact variance — decision record (Main decision)
+
+Decision (recorded here, not re-litigated): the slice-46
+artifact-vs-local timing/callback variance is ACCEPTED as
+nondeterministic venue variance; exact equality is NOT required.
+Both venues independently pass the slice-45 gate criteria:
+callbacks > 0, `llama_process` rc==2 abandonment bounded around
+the 50ms watchdog deadline (twice), non-abort control >= 1 token
+(cap 8), repeat abort. Exact numbers, BOTH preserved — the
+committed slice-46 local numbers stay quoted as local, the CI
+artifact numbers are added beside them, nothing is overwritten:
+
+- Local host run (committed in slice 46): HOSTPROOF_OK,
+  rendered_tokens=33, control_tokens=8 control_text_len=35
+  control_rc=0 control_callbacks=4635 control_elapsed_ms=81698
+  (throttled local-VM wall time), abort_prompt_tokens=2081,
+  abort_run=1 rc=2 callbacks=3 elapsed_ms=97,
+  abort_run=2 rc=2 callbacks=3 elapsed_ms=101 (deadline_ms=50).
+- CI artifact `host-runtime-proof-log` (id 16737963361) from run
+  `49262083491`: HOSTPROOF_OK, rendered_tokens=33,
+  control_tokens=8 control_text_len=35 control_rc=0
+  control_callbacks=4635 control_elapsed_ms=135,
+  abort_prompt_tokens=2081,
+  abort_run=1 rc=2 callbacks=20 elapsed_ms=54,
+  abort_run=2 rc=2 callbacks=20 elapsed_ms=50 (deadline_ms=50);
+  template present/render/tokenize all =1; load_stripped=1,
+  stripped_template_absent=1, fallback_exact=1,
+  fallback_chatml_exact=1; all return2/counter_pos/bounded
+  flags =1.
+- The CI artifact log additionally carries, once per abort run,
+  the stderr lines `graph_compute:
+  ggml_backend_sched_graph_compute_async failed with error 1`
+  and `process_ubatch: failed to compute graph, compute status: 1`,
+  absent in the local log. Recorded as observed accompanying
+  lines of the rc=2 abandonment runs (all bounded flags still
+  1); no proven cause beyond that accompaniment is claimed.
+
+So (a) HOST-RUNTIME PROVEN on host stands per venue: local-host
+numbers as committed in slice 46, CI-ubuntu numbers as above.
+Android/device runtime still NOT PROVEN (unchanged).
+
+### 2. Merged-lite notices proof — PROVEN (merged, run 49262083491 lite)
+
+MERGED NOTICES PROVEN: the slice-46 (c) claim is upgraded from
+source-level to merged proof. Method: ONLY the lite artifact
+`jumi-voice-debug-apk-lite` (id 16739900270, 104503209 bytes)
+from CI run `49262083491` was downloaded via `gh` into own
+`/dev/shm/s47` temp (debug artifact NOT downloaded), inspected,
+and the temp deleted after (verified absent).
+
+- Bundled asset `assets/third_party_notices.md` inside the lite
+  APK: 315037 bytes, sha256
+  `c27b789e220fbf401aadfbfd1a4addefb158d1fb491148036ac37ebb4b796df5`
+  — byte-identical size and hash to the repo root
+  `THIRD_PARTY_NOTICES.md` at `cbff13b` (315037 bytes, same
+  sha256; root==asset in the downloaded lite, not only at
+  source level).
+- The libomp Appendix-2 entry text is present in the merged
+  asset (`Android NDK 27.0.12077973 OpenMP runtime`, `libomp.so`
+  961440 bytes, `Apache-2.0 WITH LLVM-exception`).
+- Sanity re-list from the same lite only (no regression vs the
+  slice-44 merged baseline): 94 `.so` total (36 top-level
+  `lib/arm64-v8a/` + 58 nested under the Chaquopy `.imy`
+  archives), 94/94 LOAD align >= 0x4000 (92 at 0x4000, 2 at
+  0x10000: `libfreetype.so`, `libjpeg_chaquopy.so`), `libomp.so`
+  present (961440 bytes, LOAD 0x4000), `asr/en` 0 entries, no
+  INTERNET permission string in the binary
+  `AndroidManifest.xml`.
+- This merged proof remains cited to run `49262083491` lite
+  (id 16739900270): notices content is unchanged in slice 47,
+  so no re-download of the new head's lite was needed (new-run
+  artifact sizes are recorded metadata-only in the slice-47
+  report). Slice-46 (c) wording ("No merged-APK notices
+  inspection was run in this slice") remains true for slice 46
+  and is superseded going forward by this section; the slice-44
+  (c) PROVEN Route A verdict stands unchanged.
+
+### 3. Residuals carried unchanged
+
+- Android/device runtime still NOT PROVEN: no Android run of
+  the shared core with a GGUF; the slice-44 STL-interposition
+  caveat remains device/log-owed — duplicates NOT zero (1533
+  strong = 430 variant-vs-variant + 1103 STL/ABI, 1102 weak,
+  zero ggml_/llama_/sherpa API collisions, 94/94 LOAD
+  >= 0x4000).
+- Real Jumi^2 weights chat-template re-proof still owed when
+  those weights exist; slot `filesDir/models/jumi-1.gguf` stays
+  `loaded=False` (test GGUF never shipped/slotted).
+- Statically-linked libc++ STL/ABI copies remain a separate
+  residual (the libomp Appendix-2 entry covers libomp only).
+- EN ASR still excluded (needs Rizvi's explicit ~339MB
+  acceptance).
+- Pixel proof waits until Rizvi says the architecture has
+  ended; nothing here is device-verified and no Pixel step is
+  proposed.
+
+Rankings/KEEP-PINs unchanged: llama.cpp rank 1
+`261cd49cda06bcecb74380acc9c6565a22fd0a79` KEEP-PIN; LiteRT-LM
+rank 2 `61c2248d536c4f7519490df43dae367baf0c38ef` KEEP-PIN; ORT
+GenAI rank 3 `13c2f68d48ef6df293a54e16dee0622545dbfdd5` KEEP-PIN;
+MediaPipe/sherpa-as-runner NO-GO. smolagents 1.23.0 remains the
+only reused Python library (llama.cpp vendored native runner as
+wired; sherpa-onnx 2.0.4 ASR/KWS runtime; Chaquopy 16.1.0
+infrastructure, 25 pip entries). No remaining un-gated code
+slice is assumed: the real-weights template proof and the
+Android/Pixel proofs stay gated (weights later; Pixel only
+when Rizvi says the architecture ended) — proposed next scope
+is reported to Main per these residuals only, not started here.
+Guarded by `test_beast_slice47.py`. Not a device claim: no
+Pixel install/screenshot/log exists; phone operation remains
+unproven.

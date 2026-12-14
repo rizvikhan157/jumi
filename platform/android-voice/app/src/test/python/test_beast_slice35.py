@@ -129,7 +129,7 @@ def test_inventory_slice35():
     assert "BEFORE decode" in rec and "condition (a)" in flat
     assert "top_k = 40" in flat and "unclamped" in flat
     assert "loaded=False" in rec and "test_beast_slice35.py" in rec
-    assert "at commit `b722cd2` (slice 45), updated" in inv
+    assert "at commit `cbff13b` (slice 46), updated" in inv
     assert "Since slice 35, `test_beast_slice35.py` additionally checks" in _norm(inv)
 
 

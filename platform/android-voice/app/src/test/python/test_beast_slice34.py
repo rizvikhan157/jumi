@@ -137,7 +137,7 @@ def test_inventory_slice34():
     assert "top_k = 40" in flat and "BEFORE decode" in rec and "unclamped" in flat
     assert "loaded=False" in rec and "coexistence still NOT proven" in flat
     assert "`THIRD_PARTY_NOTICES.md` untouched" in flat and "test_beast_slice34.py" in rec
-    assert "at commit `b722cd2` (slice 45), updated" in inv
+    assert "at commit `cbff13b` (slice 46), updated" in inv
     assert "Since slice 34, `test_beast_slice34.py` additionally checks" in _norm(inv)
     assert UPSTREAM_ORT_1282 in rec
 
