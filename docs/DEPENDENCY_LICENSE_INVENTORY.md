@@ -1,8 +1,8 @@
 # Jumi — Dependency & License Inventory
 
 **Scope:** `platform/android-voice/app/src/main/python/jumi_runtime/` on
-branch `feat/jumi-beast-architecture` at commit `fc688ac` (slice 35), updated
-in slice 36 on 2026-12-14. License identifiers were verified at `f4440a0`
+branch `feat/jumi-beast-architecture` at commit `3b9aa69` (slice 36), updated
+in slice 37 on 2026-12-14. License identifiers were verified at `f4440a0`
 (slice 4); slice 5 added the in-app notices screen on top of `50691f6`;
 slice 6 pinned all 22 pip versions on top of `bda9e05`; slice 7 bundled
 the full license texts of the 22 pinned pip packages on top of `043d0c3`;
@@ -2262,6 +2262,68 @@ minimally bumped (`e94adef` slice 34 -> `fc688ac` slice 35) for
 this header move, guards preserved. Not a device claim. Guarded
 by `test_beast_slice36.py`.
 
+
+**Slice 37 record (2026-12-14):** audit only, on top of `3b9aa69` —
+merged lite-APK binary/manifest inspection. Source: CI run
+`49185113520` artifact `jumi-voice-debug-apk-lite` (API zip size
+97885278 bytes, headSha `3b9aa69b731a57f215d62495cb5ca5ce2d21e564`),
+downloaded via `gh` into own temp (`/dev/shm/apk37`, deleted after
+inspection, free space verified back; debug artifact NOT
+downloaded, nothing `.apk`/`.so` tracked). Extracted APK
+`app-debug.apk` 147096357 bytes, sha256
+`53b7e7fcb9f446876816b88b5bec85f519607d531cf9047094e0f9165f0c08a9`;
+928 zip entries. Packaged `.so`: 24 direct (12
+`lib/arm64-v8a/` + 12 bootstrap-native) plus nested-in-`.imy`
+(7 pip in `requirements-common.imy`, 48 CPython dynload in
+`stdlib-arm64-v8a.imy`, empty 22-byte `requirements-arm64-v8a.imy`)
+= 79 counting nested, all ELF64 AArch64; no runner `.so` present.
+`readelf`/`nm` (present and used; `aapt2` from
+`android-sdk/build-tools/34.0.0`): LOAD alignment >= 0x4000 for
+76 of 79, with 3 honest exceptions — `libcrypto_chaquopy.so`,
+`libssl_chaquopy.so`, `libsqlite3_chaquopy.so` (3688 bytes
+each) at 0x1000; `libonnxruntime.so` DT_NEEDED only
+`libdl.so`/`liblog.so`/`libm.so`/`libc.so`, no
+`libomp.so`/`libgomp.so` DT_NEEDED in any of the 79; pip
+`PIL/_imaging.so`->`libjpeg_chaquopy.so`,
+`PIL/_imagingft.so`->`libfreetype.so`, `yaml/_yaml.so`->
+`libyaml-0.so` have no packaged `.so` entry of those names
+(runtime supply/import unproven, neither claimed working nor
+broken); defined-dynsym overlaps 0 across sherpa-vs-Chaquopy,
+within-sherpa and within-Chaquopy-direct pairs (counts incl.
+`libonnxruntime.so` 7, `libsherpa-onnx-cxx-api.so` 2219,
+`libpython3.11.so` 1655, `libcrypto_python.so` 5377).
+Merged manifest (`aapt2 dump permissions`, exit 0):
+RECORD_AUDIO, FOREGROUND_SERVICE,
+FOREGROUND_SERVICE_MICROPHONE, POST_NOTIFICATIONS,
+MANAGE_VOICE_KEYPHRASES, custom
+`dev.jumi.voice.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` —
+there is no `android.permission.INTERNET` and no
+`android.permission.ACCESS_NETWORK_STATE` (claim scoped to
+merged permission declarations). Assets by listing:
+`assets/asr/en` 0 entries; BN 4 files (encoder 72828389) +
+KWS 5 files (encoder int8 4599656) = 9 paths matching
+`ASSET_SHA256SUMS.txt` by path; notices asset
+`assets/third_party_notices.md` 272038 bytes central-directory
+size, matching source. Rankings unchanged (llama.cpp rank 1
+`261cd49cda06bcecb74380acc9c6565a22fd0a79` KEEP-PIN slice 27,
+LiteRT-LM rank 2 `61c2248d536c4f7519490df43dae367baf0c38ef`
+KEEP-PIN slice 30, ORT GenAI rank 3
+`13c2f68d48ef6df293a54e16dee0622545dbfdd5` KEEP-PIN slice 31;
+coexistence still NOT proven; CapNumThreads ASR=2/KWS=1
+observation remains device/log-owed and is not claimed).
+Notices unchanged by this slice (272038 bytes, sha256
+`4007923610caa7164c343852d4667e86af6f6d88697dfa8abb7fb70047937703`
+root==asset). Shipped slot still honestly empty (loaded=False,
+`filesDir/models/jumi-1.gguf`); frozen wire unchanged; no code
+change, no EN download/conversion, no runner/weights.
+Independent reimplementation note: binary inspection only; only
+smolagents 1.23.0 actually reused as a library. Honest
+test-maintenance note: scope-header assertions in
+`test_beast_slice13.py` through `test_beast_slice36.py` were
+minimally bumped (`fc688ac` slice 35 -> `3b9aa69` slice 36) for
+this header move, guards preserved. Not a device claim. Guarded
+by `test_beast_slice37.py`.
+
 ---
 
 ## 5. Notice obligations for a shipped APK
@@ -2686,6 +2748,8 @@ no model/runner binary is tracked.
 
 Since slice 35, `test_beast_slice35.py` additionally checks that `scripts/fetch_deps.sh` ships sherpa-onnx 2.0.4 with the recomputed SHA-256 read from the actual file (old pin/hash absent), the candidate commit, new hash and 1.28.2 tokens stay out of the Gradle, workflow, runtime and Kotlin executable surfaces, the repointed notices carry the new recorded size/hash root==asset, and no model/runner binary is tracked.
 Since slice 36, `test_beast_slice36.py` additionally checks that this audit-only re-check re-verified the candidate export script at shipped pin 4d40f91e (22092 bytes, sha256 5e0ddabf..., opset 17, disable_sdpa wrap) against the slice-15 v1.12.14 script, the OpenAI MIT pin 86098128 unchanged (LICENSE blob d2555259, 1063 bytes, small.en segment f953ad0f, HEAD 483615683 not downloaded), fetch_deps still SHERPA_VERSION 2.0.4 with the slice-11 EN gate and the 9-entry manifest, JumiAsr asr/en spec + Bangla fallback code, the notices EN-exclusion wording at the unchanged 272038-byte hash root==asset, verdict GO-WITH-CONDITIONS (updated) with refreshed ~339 MB debug estimate and CI-only execution plan, rankings intact including all three runner KEEP-PINs, coexistence still NOT proven, and no model/runner binary tracked.
+
+Since slice 37, `test_beast_slice37.py` additionally checks that this audit-only merged lite-APK inspection used CI run 49185113520 lite artifact (API zip 97885278 bytes, extracted APK 147096357 bytes sha256 53b7e7fc...) downloaded to own temp and deleted, the 79 counting-nested `.so` inventory (12 direct lib + 12 bootstrap-native + 7 pip + 48 stdlib-imy, all AArch64, no runner `.so`), the 76-vs-3 LOAD-alignment split (three 3688-byte Chaquopy shims at 0x1000, recorded as an open exception), libonnxruntime DT_NEEDED with no libomp/libgomp anywhere, the unresolved pip libjpeg_chaquopy/libfreetype/libyaml-0 supply question, 0 defined-dynsym overlaps, the merged-manifest permission list with no android.permission.INTERNET (scoped claim), asr/en 0 entries with BN 4 + KWS 5 by listing, notices asset 272038 bytes, rankings intact including all three runner KEEP-PINs, coexistence still NOT proven with CapNumThreads observation device/log-owed, and no binary tracked.
 
 ---
 

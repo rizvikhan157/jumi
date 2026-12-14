@@ -6361,3 +6361,225 @@ Guarded by `test_beast_slice36.py`. Not a device claim.
   main/merge, no Pixel/device claim. Frozen wire, empty slot,
   slice-11 exclusion, slice-12/13/14 verdicts and records remain
   intact.
+
+## Slice 37 — AUDIT-ONLY merged lite-APK binary/manifest inspection (2026-12-14)
+
+On top of `3b9aa69` (slice 36). This slice is **audit only**:
+the already-built lite APK from CI run `49185113520` was
+downloaded into own temp, inspected as a zip/binary artifact,
+and deleted after inspection. **No runtime, fetch, Gradle,
+Kotlin or notices code was changed, no `.apk`/`.so` was
+committed or tracked, and the debug artifact was not
+downloaded.** English ASR remains excluded. The only library
+actually reused in Jumi remains **smolagents 1.23.0**. Rankings
+are unchanged, including all three runner KEEP-PINs
+(llama.cpp `261cd49cda06bcecb74380acc9c6565a22fd0a79` slice 27,
+LiteRT-LM `61c2248d536c4f7519490df43dae367baf0c38ef` slice 30,
+ONNX Runtime GenAI `13c2f68d48ef6df293a54e16dee0622545dbfdd5`
+slice 31). Coexistence is NOT proven by this slice (see limits
+below). Verdict: **MERGED-APK EVIDENCE NARROWED, WITH A 16 KB
+EXCEPTION AND PIP DEPENDENCY-SUPPLY QUESTION RECORDED** —
+the sherpa/Chaquopy/pip merged-APK part of the slice-25/26/28
+obligations is now evidenced for the lite arm64 APK only;
+sequential on-device coexistence is still owed.
+
+### Source artifact and method
+
+- CI run `49185113520` (headSha
+  `3b9aa69b731a57f215d62495cb5ca5ce2d21e564`), artifact
+  `jumi-voice-debug-apk-lite`, API `size_in_bytes` 97885278
+  bytes (the artifact zip size). Downloaded with `gh run
+  download` into own temp (`/dev/shm/apk37`, RAM-backed,
+  deleted after inspection; `/dev/shm` free space verified
+  back afterwards). The extracted APK inside it,
+  `app-debug.apk`, is 147096357 bytes, sha256
+  `53b7e7fcb9f446876816b88b5bec85f519607d531cf9047094e0f9165f0c08a9`.
+  The debug artifact was NOT downloaded. Inspection tools
+  actually present and used: `readelf`, `nm`, Python
+  `zipfile`, and `aapt2` at
+  `android-sdk/build-tools/34.0.0/aapt2` (`aapt2 dump
+  permissions` exit 0, plus `dump badging` for context).
+  `apkanalyzer`/`apktool` were absent and were not needed.
+  Badging context only: package `dev.jumi.voice`,
+  versionCode 6, versionName `4.0.0-dev37-lite`, minSdk 26,
+  targetSdk 34.
+
+### Packaged `.so` inventory: direct vs nested
+
+- The APK zip has 928 entries. Direct `.so` entries total
+  24: 12 under `lib/arm64-v8a/` and 12 under
+  `assets/chaquopy/bootstrap-native/arm64-v8a/`. Only the
+  `arm64-v8a` ABI appears in `lib/` and in bootstrap-native
+  (lite is arm64-only; the full-debug armeabi-v7a question
+  from slice 26 was not inspected this slice).
+- Direct `lib/arm64-v8a/` (12): Chaquopy side —
+  `libpython3.11.so` 5384072, `libchaquopy_java.so` 153312,
+  `libcrypto_chaquopy.so` 3688, `libcrypto_python.so`
+  3715952, `libssl_chaquopy.so` 3688, `libssl_python.so`
+  623688, `libsqlite3_chaquopy.so` 3688,
+  `libsqlite3_python.so` 1178920; sherpa/ORT side —
+  `libonnxruntime.so` 22249560, `libsherpa-onnx-c-api.so`
+  6535656, `libsherpa-onnx-cxx-api.so` 1490296,
+  `libsherpa-onnx-jni.so` 6957408. No runner `.so` is
+  present (no llama/ggml/LiteRT/ORT-GenAI library name in
+  the inventory).
+- Bootstrap-native direct assets (12, all under
+  `assets/chaquopy/bootstrap-native/arm64-v8a/`):
+  `_bz2.so`, `_ctypes.so`, `_datetime.so`, `_lzma.so`,
+  `_random.so`, `_sha512.so`, `_struct.so`, `binascii.so`,
+  `java/chaquopy.so`, `math.so`, `mmap.so`, `zlib.so`.
+- Nested Chaquopy `.imy` zip archives (read as zips, listed
+  honestly as inside-zip rather than direct entries):
+  `assets/chaquopy/requirements-arm64-v8a.imy` is a 22-byte
+  empty zip (0 entries, 0 `.so`);
+  `assets/chaquopy/requirements-common.imy` is 4793223
+  bytes with 1374 entries and 7 pip `.so` —
+  `PIL/_imaging.so` 482952, `PIL/_imagingft.so` 30520,
+  `PIL/_imagingmath.so` 22736, `PIL/_imagingmorph.so`
+  7800, `PIL/_imagingtk.so` 10232,
+  `markupsafe/_speedups.so` 11624, `yaml/_yaml.so` 281024;
+  `assets/chaquopy/stdlib-arm64-v8a.imy` has 48 entries,
+  all 48 `.so` (CPython lib-dynload modules);
+  `stdlib-common.imy`, `bootstrap.imy` and `app.imy`
+  contain 0 `.so`.
+- Total: 79 packaged `.so` entries counting nested
+  (12 direct lib + 12 bootstrap-native + 7 pip + 48
+  stdlib-imy). All 79 extracted to own temp for ELF checks
+  are ELF64 with `readelf -h` Machine `AArch64`.
+
+### LOAD alignment, DT_NEEDED, defined dynsyms
+
+- LOAD alignment (`readelf -lW`, minimum LOAD `Align` per
+  file): 76 of 79 have minimum >= 0x4000 (16384, the 16 KB
+  value). **Three exceptions:** `libcrypto_chaquopy.so`,
+  `libssl_chaquopy.so` and `libsqlite3_chaquopy.so`
+  (3688 bytes each, the Chaquopy shim libraries) have
+  minimum LOAD align 0x1000. So the merged lite APK does
+  **not** satisfy "every `.so` is 16 KB-aligned" — this
+  exception is recorded honestly, no fix was made this
+  slice (audit only, no Gradle change), and a later build
+  slice must address it or explicitly accept it. This
+  narrows the slice-26 "pip `.so` alignment still owed"
+  item to a precise answer for this APK: the 7 pip `.so`
+  and the 48 stdlib-imy `.so` are >= 0x4000; the 3 shims
+  are not.
+- DT_NEEDED (`readelf -dW`) on the 12 direct libraries:
+  `libonnxruntime.so` needs only `libdl.so`, `liblog.so`,
+  `libm.so`, `libc.so` (merged-APK confirmation of the
+  slice-35 AAR finding); `libsherpa-onnx-c-api.so` needs
+  `libandroid.so`, `liblog.so`, `libonnxruntime.so`,
+  `libm.so`, `libdl.so`, `libc.so`;
+  `libsherpa-onnx-cxx-api.so` needs
+  `libsherpa-onnx-c-api.so` plus the same set;
+  `libsherpa-onnx-jni.so` needs `libandroid.so`,
+  `liblog.so`, `libonnxruntime.so`, `libm.so`, `libdl.so`,
+  `libc.so`; `libchaquopy_java.so` needs
+  `libpython3.11.so`, `liblog.so`, `libm.so`, `libdl.so`,
+  `libc.so`; `libpython3.11.so` needs `libm.so`,
+  `libdl.so`, `libc.so`; each `_chaquopy` shim needs its
+  matching `_python` library plus `libdl.so`, `libc.so`;
+  `libcrypto_python.so`/`libssl_python.so`/
+  `libsqlite3_python.so` need only `libm.so` (+ `libz.so`
+  for sqlite3, + `libcrypto_python.so` for ssl) with
+  `libdl.so`, `libc.so`. Across all 79 `.so` read, there
+  is no DT_NEEDED entry named `libomp.so` or
+  `libgomp.so`.
+- Pip DT_NEEDED question (unresolved, recorded honestly):
+  `PIL/_imaging.so` needs `libjpeg_chaquopy.so`,
+  `PIL/_imagingft.so` needs `libfreetype.so`, and
+  `yaml/_yaml.so` needs `libyaml-0.so`. No packaged `.so`
+  entry with any of those three names exists in the direct
+  listing or inside any `.imy` zip listing scanned. Whether
+  the Chaquopy runtime supplies them another way is not
+  evidenced by the APK listing and is not claimed either
+  way here: PIL/yaml C-extension import remains unproven
+  until an import/device test, and this slice claims
+  neither "working" nor "broken" for those imports.
+- Defined dynamic symbols (`nm -D --defined-only`, version
+  suffixes after `@` stripped when counting) on the 12
+  direct libraries: sherpa side — `libonnxruntime.so` 7,
+  `libsherpa-onnx-c-api.so` 195, `libsherpa-onnx-cxx-api.so`
+  2219, `libsherpa-onnx-jni.so` 139; Chaquopy side —
+  `libpython3.11.so` 1655, `libchaquopy_java.so` 30,
+  `libcrypto_python.so` 5377, `libssl_python.so` 517,
+  `libsqlite3_python.so` 274, and 0 each for the three
+  3688-byte shims. Result: 0 overlapping defined-symbol
+  names across every sherpa-vs-Chaquopy-direct pair, 0
+  overlapping pairs within the sherpa group, and 0 within
+  the Chaquopy-direct group.
+
+### Merged manifest permissions
+
+- `aapt2 dump permissions` on the binary APK (merged
+  manifest, exit 0) declares exactly these uses-permissions:
+  `android.permission.RECORD_AUDIO`,
+  `android.permission.FOREGROUND_SERVICE`,
+  `android.permission.FOREGROUND_SERVICE_MICROPHONE`,
+  `android.permission.POST_NOTIFICATIONS`,
+  `android.permission.MANAGE_VOICE_KEYPHRASES`, and the
+  app's own `dev.jumi.voice.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`.
+  There is no `android.permission.INTERNET` and no
+  `android.permission.ACCESS_NETWORK_STATE` in the merged
+  permissions. The zero-INTERNET claim is scoped exactly
+  to these merged-manifest permission declarations: it
+  does not by itself prove network-capable bundled code
+  (e.g. Chaquopy/OpenSSL libraries) unreachable or runtime
+  network behaviour.
+
+### Assets by zip listing
+
+- `assets/asr/en` — 0 entries: no English whisper asset is
+  in this lite APK (slice-11 exclusion holds in the built
+  artifact, not only in `fetch_deps.sh`).
+- Bangla ASR present: `assets/asr/bn/` encoder.onnx
+  72828389, decoder.onnx 540689, joiner.onnx 259417,
+  tokens.txt 6578 (4 files).
+- KWS present: `assets/kws/` encoder int8 onnx 4599656,
+  decoder onnx 759829, joiner int8 onnx 86629, tokens.txt
+  1928, keywords.txt 30 (5 files). 4 + 5 = 9 asset paths,
+  matching the 9-entry `ASSET_SHA256SUMS.txt` by path
+  (contents were not re-hashed this slice).
+- Notices asset: `assets/third_party_notices.md` central
+  directory file size 272038 bytes, exactly matching the
+  source notices size (listing evidence only this slice).
+
+### What this does not prove
+
+- Coexistence is NOT proven. Sequential on-device use
+  (wake word -> ASR with 2 threads / KWS with 1 thread ->
+  answer) was not run, and the CapNumThreads ASR=2/KWS=1
+  observation remains device/log-owed — it is not claimed.
+  Merged-APK binary evidence narrows, but does not prove,
+  sequential on-device coexistence.
+- The 16 KB exception (3 shims at 0x1000) and the pip
+  `libjpeg_chaquopy.so`/`libfreetype.so`/`libyaml-0.so`
+  supply question remain open for a later build/device
+  slice. The full-debug APK (including its armeabi-v7a
+  decision) was not downloaded or inspected.
+- Shipped slot still honestly empty: loaded=False at
+  `filesDir/models/jumi-1.gguf`; frozen
+  spoken/status/pending_token wire unchanged; no runner,
+  weights or training; `THIRD_PARTY_NOTICES.md` (272038
+  bytes, sha256
+  `4007923610caa7164c343852d4667e86af6f6d88697dfa8abb7fb70047937703`
+  root==asset), `fetch_deps.sh` (SHERPA_VERSION 2.0.4 /
+  SHERPA_SHA256
+  `1a0408dd0b315e20c2f7a340476c56e5581e923f44e0dc38e9f7750640905efc`),
+  Gradle, Kotlin and runtime untouched. Guarded by
+  `test_beast_slice37.py`. Not a device claim.
+
+### Sampling limits and explicit non-goals of slice 37
+
+- Inspected: the lite artifact APK zip listing in full
+  (928 entries), every `.imy` zip listing, `aapt2 dump
+  permissions` + `dump badging`, `readelf -h/-l/-d` on
+  temp-extracted copies of all 79 `.so`, and `nm -D
+  --defined-only` on the 12 direct `lib/arm64-v8a/`
+  libraries. Not read: DEX/resource bodies, native code
+  bodies beyond ELF headers/DT_NEEDED/dynsym names,
+  runtime import or device behaviour, the debug APK.
+- No code change of any kind, no `.apk`/`.so` tracked or
+  committed, no EN download/conversion/re-inclusion, no
+  runner/weights/training, no main/merge, no Pixel/device
+  claim. Frozen wire, empty slot, slice-11 exclusion and
+  all prior slice verdicts/records remain intact.
