@@ -8395,3 +8395,330 @@ architecture has ended. Rankings/KEEP-PINs unchanged (llama
 sherpa 2.0.4; Chaquopy 16.1.0; smolagents 1.23.0 remains the only
 reused Python library, with llama.cpp now vendored and built as
 the first native runner per the Route A wiring above.
+
+## Slice 45 — AUDIT-ONLY execution-ready plan for the later weights/runtime-proof slice (2026-12-14)
+
+Audit only. No GGUF/weights download or generation into the repo,
+no training, no runtime decode advancement, no
+Gradle/CMake/Kotlin/runtime/fetch_deps/notices edit in this slice,
+no pin moves, and no tracked `.gguf`/`.so`/binary added. This
+slice settles the execution-ready plan for the later
+weights/runtime-proof slice that inherits slice-44 conditions
+(a)-runtime and (b) (condition (c) is already PROVEN for the
+shipped Route A surface, with the libomp residual decided in §5
+below). On top of slice-44 head
+`328dce97dae429a250352f4972481f7307219d36` (wiring commit
+`7bae7c15b240f88737ab9b897a519c0110c3f2e3`, notices commit
+`3fe71078585fdaed8684d9b9497727be03c941f1`, evidence commit
+`328dce97dae429a250352f4972481f7307219d36`, feat branch only, main
+untouched at `5b5c83bf4427126755d8756a6f1edcd2cde2b079`). Final
+slice-44 evidence CI run `49254770406` (at `328dce9`) completed
+success attempt 1, 4/4 (live-verified by Main; artifact sizes
+metadata only, nothing downloaded). Baseline exact-CI-list
+re-confirmed pre-edit this slice: 485 passed, 49 files.
+
+Slice-44 verdicts carried exactly (do not re-litigate here):
+merged lite 94 `.so` = 82 baseline + 12 llama-family, LOAD align
+94/94 >= 0x4000 with zero exceptions, DT_NEEDED resolves to
+packaged SONAME/system providers; duplicate symbols are NOT zero
+— 1533 strong defined duplicates = 430 ggml-cpu
+variant-vs-variant + 1103 STL/ABI statically-linked copies
+(incl. 551 strong symbols shared by the ggml-base/sherpa-cxx
+pair, all STL/ABI, among them 29 `__cxa_*` runtime symbols),
+1102 weak duplicates, ZERO ggml_/llama_/sherpa API symbol
+collisions, and 0 strong shared with `libonnxruntime.so`
+(22249552 bytes); OpenMP is one-sided (exactly one `libomp.so`
+961440 bytes provider, needed only by ggml-base/variants);
+notices 293735 bytes sha256
+`3721072bf418b64471101164a05b7514fb0dd2defb850f1737f7849714d41a43`
+root==asset; `asr/en` 0; no INTERNET in the binary manifest;
+lite delta vs slice-42 lite 98539886 bytes = +5954416 bytes.
+Condition (a): wiring PROVEN in source + CI build/test, RUNTIME
+NOT PROVEN (no GGUF existed, no decode ran) — decode advancement
+NO-GO until the weights-slice runtime abort proof. Condition
+(b): real-GGUF chat template NOT PROVEN; slot
+`filesDir/models/jumi-1.gguf` stays `loaded=False` by design and
+the proof transfers to the weights slice. Condition (c):
+Appendix-2 PROVEN for the shipped vendored Route A surface at
+pin `261cd49cda06bcecb74380acc9c6565a22fd0a79`, KleidiAI OFF
+recorded with 0 KleidiAI strings in the merged `.so`; residual:
+the toolchain `libomp.so` runtime has no separate Appendix-2
+entry added in slice 44. Rankings/KEEP-PINs unchanged (llama.cpp
+rank 1 `261cd49cda06bcecb74380acc9c6565a22fd0a79` KEEP-PIN;
+LiteRT-LM rank 2 `61c2248d536c4f7519490df43dae367baf0c38ef`
+KEEP-PIN; ORT GenAI rank 3
+`13c2f68d48ef6df293a54e16dee0622545dbfdd5` KEEP-PIN;
+MediaPipe/sherpa-as-runner NO-GO). smolagents 1.23.0 remains the
+only reused Python library (llama.cpp is vendored as the first
+native runner; sherpa-onnx 2.0.4 is the ASR/KWS runtime via
+fetch_deps; Chaquopy 16.1.0 is build/runtime infrastructure).
+EN excluded (licensed conversion still needs Rizvi's explicit
+~339MB acceptance). Not device-verified: no Pixel
+install/screenshot/log exists, and no Pixel step is due until
+Rizvi says the architecture has ended.
+
+### 1. Test-GGUF selection for the later proof slice
+
+Sampling honesty: this slice downloaded NO binary. Evidence is
+the Hugging Face API JSON metadata (file size + LFS sha256 +
+card license) and the bartowski README small text, fetched into
+own temp `/dev/shm/s45/` (deleted at close; values recorded
+here). The default computer's disk is critically tight
+(~321MB free observed this slice), which is itself a selection
+input below. Template presence inside the actual GGUF metadata
+is NOT proven by this audit — the later slice must read it via
+`llama_model_chat_template` at runtime (§4). Candidates:
+
+- PRIMARY: `bartowski/SmolLM2-135M-Instruct-GGUF`,
+  file `SmolLM2-135M-Instruct-Q4_K_M.gguf`, 105454432 bytes,
+  sha256
+  `2e8040ceae7815abe0dcb3540b9995eaa1fa0d2ca9e797d0a635ae4433c68c2d`
+  (HF LFS oid), quant Q4_K_M, license apache-2.0 (repo card and
+  README `license: apache-2.0` line 5; `base_model:
+  HuggingFaceTB/SmolLM2-135M-Instruct`, `quantized_by:
+  bartowski`). README "Prompt format" shows the ChatML pattern
+  `<|im_start|>system` / `<|im_start|>user` /
+  `<|im_start|>assistant`, matching the bridge fallback string
+  shape. Provenance caveat recorded honestly: this is a
+  community imatrix quant of an Apache-2.0 base model, not an
+  official HuggingFaceTB quant; the hash pin above is what makes
+  the later download verifiable regardless of provenance.
+- ALTERNATE SOURCE (same model/quant, different bytes):
+  `unsloth/SmolLM2-135M-Instruct-GGUF`,
+  `SmolLM2-135M-Instruct-Q4_K_M.gguf`, 105454144 bytes, sha256
+  `ed5fa30c487b282ec156c29062f1222e5c20875a944ac98289dbd242e947f747`,
+  apache-2.0 card. Use only if the primary source is unavailable;
+  never mix the two hashes.
+- OFFICIAL, CI-ONLY FALLBACK:
+  `HuggingFaceTB/SmolLM2-360M-Instruct-GGUF`,
+  `smollm2-360m-instruct-q8_0.gguf`, 386404992 bytes, sha256
+  `48ab3034d0dd401fbc721eb1df3217902fee7dab9078992d66431f09b7750201`,
+  apache-2.0 card. Strongest provenance, but 386404992 bytes
+  exceeds this computer's ~321MB free disk tonight, so it fits
+  only a CI runner temp, not the local host venue.
+- REJECTED on size for the host venue:
+  `Qwen/Qwen2.5-0.5B-Instruct-GGUF` smallest quant
+  `qwen2.5-0.5b-instruct-q2_k.gguf` 415182688 bytes sha256
+  `9ee36184e616dfc76df4f5dd66f908dbde6979524ae36e6cefb67f532f798cb8`
+  (apache-2.0) — larger than the official 360M option with no
+  advantage for a plumbing proof.
+- NOT RELIED ON: the official
+  `HuggingFaceTB/SmolLM2-135M-Instruct-GGUF` repo returned
+  401/"Invalid username or password" to this unauthenticated
+  check; its readable file list is unproven here, so the plan
+  does not depend on it.
+- Smaller bartowski quants exist (IQ3/Q2_K family at 88202080
+  bytes and up, Q3_K_M 93510496 bytes, Q4_K_S 102039904 bytes,
+  all same apache-2.0 repo); Q4_K_M (105454432 bytes) is still
+  preferred — it is the README's default-size recommendation and
+  a ~23MB saving buys nothing the (a)/(b) proofs need.
+  ARM-specialised Q4_0 variants (`_4_4`/`_4_8`/`_8_8`) are
+  avoided: they require SVE/i8mm features and do not run on a
+  plain x86_64 host.
+
+Later-slice handling rules (binding on that slice): download
+the primary file to temp only (CI runner temp preferred;
+`/dev/shm` locally), verify exact size 105454432 and sha256
+`2e8040ce...` BEFORE any run, never commit/track/copy it into
+the repo (no tracked `.gguf`), delete the temp copy after the
+proof, and keep the shipped slot `filesDir/models/jumi-1.gguf`
+at `loaded=False` until that slice explicitly wires a real
+weights load. A hash/size mismatch is a stop, not a fallback to
+another file.
+
+### 2. Synthetic tiny GGUF alternative (evaluated, fallback only)
+
+The vendored pin tree contains NO gguf-py tooling (verified
+this slice: `find` for `gguf-py`/`gguf*.py` under
+`cpp/third_party/llama.cpp` is empty; top level is
+CMakeLists.txt, LICENSE, cmake, ggml, include, src, vendor).
+What the pin does ship is the format definition itself:
+`ggml/include/gguf.h` (`GGUF_MAGIC "GGUF"`, `GGUF_VERSION 3`,
+`gguf_type` enum, `gguf_set_*` writers) and `ggml/src/gguf.cpp`,
+plus `llama_model_chat_template` declared in `include/llama.h`.
+A hand-written GGUF writer against those headers is therefore
+possible in principle, but a loadable tiny model still needs
+consistent architecture hyperparameters, tensor shapes, and a
+complete-enough tokenizer vocabulary/metadata for
+`llama_model_load` + tokenize + decode to succeed — that is
+fiddly, error-prone, and proves strictly less than a real
+quantized chat model (no real template provenance). Decision:
+synthetic tiny GGUF = FALLBACK ONLY, e.g. if the network is
+unavailable in the later venue, or to build the
+template-absent variant in §4 cheaply.
+
+Template-absent variant need: condition (b)'s fallback half
+(the bridge's Jumi CHATML fallback when the model carries no
+template) can only be proven against a real GGUF whose
+`chat_template` metadata is absent. The later slice therefore
+creates, in temp only, a copy of the primary test GGUF with the
+chat-template KV stripped (GGUF rewrite in temp; ~105MB extra
+temp on CI is fine, tight-but-possible locally), or generates
+the synthetic tiny GGUF without a template. The stripped copy
+is never tracked and is deleted with the primary temp.
+
+### 3. Proof venue + method for condition (a) — runtime abort
+
+Venue decision: HOST, not emulator/device, for this proof. The
+shipped bridge `jumi_llama_jni.cpp` (338 lines) is JNI/Android
+only (`jni.h`, Android log, `Java_dev_jumi_voice_JumiLlamaNative_nativeGenerate`),
+so the later slice must first extract the abort/decode core
+into a shared, host-compilable unit with NO `jni.h`/`android/log.h`
+includes, used by both the JNI bridge and a small host harness —
+that extraction is later-slice work, recorded here, not done in
+this audit. Primary venue = CI ubuntu runner (disk ample for
+the 105454432-byte temp GGUF + stripped copy + host build);
+secondary = this Linux computer only if disk is freed first
+(~321MB free tonight cannot hold GGUF + stripped copy + build
+outputs comfortably). An Android emulator is NOT required to
+prove the abort logic and is not on the critical path; what host
+proof does NOT settle is stated in §§5–6.
+
+Method (a), assertions that count as runtime proof (all logged
+with counters, not eyeballed):
+1. Abort-before-decode order at runtime: the harness sets the
+   deadline, the watchdog flips only the atomic (`g_abort`,
+   bridge lines 66/258–265 today), the abort callback
+   (installed before `llama_init_from_model`, lines 211–213)
+   fires with a callback counter > 0, and `llama_process(...,
+   LLAMA_PROCESS_TYPE_DECODE, ...)` (line 126) returns 2 =
+   abandonment within a bounded elapsed time around the
+   deadline — never a hang, never `ggml_abort`.
+2. Non-abort control: with the deadline effectively disabled,
+   the same prompt generates >= 1 token (cap the control at 8
+   tokens) and detokenizes to non-empty text, proving the
+   harness can decode at all (a return-2-only result without
+   the control proves nothing).
+3. Timeout-path repeat: the abort case runs at least twice
+   (fresh atomic each run) and both runs abandon; a single pass
+   is a race, not proof.
+Until these pass, condition (a) runtime stays NOT PROVEN and
+decode advancement stays NO-GO, exactly as slice 44 left it.
+Reproducibility: the host build uses the vendored pin sources
+only (no network fetch beyond the one hash-verified GGUF temp;
+KleidiAI stays OFF so no FetchContent occurs), fixed seed 42 in
+the existing sampler defaults where the harness exercises
+sampling, and the log records pin, GGUF sha256, elapsed bounds,
+callback count, and tokens produced.
+
+### 4. Proof method for condition (b) — real-GGUF chat template
+
+The bridge today reads the template via
+`llama_model_chat_template(g_model, nullptr)` and renders with
+`llama_chat_apply_template(..., use_jinja=false)`, falling back
+to the Jumi CHATML string
+`<|im_start|>user\n...<|im_end|>\n<|im_start|>assistant\n`
+(bridge lines 135–153). Later-slice proof, in order:
+1. Present-template half: load the primary test GGUF in the
+   host harness; assert `llama_model_chat_template(model,
+   nullptr)` is non-null; render one user message with
+   `llama_chat_apply_template` and assert the output carries
+   the ChatML markers (`<|im_start|>user`, `<|im_end|>`,
+   `<|im_start|>assistant`) matching the README prompt format;
+   tokenize the rendered prompt (special tokens handled per
+   the existing `add_special=true`/`parse_special=false`
+   contract) and detokenize one generated token successfully.
+2. Absent-template half: load the §2 stripped temp copy (or
+   synthetic no-template GGUF); assert the template pointer is
+   null/absent AND the bridge fallback path produces the same
+   ChatML-shaped prompt string — the fallback is proven only
+   when both halves run.
+3. Failure modes recorded, not hidden: a template the legacy
+   (non-jinja) applier cannot handle, a tokenizer missing the
+   `<|im_start|>` special tokens, or BOS/special-token
+   duplication each fail the assertions above and keep (b) NOT
+   PROVEN for that file; the slice must not paper over a
+   mismatch by editing expectations.
+Scope honesty: passing (b) on SmolLM2-135M proves the template
+READ+RENDER+FALLBACK plumbing on a real GGUF. It does NOT prove
+the template inside future real Jumi^2 weights — that re-proves
+when those weights exist. Slot semantics unchanged until then:
+`filesDir/models/jumi-1.gguf`, `loaded=False`.
+
+### 5. libomp Appendix-2 residual — decision
+
+Verified this slice against the shipped notices
+(`THIRD_PARTY_NOTICES.md`, 293735 bytes, sha256
+`3721072b...`): the platform table contains CPython, Chaquopy,
+AndroidX, Kotlin, sherpa-onnx, ONNX Runtime and the slice-44
+llama.cpp row, and a grep for libomp/OpenMP/LLVM/toolchain/NDK
+finds only the libz system-library note and incidental mentions
+— there is NO libomp or NDK-runtime row. Recommendation: ADD
+THE ENTRY in the later weights slice; do NOT record an
+exclusion rationale. Reason: slice-44 merged-lite evidence
+shows `libomp.so` (961440 bytes) is actually packaged in the
+APK and DT_NEEDED by ggml-base/the CPU variants, so an
+"excluded because not shipped" rationale would be false.
+Later-slice action: add an NDK-runtime platform row (libomp
+from the pinned NDK 27.0.12077973 toolchain, and consider the
+statically-linked libc++ STL/ABI copies residual noted in
+slice 44) with license texts captured THEN from the pinned
+LLVM/NDK source, notices root==asset rechecked. This audit
+edits no notices and no APK.
+
+### 6. Coexistence residual plan
+
+Slice-44 truth carried unchanged: duplicates NOT zero (1533
+strong = 430 variant-vs-variant + 1103 STL/ABI copies, 1102
+weak), zero API collisions, 0 strong shared with
+libonnxruntime, one-sided OpenMP. What each later venue can
+settle: the HOST proof (§3) settles host-side library load and
+API behaviour only — it cannot observe Android linker
+interposition of the statically-linked STL/ABI copies. An
+emulator run (arm64 image, init+load+abort harness via the JNI
+bridge) would settle linker resolution and the abort path under
+Android's loader. The STL interposition runtime effect on a
+real device remains device/log-owed and is NOT claimed here;
+no Pixel step is listed or due until Rizvi says the
+architecture has ended. The host proof must therefore report
+"coexistence runtime effect: still device/log-owed" even when
+(a)/(b) pass on host.
+
+### 7. CI/build proof + rollback plan for the later slice
+
+- Test expectations grow from the 485-passed/49-file baseline by
+  the later slice's own additions (exact-CI-list, per-attempt
+  honesty; one transient Chaquopy-plugin rerun rule as before).
+  The proof harness itself is a CI job/step or a scripted temp
+  run whose log (pin, GGUF sha256/size, callback counter,
+  tokens, elapsed) is quoted in that slice's evidence update —
+  the GGUF binary never becomes a tracked fixture.
+- Merged-APK checks must not regress: 94/94 `.so` LOAD align
+  >= 0x4000, no INTERNET in the binary manifest, `asr/en` 0,
+  notices root==asset (with the §5 libomp row added, new size/
+  hash recorded), sherpa 2.0.4 + Chaquopy 16.1.0 unchanged.
+  Artifact sizes reported metadata-only (never re-downloaded
+  to check), delta vs slice-44 lite stated.
+- Disk/time budget: CI temp holds primary GGUF (105454432B) +
+  stripped copy (~105MB) + host build outputs, deleted after
+  the run; locally this needs disk freed first (321MB free
+  observed this slice is insufficient headroom). Offline
+  behaviour: after the single hash-verified download, the
+  build+proof runs with no further network (vendored sources,
+  KleidiAI OFF, no FetchContent).
+- Rollback: feat-branch-only commits; any failing half of
+  (a)/(b) reverts that slice's wiring/shared-core extraction
+  by `git revert` on the feat branch, main
+  (`5b5c83bf4427126755d8756a6f1edcd2cde2b079`) untouched
+  throughout; a failed runtime proof leaves decode NO-GO and
+  conditions (a)-runtime/(b) open — it never gets edited into
+  a pass.
+
+### Verdict: READY-FOR-LATER-WEIGHTS-RUNTIME-PROOF-SLICE
+
+The later slice is executable as planned: a primary
+license-clean test GGUF is pinned by exact size+sha256
+(105454432 bytes,
+`2e8040ceae7815abe0dcb3540b9995eaa1fa0d2ca9e797d0a635ae4433c68c2d`,
+apache-2.0) that fits the CI venue, the synthetic fallback and
+template-absent variant routes are defined, the host-harness
+method with counted assertions settles (a)-runtime and (b) on
+host, and the libomp Appendix-2 entry is scheduled into that
+same slice. Nothing in this audit downloads weights, advances
+decode, or touches runtime surfaces; rankings/KEEP-PINs,
+`loaded=False` slot semantics, frozen wire, EN exclusion,
+sherpa 2.0.4 and Chaquopy 16.1.0 all stand as slice 44 left
+them. Guarded by `test_beast_slice45.py`. Not a device claim:
+no Pixel install/screenshot/log exists for any of this; phone
+operation remains unproven, and Pixel proof waits until Rizvi
+says the architecture has ended.
