@@ -40,8 +40,8 @@ UPSTREAM_ORT_1282 = "33ca9628233dc8f002435e868d4c2e9f82766ca1"
 # that guard only — all other guards unchanged.
 # Slice 40 supersedes that guard with the 25-entry pip-companion state; that guard only.
 # Slice 44 supersedes notices (llama.cpp MIT Appendix 2): new size/hash.
-NOTICES_SHA256 = "3721072bf418b64471101164a05b7514fb0dd2defb850f1737f7849714d41a43"
-NOTICES_BYTES = 293735
+NOTICES_SHA256 = "c27b789e220fbf401aadfbfd1a4addefb158d1fb491148036ac37ebb4b796df5"
+NOTICES_BYTES = 315037
 
 
 def _root():
@@ -137,7 +137,7 @@ def test_inventory_slice34():
     assert "top_k = 40" in flat and "BEFORE decode" in rec and "unclamped" in flat
     assert "loaded=False" in rec and "coexistence still NOT proven" in flat
     assert "`THIRD_PARTY_NOTICES.md` untouched" in flat and "test_beast_slice34.py" in rec
-    assert "at commit `328dce9` (slice 44), updated" in inv
+    assert "at commit `b722cd2` (slice 45), updated" in inv
     assert "Since slice 34, `test_beast_slice34.py` additionally checks" in _norm(inv)
     assert UPSTREAM_ORT_1282 in rec
 

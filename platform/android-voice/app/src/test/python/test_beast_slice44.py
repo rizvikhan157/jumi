@@ -37,8 +37,8 @@ LLAMA_LICENSE_SHA256 = "94f29bbed6a22c35b992c5c6ebf0e7c92f13b836b90f36f461c9cf2f
 KLEIDIAI_MD5 = "05f1953428ffe8e8c7f585dc6d508887"
 # Slice 44 lands the llama.cpp MIT Appendix 2 text (condition c);
 # this state supersedes the slice-42/43 291104B state.
-NOTICES_SHA256 = "3721072bf418b64471101164a05b7514fb0dd2defb850f1737f7849714d41a43"
-NOTICES_BYTES = 293735
+NOTICES_SHA256 = "c27b789e220fbf401aadfbfd1a4addefb158d1fb491148036ac37ebb4b796df5"
+NOTICES_BYTES = 315037
 OLD_NOTICES_SHA256 = "8af00233b40c39a36994618da82e415adcafd33b37c6a2f036b4720bec82e1b2"
 
 
@@ -177,7 +177,7 @@ def test_inventory_slice44():
     assert "UNPROVEN" in rec and "KEEP-PIN" in rec and "coexistence NOT proven" in flat
     assert "CapNumThreads" in rec and "not claimed" in flat
     assert "loaded=False" in rec and "test_beast_slice44.py" in rec
-    assert "at commit `328dce9` (slice 44), updated" in inv
+    assert "at commit `b722cd2` (slice 45), updated" in inv
     assert "Since slice 44, `test_beast_slice44.py` additionally checks" in _norm(inv)
     assert "test_beast_slice13.py` through `test_beast_slice43.py`" in flat
     assert "49232155624" in rec and "104494302" in rec and "16726011603" in rec
@@ -219,25 +219,36 @@ def test_vendored_surface_slice44():
 def test_bridge_routeA_slice44():
     root = _root(); cpp = _android(root) / "cpp"
     bridge = (cpp / "jumi_llama_jni.cpp").read_text()
+    # Slice-46 honest maintenance: the slice-44 bridge logic was
+    # extracted into the shared host-compilable core (behavior
+    # unchanged); the bridge is now a thin JNI wrapper. Ordering and
+    # sampler assertions therefore read bridge+core combined, with
+    # the abort-before-init ordering asserted inside the core.
+    core_h = (cpp / "jumi_llama_core.h").read_text()
+    core = (cpp / "jumi_llama_core.cpp").read_text()
+    both = bridge + "\n" + core_h + "\n" + core
+    assert "#include <jni.h>" in bridge and "#include <android/log.h>" in bridge
+    assert "#include <jni.h>" not in core_h + core and "#include <android/log.h>" not in core_h + core
+    assert "jumi_llama_core.h" in bridge and "load_engine" in bridge and "generate_text" in bridge
     assert "llama+ggml ONLY" in bridge or "llama + ggml ONLY" in bridge
     # abort callback installed BEFORE decode/init (slice 24 design)
-    i_cb = bridge.index("ctx_params.abort_callback = abort_callback")
-    i_init = bridge.index("llama_init_from_model")
+    i_cb = core.index("ctx_params.abort_callback = abort_callback")
+    i_init = core.index("llama_init_from_model")
     assert i_cb < i_init
-    assert "abort_callback_data" in bridge and "&g_abort" in bridge
-    assert "std::atomic" in bridge and "watchdog" in bridge
-    assert "rc == 2" in bridge and "abandonment" in bridge
+    assert "abort_callback_data" in core and "&engine.abort" in core
+    assert "std::atomic" in both and "watchdog" in both
+    assert "rc == 2" in both and "abandonment" in both
     for fn in ["llama_sampler_init_top_k", "llama_sampler_init_top_p",
                "llama_sampler_init_min_p", "llama_sampler_init_temp",
                "llama_sampler_init_dist", "llama_sampler_chain_init"]:
-        assert fn in bridge, fn
-    assert "llama_sampler_init_grammar(" not in bridge
-    assert "llama_model_n_ctx_train" in bridge and "std::min(n_ctx" in bridge
-    assert "llama_model_chat_template" in bridge and "llama_chat_apply_template" in bridge
-    assert "<|im_start|>user" in bridge
-    assert "llama_process" in bridge and "LLAMA_PROCESS_TYPE_DECODE" in bridge
+        assert fn in core, fn
+    assert "llama_sampler_init_grammar(" not in both
+    assert "llama_model_n_ctx_train" in core and "std::min(n_ctx" in core
+    assert "llama_model_chat_template" in core and "llama_chat_apply_template" in core
+    assert "<|im_start|>user" in core
+    assert "llama_process" in core and "LLAMA_PROCESS_TYPE_DECODE" in core
     assert "Java_dev_jumi_voice_JumiLlamaNative_nativeGenerate" in bridge
-    assert "#include <common.h>" not in bridge
+    assert "#include <common.h>" not in both
     top = (cpp / "CMakeLists.txt").read_text()
     assert "LLAMA_BUILD_COMMON OFF" in top and "GGML_CPU_KLEIDIAI OFF" in top
     assert "GGML_CPU_KLEIDIAI=ON" not in top and "KLEIDIAI ON" not in top
@@ -245,7 +256,7 @@ def test_bridge_routeA_slice44():
     assert "max-page-size=16384" in top
     assert 'ANDROID_ABI STREQUAL "arm64-v8a"' in top
     assert "armeabi-v7a" in top and "loaded=False" in top
-    assert "add_library(jumi_llama_jni SHARED jumi_llama_jni.cpp)" in top
+    assert "add_library(jumi_llama_jni SHARED jumi_llama_jni.cpp jumi_llama_core.cpp)" in top
 
 
 def test_kotlin_python_gradle_wiring_slice44():

@@ -40,8 +40,8 @@ ORTLIBS_1282 = "5cc3d2e84d9eade2562cf29a93fa3a520a75ca57"
 # that guard only — all other guards unchanged.
 # Slice 40 supersedes that guard with the 25-entry pip-companion state; that guard only.
 # Slice 44 supersedes notices (llama.cpp MIT Appendix 2): new size/hash.
-NOTICES_SHA256 = "3721072bf418b64471101164a05b7514fb0dd2defb850f1737f7849714d41a43"
-NOTICES_BYTES = 293735
+NOTICES_SHA256 = "c27b789e220fbf401aadfbfd1a4addefb158d1fb491148036ac37ebb4b796df5"
+NOTICES_BYTES = 315037
 
 
 def _root():
@@ -129,7 +129,7 @@ def test_inventory_slice35():
     assert "BEFORE decode" in rec and "condition (a)" in flat
     assert "top_k = 40" in flat and "unclamped" in flat
     assert "loaded=False" in rec and "test_beast_slice35.py" in rec
-    assert "at commit `328dce9` (slice 44), updated" in inv
+    assert "at commit `b722cd2` (slice 45), updated" in inv
     assert "Since slice 35, `test_beast_slice35.py` additionally checks" in _norm(inv)
 
 

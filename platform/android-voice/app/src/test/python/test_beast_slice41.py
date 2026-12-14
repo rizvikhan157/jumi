@@ -40,8 +40,8 @@ ORT_PIN = "13c2f68d48ef6df293a54e16dee0622545dbfdd5"
 # Slice 41 supersedes the slice-40 notices guard with the
 # Chaquopy 16.1.0 repoint state; that guard only.
 # Slice 44 supersedes notices (llama.cpp MIT Appendix 2): new size/hash.
-NOTICES_SHA256 = "3721072bf418b64471101164a05b7514fb0dd2defb850f1737f7849714d41a43"
-NOTICES_BYTES = 293735
+NOTICES_SHA256 = "c27b789e220fbf401aadfbfd1a4addefb158d1fb491148036ac37ebb4b796df5"
+NOTICES_BYTES = 315037
 OLD_NOTICES_SHA256 = "ef9388d0b2bcee17d6ea4f785b8e81270f645afbea03f01c54e6306d2fdea9f7"
 
 
@@ -170,7 +170,7 @@ def test_inventory_slice41():
     assert "KEEP-PIN" in rec and "coexistence still NOT proven" in flat
     assert "CapNumThreads" in rec and "device/log-owed" in flat
     assert "loaded=False" in rec and "test_beast_slice41.py" in rec
-    assert "at commit `328dce9` (slice 44), updated" in inv
+    assert "at commit `b722cd2` (slice 45), updated" in inv
     assert "Since slice 41, `test_beast_slice41.py` additionally checks" in _norm(inv)
     assert "49194928684" in rec and "81/82" in rec and "21ef23ee332dc0c406d1ea0e1a0ebdb4f9251d478604361d5ae2c140399c325d" in rec
     assert "option (1) PROVEN by build" in _norm(rec)

@@ -37,8 +37,8 @@ ORT_PIN = "13c2f68d48ef6df293a54e16dee0622545dbfdd5"
 # Audit-only slice: notices guard stays at slice-35 state.
 # Slice 40 supersedes that guard with the 25-entry pip-companion state; that guard only.
 # Slice 44 supersedes notices (llama.cpp MIT Appendix 2): new size/hash.
-NOTICES_SHA256 = "3721072bf418b64471101164a05b7514fb0dd2defb850f1737f7849714d41a43"
-NOTICES_BYTES = 293735
+NOTICES_SHA256 = "c27b789e220fbf401aadfbfd1a4addefb158d1fb491148036ac37ebb4b796df5"
+NOTICES_BYTES = 315037
 LIBJPEG_WHEEL_SHA = "5555be57a2633fb5a3c0c810e89c8b705c471e3dabd95aa596fc7fdd48322728"
 FREETYPE_WHEEL_SHA = "7a8262dc69d1bbf7209b3b7576744743670bd5a8cba48c7d8f08c151943ccbc7"
 LIBYAML_WHEEL_SHA = "77f594d82adf2a1baf5f8340324ef06b7f54b1b0725b7d9b4ce8367e270ad5a2"
@@ -157,7 +157,7 @@ def test_inventory_slice39():
     assert "KEEP-PIN" in rec and "coexistence still NOT proven" in flat
     assert "CapNumThreads" in rec and "device/log-owed" in flat
     assert "loaded=False" in rec and "test_beast_slice39.py" in rec
-    assert "at commit `328dce9` (slice 44), updated" in inv
+    assert "at commit `b722cd2` (slice 45), updated" in inv
     assert "Since slice 39, `test_beast_slice39.py` additionally checks" in _norm(inv)
 
 

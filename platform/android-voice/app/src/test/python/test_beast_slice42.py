@@ -44,8 +44,8 @@ ORT_PIN = "13c2f68d48ef6df293a54e16dee0622545dbfdd5"
 # Slice 42 supersedes the slice-41 notices guard with the
 # freetype build-1 URL-pin state; that guard only.
 # Slice 44 supersedes notices (llama.cpp MIT Appendix 2): new size/hash.
-NOTICES_SHA256 = "3721072bf418b64471101164a05b7514fb0dd2defb850f1737f7849714d41a43"
-NOTICES_BYTES = 293735
+NOTICES_SHA256 = "c27b789e220fbf401aadfbfd1a4addefb158d1fb491148036ac37ebb4b796df5"
+NOTICES_BYTES = 315037
 OLD_NOTICES_SHA256 = "2f1ba1c7edfbd0a318a88126559e50a220b762c1c00eb5983a079595958921d0"
 
 
@@ -180,7 +180,7 @@ def test_inventory_slice42():
     assert "KEEP-PIN" in rec and "coexistence still NOT proven" in flat
     assert "CapNumThreads" in rec and "device/log-owed" in flat
     assert "loaded=False" in rec and "test_beast_slice42.py" in rec
-    assert "at commit `328dce9` (slice 44), updated" in inv
+    assert "at commit `b722cd2` (slice 45), updated" in inv
     assert "Since slice 42, `test_beast_slice42.py` additionally checks" in _norm(inv)
     assert "49197860446" in rec and "82/82" in rec and "a05a7bb35f5935a61f35a30ebdbbb402e1796f936f877a8a3b990acbec15b85d" in rec
     assert "PROVEN by the CI build" in _norm(rec)

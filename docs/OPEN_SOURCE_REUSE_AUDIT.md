@@ -8722,3 +8722,155 @@ them. Guarded by `test_beast_slice45.py`. Not a device claim:
 no Pixel install/screenshot/log exists for any of this; phone
 operation remains unproven, and Pixel proof waits until Rizvi
 says the architecture has ended.
+
+## Slice 46 — EXECUTION of the weights/runtime-proof slice: conditions (a)-runtime and (b) on host, libomp Appendix-2 residual (2026-12-14)
+
+Execution of the slice-45 plan (audit commit
+`b722cd2d7c6c26d22d7fdbec2cae161a5c47124f`, "audit(beast-slice45):
+weights runtime-proof plan", on slice-44 evidence head `328dce9`,
+feat branch only, main untouched at
+`5b5c83bf4427126755d8756a6f1edcd2cde2b079`). Slice-45 final CI run
+`49257586383` (at `b722cd2`) completed success attempt 1, 4/4.
+Baseline exact-CI-list re-confirmed pre-edit this slice: 494 passed,
+50 files. The test GGUF is NOT Jumi's model: it was downloaded to
+own temp / CI runner temp ONLY, hash-verified before use, never
+tracked, never shipped, never slotted; the slot
+`filesDir/models/jumi-1.gguf` stays `loaded=False` by design. No
+Jumi^2 weights, no training, no pin moves, no EN conversion, no
+Pixel/device step.
+
+### 1. Shared core extraction (slice-45 method, unchanged semantics)
+
+The slice-44 JNI-only bridge logic was extracted into a shared core
+that compiles without `jni.h` / `android/log.h`:
+`app/src/main/cpp/jumi_llama_core.h` / `jumi_llama_core.cpp`
+(counted abort callback + `std::atomic` state, loader with the
+callback installed BEFORE `llama_init_from_model`, ctx clamped
+DOWN to `llama_model_n_ctx_train`, `llama_process` decode returning
+raw codes with rc == 2 abandonment, explicit sampler chain
+top_k/top_p/min_p/temp/dist(seed), chat-template rendering plus
+the Jumi CHATML fallback, tokenize with
+add_special=true/parse_special=false). `jumi_llama_jni.cpp` is now
+a thin JNI wrapper (android log callback, backend load, exports
+nativeInit/nativeLoad/nativeGenerate/nativeUnload delegating to
+the core); Android behaviour is unchanged from slice 44. Android
+CMake now builds `jumi_llama_jni.cpp jumi_llama_core.cpp` into the
+same `libjumi_llama_jni.so`. Honest maintenance recorded: the
+slice-44 and slice-45 bridge guards were minimally updated to
+read bridge+core combined (ordering asserted inside the core,
+`&g_abort` superseded by `&engine.abort`), one CMake-line assertion
+updated, and the slice-45 token-absence surface list dropped the
+workflow (slice 46 intentionally puts the pinned download in the
+CI workflow host-proof step; app surfaces incl. the core stay
+token-free). Slice-13–45 notices/header constants were bumped to
+the slice-46 notices state (see §4), same pattern as slice 45.
+
+### 2. Host runtime proof — exact local numbers
+
+Venue: host (local own-temp primary run; the same step runs in CI
+on the ubuntu runner). The pinned primary test GGUF per slice 45
+— `https://huggingface.co/bartowski/SmolLM2-135M-Instruct-GGUF/resolve/main/SmolLM2-135M-Instruct-Q4_K_M.gguf`,
+105454432 bytes, sha256
+`2e8040ceae7815abe0dcb3540b9995eaa1fa0d2ca9e797d0a635ae4433c68c2d`,
+apache-2.0 — was downloaded to own temp `/dev/shm/s46/` only and
+size+sha256 verified BEFORE any run (exact match). The host
+harness (`cpp/host_test/`: standalone CMake project, KleidiAI OFF,
+no FetchContent, `jumi_host_proof` linking the vendored pin +
+the shared core) built clean (exit 0). Local proof log, verbatim
+HEAD numbers:
+
+```
+PROOF rendered_tokens=33
+PROOF control_tokens=8 control_text_len=35 control_rc=0 control_callbacks=4635 control_elapsed_ms=81698
+PROOF abort_prompt_tokens=2081
+PROOF abort_run=1 rc=2 callbacks=3 elapsed_ms=97 deadline_ms=50
+PROOF abort_run=2 rc=2 callbacks=3 elapsed_ms=101 deadline_ms=50
+PROOF fallback_exact=1
+HOSTPROOF_OK
+```
+
+(all 25 PROOF assertions =1; exit 0. The long control elapsed is
+the throttled local VM wall time for the first decode; abort
+elapsed is bounded around the 50ms deadline in both runs.)
+Counter honesty (recorded in slice 45, confirmed here): the
+counted callback increments on EVERY poll — the non-abort control
+already accrued 4635 callbacks — so counter > 0 alone is weak
+evidence; the abandonment evidence is `llama_process` returning
+rc == 2 within bounded elapsed, twice, never a hang and never
+`ggml_abort`. The control generated 8 tokens (cap 8, seed 42) and
+detokenized 35 chars, proving decode itself works.
+
+### 3. CI wiring
+
+In the existing `python-test` job (4-job shape preserved): step
+"Host runtime proof (beast slice 46)" downloads the pinned GGUF
+to `$RUNNER_TEMP` via the exact resolve URL above, asserts size
+105454432 and `sha256sum -c` for
+`2e8040ceae7815abe0dcb3540b9995eaa1fa0d2ca9e797d0a635ae4433c68c2d`,
+builds the host harness Release, creates the stripped copy with
+the stdlib script, runs `jumi_host_proof`, and uploads
+`host-runtime-proof-log` (retention 7). Unauthenticated public
+download only; no HF_TOKEN, no Authorization header, no secrets.
+Runner temp (GGUF + stripped copy + build) is deleted with the
+runner. `test_beast_slice46.py` is wired into the exact CI list.
+
+### 4. Condition verdicts (separate, per slice-45 criteria)
+
+- (a): HOST-RUNTIME PROVEN on host (local + CI harness over the
+  shared core): counted callback fires, `llama_process` returns 2
+  abandonment within bounded elapsed around the 50ms watchdog
+  deadline, twice (`abort_run=1 rc=2 callbacks=3 elapsed_ms=97`,
+  `abort_run=2 rc=2 callbacks=3 elapsed_ms=101`), plus the
+  non-abort control. Per the slice-45 gate this lifts the
+  decode-advancement NO-GO at host level only. Android/device
+  runtime still NOT PROVEN: no Android run of this core with a
+  GGUF exists, and the slice-44 STL-interposition caveat (duplicates
+  NOT zero: 1533 strong = 430 variant-vs-variant + 1103 STL/ABI,
+  1102 weak, zero ggml_/llama_/sherpa API collisions; 94/94 LOAD
+  align >= 0x4000 in the slice-44 merged lite) remains
+  device/log-owed. The host binary settles host load/API only.
+- (b): TEMPLATE PLUMBING PROVEN on the test GGUF only:
+  `llama_model_chat_template` non-null on the primary,
+  `llama_chat_apply_template` (legacy non-jinja path) renders
+  `<|im_start|>user` / `<|im_end|>` / `<|im_start|>assistant`
+  markers, rendered prompt tokenizes (rendered_tokens=33), core
+  format agrees. Absent half: the temp stripped copy was made by
+  the stdlib script renaming the chat_template KV key in place
+  (STRIPPED keys=1; tensors untouched, file otherwise identical),
+  llama reports null template on the copy, and the core fallback
+  produces the exact `<|im_start|>user\nHello<|im_end|>\n<|im_start|>assistant\n`
+  string. This proves plumbing on a real GGUF, NOT the future
+  Jumi^2 weights template, which re-proves when those weights
+  exist; slot `loaded=False` unchanged.
+- (c): libomp Appendix-2 entry ADDED (slice-44/45 residual closed
+  at source level). New notices state: 315037 bytes, sha256
+  `c27b789e220fbf401aadfbfd1a4addefb158d1fb491148036ac37ebb4b796df5`,
+  root==asset (supersedes pre-slice-46 293735 bytes sha256
+  `3721072bf418b64471101164a05b7514fb0dd2defb850f1737f7849714d41a43`).
+  The entry attributes the shipped `libomp.so` (961440 bytes,
+  slice-44 merged lite, single OpenMP provider) from pinned NDK
+  27.0.12077973: llvm/llvm-project `openmp/LICENSE.TXT` at tag
+  `llvmorg-18.1.8`, blob `9907566382922012bef0c339f7b2b757c0f43e92`,
+  19741 bytes, sha256
+  `fdad1758a9e1f9d5a81e18879b3406772115edc92c24bfa36b70c654f325e8e4`
+  (byte-identical on `release/18.x`; NDK r27 ships the LLVM 18
+  toolchain line — the text is captured from the exact upstream
+  release file, NOT copied out of an NDK zip, and no local NDK is
+  installed). The entry covers libomp ONLY; the statically-linked
+  libc++ STL/ABI copies remain a separate residual. No merged-APK
+  notices inspection was run in this slice: the root==asset claim
+  is source-level (the asset is the bundled file); slice-44 (c)
+  PROVEN for the Route A surface stands unchanged.
+
+Rankings/KEEP-PINs unchanged: llama.cpp rank 1
+`261cd49cda06bcecb74380acc9c6565a22fd0a79` KEEP-PIN; LiteRT-LM
+rank 2 `61c2248d536c4f7519490df43dae367baf0c38ef` KEEP-PIN; ORT
+GenAI rank 3 `13c2f68d48ef6df293a54e16dee0622545dbfdd5` KEEP-PIN;
+MediaPipe/sherpa-as-runner NO-GO. smolagents 1.23.0 remains the
+only reused Python library (llama.cpp vendored native runner as
+wired; sherpa-onnx 2.0.4 ASR/KWS runtime; Chaquopy 16.1.0
+infrastructure, 25 pip entries). EN excluded (needs Rizvi's
+explicit ~339MB acceptance). Guarded by `test_beast_slice46.py`.
+Not a device claim: no Pixel install/screenshot/log exists; phone
+operation remains unproven, and Pixel proof waits until Rizvi
+says the architecture has ended.

@@ -72,9 +72,9 @@ LITERTLM_PIN = "61c2248d536c4f7519490df43dae367baf0c38ef"
 # Slice 40 supersedes that guard with the 25-entry pip-companion state; that guard only.
 # Slice 44 supersedes notices (llama.cpp MIT Appendix 2): new size/hash.
 NOTICES_SHA256 = (
-    "3721072bf418b64471101164a05b7514fb0dd2defb850f1737f7849714d41a43"
+    "c27b789e220fbf401aadfbfd1a4addefb158d1fb491148036ac37ebb4b796df5"
 )
-NOTICES_BYTES = 293735
+NOTICES_BYTES = 315037
 
 
 def _repo_root() -> Path:
@@ -254,7 +254,7 @@ def test_audit_and_inventory_slice20_records():
     assert "test_beast_slice19.py" in record
 
     inventory = _inventory(root)
-    assert "at commit `328dce9` (slice 44), updated" in inventory
+    assert "at commit `b722cd2` (slice 45), updated" in inventory
     assert (
         "Since slice 20, `test_beast_slice20.py` additionally checks"
         in _norm(inventory)

@@ -42,8 +42,8 @@ OFFICIAL360_SIZE = 386404992
 QWEN_SHA256 = "9ee36184e616dfc76df4f5dd66f908dbde6979524ae36e6cefb67f532f798cb8"
 QWEN_SIZE = 415182688
 # Slice 45 does not edit notices; the slice-44 state stands.
-NOTICES_SHA256 = "3721072bf418b64471101164a05b7514fb0dd2defb850f1737f7849714d41a43"
-NOTICES_BYTES = 293735
+NOTICES_SHA256 = "c27b789e220fbf401aadfbfd1a4addefb158d1fb491148036ac37ebb4b796df5"
+NOTICES_BYTES = 315037
 
 
 def _root():
@@ -172,7 +172,7 @@ def test_inventory_slice45():
     assert str(NOTICES_BYTES) in rec and NOTICES_SHA256 in rec
     assert "READY-FOR-LATER-WEIGHTS-RUNTIME-PROOF-SLICE" in rec
     assert "test_beast_slice45.py" in rec
-    assert "at commit `328dce9` (slice 44), updated" in inv
+    assert "at commit `b722cd2` (slice 45), updated" in inv
     assert "slice 45 added the weights/runtime-proof" in _norm(inv)
     assert "Since slice 45, `test_beast_slice45.py` additionally checks" in _norm(inv)
 
@@ -186,7 +186,16 @@ def test_testgguf_tokens_absent_from_surfaces_slice45():
         (_android(root) / "cpp/CMakeLists.txt").read_text(),
         (_android(root) / "java/dev/jumi/voice/JumiLlamaNative.kt").read_text(),
         (_android(root) / "java/dev/jumi/voice/ChaquopyVoiceTransport.kt").read_text(),
-        (root / ".github/workflows/android-build.yml").read_text(),
+        # Slice-46 maintenance: the CI workflow host-proof step
+        # intentionally carries the pinned test-GGUF download
+        # (URL/size/sha256) so CI can verify before running; the
+        # workflow is therefore excluded HERE and guarded positively
+        # by test_beast_slice46.py. Every executable/app surface
+        # below (incl. the extracted core) must stay token-free.
+        (_android(root) / "cpp/jumi_llama_core.h").read_text(),
+        (_android(root) / "cpp/jumi_llama_core.cpp").read_text(),
+        (_android(root) / "cpp/host_test/host_main.cpp").read_text(),
+        (_android(root) / "cpp/host_test/strip_chat_template.py").read_text(),
     ]
     runtime = _android(root) / "python/jumi_runtime"
     surfaces += [p.read_text() for p in runtime.glob("*.py")]
@@ -199,17 +208,24 @@ def test_bridge_and_vendored_citations_slice45():
     root = _root()
     cpp = _android(root) / "cpp"
     bridge = (cpp / "jumi_llama_jni.cpp").read_text()
-    i_cb = bridge.index("ctx_params.abort_callback = abort_callback")
-    i_init = bridge.index("llama_init_from_model")
+    # Slice-46 honest maintenance (same extraction as slice44's
+    # guard): bridge logic now lives in the shared core; ordering
+    # asserted inside the core, JNI surface asserted in the bridge.
+    core_h = (cpp / "jumi_llama_core.h").read_text()
+    core = (cpp / "jumi_llama_core.cpp").read_text()
+    both = bridge + "\n" + core_h + "\n" + core
+    i_cb = core.index("ctx_params.abort_callback = abort_callback")
+    i_init = core.index("llama_init_from_model")
     assert i_cb < i_init
-    assert "abort_callback_data" in bridge and "&g_abort" in bridge
-    assert "std::atomic" in bridge and "watchdog" in bridge
-    assert "rc == 2" in bridge and "abandonment" in bridge
-    assert "llama_process" in bridge and "LLAMA_PROCESS_TYPE_DECODE" in bridge
-    assert "llama_model_chat_template" in bridge and "llama_chat_apply_template" in bridge
-    assert "<|im_start|>user" in bridge
-    assert "llama_model_n_ctx_train" in bridge
-    assert "#include <common.h>" not in bridge and "jni.h" in bridge
+    assert "abort_callback_data" in core and "&engine.abort" in core
+    assert "std::atomic" in both and "watchdog" in both
+    assert "rc == 2" in both and "abandonment" in both
+    assert "llama_process" in core and "LLAMA_PROCESS_TYPE_DECODE" in core
+    assert "llama_model_chat_template" in core and "llama_chat_apply_template" in core
+    assert "<|im_start|>user" in core
+    assert "llama_model_n_ctx_train" in core
+    assert "#include <common.h>" not in both and "#include <jni.h>" in bridge
+    assert "#include <jni.h>" not in core_h + core and "#include <android/log.h>" not in core_h + core
     third = cpp / "third_party/llama.cpp"
     files = [p for p in third.rglob("*") if p.is_file()]
     assert len(files) == 403, len(files)
