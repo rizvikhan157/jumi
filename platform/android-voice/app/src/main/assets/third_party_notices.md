@@ -174,6 +174,7 @@ smolagents). See the comments in `build.gradle.kts`.
 | Kotlin standard library 1.9.24 + kotlinx-coroutines-android 1.8.1 | Apache-2.0 | Full texts + Kotlin NOTICE.txt in Appendix 2 (slice 8), from JetBrains/kotlin v1.9.24 and Kotlin/kotlinx.coroutines 1.8.1 |
 | sherpa-onnx Android AAR 2.0.4 (pinned SHA-256 in `scripts/fetch_deps.sh`; upgraded from 1.12.14 in slice 35) | Apache-2.0 | Full text in Appendix 2 (slice 8 text, repointed in slice 35), from k2-fsa/sherpa-onnx tag v2.0.4 `LICENSE` (blob byte-identical to v1.12.14); AAR is a build input fetched by `fetch_deps.sh`, not committed |
 | Prebuilt ONNX Runtime 1.28.2 `libonnxruntime.so` (consumed by the sherpa-onnx v2.0.4 pin via the csukuangfj/onnxruntime-libs v1.28.2 release; slice 29 attribution for 1.17.1 superseded in slice 35) | MIT (upstream microsoft/onnxruntime v1.28.2) | Full text in Appendix 2 (slice 29 text, repointed in slice 35), from microsoft/onnxruntime commit `33ca9628233dc8f002435e868d4c2e9f82766ca1` `LICENSE` blob `48bc6bb4996ac924359e8e28b9ae88970e5ed3fc` (1073 bytes, byte-identical to v1.17.1); the ort-libs tag itself has no LICENSE (slices 28/33) and binary-internal provenance beyond the arm64 readelf evidence in slice 35 is still unproven |
+| llama.cpp (vendored source subtree, `app/src/main/cpp/third_party/llama.cpp` at exact pin `261cd49cda06bcecb74380acc9c6565a22fd0a79`; beast slice 44, Route A llama+ggml only, arm64-v8a only) | MIT | Full text in Appendix 2 (slice 44), from ggml-org/llama.cpp `LICENSE` at the exact pin (blob `e7dca554bcb802f98408383a864404e3aa4eacca`, 1078 bytes); KleidiAI is OFF in this build so no KleidiAI texts ship, and no llama-common vendor set (nlohmann/sheredom/cpp-httplib) is compiled or listed |
 | Android SDK / platform APIs | Android SDK License | Accepted at build time; not redistributed |
 
 ## ASR/KWS model assets (fetched at build time, never committed)
@@ -4675,6 +4676,33 @@ Source: microsoft/onnxruntime repository LICENSE file at release v1.28.2, commit
 MIT License
 
 Copyright (c) Microsoft Corporation
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+### Full license text: llama.cpp (MIT, ggml-org/llama.cpp at exact pin `261cd49cda06bcecb74380acc9c6565a22fd0a79`)
+Source: ggml-org/llama.cpp repository LICENSE file at exact pin `261cd49cda06bcecb74380acc9c6565a22fd0a79` (`LICENSE` blob `e7dca554bcb802f98408383a864404e3aa4eacca`, 1078 bytes, SHA-256 `94f29bbed6a22c35b992c5c6ebf0e7c92f13b836b90f36f461c9cf2f0f1d010d`), vendored in beast slice 44 as the tracked source-only subtree `platform/android-voice/app/src/main/cpp/third_party/llama.cpp` (root LICENSE + CMake lists, `include/`, `src/` llama core, `ggml/` include/src incl. ggml-cpu; no tools/server/tests/examples shipped code and no tracked binaries). This slice builds Route A (llama+ggml only, no llama-common) for arm64-v8a only, with KleidiAI OFF, so no KleidiAI license texts ship in this build and the common vendor set (nlohmann/sheredom/cpp-httplib) is neither compiled nor listed here. The text below is the vendored LICENSE verbatim.
+
+#### LICENSE (ggml-org/llama.cpp at exact pin `261cd49cda06bcecb74380acc9c6565a22fd0a79`, verbatim)
+
+MIT License
+
+Copyright (c) 2023-2026 The ggml authors
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
