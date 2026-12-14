@@ -6137,3 +6137,227 @@ Shipped slot still honestly empty: loaded=False at
 wire unchanged; no runner/weights/training; `THIRD_PARTY_NOTICES.md`
 repointed as above (root==asset). Guarded by
 `test_beast_slice35.py`. Not a device claim.
+
+## Slice 36 — English ASR licensed-conversion re-check vs sherpa-onnx 2.0.4 (2026-12-14)
+
+On top of `fc688ac` (slice 35). This slice is **audit only**,
+re-checking the slice-15 English ASR licensed-conversion path
+against the sherpa-onnx version Jumi now ships (v2.0.4, slice 35).
+**No asset was downloaded, no conversion was run, no file was
+re-included, and `THIRD_PARTY_NOTICES.md` /
+`scripts/fetch_deps.sh` / `ASSET_SHA256SUMS.txt` are untouched.**
+English ASR is still absent from every CI APK. The only library
+actually reused in Jumi remains **smolagents 1.23.0**. Verdict:
+**GO-WITH-CONDITIONS (updated)** for a later explicit conversion
+slice — the slice-15 route stands, with two changed conditions
+(script version/opset and environment coherence) recorded below;
+copying csukuangfj files remains NO-GO.
+
+### Candidate export script at shipped pin 4d40f91e
+
+- Shipped sherpa-onnx v2.0.4 tag = commit
+  `4d40f91e0ddedf4bc7937aee5a2ca5862785a745` (slice 35). At that
+  exact pin, `scripts/whisper/export-onnx.py` still exists:
+  22092 bytes, 669 lines, git blob
+  `739000adf8d56630f8010cdd4b497ade97efed06`, sha256
+  `5e0ddabfac8330ee9aecaba4c1b4286d1cd9f88df4cd30e54706b611bf976e45`
+  (small text fetched to own temp, deleted after reading; no clone).
+  The sherpa `LICENSE` at that pin is Apache-2.0 blob
+  `d645695673349e3947e8e5ae42332d0ac3164cd7`, 11358 bytes,
+  byte-identical to the v1.12.14 text already bundled.
+- Diff vs the slice-15 v1.12.14 script (21259 bytes, 643 lines,
+  sha256 `7597ca162a14b5348677f7afc340e621d1806d9470fa11040a5315739d6452e9`
+  at commit `26aa2fa93210376a89de3a65a1a4dd320c37f5e9`) is confined
+  to three hunks: (1) `torch.set_num_threads(1)` /
+  `set_num_interop_threads(1)` moved from module import into the
+  `__main__` block; (2) the model-loading branches extracted into
+  a `load_model(name)` helper returning `whisper.load_model(...)`
+  (standard models still via `whisper.load_model(name)`, distil
+  models still require a pre-downloaded local file); (3) the whole
+  `main()` wrapped in `with disable_sdpa():` (from
+  `whisper.model`, fixing the `scaled_dot_product_attention`
+  `is_causal` TypeError, sherpa issue #1764) in `__main__`.
+- One material change: `opset_version` 13 -> **17**. Input->output
+  file set for `small.en` is otherwise unchanged:
+  `small.en-encoder.onnx`, `small.en-decoder.onnx`,
+  `small.en-tokens.txt`, plus int8 variants
+  `small.en-encoder.int8.onnx` / `small.en-decoder.int8.onnx`
+  from the unchanged `quantize_dynamic(..., op_types_to_quantize=["MatMul"],
+  weight_type=QuantType.QInt8)` calls. Tokens handling is
+  unchanged: `convert_tokens` writes `{name}-tokens.txt` from
+  `gpt2.tiktoken` for English-only models. `--model small.en`
+  remains an argparse choice. The script header still records
+  Xiaomi/Fangjun Kuang copyright and modification from
+  `TadaoYamaoka/whisper` `to_onnx.py` (MIT source credit carries).
+  The encoder/decoder wrapper bodies are blob-unchanged in the
+  diff (only the three hunks above).
+- Honest consequence: opset-17 outputs from the candidate script
+  are NOT the byte-identical outputs slice 15 priced. Same-version
+  tooling (script at the shipped v2.0.4 pin) strengthens the
+  compatibility argument, but opset-17 runtime acceptance by the
+  shipped sherpa 2.0.4 AAR + ORT 1.28.2 must still be proven in the
+  later conversion slice by build + tests (and Pixel for any
+  device claim), not assumed here.
+
+### Candidate workflow at shipped pin
+
+- `.github/workflows/export-whisper-to-onnx.yaml` at
+  `4d40f91e...` (7236 bytes) vs v1.12.14 (7216 bytes): the only
+  substantive change is `python-version: ["3.12"]` (was `3.8`),
+  plus an extra `ls -lh`. The model matrix still includes
+  `small.en`; it still installs `torch==1.13.0` /
+  `torchaudio==0.13.0` (CPU) plus unpinned `openai-whisper`,
+  `onnxruntime`, `onnx`, `soundfile`, `librosa`; runs
+  `export-onnx.py --model small.en`; tests with `test.py`; and
+  publishes to the `csukuangfj/sherpa-onnx-whisper-<model>` HF
+  repos (provenance, not a license cure — unchanged).
+- ENVIRONMENT INCOHERENCE found: `torch==1.13.0` has no CPython
+  3.12 wheels, so the candidate workflow's python 3.12 +
+  torch 1.13.0 combination cannot be copied blindly. The candidate
+  script also imports `whisper.model.disable_sdpa`, so the pinned
+  `openai-whisper` version in a later slice must expose that
+  symbol. `scripts/whisper/requirements.txt` at the pin is still
+  the single line `openai-whisper` (unpinned). A later conversion
+  slice must pin one coherent, logged environment (python +
+  torch/torchaudio CPU + onnxruntime + onnx + openai-whisper exact
+  versions) and prove the script runs in it — recorded as new
+  condition (7) below. The workflow's test audio is still fetched
+  from csukuangfj HF repos (`test_wavs/0.wav` etc.) — still not
+  usable for a Jumi-owned conversion test (condition 6 carries:
+  Jumi-owned/licensed test audio only).
+
+### Upstream OpenAI pin re-verified (unchanged)
+
+- `openai/whisper` at `86098128c0b4f24f0e2aa2994de830614b474227`:
+  `LICENSE` blob `d25552598bb9c5400612159ed4bab92ce12a5ce5`,
+  1063 bytes, sha256
+  `b5d65a59060e68c4ff940e1eddfa6f94b2d68fdf58ed7f4dd57721c997e35e9d`,
+  MIT text "Copyright (c) 2022 OpenAI" — identical to slice 15.
+  README at that pin still states "Whisper's code and model
+  weights are released under the MIT License." `_MODELS` still maps
+  `small.en` to segment
+  `f953ad0fd29cacd07d5a9eda5624af0f6bcf2258be67c92b79389873d91e0872`;
+  HEAD check only: HTTP 200, `content-length: 483615683`. The
+  checkpoint was **not** downloaded in this slice.
+
+### Local Jumi surfaces (read directly this slice)
+
+- `fetch_deps.sh`: `SHERPA_VERSION="2.0.4"`,
+  `SHERPA_SHA256="1a0408dd0b315e20c2f7a340476c56e5581e923f44e0dc38e9f7750640905efc"`
+  (slice 35), slice-11 INTENTIONALLY NOT FETCHED gate intact, no
+  EN_BASE / `asr/en` fetch. `ASSET_SHA256SUMS.txt` still exactly
+  9 entries (4 Bangla + 5 KWS).
+- `JumiAsr.kt` (read this slice): `SUPPORTED` whisper spec still
+  `dir = "asr/en"` with `whisperLanguage = "en"` and files
+  `encoder.onnx` / `decoder.onnx` / `tokens.txt`;
+  `JumiVoiceInteractionSession.kt` still falls back to another
+  loaded ASR model (Bangla) when the preferred model is missing
+  (code evidence only, not a device claim).
+- `THIRD_PARTY_NOTICES.md` Appendix 3 English section unchanged:
+  EN asset "excluded from all CI APK builds", revision
+  `d9533f69affd85061aee349af7fea5cb2996dbbe`,
+  "no license text is bundled for this asset", "must not ship in a
+  public APK until its license is resolved". Notices unchanged by
+  this audit-only slice (272038 bytes, sha256
+  `4007923610caa7164c343852d4667e86af6f6d88697dfa8abb7fb70047937703`,
+  root==asset).
+
+### Refreshed APK-growth estimate (estimate, not a measured build)
+
+Method: slice-15/10/11 CI history priced the compressed EN delta
+at 330606641 - 108008697 = 222597944 bytes for the int8 trio
+(raw 375501079 bytes: encoder.int8 112442483 + decoder.int8
+262223042 + tokens 835554). Against the slice-35 CI sizes without
+EN (lite 97885369 bytes, debug 116679401 bytes), a converted EN
+trio would put the full debug APK at roughly
+116679401 + 222597944 = **339277345 bytes (~339 MB)**, while the
+lite APK historically deletes `asr/en` (workflow `rm -rf
+app/src/main/assets/asr/en` step) and would stay ~97885369 bytes.
+Uncertainty stated honestly: opset-17 outputs and the sherpa
+2.0.4 runtime may compress slightly differently; this is an
+estimate from historical deltas, not a measured conversion build.
+Rizvi's explicit APK-size/hosting acceptance is still required
+before any conversion execution (condition 4 carries with these
+refreshed numbers).
+
+### Execution-environment plan for a later conversion slice
+
+Local disk is critically low (~334 MB free), and conversion needs
+the 483615683-byte checkpoint plus a torch CPU environment plus
+float + int8 outputs (~1.4 GB working set) — it cannot run on
+this machine as-is. Plan recorded for the later explicit slice:
+(1) run conversion in a CI job (or comparable disposable runner),
+never locally, with the checkpoint streamed into CI temp only;
+(2) pin one coherent environment exactly and log it — python
+version, torch/torchaudio CPU builds with wheels for that python,
+`onnxruntime`, `onnx`, `openai-whisper` versions that between them
+satisfy the candidate script (including `whisper.model.disable_sdpa`);
+(3) record the full SHA-256 of the downloaded `small.en.pt`
+checkpoint before converting; (4) run the pinned candidate script
+externally at `4d40f91e...` (not vendored), keep only the int8
+pair + tokens, hash all three outputs, and discard float outputs
+in CI temp; (5) host only Jumi's own converted outputs and add
+their fresh hashes to `ASSET_SHA256SUMS.txt` in that slice;
+(6) test with Jumi-owned/licensed audio only. No conversion was
+run under this audit.
+
+### Verdict: GO-WITH-CONDITIONS (updated)
+
+Slice-15 conditions, disposition under sherpa 2.0.4: (1) CARRIES —
+convert upstream OpenAI `small.en` itself, never copy csukuangfj
+files (copying remains NO-GO). (2) CHANGES — tooling is now the
+pinned sherpa v2.0.4 script (commit `4d40f91e...`, sha256
+`5e0ddabfac8330ee9aecaba4c1b4286d1cd9f88df4cd30e54706b011bf976e45`)
+run externally, opset 17, with runtime acceptance to be proven
+by build/tests in that slice. (3) CARRIES — Appendix 3 bundles
+the OpenAI MIT text (1063 bytes) only in that slice, plus sherpa
+Apache-2.0 provenance and the TadaoYamaoka MIT credit.
+(4) CARRIES with refreshed numbers — int8-only `asr/en/*` with
+fresh hashes; Rizvi accepts ~339 MB full-debug estimate (lite
+unchanged) and hosting explicitly. (5) CARRIES — fetch only
+Jumi-hosted converted outputs with hash verification, restoring
+the EN block only in that slice. (6) CARRIES — Jumi-owned/
+licensed test audio only; no device claim without Pixel.
+(7) NEW — one coherent pinned environment (python 3.12 +
+torch 1.13.0 from the candidate workflow is incoherent; pin a
+compatible logged set incl. a `disable_sdpa`-capable
+openai-whisper). Until that later slice exists and passes,
+**English ASR remains excluded, no English license text is
+bundled, and the slice-9 unverified exception stands.**
+
+Rankings unchanged: llama.cpp rank 1
+`261cd49cda06bcecb74380acc9c6565a22fd0a79` KEEP-PIN (slice 27),
+LiteRT-LM rank 2 `61c2248d536c4f7519490df43dae367baf0c38ef`
+KEEP-PIN (slice 30), ORT GenAI rank 3
+`13c2f68d48ef6df293a54e16dee0622545dbfdd5` KEEP-PIN (slice 31);
+MediaPipe and sherpa-as-runner NO-GO. Coexistence is NOT proven;
+slice-24 abort condition (a) still owed (callback installed
+BEFORE decode; this audit does not satisfy it), silent sampler
+defaults (top_k = 40 etc.) and the slice-21 unclamped ctx bug
+remain later-runner-slice obligations. Shipped slot still
+honestly empty: loaded=False at `filesDir/models/jumi-1.gguf`;
+frozen spoken/status/pending_token wire unchanged; no
+runner/weights/training; `THIRD_PARTY_NOTICES.md`/
+`fetch_deps.sh`/`ASSET_SHA256SUMS.txt` untouched (notices 272038
+bytes, sha256 `4007923610caa7164c343852d4667e86af6f6d88697dfa8abb7fb70047937703`
+root==asset, SHERPA_VERSION 2.0.4 / SHERPA_SHA256
+`1a0408dd0b315e20c2f7a340476c56e5581e923f44e0dc38e9f7750640905efc`).
+Guarded by `test_beast_slice36.py`. Not a device claim.
+
+### Sampling limits and explicit non-goals of slice 36
+
+- Read at pins (small texts to own temp, deleted immediately, no
+  clone): candidate `export-onnx.py` in full diff vs v1.12.14,
+  candidate export workflow (diff vs v1.12.14),
+  `scripts/whisper/requirements.txt` + `README.md` at candidate,
+  candidate sherpa `LICENSE`, OpenAI `LICENSE` + README MIT line +
+  `_MODELS` small.en entry, checkpoint HEAD (content-length
+  only). Not read: `test.py` body, the linked HTML docs page,
+  wrapper bodies beyond the diff (diff-confined hunks are the
+  evidence), any model file.
+- No `THIRD_PARTY_NOTICES.md` change, no `fetch_deps.sh` change,
+  no weights/models downloaded or committed, no conversion
+  executed, no EN re-inclusion, no runner/training, no
+  main/merge, no Pixel/device claim. Frozen wire, empty slot,
+  slice-11 exclusion, slice-12/13/14 verdicts and records remain
+  intact.

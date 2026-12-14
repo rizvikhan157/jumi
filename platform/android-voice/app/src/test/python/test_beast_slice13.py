@@ -190,7 +190,7 @@ def test_inventory_slice13_record_matches_audit():
     inventory = (root / "docs/DEPENDENCY_LICENSE_INVENTORY.md").read_text(
         encoding="utf-8"
     )
-    assert "at commit `e94adef` (slice 34), updated" in inventory
+    assert "at commit `fc688ac` (slice 35), updated" in inventory
     # Slice-12 pin/verdicts unchanged elsewhere in both docs.
     assert SHA in _audit(root) and SLICE10_SHA in _audit(root)
 

@@ -1,8 +1,8 @@
 # Jumi — Dependency & License Inventory
 
 **Scope:** `platform/android-voice/app/src/main/python/jumi_runtime/` on
-branch `feat/jumi-beast-architecture` at commit `e94adef` (slice 34), updated
-in slice 35 on 2026-12-14. License identifiers were verified at `f4440a0`
+branch `feat/jumi-beast-architecture` at commit `fc688ac` (slice 35), updated
+in slice 36 on 2026-12-14. License identifiers were verified at `f4440a0`
 (slice 4); slice 5 added the in-app notices screen on top of `50691f6`;
 slice 6 pinned all 22 pip versions on top of `bda9e05`; slice 7 bundled
 the full license texts of the 22 pinned pip packages on top of `043d0c3`;
@@ -2202,6 +2202,66 @@ notices hash/size and sherpa pin guards in earlier slice tests were
 minimally superseded to the slice-35 recorded state, guards preserved.
 Not a device claim. Guarded by `test_beast_slice35.py`.
 
+**Slice 36 record (2026-12-14):** audit only, on top of `fc688ac` —
+English ASR licensed-conversion re-check against shipped
+sherpa-onnx 2.0.4. Candidate/shipped pin
+`4d40f91e0ddedf4bc7937aee5a2ca5862785a745`
+`scripts/whisper/export-onnx.py`: 22092 bytes, 669 lines, blob
+`739000adf8d56630f8010cdd4b497ade97efed06`, sha256
+`5e0ddabfac8330ee9aecaba4c1b4286d1cd9f88df4cd30e54706b011bf976e45`;
+diff vs slice-15 v1.12.14 script (`26aa2fa93210376a89de3a65a1a4dd320c37f5e9`,
+21259 bytes, sha256 `7597ca162a14b5348677f7afc340e621d1806d9470fa11040a5315739d6452e9`)
+confined to thread-setter move, `load_model()` extraction, and
+`disable_sdpa()` wrap — plus `opset_version` 13 -> 17. Output set
+for small.en unchanged (encoder/decoder/tokens + int8 pair via
+unchanged MatMul QInt8 `quantize_dynamic`; tokens still
+`gpt2.tiktoken`). Candidate workflow at same pin: python 3.12 (was
+3.8), torch==1.13.0 still pinned (incoherent with cp312 — later
+slice must pin a compatible logged environment incl.
+disable_sdpa-capable openai-whisper), test_wavs still from
+csukuangfj (not usable; Jumi-owned audio only). Upstream OpenAI
+pin `86098128c0b4f24f0e2aa2994de830614b474227` re-verified
+unchanged: LICENSE blob `d25552598bb9c5400612159ed4bab92ce12a5ce5`
+1063 bytes sha256 `b5d65a59060e68c4ff940e1eddfa6f4b2d68fdf58ed7f4dd57721c997e35e9d`,
+README MIT code+weights line, small.en segment
+`f953ad0fd29cacd07d5a9eda5624af0f6bcf2258be67c92b79389873d91e0872`,
+HEAD content-length 483615683 (not downloaded). Local surfaces
+read directly: fetch_deps SHERPA_VERSION 2.0.4 / SHERPA_SHA256
+`1a0408dd0b315e20c2f7a340476c56e5581e923f44e0dc38e9f7750640905efc`
+with slice-11 EN gate intact, ASSET_SHA256SUMS still 9 entries,
+JumiAsr `dir = "asr/en"` whisper spec + session Bangla fallback
+(code only), notices Appendix 3 EN-excluded wording intact.
+Refreshed estimate (not measured): historical compressed delta
+222597944 bytes + slice-35 debug 116679401 ≈ 339277345 bytes
+(~339 MB) full debug with EN; lite ~97885369 bytes unchanged
+(workflow deletes asr/en). Execution plan: CI conversion job only
+(local ~334 MB free cannot hold checkpoint+env), pinned coherent
+env, checkpoint SHA-256 recorded before convert, int8-only
+hashes then. Verdict GO-WITH-CONDITIONS (updated): slice-15
+conditions 1/3/5/6 carry, 2 changes (v2.0.4 script, opset 17
+runtime acceptance to prove), 4 carries with refreshed numbers
+(Rizvi APK-size acceptance still required), 7 new (environment
+coherence); copying csukuangfj files remains NO-GO. Rankings
+unchanged (llama.cpp rank 1 `261cd49cda06bcecb74380acc9c6565a22fd0a79`
+KEEP-PIN slice 27, LiteRT-LM rank 2
+`61c2248d536c4f7519490df43dae367baf0c38ef` KEEP-PIN slice 30, ORT
+GenAI rank 3 `13c2f68d48ef6df293a54e16dee0622545dbfdd5` KEEP-PIN
+slice 31; coexistence still NOT proven; abort BEFORE decode
+condition (a) still owed, top_k = 40 silent default, unclamped
+ctx bug remain later-runner obligations). Notices unchanged by
+this slice (272038 bytes, sha256
+`4007923610caa7164c343852d4667e86af6f6d88697dfa8abb7fb70047937703`
+root==asset). Shipped slot still honestly empty (loaded=False,
+`filesDir/models/jumi-1.gguf`); frozen wire unchanged; no EN
+download/conversion/re-inclusion, no runner/weights/training.
+Independent reimplementation note: no conversion code vendored;
+only smolagents 1.23.0 actually reused as a library. Honest
+test-maintenance note: scope-header assertions in
+`test_beast_slice13.py` through `test_beast_slice35.py` were
+minimally bumped (`e94adef` slice 34 -> `fc688ac` slice 35) for
+this header move, guards preserved. Not a device claim. Guarded
+by `test_beast_slice36.py`.
+
 ---
 
 ## 5. Notice obligations for a shipped APK
@@ -2625,6 +2685,7 @@ no model/runner binary is tracked.
 
 
 Since slice 35, `test_beast_slice35.py` additionally checks that `scripts/fetch_deps.sh` ships sherpa-onnx 2.0.4 with the recomputed SHA-256 read from the actual file (old pin/hash absent), the candidate commit, new hash and 1.28.2 tokens stay out of the Gradle, workflow, runtime and Kotlin executable surfaces, the repointed notices carry the new recorded size/hash root==asset, and no model/runner binary is tracked.
+Since slice 36, `test_beast_slice36.py` additionally checks that this audit-only re-check re-verified the candidate export script at shipped pin 4d40f91e (22092 bytes, sha256 5e0ddabf..., opset 17, disable_sdpa wrap) against the slice-15 v1.12.14 script, the OpenAI MIT pin 86098128 unchanged (LICENSE blob d2555259, 1063 bytes, small.en segment f953ad0f, HEAD 483615683 not downloaded), fetch_deps still SHERPA_VERSION 2.0.4 with the slice-11 EN gate and the 9-entry manifest, JumiAsr asr/en spec + Bangla fallback code, the notices EN-exclusion wording at the unchanged 272038-byte hash root==asset, verdict GO-WITH-CONDITIONS (updated) with refreshed ~339 MB debug estimate and CI-only execution plan, rankings intact including all three runner KEEP-PINs, coexistence still NOT proven, and no model/runner binary tracked.
 
 ---
 
