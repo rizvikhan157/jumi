@@ -81,6 +81,27 @@ class JumiCoreBridge(private val context: Context) {
         val pendingToken: String? = null,
     )
 
+    /**
+     * Wire format of one slice-53 shared-project lifecycle result.
+     * Content-free by construction: ids, state and booleans only -
+     * never synced entry text or other private data. Field names
+     * match the Python lifecycle dict keys (`ok`/`reason`/`flow_id`/
+     * `project_id`/`state`/`grant_present`, plus `entry_id` on sync
+     * and `grant_id` on grant). The lifecycle runs only when a
+     * Kotlin host invokes a wrapper by name; transcript text never
+     * reaches it.
+     */
+    data class SharedProjectReply(
+        val ok: Boolean,
+        val reason: String,
+        val flowId: String = "",
+        val projectId: String = "",
+        val state: String = "",
+        val grantPresent: Boolean = false,
+        val entryId: Int? = null,
+        val grantId: String? = null,
+    )
+
     private var transport: VoiceTransport? = null
 
     /** Installs the runtime transport. Called once during app start-up. */

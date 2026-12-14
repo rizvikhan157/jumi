@@ -36,6 +36,11 @@ import com.chaquo.python.Python
  * Any Python exception, missing module, or malformed return is converted into a
  * `failed` reply. This class never throws into the voice session and never
  * reports success it did not observe.
+ *
+ * Slice 54 adds typed host-invoked passthrough wrappers for the
+ * slice-53 shared-project lifecycle API (see `sharedCall` below);
+ * they are never reached from transcript text and surface only
+ * the Python content-free lifecycle dict.
  */
 class ChaquopyVoiceTransport : JumiCoreBridge.VoiceTransport {
 
@@ -132,6 +137,110 @@ class ChaquopyVoiceTransport : JumiCoreBridge.VoiceTransport {
 
     override fun decline(token: String): JumiCoreBridge.TransportReply =
         call("decline", token, false)
+
+    // -- Slice 54: shared-project lifecycle passthroughs -----------------
+    //
+    // Typed wrappers over the slice-53 bridge lifecycle functions,
+    // reached by the same callAttr-by-name pattern as handle() above.
+    // Host-invoked only: nothing here is triggered from transcript
+    // text, and no peer/project/flow id is invented - every id is a
+    // host-supplied parameter. All gates stay downstream in Python
+    // (fail-closed no-books, default deny, approve grants nothing,
+    // sync needs a write grant, revoke closes collaboration,
+    // persist after every mutation). Returns surface the Python
+    // content-free dict unchanged - never synced entry text.
+
+    fun startSharedProject(
+        projectId: String,
+        peerJumi: String,
+        ttlSeconds: Int? = null,
+    ): JumiCoreBridge.SharedProjectReply =
+        sharedCall("start_shared_project", projectId, peerJumi, ttlSeconds)
+
+    fun checkSharedProject(
+        flowId: String? = null,
+    ): JumiCoreBridge.SharedProjectReply =
+        sharedCall("check_shared_project", flowId)
+
+    fun approveSharedProject(
+        flowId: String? = null,
+        by: String? = null,
+    ): JumiCoreBridge.SharedProjectReply =
+        sharedCall("approve_shared_project", flowId, by)
+
+    fun createSharedSpace(
+        flowId: String? = null,
+        by: String? = null,
+    ): JumiCoreBridge.SharedProjectReply =
+        sharedCall("create_shared_space", flowId, by)
+
+    fun grantSharedProject(
+        flowId: String? = null,
+        grantor: String? = null,
+        grantee: String? = null,
+        actions: List<String> = listOf("write"),
+        ttlSeconds: Int? = null,
+    ): JumiCoreBridge.SharedProjectReply =
+        sharedCall(
+            "grant_shared_project", flowId, grantor, grantee, actions, ttlSeconds
+        )
+
+    fun syncSharedProject(
+        text: String,
+        flowId: String? = null,
+        by: String? = null,
+    ): JumiCoreBridge.SharedProjectReply =
+        sharedCall("sync_shared_project", text, flowId, by)
+
+    fun revokeSharedProject(
+        flowId: String? = null,
+        by: String? = null,
+    ): JumiCoreBridge.SharedProjectReply =
+        sharedCall("revoke_shared_project", flowId, by)
+
+    fun sharedProjectStatus(
+        flowId: String? = null,
+    ): JumiCoreBridge.SharedProjectReply =
+        sharedCall("shared_project_status", flowId)
+
+    private fun sharedCall(
+        fn: String,
+        vararg args: Any?,
+    ): JumiCoreBridge.SharedProjectReply {
+        val mod = module ?: return sharedFailure("runtime_not_loaded")
+        return try {
+            val result = mod.callAttr(fn, *args) ?: return sharedFailure("null_result")
+            val raw = result.asMap() ?: return sharedFailure("not_a_dict")
+            // Same projection as call(): Chaquopy asMap() keys are
+            // PyObject, not String.
+            val map = raw.entries.associate { it.key.toString() to it.value }
+            sharedReply(map)
+        } catch (t: Throwable) {
+            // A Python exception must never escape into the host.
+            Log.e(TAG, "python shared call '$fn' failed", t)
+            sharedFailure("python_error")
+        }
+    }
+
+    private fun sharedReply(
+        map: Map<String, Any?>,
+    ): JumiCoreBridge.SharedProjectReply = JumiCoreBridge.SharedProjectReply(
+        // Python booleans stringify to "True"/"False" (see configure).
+        ok = map["ok"]?.toString().equals("true", ignoreCase = true),
+        reason = map["reason"]?.toString().orEmpty(),
+        flowId = map["flow_id"]?.toString().orEmpty(),
+        projectId = map["project_id"]?.toString().orEmpty(),
+        state = map["state"]?.toString().orEmpty(),
+        grantPresent = map["grant_present"]?.toString()
+            .equals("true", ignoreCase = true),
+        entryId = map["entry_id"]?.toString()?.toIntOrNull(),
+        grantId = map["grant_id"]?.toString(),
+    )
+
+    private fun sharedFailure(reason: String) =
+        JumiCoreBridge.SharedProjectReply(ok = false, reason = reason).also {
+            Log.w(TAG, "shared lifecycle failure: $reason")
+        }
 
     private fun call(fn: String, arg: String, locked: Boolean): JumiCoreBridge.TransportReply {
         val mod = module ?: return failure("runtime_not_loaded")

@@ -346,8 +346,8 @@ def test_inventory_slice49_record_and_header():
     assert "loaded=False" in rec and "339MB" in rec
     assert "test_beast_slice49.py" in rec
     # Header bumped for slice 49 (older tests bumped with it).
-    assert "at commit `f57c664` (slice 52), updated" in inv
-    assert "in slice 53 on 2026-12-14" in inv
+    assert "at commit `f8571db` (slice 53), updated" in inv
+    assert "in slice 54 on 2026-12-14" in inv
     assert "slice 49 added the Router tier labels" in _norm(inv)
     assert "Since slice 49, `test_beast_slice49.py` additionally checks" in _norm(inv)
     assert "at commit `c867936` (slice 47), updated" not in inv

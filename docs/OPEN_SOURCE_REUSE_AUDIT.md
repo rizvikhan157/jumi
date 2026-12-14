@@ -9627,3 +9627,99 @@ infrastructure, 25 pip entries).
 Guarded by `test_beast_slice53.py`. Not a device claim: no
 Pixel install/screenshot/log exists; phone operation remains
 unproven.
+
+## Slice 54
+
+Slice 54 (on top of slice 53,
+see the slice-53 section above) adds Kotlin host parity wrappers
+for the slice-53 lifecycle API. Baseline exact-CI-list before
+this slice: 605 passed / 58 files at
+`f8571db0d03cf32d5a39b7cba7841f9eacbb7435`; main
+`5b5c83bf4427126755d8756a6f1edcd2cde2b079` untouched.
+
+### 1. What was added (Kotlin host parity wrappers)
+
+Both Kotlin hosts gain typed passthrough wrappers for every
+slice-53 bridge lifecycle function, following each host's existing
+callAttr-by-name pattern exactly: `ChaquopyVoiceTransport`
+(direct `mod.callAttr(fn, *args)`) and
+`JumiRuntime.EmbeddedPythonTransport` (reflective `callAttr`
+invoke with the same Object[] packing as its `call()` helper).
+The wrappers are `startSharedProject` / `checkSharedProject` /
+`approveSharedProject` / `createSharedSpace` /
+`grantSharedProject` / `syncSharedProject` /
+`revokeSharedProject` / `sharedProjectStatus`, delegating by name
+to `start_shared_project`, `check_shared_project`,
+`approve_shared_project`, `create_shared_space`,
+`grant_shared_project`, `sync_shared_project`,
+`revoke_shared_project` and `shared_project_status` with the
+exact Python parameter order. Returns surface the Python
+content-free dict unchanged through `JumiCoreBridge.SharedProjectReply`
+(the `TransportReply`-pattern shared wire type: `ok`, `reason`,
+`flow_id`, `project_id`, `state`, `grant_present`, plus
+`entry_id` on sync and `grant_id` on grant - never synced entry
+text, never other private data). The wrappers are host-invoked
+passthroughs only: nothing triggers them from transcript text,
+they invent no peer/project/flow id (every id is a host-supplied
+parameter, None defaults stay Python-side), and the reflective
+host file stays free of compile-time Chaquopy types so the
+no-plugin build still compiles it. No new UI, no transport, no
+pairing/network, no Python behaviour change, and no
+single-grant revoke surface was added in this slice.
+
+### 2. Gates preserved
+
+Every downstream Python gate from slices 48-53 is unchanged:
+fail-closed `no_shared_books` with no books installed, default
+deny, `check_shared_project` records presence without granting,
+`approve_shared_project` alone grants nothing, sync still
+requires `can_collaborate(write)`, revoke/expiry close future
+collaboration, `persist_shared_books()` still runs after every
+mutation, and explicit blank/wrong flow ids stay fail-closed
+while the None default resolves the latest active flow. A host
+failure (module absent, null/non-dict result, Python exception)
+returns an `ok=false` SharedProjectReply and never throws into
+the host session, mirroring each transport's existing failure
+handling. The frozen three-key wire dict (`spoken`, `status`,
+`pending_token`) is unchanged - lifecycle replies are a separate
+host surface. The legacy `SqliteLongTermMemory` remains the
+persistence/context authority. No transport: no sockets, pairing
+or sync-over-network entered any module; the model still cannot
+reach the books.
+
+### 3. Residuals carried unchanged
+
+- Tier names are labels, not weights (slice 49), unchanged.
+- Sensitive permissions (`contacts.read`, `photos.read`,
+  `location.precise`, `private_files.read/write`) still have no
+  tool mapping/policy pathway; the manifest gate keeps them
+  denied by default (slice 50), unchanged.
+- Peer-owned sync entries remain in the scoped store after
+  revoke until their owner forgets them (slice-49 residual),
+  while the ledger revoke closes future collaboration.
+- Snapshot timestamps are still the books' existing monotonic
+  clocks, not wall-clock promises across reboots (slice 52).
+- Lifecycle calls are host-side book calls only; there is still
+  no pairing/transport, and transcript text alone starts nothing.
+- Android/device runtime still NOT PROVEN: no Pixel install,
+  screenshot or log exists in this slice. Slice-44 STL/ABI caveat
+  unchanged (1533 strong incl. 1103 STL/ABI, 1102 weak, zero API
+  collisions, 94/94 LOAD >= 0x4000 in the slice-47 merged proof).
+- Real Jumi^2 weights chat-template re-proof still owed when
+  weights exist; slot `filesDir/models/jumi-1.gguf` stays
+  `loaded=False`.
+- EN ASR still excluded (~339MB acceptance still needed).
+- Pixel proof waits until Rizvi says the architecture has ended;
+  no Pixel step is proposed or requested here.
+
+Rankings/KEEP-PINs unchanged: llama.cpp
+`261cd49cda06bcecb74380acc9c6565a22fd0a79` KEEP-PIN; LiteRT-LM
+`61c2248d536c4f7519490df43dae367baf0c38ef` KEEP-PIN; ORT GenAI
+`13c2f68d48ef6df293a54e16dee0622545dbfdd5` KEEP-PIN;
+MediaPipe/sherpa-as-runner NO-GO. smolagents 1.23.0 remains the
+only reused Python library (llama.cpp vendored native runner as
+wired; sherpa-onnx 2.0.4 ASR/KWS runtime; Chaquopy 16.1.0
+infrastructure, 25 pip entries).
+Guarded by `test_beast_slice54.py`. Not a device claim: no
+Pixel install/screenshot/log exists; phone operation remains
+unproven.
