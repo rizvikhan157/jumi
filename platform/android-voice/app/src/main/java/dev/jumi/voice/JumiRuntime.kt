@@ -105,7 +105,8 @@ object JumiRuntime {
      * host-invoked only, never from transcript text.
      */
     class EmbeddedPythonTransport : JumiCoreBridge.VoiceTransport,
-        JumiCoreBridge.SharedProjectTransport, JumiCoreBridge.HomeStatusTransport {
+        JumiCoreBridge.SharedProjectTransport, JumiCoreBridge.HomeStatusTransport,
+        JumiCoreBridge.PermissionGatewayTransport, JumiCoreBridge.MemoryPanelTransport {
 
         @Volatile private var ready = false
         private var module: Any? = null
@@ -150,6 +151,11 @@ object JumiRuntime {
                         // Slice 52: host-chosen shared-books snapshot
                         // beside the legacy files (app-private filesDir).
                         "$filesPath/jumi-shared-books.db",
+                        // Slice 63: no key-path arg shipped yet - same
+                        // reason as ChaquopyVoiceTransport (no Chaquopy
+                        // Android wheel for `cryptography`; the store
+                        // seam + 6th-arg key file are ready for when
+                        // one lands). Gateway stays always-on.
                     ),
                 )
                 true
@@ -361,6 +367,123 @@ object JumiRuntime {
         private fun homeFailure(reason: String) =
             JumiCoreBridge.UiHomeReply(ok = false, reason = reason).also {
                 Log.w(TAG, "home status failure: $reason")
+            }
+
+        // -- Slice 63: permission-gateway + memory panel passthroughs ---
+        //
+        // Same reflective callAttr-by-name flat pattern as homeStatus()
+        // above. Host-invoked only; only these owner-invoked calls
+        // create/revoke real gateway grants.
+
+        override fun permissionGatewayStatus(): JumiCoreBridge.PermissionGatewayReply =
+            permissionCall("permission_gateway_status")
+
+        override fun permissionGatewayGrants(): JumiCoreBridge.PermissionGatewayReply =
+            permissionCall("permission_gateway_grants")
+
+        override fun grantPermissionGateway(
+            subject: String,
+            subjectKind: String,
+            resource: String,
+            resourceId: String,
+            capability: String,
+            duration: String,
+            ttlSeconds: Int?,
+            memoryScope: String,
+            projectId: String,
+        ): JumiCoreBridge.PermissionGatewayReply = permissionCall(
+            "grant_permission_gateway",
+            subject, subjectKind, resource, resourceId, capability,
+            duration, ttlSeconds, memoryScope, projectId,
+        )
+
+        override fun revokePermissionGrant(grantId: String): JumiCoreBridge.PermissionGatewayReply =
+            permissionCall("revoke_permission_grant", grantId)
+
+        override fun memoryInspect(): JumiCoreBridge.MemoryPanelReply =
+            memoryCall("memory_inspect")
+
+        override fun memoryExport(): JumiCoreBridge.MemoryPanelReply =
+            memoryCall("memory_export_text")
+
+        override fun memoryForget(entryId: Int): JumiCoreBridge.MemoryPanelReply =
+            memoryCall("memory_forget", entryId)
+
+        private fun permissionCall(
+            fn: String,
+            vararg args: Any?,
+        ): JumiCoreBridge.PermissionGatewayReply {
+            val m = callAttr ?: return permissionFailure("runtime_not_ready")
+            val mod = module ?: return permissionFailure("runtime_not_ready")
+            return try {
+                val result = m.invoke(mod, fn, args)
+                    ?: return permissionFailure("null_result")
+                @Suppress("UNCHECKED_CAST")
+                val map = (asMap?.invoke(result) as? Map<String, Any?>)
+                    ?: return permissionFailure("not_a_dict")
+                permissionReply(map)
+            } catch (t: Throwable) {
+                Log.e(TAG, "reflective permission call '$fn' failed", t)
+                permissionFailure("python_error")
+            }
+        }
+
+        private fun permissionReply(
+            map: Map<String, Any?>,
+        ): JumiCoreBridge.PermissionGatewayReply = JumiCoreBridge.PermissionGatewayReply(
+            ok = map["ok"]?.toString()?.equals("true", ignoreCase = true)
+                ?: map["installed"]?.toString().equals("true", ignoreCase = true),
+            reason = map["reason"]?.toString().orEmpty(),
+            installed = map["installed"]?.toString().equals("true", ignoreCase = true),
+            optOut = map["opt_out"]?.toString().equals("true", ignoreCase = true),
+            snapshotEncrypted = map["snapshot_encrypted"]?.toString()
+                .equals("true", ignoreCase = true),
+            grants = map["grants"]?.toString()?.toIntOrNull() ?: 0,
+            active = map["active"]?.toString()?.toIntOrNull() ?: 0,
+            revoked = map["revoked"]?.toString()?.toIntOrNull() ?: 0,
+            auditEntries = map["audit_entries"]?.toString()?.toIntOrNull() ?: 0,
+            grantId = map["grant_id"]?.toString().orEmpty(),
+            grantsText = map["grants_text"]?.toString().orEmpty(),
+        )
+
+        private fun permissionFailure(reason: String) =
+            JumiCoreBridge.PermissionGatewayReply(ok = false, reason = reason).also {
+                Log.w(TAG, "permission gateway failure: $reason")
+            }
+
+        private fun memoryCall(
+            fn: String,
+            vararg args: Any?,
+        ): JumiCoreBridge.MemoryPanelReply {
+            val m = callAttr ?: return memoryFailure("runtime_not_ready")
+            val mod = module ?: return memoryFailure("runtime_not_ready")
+            return try {
+                val result = m.invoke(mod, fn, args)
+                    ?: return memoryFailure("null_result")
+                @Suppress("UNCHECKED_CAST")
+                val map = (asMap?.invoke(result) as? Map<String, Any?>)
+                    ?: return memoryFailure("not_a_dict")
+                memoryReply(map)
+            } catch (t: Throwable) {
+                Log.e(TAG, "reflective memory call '$fn' failed", t)
+                memoryFailure("python_error")
+            }
+        }
+
+        private fun memoryReply(
+            map: Map<String, Any?>,
+        ): JumiCoreBridge.MemoryPanelReply = JumiCoreBridge.MemoryPanelReply(
+            ok = map["ok"]?.toString().equals("true", ignoreCase = true),
+            reason = map["reason"]?.toString().orEmpty(),
+            count = map["count"]?.toString()?.toIntOrNull() ?: 0,
+            entryId = map["entry_id"]?.toString()?.toIntOrNull() ?: 0,
+            entriesText = map["entries_text"]?.toString().orEmpty(),
+            exportText = map["export_text"]?.toString().orEmpty(),
+        )
+
+        private fun memoryFailure(reason: String) =
+            JumiCoreBridge.MemoryPanelReply(ok = false, reason = reason).also {
+                Log.w(TAG, "memory panel failure: $reason")
             }
 
         private fun sharedCall(

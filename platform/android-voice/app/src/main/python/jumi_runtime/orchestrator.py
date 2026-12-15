@@ -70,6 +70,7 @@ from .memory import (
 from .micro_agents import route as route_micro_agent
 from .network import NetworkPermissionLedger, ResourceKind
 from .network_flow import SharedProjectFlow
+from .permission_gateway import PermissionGateway
 from .pairing import (
     ENVELOPE_KINDS,
     PAIR_ACCEPT,
@@ -140,7 +141,7 @@ class Orchestrator:
         network_ledger: Any | None = None,
         shared_project_flow: Any | None = None,
         pairing_book: Any | None = None,
-        permission_gateway: Any | None = None,
+        permission_gateway: Any = None,
     ) -> None:
         self.owner = owner
         self.notes = notes or NoteStore()
@@ -187,18 +188,51 @@ class Orchestrator:
         # behaviour: transport entry points fail closed with
         # `no_pairing_book` and local books stay the whole story.
         self.pairing_book = pairing_book
-        # Slice 62: opt-in enforced gateway. None keeps every shipped
-        # path byte-identical; supplied (or already attached to the
-        # host books), tool execution, confirm() rechecks and context
-        # recall all pass through it at execution time.
-        self.permission_gateway = permission_gateway
-        if self.permission_gateway is None:
+        # Slice 62: enforced gateway checked at execution time.
+        # Slice 63: ALWAYS-ON object by default - a supplied gateway
+        # wins, else one attached to the host books is adopted, else a
+        # fresh default-deny gateway for this owner over this
+        # orchestrator's ledger is created. The ONLY opt-out is the
+        # explicit sentinel `permission_gateway=False`, recorded on
+        # `permission_gateway_opt_out` - never a silent None.
+        # Slice 63 Patch D (legacy ledger-only flows must not break):
+        # only a SUPPLIED or ADOPTED gateway with `attach_to_books`
+        # not False is attached into the scoped store + flow books.
+        # An auto-created gateway keeps judging tool execution and
+        # confirm() rechecks (owner-local path) but never re-decides
+        # the books: slices 51-60 flows, which grant through the
+        # slice-48 ledger alone, keep their shipped behaviour. The
+        # bridge's mirror-mode gateway (attach_to_books=False) gets
+        # the same treatment when supplied here.
+        self.permission_gateway_opt_out = permission_gateway is False
+        self.permission_gateway = (
+            None if self.permission_gateway_opt_out else permission_gateway
+        )
+        self.permission_gateway_source = (
+            "opt_out" if self.permission_gateway_opt_out
+            else ("supplied" if self.permission_gateway is not None else "none")
+        )
+        if self.permission_gateway is None and not self.permission_gateway_opt_out:
             for _book in (self.scoped_memory, self.shared_project_flow):
                 _candidate = getattr(_book, "permission_gateway", None)
                 if _candidate is not None:
                     self.permission_gateway = _candidate
+                    self.permission_gateway_source = "adopted"
                     break
-        if self.permission_gateway is not None:
+        if self.permission_gateway is None and not self.permission_gateway_opt_out:
+            self.permission_gateway = PermissionGateway(
+                owner_id=owner, ledger=self.network_ledger, clock=clock
+            )
+            self.permission_gateway_source = "auto"
+            try:
+                self.permission_gateway.attach_to_books = False
+            except Exception:  # noqa: BLE001 - foreign shape only
+                pass
+        if (
+            self.permission_gateway is not None
+            and self.permission_gateway_source in ("supplied", "adopted")
+            and getattr(self.permission_gateway, "attach_to_books", True)
+        ):
             for _book in (self.scoped_memory, self.shared_project_flow):
                 _setter = getattr(_book, "set_permission_gateway", None)
                 if callable(_setter):
@@ -676,9 +710,17 @@ class Orchestrator:
         # still gets the orchestrator-level gateway filter (grouped by
         # scope/project so one verdict covers each group).
         gateway = getattr(self, "permission_gateway", None)
-        if gateway is not None and getattr(
-            self.scoped_memory, "_permission_gateway", None
-        ) is None:
+        # Slice 63 Patch D: the orchestrator-level filter applies only
+        # to supplied/adopted enforcing gateways. An auto-created or
+        # bridge mirror-mode gateway must not re-filter legacy
+        # ledger-only peer project recall.
+        if (
+            gateway is not None
+            and getattr(self, "permission_gateway_source", "none")
+            in ("supplied", "adopted")
+            and getattr(gateway, "attach_to_books", True)
+            and getattr(self.scoped_memory, "_permission_gateway", None) is None
+        ):
             verdicts: dict[tuple[str, str], bool] = {}
             kept: list[Any] = []
             for row in rows:

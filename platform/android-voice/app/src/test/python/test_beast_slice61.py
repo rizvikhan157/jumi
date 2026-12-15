@@ -342,7 +342,12 @@ def test_no_fabricated_counts_or_fake_actions_slice61():
         assert token not in seg
     main = (_voice() / "MainActivity.kt").read_text()
     strings = (_res() / "values/strings.xml").read_text()
-    for token in ("memory_edit", "memory_delete", "memory_export", '"89"'):
+    # Slice 63 test-only change: memory_delete/memory_export are now
+    # real MainActivity buttons backed by the bridge memory surfaces,
+    # so they leave the forbidden list. memory_edit stays forbidden
+    # (no store edit API exists; still no edit button) and the
+    # fabricated "89" count stays forbidden everywhere.
+    for token in ("memory_edit", '"89"'):
         assert token not in main, token
         assert token not in strings, token
     assert "89 Files" not in strings and "89 files" not in seg

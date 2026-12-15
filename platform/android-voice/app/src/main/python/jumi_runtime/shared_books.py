@@ -38,7 +38,9 @@ device but are not wall-clock promises across reboots.
 
 from __future__ import annotations
 
+import base64
 import json
+import os
 import sqlite3
 import threading
 from typing import Any, Callable
@@ -57,6 +59,85 @@ from .permission_gateway import PermissionGateway
 # `*_with_pairing` forms plus the optional `pairing_book` params.
 SNAPSHOT_VERSION = 2
 _SUPPORTED_SNAPSHOT_VERSIONS = (1, 2)
+
+# Slice 63: optional encryption-at-rest for the snapshot payload.
+# Mechanism: AES-256-GCM via the `cryptography` package (Apache-2.0 OR
+# BSD-3-Clause), 12-byte random nonce per save, no homebrew crypto.
+# Payload column then holds a JSON envelope
+# {"jumi_enc": 1, "alg": "AES-256-GCM", "nonce": b64, "ct": b64} instead
+# of the plain snapshot JSON. Plain v1/v2 payloads stay readable (and
+# migrate to encrypted on the next save when a key is supplied). An
+# envelope with a missing/wrong key, a malformed envelope, or a missing
+# `cryptography` install fails closed with ValueError
+# ("bad_shared_books_snapshot" / "encryption_unavailable") - generic
+# messages only, never decrypted content, never a partial import.
+# Key custody is the host's (app-private file in filesDir, 0600): the
+# key never enters chat, the repo, the audit log or error text.
+ENCRYPTION_ALGORITHM = "AES-256-GCM"
+_ENVELOPE_MARKER = "jumi_enc"
+
+
+def _validate_encryption_key(key: Any) -> bytes:
+    if not isinstance(key, (bytes, bytearray)) or len(key) != 32:
+        raise ValueError("bad_encryption_key")
+    return bytes(key)
+
+
+def _aesgcm(key: bytes):
+    try:
+        from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+    except Exception as exc:  # noqa: BLE001 - fail closed, generic reason
+        raise ValueError("encryption_unavailable") from exc
+    return AESGCM(key)
+
+
+def encrypt_snapshot_payload(plain_payload: str, key: Any) -> str:
+    """Encrypt one snapshot JSON string into the envelope text."""
+    aesgcm = _aesgcm(_validate_encryption_key(key))
+    nonce = os.urandom(12)
+    ciphertext = aesgcm.encrypt(nonce, plain_payload.encode("utf-8"), None)
+    return json.dumps(
+        {
+            _ENVELOPE_MARKER: 1,
+            "alg": ENCRYPTION_ALGORITHM,
+            "nonce": base64.b64encode(nonce).decode("ascii"),
+            "ct": base64.b64encode(ciphertext).decode("ascii"),
+        },
+        sort_keys=True,
+    )
+
+
+def decrypt_snapshot_payload(stored_payload: str, key: Any) -> str:
+    """Plain payloads pass through; envelopes need the correct key.
+
+    Any failure raises the same generic ValueError - no partial data,
+    no private content in the message.
+    """
+    try:
+        parsed = json.loads(stored_payload)
+    except Exception as exc:  # noqa: BLE001
+        raise ValueError("bad_shared_books_snapshot") from exc
+    if not isinstance(parsed, dict) or _ENVELOPE_MARKER not in parsed:
+        return stored_payload
+    try:
+        if parsed.get(_ENVELOPE_MARKER) != 1 or parsed.get("alg") != ENCRYPTION_ALGORITHM:
+            raise ValueError("bad_shared_books_snapshot")
+        if key is None:
+            raise ValueError("bad_shared_books_snapshot")
+        nonce = base64.b64decode(str(parsed["nonce"]), validate=True)
+        ciphertext = base64.b64decode(str(parsed["ct"]), validate=True)
+        if len(nonce) != 12:
+            raise ValueError("bad_shared_books_snapshot")
+        plain = _aesgcm(_validate_encryption_key(key)).decrypt(
+            nonce, ciphertext, None
+        )
+        return plain.decode("utf-8")
+    except ValueError:
+        # Re-raise our own generic reasons (incl. bad key shape) as the
+        # one snapshot error so no detail about the failure leaks.
+        raise ValueError("bad_shared_books_snapshot") from None
+    except Exception:  # noqa: BLE001 - wrong key / tamper: fail closed
+        raise ValueError("bad_shared_books_snapshot") from None
 
 
 def make_shared_books(
@@ -99,9 +180,10 @@ def export_shared_books(
         "pairing_book": book.export_state(),
     }
     # Slice 62: the gateway section rides along ONLY when a gateway is
-    # supplied, so pre-62 snapshots stay byte-identical. The snapshot
-    # is plain JSON in a host-chosen SQLite file (existing custody);
-    # no encryption-at-rest is claimed for it.
+    # supplied, so pre-62 snapshots stay byte-identical. Slice 63: the
+    # SQLite store below may encrypt this whole payload at rest
+    # (AES-256-GCM, host-held key); with no key it stays the plain
+    # JSON payload slice 52 shipped - stated honestly either way.
     if permission_gateway is not None:
         state["permission_gateway"] = permission_gateway.export_state()
     return state
@@ -183,12 +265,17 @@ class SqliteSharedBookStore:
     """
 
     def __init__(
-        self, path: str, clock: Callable[[], float] | None = None
+        self, path: str, clock: Callable[[], float] | None = None,
+        encryption_key: Any = None,
     ) -> None:
         if not isinstance(path, str) or not path:
             raise ValueError("path_required")
         self.path = path
         self._clock = clock
+        self._encryption_key = (
+            None if encryption_key is None
+            else _validate_encryption_key(encryption_key)
+        )
         self._lock = threading.Lock()
         self._closed = False
         self._db = sqlite3.connect(path, check_same_thread=False)
@@ -207,7 +294,12 @@ class SqliteSharedBookStore:
             ).fetchone()
         if row is None:
             return None
-        return json.loads(row[0])
+        stored = decrypt_snapshot_payload(row[0], self._encryption_key)
+        return json.loads(stored)
+
+    def is_encrypted(self) -> bool:
+        """True when this store writes AES-256-GCM envelopes (key held)."""
+        return self._encryption_key is not None
 
     def load(self) -> tuple[
         ScopedMemoryStore, NetworkPermissionLedger, SharedProjectFlow
@@ -243,12 +335,17 @@ class SqliteSharedBookStore:
         """Persist the current snapshot. Returns True on commit."""
         if self._closed:
             return False
-        payload = json.dumps(
+        plain_payload = json.dumps(
             export_shared_books(
                 scoped, ledger, flow, pairing_book,
                 permission_gateway=permission_gateway,
             ),
             sort_keys=True,
+        )
+        payload = (
+            encrypt_snapshot_payload(plain_payload, self._encryption_key)
+            if self._encryption_key is not None
+            else plain_payload
         )
         with self._lock:
             self._db.execute(

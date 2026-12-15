@@ -637,9 +637,14 @@ def test_bridge_gateway_surfaces_roundtrip():
         status = android_bridge.permission_gateway_status()
         assert status["revoked"] == 1 and status["active"] == 0
         # Content-free: exactly the documented keys, no payload echoes.
+        # Slice 63: status gained the always-on/opt-out + encryption
+        # flags; still flat scalars, still no payload echoes.
         assert set(status) == {
-            "installed", "grants", "active", "revoked", "audit_entries",
+            "installed", "opt_out", "snapshot_encrypted",
+            "grants", "active", "revoked", "audit_entries",
         }
+        assert status["opt_out"] is False
+        assert status["snapshot_encrypted"] is False
         assert FILE not in json.dumps(status)
     finally:
         android_bridge.close_storage()

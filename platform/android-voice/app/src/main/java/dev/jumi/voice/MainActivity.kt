@@ -58,6 +58,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var yourDataText: TextView
     private lateinit var permissionsHomeText: TextView
     private lateinit var memoryHomeText: TextView
+    private lateinit var permissionActionText: TextView
+    private lateinit var memoryEntriesText: TextView
 
     private val transcriptListener: (List<JumiTranscriptLog.Entry>) -> Unit = { renderLog(it) }
     private val stateListener: (JumiState) -> Unit = { refresh() }
@@ -260,6 +262,41 @@ class MainActivity : AppCompatActivity() {
             setTextIsSelectable(true)
             setTextColor(ContextCompat.getColor(context, R.color.jumi_text))
         }
+        // Slice 63: real permission buttons wired to the gateway
+        // surfaces (both hosts). The template grant below is fully
+        // disclosed in text: peer-device may read project "home"
+        // memory only. Deny creates nothing (default-deny already).
+        permissionActionText = TextView(this).apply {
+            text = getString(R.string.perm_template_detail)
+            textSize = 13f
+            setPadding(0, 4, 0, 8)
+            setTextIsSelectable(true)
+            setTextColor(ContextCompat.getColor(context, R.color.jumi_text))
+        }
+        val allowOnceButton = Button(this).apply {
+            text = getString(R.string.perm_allow_once)
+            setOnClickListener { onAllowTemplate("once", null) }
+        }
+        val allowSessionButton = Button(this).apply {
+            text = getString(R.string.perm_allow_session)
+            setOnClickListener { onAllowTemplate("session", null) }
+        }
+        val allowTimedButton = Button(this).apply {
+            text = getString(R.string.perm_allow_timed)
+            setOnClickListener { onAllowTemplate("timed", 300) }
+        }
+        val denyButton = Button(this).apply {
+            text = getString(R.string.perm_deny)
+            setOnClickListener { onDenyTemplate() }
+        }
+        val revokeButton = Button(this).apply {
+            text = getString(R.string.perm_revoke)
+            setOnClickListener { onRevokeTemplate() }
+        }
+        val refreshPermButton = Button(this).apply {
+            text = getString(R.string.perm_refresh)
+            setOnClickListener { loadPermissionPanel() }
+        }
         val memoryHeader = TextView(this).apply {
             text = getString(R.string.memory_header)
             textSize = 16f
@@ -269,6 +306,26 @@ class MainActivity : AppCompatActivity() {
         memoryHomeText = TextView(this).apply {
             textSize = 13f
             setPadding(0, 0, 0, 24)
+            setTextIsSelectable(true)
+            setTextColor(ContextCompat.getColor(context, R.color.jumi_text))
+        }
+
+        val memoryInspectButton = Button(this).apply {
+            text = getString(R.string.memory_inspect_button)
+            setOnClickListener { onMemoryInspect() }
+        }
+        val memoryDeleteFirstButton = Button(this).apply {
+            text = getString(R.string.memory_delete_first_button)
+            setOnClickListener { onMemoryDeleteFirst() }
+        }
+        val memoryExportButton = Button(this).apply {
+            text = getString(R.string.memory_export_button)
+            setOnClickListener { onMemoryExport() }
+        }
+        memoryEntriesText = TextView(this).apply {
+            text = getString(R.string.memory_entries_empty)
+            textSize = 13f
+            setPadding(0, 4, 0, 16)
             setTextIsSelectable(true)
             setTextColor(ContextCompat.getColor(context, R.color.jumi_text))
         }
@@ -284,8 +341,19 @@ class MainActivity : AppCompatActivity() {
         root.addView(yourDataText)
         root.addView(permissionsHeader)
         root.addView(permissionsHomeText)
+        root.addView(permissionActionText)
+        root.addView(allowOnceButton)
+        root.addView(allowSessionButton)
+        root.addView(allowTimedButton)
+        root.addView(denyButton)
+        root.addView(revokeButton)
+        root.addView(refreshPermButton)
         root.addView(memoryHeader)
         root.addView(memoryHomeText)
+        root.addView(memoryInspectButton)
+        root.addView(memoryDeleteFirstButton)
+        root.addView(memoryExportButton)
+        root.addView(memoryEntriesText)
         root.addView(title)
         root.addView(subtitle)
         root.addView(stateText)
@@ -315,6 +383,7 @@ class MainActivity : AppCompatActivity() {
         JumiTranscriptLog.observe(transcriptListener)
         refresh()
         loadHomeStatus()
+        loadPermissionPanel()
 
         maybeRequestNotificationPermission()
 
@@ -578,6 +647,177 @@ class MainActivity : AppCompatActivity() {
         yourDataText.text = reply.yourDataText
         permissionsHomeText.text = reply.permissionsText
         memoryHomeText.text = reply.memoryText
+    }
+
+    // -- Slice 63: permission + memory panel wiring ---------------------
+    //
+    // Real buttons over the real bridge surfaces, reached off the UI
+    // thread through the host transports (both hosts implemented).
+    // Nothing here invents state: every line shown comes from the
+    // Python gateway/memory books.
+
+    private fun permissionTransport(): JumiCoreBridge.PermissionGatewayTransport? =
+        JumiRuntime.install(applicationContext)
+            as? JumiCoreBridge.PermissionGatewayTransport
+
+    private fun memoryTransport(): JumiCoreBridge.MemoryPanelTransport? =
+        JumiRuntime.install(applicationContext)
+            as? JumiCoreBridge.MemoryPanelTransport
+
+    private fun loadPermissionPanel() {
+        Thread {
+            val transport = permissionTransport()
+            val status = transport?.permissionGatewayStatus()
+            val grants = transport?.permissionGatewayGrants()
+            runOnUiThread { renderPermissionPanel(status, grants) }
+        }.start()
+    }
+
+    private fun renderPermissionPanel(
+        status: JumiCoreBridge.PermissionGatewayReply?,
+        grants: JumiCoreBridge.PermissionGatewayReply?,
+    ) {
+        if (status == null) {
+            permissionsHomeText.text = getString(R.string.ui_unavailable)
+            return
+        }
+        val head = when {
+            status.optOut -> getString(R.string.perm_gateway_opt_out)
+            !status.installed -> getString(R.string.perm_gateway_not_installed)
+            else -> getString(
+                R.string.perm_gateway_status_line,
+                status.grants,
+                status.active,
+                status.revoked,
+                getString(
+                    if (status.snapshotEncrypted) R.string.perm_snapshot_yes
+                    else R.string.perm_snapshot_no
+                ),
+            )
+        }
+        val lines = grants?.grantsText.orEmpty().split(";")
+            .filter { it.isNotBlank() }
+            .map { it.replace(",", " \u00b7 ") }
+        permissionsHomeText.text =
+            if (lines.isEmpty()) head + "\n" + getString(R.string.perm_no_grants)
+            else head + "\n" + lines.joinToString("\n")
+    }
+
+    private fun onAllowTemplate(duration: String, ttlSeconds: Int?) {
+        Thread {
+            val reply = permissionTransport()?.grantPermissionGateway(
+                subject = "peer-device",
+                subjectKind = "peer",
+                resource = "memory",
+                resourceId = "",
+                capability = "read",
+                duration = duration,
+                ttlSeconds = ttlSeconds,
+                memoryScope = "project",
+                projectId = "home",
+            ) ?: JumiCoreBridge.PermissionGatewayReply(
+                ok = false, reason = "runtime_unavailable"
+            )
+            runOnUiThread {
+                permissionActionText.text = if (reply.ok) {
+                    getString(R.string.perm_granted_template, reply.grantId, duration)
+                } else {
+                    getString(R.string.perm_grant_failed, reply.reason)
+                }
+                loadPermissionPanel()
+            }
+        }.start()
+    }
+
+    private fun onDenyTemplate() {
+        // Default-deny is already the state: Deny creates no grant.
+        permissionActionText.text = getString(R.string.perm_denied_template)
+    }
+
+    private fun onRevokeTemplate() {
+        Thread {
+            val transport = permissionTransport()
+            val grantsText = transport?.permissionGatewayGrants()?.grantsText.orEmpty()
+            val firstId = grantsText.split(";")
+                .map { it.substringBefore(",").trim() }
+                .firstOrNull { it.isNotBlank() }
+                .orEmpty()
+            val reply = if (firstId.isBlank()) {
+                JumiCoreBridge.PermissionGatewayReply(
+                    ok = false, reason = "no_active_grant"
+                )
+            } else {
+                transport?.revokePermissionGrant(firstId)
+                    ?: JumiCoreBridge.PermissionGatewayReply(
+                        ok = false, reason = "runtime_unavailable"
+                    )
+            }
+            runOnUiThread {
+                permissionActionText.text = when {
+                    reply.ok -> getString(R.string.perm_revoked_template, reply.grantId)
+                    reply.reason == "no_active_grant" ->
+                        getString(R.string.perm_no_active_grant)
+                    else -> getString(R.string.perm_revoke_failed, reply.reason)
+                }
+                loadPermissionPanel()
+            }
+        }.start()
+    }
+
+    private fun onMemoryInspect() {
+        Thread {
+            val reply = memoryTransport()?.memoryInspect()
+                ?: JumiCoreBridge.MemoryPanelReply(ok = false, reason = "runtime_unavailable")
+            runOnUiThread { renderMemoryPanel(reply, reply.entriesText) }
+        }.start()
+    }
+
+    private fun onMemoryExport() {
+        Thread {
+            val reply = memoryTransport()?.memoryExport()
+                ?: JumiCoreBridge.MemoryPanelReply(ok = false, reason = "runtime_unavailable")
+            runOnUiThread { renderMemoryPanel(reply, reply.exportText) }
+        }.start()
+    }
+
+    private fun renderMemoryPanel(
+        reply: JumiCoreBridge.MemoryPanelReply,
+        body: String,
+    ) {
+        memoryEntriesText.text = when {
+            !reply.ok -> getString(R.string.ui_unavailable)
+            body.isBlank() -> getString(R.string.memory_entries_empty)
+            else -> body
+        }
+    }
+
+    private fun onMemoryDeleteFirst() {
+        Thread {
+            val transport = memoryTransport()
+            val inspect = transport?.memoryInspect()
+            val firstId = inspect?.entriesText.orEmpty().lineSequence()
+                .firstOrNull { it.isNotBlank() }
+                ?.substringBefore("|")?.trim()?.toIntOrNull()
+            val reply = if (firstId == null) {
+                JumiCoreBridge.MemoryPanelReply(ok = false, reason = "nothing_to_delete")
+            } else {
+                transport?.memoryForget(firstId)
+                    ?: JumiCoreBridge.MemoryPanelReply(
+                        ok = false, reason = "runtime_unavailable"
+                    )
+            }
+            runOnUiThread {
+                memoryEntriesText.text = if (reply.ok) {
+                    getString(R.string.memory_deleted, reply.entryId)
+                } else if (reply.reason == "nothing_to_delete") {
+                    getString(R.string.memory_entries_empty)
+                } else {
+                    getString(R.string.memory_delete_failed, reply.reason)
+                }
+                onMemoryInspect()
+                loadHomeStatus()
+            }
+        }.start()
     }
 
     private fun renderLog(entries: List<JumiTranscriptLog.Entry>) {

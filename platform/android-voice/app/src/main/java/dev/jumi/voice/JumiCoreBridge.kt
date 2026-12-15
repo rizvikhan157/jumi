@@ -244,6 +244,65 @@ class JumiCoreBridge(private val context: Context) {
         fun homeStatus(): UiHomeReply
     }
 
+    /**
+     * Slice 63: flat permission-gateway reply (no nested maps, both
+     * hosts parse it the same way). `ok` comes from the bridge dict
+     * where present (grant/revoke); status/grants dicts carry
+     * `installed` instead, which the hosts map onto `ok`.
+     */
+    data class PermissionGatewayReply(
+        val ok: Boolean,
+        val reason: String,
+        val installed: Boolean = false,
+        val optOut: Boolean = false,
+        val snapshotEncrypted: Boolean = false,
+        val grants: Int = 0,
+        val active: Int = 0,
+        val revoked: Int = 0,
+        val auditEntries: Int = 0,
+        val grantId: String = "",
+        val grantsText: String = "",
+    )
+
+    /** Slice 63: the permission-gateway caller seam, both hosts. */
+    interface PermissionGatewayTransport {
+        fun permissionGatewayStatus(): PermissionGatewayReply
+        fun permissionGatewayGrants(): PermissionGatewayReply
+        fun grantPermissionGateway(
+            subject: String,
+            subjectKind: String,
+            resource: String,
+            resourceId: String,
+            capability: String,
+            duration: String,
+            ttlSeconds: Int?,
+            memoryScope: String,
+            projectId: String,
+        ): PermissionGatewayReply
+        fun revokePermissionGrant(grantId: String): PermissionGatewayReply
+    }
+
+    /**
+     * Slice 63: flat owner-memory panel reply backed by the real
+     * legacy store surfaces (inspect / delete / export). No edit:
+     * the store has no edit API, so none is faked here.
+     */
+    data class MemoryPanelReply(
+        val ok: Boolean,
+        val reason: String,
+        val count: Int = 0,
+        val entryId: Int = 0,
+        val entriesText: String = "",
+        val exportText: String = "",
+    )
+
+    /** Slice 63: the owner-memory caller seam, implemented by both hosts. */
+    interface MemoryPanelTransport {
+        fun memoryInspect(): MemoryPanelReply
+        fun memoryExport(): MemoryPanelReply
+        fun memoryForget(entryId: Int): MemoryPanelReply
+    }
+
     private var transport: VoiceTransport? = null
 
     /** Installs the runtime transport. Called once during app start-up. */

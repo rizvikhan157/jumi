@@ -8,8 +8,10 @@ audit log holds ids and reason codes only, never private content.
 
 Stdlib-only, in-RAM book like its slice-48/49 neighbours. Persistence is
 not invented here: a host may snapshot the gateway beside the shared
-books via `shared_books.py` (plain JSON in a host-chosen SQLite file -
-true encryption-at-rest is NOT claimed; see the slice-62 audit record).
+books via `shared_books.py`. Slice 63: that snapshot store can encrypt
+its payload with AES-256-GCM (`cryptography`) under a host-held key when
+the host supplies one; with no key the legacy plain payload remains
+readable. The gateway itself never writes disk and never sees the key.
 
 Rules, all fail-closed:
   * default deny: no matching active grant -> denied.
@@ -193,6 +195,15 @@ class PermissionGateway:
         audit_cap: int = 1000,
     ) -> None:
         self.owner_id = _clean(owner_id) or "local"
+        # Slice 63 Patch D: book-attachment mode. True (supplied /
+        # adopted gateways) = enforced in scoped store + flow books.
+        # False (bridge auto/restored mirror-mode gateways) = the
+        # gateway still judges tools/confirmations and mirrors ledger
+        # grants for the permission UI, but does not re-decide the
+        # books, whose slice-48 ledger + visibility rules stay the
+        # shipped authority there. Set by the host/bridge, never
+        # persisted in gateway state.
+        self.attach_to_books = True
         self._ledger = ledger
         self._clock = clock or time.monotonic
         self._audit_cap = max(1, int(audit_cap))
@@ -233,6 +244,31 @@ class PermissionGateway:
 
     def get_grant(self, grant_id: Any) -> GatewayGrant | None:
         return self._grants.get(_clean(grant_id))
+
+    def list_grants(self, *, now: float | None = None) -> list[dict[str, Any]]:
+        """Content-free grant rows for the owner's own permission UI.
+
+        Ids, enums and status only - never memory text, file content or
+        audit free text. `resource_id`/`project_id` are the safe ids the
+        owner granted, already reduced by `_safe_id` when recorded.
+        """
+        stamp = self._now(now)
+        rows: list[dict[str, Any]] = []
+        for grant in self._grants.values():
+            rows.append({
+                "grant_id": grant.grant_id,
+                "subject": _safe_id(grant.subject),
+                "subject_kind": grant.subject_kind,
+                "resource": grant.resource,
+                "resource_id": _safe_id(grant.resource_id),
+                "capabilities": list(grant.capabilities),
+                "duration": grant.duration,
+                "memory_scope": grant.memory_scope,
+                "project_id": _safe_id(grant.project_id),
+                "status": grant.status_at(stamp, self._session_seq),
+                "expires_at": grant.expires_at,
+            })
+        return rows
 
     def counts(self, *, now: float | None = None) -> dict[str, int]:
         stamp = self._now(now)

@@ -764,7 +764,15 @@ def test_model_slot_stdlib_and_no_network_slice58():
             else:
                 continue
             for r in roots:
-                assert r in stdlib or r == "jumi_runtime", (name, r)
+                # Slice 63 test-only allowance: shared_books.py lazily
+                # imports `cryptography` (AES-256-GCM seam, CI/CPython
+                # only; shipped Android reports snapshot_encrypted=
+                # False). No other new dependency root is allowed.
+                assert (
+                    r in stdlib
+                    or r == "jumi_runtime"
+                    or (name == "shared_books.py" and r == "cryptography")
+                ), (name, r)
     for name in _hosts().values():
         for token in (
             "java.net.Socket", "HttpURLConnection", "Socket(",

@@ -194,3 +194,84 @@ file works, personal memory blocked, owner revoke, next peer
 request denied, audit lifecycle visible, state survives restart.
 UI polish and Zozo remain deferred; the Jumi^2 slot stays
 `loaded=False`; this is not device-verified (no Pixel proof).
+
+
+---
+
+## 9. Slice 63 - always-on gateway, encryption seam, real buttons
+
+Slice 63 completes the non-Pixel remainder on the feature branch only
+(on top of slice 62 `d7709f4d77c9bb7624d6ef405bcb9364aff1bb0c`, parent
+`e1e7f4e4ce5ac17e576f193ae2af2531fc890f26`; main
+`5b5c83bf4427126755d8756a6f1edcd2cde2b079` untouched; baseline
+739 passed / 67 files in the exact-CI-list suite). Pixel proof is
+deferred by Rizvi order (later, not now); this is not device-verified.
+
+Always-on wiring (Patch D): the bridge and orchestrator now install
+the PermissionGateway by default. The only opt-out is the explicit
+sentinel `permission_gateway=False`, recorded and reported as
+`opt_out=True` with `installed=False` - never a silent gateway-less
+run. Patch D is the compatibility core: an auto-created orchestrator
+gateway and the bridge mirror-mode gateway carry
+`attach_to_books=False`, so they judge tool execution, confirm-time
+rechecks and the permission UI without re-deciding the books, and
+legacy ledger-only flows (slices 51-60 peer sync/recall through the
+slice-48 ledger alone) pass again. Only a host-supplied or
+book-adopted gateway with attach enabled attaches into the scoped
+store and shared flow and keeps full slice-62 book enforcement
+(ledger grant alone insufficient, confirmation required). The bridge
+mirrors active ledger PROJECT grants (grantor is the gateway owner)
+into memory/project gateway rows (ledger actions, read added
+alongside write) for the flat `permission_gateway_grants` UI;
+revoking a mirrored gateway grant cascades to its ledger
+counterpart(s), so the next sync fails through the shipped ledger
+checks immediately. An empty gateway rebinds to the configured owner
+(`_bind_gateway_owner`), fixing configure-order hosts; a gateway
+carrying grants/restored state is never rewritten. A lazy ensure in
+`handle()` creates the mirror-mode gateway only when books are
+installed, so a bare bridge still honestly reports installed=False.
+
+Encryption-at-rest seam (honest limits): `shared_books.py` can write
+the snapshot payload as an AES-256-GCM envelope
+(`{"jumi_enc":1,"alg":"AES-256-GCM","nonce":b64,"ct":b64}`, 12-byte
+random nonce per save) under a host-held 32-byte key via
+`cryptography` 44.0.3 (Apache-2.0 OR BSD-3-Clause), used only from
+CPython/CI. Plain v1/v2 payloads stay readable and migrate to
+encrypted on the next keyed save; an envelope with a missing/wrong
+key, tampered ciphertext, malformed envelope or missing package
+fails closed with the generic `bad_shared_books_snapshot` (no private
+content in the error). `cryptography` is pinned in CI only and is NOT
+in the APK pip closure. Shipped Android hosts pass NO key path -
+Chaquopy has no Android wheel for `cryptography` yet - so on device
+the gateway stays always-on while `snapshot_encrypted=False` is
+reported plainly; on-device encryption is NOT claimed active.
+
+Permission/Memory UI is now backed, not view-only: both Kotlin hosts
+(Chaquopy direct and reflective embedded) implement
+PermissionGatewayTransport + MemoryPanelTransport with the same five
+permission and three memory bridge names. MainActivity has real
+buttons: Allow once / Allow for session / Allow timed 300s (template
+grant disclosed in text: peer-device may read project "home" memory
+only; personal memory stays always blocked for peers), Deny (creates
+nothing - default-deny already; the handler calls no grant API),
+Revoke first listed, Refresh, plus Memory Inspect /
+Delete-first / Export backed by owner-only bridge surfaces
+(`memory_inspect` / `memory_export_text` / `memory_forget` over the
+legacy store; actor is always the configured owner). There is no
+Memory edit button because the store has no edit API - none is faked.
+
+Test-only fixes in this slice (no shipped guard weakened): slice57
+and slice58 import-root assertions now allow `cryptography` only for
+`shared_books.py` (its lazy AES-GCM import); slice61 forbidden-token
+checks drop the now-real memory_delete/memory_export buttons while
+keeping memory_edit (no edit API) and "89" forbidden. `test_beast_slice63.py`
+guards all of the above. Carried truths unchanged: sensitive
+permissions denied by default with no pathway, no INTERNET/CAMERA,
+no sockets/relay/transport, frozen three-key wire dict, MODEL_SLOT
+and empty slot (`filesDir/models/jumi-1.gguf` stays `loaded=False`),
+EN ASR excluded, snapshot v2 still reads v1, monotonic snapshot
+clocks, `THIRD_PARTY_NOTICES.md` byte-identical, Zozo deferred, UI
+cosmetic polish frozen. Remaining risks: true on-device encryption
+waits for a Chaquopy Android wheel (or another on-device keystore
+design), Pixel runtime proof is deferred to Rizvi's later step, and
+the real Jumi^2 model is a later mission into the empty slot.

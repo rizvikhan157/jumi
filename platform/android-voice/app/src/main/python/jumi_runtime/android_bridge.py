@@ -82,6 +82,8 @@ the model.
 
 from __future__ import annotations
 
+import base64
+import os
 from typing import Any
 
 from .knowledge_vault import LocalKnowledgeVault
@@ -89,6 +91,7 @@ from .memory import ScopedMemoryStore, SqliteLongTermMemory
 from .network import NetworkPermissionLedger
 from .network_flow import FlowState, SharedProjectFlow
 from .orchestrator import Orchestrator, Turn
+from .permission_gateway import PermissionGateway
 from .pairing import PairingBook
 from .security import Status
 from .shadow_mode import ShadowMode
@@ -130,10 +133,24 @@ _SHARED_FLOW: Any | None = None
 # configure_storage/configure_shared_books or restored from
 # a v2 snapshot - pairing functions then fail closed.
 _PAIRING_BOOK: Any | None = None
-# Slice 62: host-supplied enforced permission gateway over the same
-# books. None until supplied via configure_* (or restored from a
-# snapshot section); the frozen three-key wire dict is unchanged.
+# Slice 62: enforced permission gateway over the same books.
+# Slice 63: ALWAYS-ON - every successful configure_* installs one by
+# default (supplied wins, else adopted from the host books, else a
+# fresh default-deny gateway over the candidate ledger; a sqlite
+# snapshot without a gateway section gains one on next save). The
+# ONLY gateway-less state is the explicit host opt-out
+# (`permission_gateway=False`), recorded in _GATEWAY_OPT_OUT and
+# reported by permission_gateway_status() - never silent. The frozen
+# three-key wire dict is unchanged.
 _PERMISSION_GATEWAY: Any | None = None
+_GATEWAY_OPT_OUT: bool = False
+_SNAPSHOT_ENCRYPTED: bool = False
+# Slice 63 Patch D: how the installed gateway was obtained
+# ("supplied" | "adopted" | "restored" | "auto" | "auto-lazy" |
+# "opt_out" | "") and its in-RAM ledger->gateway mirror table
+# ((grantor, grantee, project_id, caps) -> gateway grant id).
+_GATEWAY_SOURCE: str = ""
+_MIRRORED_GRANTS: dict[tuple, str] = {}
 _SHARED_BOOKS_DB: Any | None = None
 
 # The last Turn, kept for observability and tests. Deliberately NOT part of the
@@ -198,13 +215,18 @@ def get_model() -> Any | None:
 def _drop_shared_books() -> None:
     """Drop shared-book globals and close the snapshot store, if any."""
     global _SCOPED_MEMORY, _NETWORK_LEDGER, _SHARED_FLOW, _SHARED_BOOKS_DB
-    global _PAIRING_BOOK, _PERMISSION_GATEWAY
+    global _PAIRING_BOOK, _PERMISSION_GATEWAY, _GATEWAY_OPT_OUT
+    global _SNAPSHOT_ENCRYPTED, _GATEWAY_SOURCE
+    _MIRRORED_GRANTS.clear()
     db = _SHARED_BOOKS_DB
     _SCOPED_MEMORY = None
     _NETWORK_LEDGER = None
     _SHARED_FLOW = None
     _PAIRING_BOOK = None
     _PERMISSION_GATEWAY = None
+    _GATEWAY_OPT_OUT = False
+    _SNAPSHOT_ENCRYPTED = False
+    _GATEWAY_SOURCE = ""
     _SHARED_BOOKS_DB = None
     if db is not None:
         try:
@@ -236,6 +258,43 @@ def persist_shared_books() -> bool:
         return False
 
 
+def _load_or_create_encryption_key(path: str) -> bytes:
+    """Host-held snapshot key: app-private key file, created 0600.
+
+    Accepts a raw 32-byte file, base64 text of 32 bytes, or 64 hex
+    chars. A missing file is created with 32 random bytes (base64
+    text, mode 0600). Anything else raises ValueError - the caller
+    installs nothing. The key never enters chat, the repo, the
+    audit log or error text.
+    """
+    try:
+        with open(path, "rb") as handle:
+            raw = handle.read().strip()
+    except FileNotFoundError:
+        key = os.urandom(32)
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        try:
+            os.write(fd, base64.b64encode(key) + b"\n")
+        finally:
+            os.close(fd)
+        return key
+    if len(raw) == 32:
+        return raw
+    try:
+        decoded = base64.b64decode(raw, validate=True)
+    except Exception:  # noqa: BLE001 - try hex next, else fail closed
+        decoded = b""
+    if len(decoded) == 32:
+        return decoded
+    try:
+        decoded = bytes.fromhex(raw.decode("ascii"))
+    except Exception as exc:  # noqa: BLE001
+        raise ValueError("bad_encryption_key_file") from exc
+    if len(decoded) != 32:
+        raise ValueError("bad_encryption_key_file")
+    return decoded
+
+
 def configure_shared_books(
     scoped_memory: Any = None,
     network_ledger: Any = None,
@@ -245,6 +304,7 @@ def configure_shared_books(
     sqlite_path: Any = None,
     clock: Any = None,
     permission_gateway: Any = None,
+    encryption_key: Any = None,
 ) -> bool:
     """Install shared slice-48/49 books for every future invocation.
 
@@ -265,8 +325,11 @@ def configure_shared_books(
     all this returns False and the bridge stays per-invocation RAM.
     """
     global _SCOPED_MEMORY, _NETWORK_LEDGER, _SHARED_FLOW, _SHARED_BOOKS_DB
-    global _PAIRING_BOOK, _PERMISSION_GATEWAY
+    global _PAIRING_BOOK, _PERMISSION_GATEWAY, _GATEWAY_OPT_OUT
+    global _SNAPSHOT_ENCRYPTED, _GATEWAY_SOURCE
     db: Any = None
+    candidate_opt_out = permission_gateway is False
+    candidate_source = "opt_out" if candidate_opt_out else "auto"
     try:
         if sqlite_path is not None:
             if (
@@ -274,10 +337,12 @@ def configure_shared_books(
                 or network_ledger is not None
                 or shared_project_flow is not None
                 or pairing_book is not None
-                or permission_gateway is not None
+                or (permission_gateway is not None and not candidate_opt_out)
             ):
                 return False
-            db = SqliteSharedBookStore(str(sqlite_path), clock=clock)
+            db = SqliteSharedBookStore(
+                str(sqlite_path), clock=clock, encryption_key=encryption_key
+            )
             loader = getattr(db, "load_with_gateway", None)
             if callable(loader):
                 loaded = loader()
@@ -287,7 +352,11 @@ def configure_shared_books(
             if loaded is None:
                 candidate = make_shared_books(clock=clock)
                 candidate_pairing = PairingBook(clock=clock)
-                candidate_gateway = None
+                candidate_gateway = (
+                    None if candidate_opt_out else PermissionGateway(
+                        owner_id=_OWNER, ledger=candidate[1], clock=clock
+                    )
+                )
                 db.save(
                     candidate[0], candidate[1], candidate[2], candidate_pairing,
                     permission_gateway=candidate_gateway,
@@ -296,6 +365,7 @@ def configure_shared_books(
                 candidate = loaded[:3]
                 candidate_pairing = loaded[3]
                 candidate_gateway = loaded[4]
+                candidate_source = "restored"
             elif len(loaded) == 4:
                 candidate = loaded[:3]
                 candidate_pairing = loaded[3]
@@ -335,14 +405,23 @@ def configure_shared_books(
             candidate = (scoped_memory, network_ledger, shared_project_flow)
             candidate_pairing = pairing_book
             candidate_gateway = permission_gateway
-            if candidate_gateway is None:
+            if candidate_gateway is not None and not candidate_opt_out:
+                candidate_source = "supplied"
+            if candidate_gateway is None and not candidate_opt_out:
                 # Adopt a gateway already attached to the host books so
                 # snapshots keep carrying it without a second supply.
                 for _book in (scoped_memory, network_ledger, shared_project_flow):
                     _candidate = getattr(_book, "permission_gateway", None)
                     if _candidate is not None:
                         candidate_gateway = _candidate
+                        candidate_source = "adopted"
                         break
+            if candidate_gateway is None and not candidate_opt_out:
+                # Slice 63 always-on: no wire shape runs gateway-less
+                # by default. Only `permission_gateway=False` opts out.
+                candidate_gateway = PermissionGateway(
+                    owner_id=_OWNER, ledger=network_ledger, clock=clock
+                )
     except Exception:  # noqa: BLE001 - bad books must never break startup
         if db is not None:
             try:
@@ -350,17 +429,45 @@ def configure_shared_books(
             except Exception:  # noqa: BLE001
                 pass
         return False
-    # Slice 62: attach the gateway to the candidate books (duck-typed
-    # setters) before anything is swapped in. A fault installs nothing.
+    if candidate_opt_out:
+        # The False sentinel is a configure-time signal only; the
+        # installed gateway is None so every surface fails closed
+        # with `no_gateway` instead of leaking the sentinel.
+        candidate_gateway = None
+    if candidate_gateway is None and not candidate_opt_out:
+        # Loaded snapshot carried no gateway section (pre-63 plain
+        # snapshot): install a fresh default-deny gateway now; the
+        # next save migrates the snapshot to carry it.
+        candidate_gateway = PermissionGateway(
+            owner_id=_OWNER, ledger=candidate[1], clock=clock
+        )
+        candidate_source = "auto"
+    # Slice 63 Patch D: auto-created and snapshot-restored gateways
+    # run in mirror mode (attach_to_books=False) - installed and
+    # reported always-on, mirroring ledger project grants for the
+    # permission UI, but NOT attached into the books, so legacy
+    # ledger-only flows keep working. Only a host-supplied or
+    # book-adopted gateway attaches (slice-62 enforcement).
+    if candidate_gateway is not None and candidate_source in ("auto", "restored"):
+        try:
+            candidate_gateway.attach_to_books = False
+        except Exception:  # noqa: BLE001 - foreign shape only
+            pass
+    # Slice 62: attach an enforcing gateway to the candidate books
+    # (duck-typed setters) before anything is swapped in. A fault in
+    # the enforcing attach installs nothing.
     if candidate_gateway is not None:
         try:
             _set_ledger = getattr(candidate_gateway, "set_ledger", None)
             if callable(_set_ledger):
                 _set_ledger(candidate[1])
-            for _book in (candidate[0], candidate[2]):
-                _setter = getattr(_book, "set_permission_gateway", None)
-                if callable(_setter):
-                    _setter(candidate_gateway)
+            if candidate_source in ("supplied", "adopted") and getattr(
+                candidate_gateway, "attach_to_books", True
+            ):
+                for _book in (candidate[0], candidate[2]):
+                    _setter = getattr(_book, "set_permission_gateway", None)
+                    if callable(_setter):
+                        _setter(candidate_gateway)
         except Exception:  # noqa: BLE001 - bad gateway must never break startup
             if db is not None:
                 try:
@@ -374,6 +481,11 @@ def configure_shared_books(
     _SCOPED_MEMORY, _NETWORK_LEDGER, _SHARED_FLOW = candidate
     _PAIRING_BOOK = candidate_pairing
     _PERMISSION_GATEWAY = candidate_gateway
+    _GATEWAY_OPT_OUT = candidate_opt_out
+    _GATEWAY_SOURCE = candidate_source
+    _MIRRORED_GRANTS.clear()
+    _is_enc = getattr(db, "is_encrypted", None) if db is not None else None
+    _SNAPSHOT_ENCRYPTED = bool(callable(_is_enc) and _is_enc())
     _SHARED_BOOKS_DB = db
     return True
 
@@ -384,6 +496,7 @@ def configure_storage(
     owner: Any = "local",
     cap: Any = 500,
     shared_books_path: Any = None,
+    shared_encryption_key_path: Any = None,
     *,
     shared_scoped_memory: Any = None,
     shared_network_ledger: Any = None,
@@ -410,6 +523,11 @@ def configure_storage(
         if vault_path:
             _VAULT = LocalKnowledgeVault(str(vault_path), owner=resolved_owner)
         _OWNER = resolved_owner
+        encryption_key = None
+        if shared_encryption_key_path:
+            encryption_key = _load_or_create_encryption_key(
+                str(shared_encryption_key_path)
+            )
         _SHADOW = ShadowMode()
         _CURRENT = None
     except Exception:  # noqa: BLE001 - bad storage must never break startup
@@ -422,6 +540,7 @@ def configure_storage(
         or shared_project_flow is not None
         or shared_pairing_book is not None
         or shared_permission_gateway is not None
+        or shared_encryption_key_path is not None
     ):
         if not configure_shared_books(
             scoped_memory=shared_scoped_memory,
@@ -430,6 +549,7 @@ def configure_storage(
             pairing_book=shared_pairing_book,
             sqlite_path=shared_books_path,
             permission_gateway=shared_permission_gateway,
+            encryption_key=encryption_key,
         ):
             close_storage()
             return False
@@ -752,6 +872,123 @@ def install_on_device_slot(
 # handle()/confirm()/decline() is unchanged; these dicts are a
 # separate host surface and never ride on it.
 
+def _bind_gateway_owner() -> None:
+    """Slice 63 Patch D owner bind (lazy ensure).
+
+    The bridge gateway is created with the then-configured `_OWNER`;
+    hosts may configure the owner afterwards via direct assignment
+    (the shipped Kotlin host reconfigures storage, but the bridge
+    must not depend on call order). Rebind only an EMPTY gateway -
+    a gateway already carrying grants/restored state keeps its
+    recorded owner, so snapshot integrity is never rewritten.
+    """
+    gateway = _PERMISSION_GATEWAY
+    if gateway is None or _GATEWAY_OPT_OUT:
+        return
+    try:
+        if getattr(gateway, "owner_id", "") != _OWNER and not gateway.counts().get("grants", 0):
+            gateway.owner_id = _OWNER
+    except Exception:  # noqa: BLE001 - bind is best-effort, checks stay fail-closed
+        pass
+
+
+def _ensure_bridge_gateway() -> Any | None:
+    """Slice 63 Patch D lazy ensure: one always-on gateway per books install.
+
+    No-op when a gateway is installed or the host opted out. Creates
+    a mirror-mode gateway (attach_to_books=False) over the installed
+    ledger only when books are present, so gateway-less configurations
+    installed by direct global assignment still gain one - while a
+    bare bridge with no books keeps reporting installed=False.
+    """
+    global _PERMISSION_GATEWAY, _GATEWAY_SOURCE
+    if _GATEWAY_OPT_OUT:
+        return None
+    if _PERMISSION_GATEWAY is not None:
+        _bind_gateway_owner()
+        return _PERMISSION_GATEWAY
+    if _NETWORK_LEDGER is None:
+        return None
+    gateway = PermissionGateway(owner_id=_OWNER, ledger=_NETWORK_LEDGER)
+    try:
+        gateway.attach_to_books = False
+    except Exception:  # noqa: BLE001 - foreign shape only
+        pass
+    _PERMISSION_GATEWAY = gateway
+    _GATEWAY_SOURCE = "auto-lazy"
+    return gateway
+
+
+def _mirror_ledger_grants() -> None:
+    """Slice 63 Patch D grant mirror: ledger project grants -> gateway rows.
+
+    For every active ledger PROJECT grant whose grantor is the
+    gateway owner, ensure a matching memory/project gateway grant
+    (subject = grantee; capabilities = ledger actions, with read
+    added alongside write - project sync visibility in the shipped
+    books is participant-based, and a write collaborator must be
+    able to read the entries it syncs). Tracked mirrors whose ledger
+    grant has gone inactive are revoked here (prune). Grants made by
+    the peer to the owner need no mirror: the owner is the gateway
+    principal (owner_local). Mirror mode never attaches the gateway
+    to the books; the ledger remains the sync/recall authority and
+    the gateway rows drive the permission UI + revoke cascade.
+    Content-free: ids/enums only, faults degrade to no mirror.
+    """
+    gateway = _ensure_bridge_gateway()
+    if gateway is None or _NETWORK_LEDGER is None:
+        return
+    _bind_gateway_owner()
+    owner = getattr(gateway, "owner_id", "")
+    try:
+        rows = _NETWORK_LEDGER.grants_for(kind="project", active_only=True)
+    except Exception:  # noqa: BLE001
+        return
+    active_keys: set[tuple] = set()
+    for row in rows or []:
+        grantor = getattr(row, "grantor", "")
+        grantee = getattr(row, "grantee", "")
+        project_id = getattr(row, "resource_id", "")
+        if grantor != owner or not grantee or grantee == grantor or not project_id:
+            continue
+        caps: list[str] = []
+        for action in getattr(row, "actions", ()) or ():
+            text = action.strip().lower() if isinstance(action, str) else ""
+            if text in ("read", "write", "execute", "share", "delete") and text not in caps:
+                caps.append(text)
+        if "write" in caps and "read" not in caps:
+            caps.insert(0, "read")
+        if not caps:
+            continue
+        key = (grantor, grantee, project_id, tuple(caps))
+        active_keys.add(key)
+        existing_id = _MIRRORED_GRANTS.get(key, "")
+        try:
+            existing = gateway.get_grant(existing_id) if existing_id else None
+        except Exception:  # noqa: BLE001
+            existing = None
+        if existing is not None and not getattr(existing, "revoked", False):
+            continue
+        try:
+            gid = gateway.grant(
+                owner, grantee, "peer", "memory", "",
+                capabilities=tuple(caps), duration="persistent",
+                memory_scope="project", project_id=project_id,
+            )
+        except Exception:  # noqa: BLE001
+            gid = ""
+        if gid:
+            _MIRRORED_GRANTS[key] = gid
+    for key, gid in list(_MIRRORED_GRANTS.items()):
+        if key in active_keys:
+            continue
+        try:
+            gateway.revoke(gid, owner)
+        except Exception:  # noqa: BLE001
+            pass
+        del _MIRRORED_GRANTS[key]
+
+
 def _shared_lifecycle_orchestrator() -> Orchestrator | None:
     """Fresh Orchestrator over the installed books, or None fail-closed.
 
@@ -765,6 +1002,9 @@ def _shared_lifecycle_orchestrator() -> Orchestrator | None:
         or _SHARED_FLOW is None
     ):
         return None
+    # Slice 63 Patch D: lazy-ensure + mirror ledger grants into the
+    # gateway before the lifecycle verb runs (never attaches it).
+    _mirror_ledger_grants()
     return Orchestrator(
         provider=_MODEL,
         memory=_MEMORY,
@@ -775,7 +1015,7 @@ def _shared_lifecycle_orchestrator() -> Orchestrator | None:
         network_ledger=_NETWORK_LEDGER,
         shared_project_flow=_SHARED_FLOW,
         pairing_book=_PAIRING_BOOK,
-        permission_gateway=_PERMISSION_GATEWAY,
+        permission_gateway=(False if _GATEWAY_OPT_OUT else _PERMISSION_GATEWAY),
     )
 
 
@@ -1001,6 +1241,7 @@ def grant_shared_project(
             actions,
             ttl_seconds=ttl_seconds,
         )
+        _mirror_ledger_grants()
         persist_shared_books()
         if not grant_id:
             return _shared_result(
@@ -1070,6 +1311,7 @@ def revoke_shared_project(
         revoked = orch.revoke_shared_project(
             resolved, _OWNER if by is None else by
         )
+        _mirror_ledger_grants()
         persist_shared_books()
         if not revoked:
             return _shared_result(False, "revoke_denied", orch, resolved)
@@ -1190,6 +1432,7 @@ def revoke_shared_grant(
             return _shared_result(
                 False, "revoke_denied", orch, resolved, grant_id=gid
             )
+        _mirror_ledger_grants()
         persist_shared_books()
         return _shared_result(True, "ok", orch, resolved, grant_id=gid)
     except Exception:  # noqa: BLE001 - boundary never raises into Kotlin
@@ -1576,6 +1819,9 @@ def handle(command: Any, locked: Any = False) -> dict[str, Any]:
         # Slice 52: host-supplied shared books (None = per-invocation
         # RAM defaults inside Orchestrator, exactly as shipped before).
         # Working state and approvals still never carry over.
+        # Slice 63 Patch D: lazy-ensure the always-on gateway (only
+        # when books are installed); mirror mode never attaches it.
+        _ensure_bridge_gateway()
         _CURRENT = Orchestrator(
             provider=_MODEL,
             memory=_MEMORY,
@@ -1586,7 +1832,7 @@ def handle(command: Any, locked: Any = False) -> dict[str, Any]:
             network_ledger=_NETWORK_LEDGER,
             shared_project_flow=_SHARED_FLOW,
             pairing_book=_PAIRING_BOOK,
-            permission_gateway=_PERMISSION_GATEWAY,
+            permission_gateway=(False if _GATEWAY_OPT_OUT else _PERMISSION_GATEWAY),
         )
         turn = _CURRENT.handle(command, bool(locked))
         _LAST = turn
@@ -1645,39 +1891,94 @@ def reset() -> None:
     _LAST = None
 
 
-# -- slice 62: host-invoked permission-gateway surfaces ---------------------
-# Python-only for now (flat scalar dicts, content-free). These are
-# never reachable from transcript/handle() text, and the frozen
-# three-key wire dict is unchanged. Kotlin parity wrappers are
-# deferred with the frozen UI - no fake buttons ship.
+# -- slice 62/63: host-invoked permission-gateway surfaces -----------------
+# Flat scalar dicts, content-free, never reachable from
+# transcript/handle() text; the frozen three-key wire dict is
+# unchanged. Slice 63 adds the Kotlin parity wrappers + real buttons
+# in BOTH hosts and the owner memory surfaces below. Approval alone
+# still grants nothing: only these owner-invoked surfaces create or
+# revoke grants.
 
 def permission_gateway_status() -> dict[str, Any]:
-    """Content-free gateway counts, or installed=False when absent."""
+    """Content-free gateway counts (slice 63 flags included).
+
+    `opt_out` is True only for the explicit host opt-out
+    (`permission_gateway=False` at configure) - a gateway-less shipped
+    path must never be silent. `snapshot_encrypted` reports whether
+    the installed snapshot store writes AES-256-GCM envelopes under
+    the host-held key.
+    """
+    base = {
+        "installed": False,
+        "opt_out": bool(_GATEWAY_OPT_OUT),
+        "snapshot_encrypted": bool(_SNAPSHOT_ENCRYPTED),
+        "grants": 0,
+        "active": 0,
+        "revoked": 0,
+        "audit_entries": 0,
+    }
     gateway = _PERMISSION_GATEWAY
     if gateway is None:
-        return {
-            "installed": False,
-            "grants": 0,
-            "active": 0,
-            "revoked": 0,
-            "audit_entries": 0,
-        }
+        return dict(base)
     try:
         counts = gateway.counts()
     except Exception:  # noqa: BLE001
-        return {
-            "installed": False,
-            "grants": 0,
-            "active": 0,
-            "revoked": 0,
-            "audit_entries": 0,
-        }
+        return dict(base)
     return {
+        **base,
         "installed": True,
         "grants": int(counts.get("grants", 0)),
         "active": int(counts.get("active", 0)),
         "revoked": int(counts.get("revoked", 0)),
         "audit_entries": int(counts.get("audit_entries", 0)),
+    }
+
+
+def permission_gateway_grants() -> dict[str, Any]:
+    """Content-free grant list for the owner's permission screen.
+
+    One line per grant, fields comma-joined, lines semicolon-joined -
+    separators cannot occur inside a field: ids pass the gateway's
+    `_safe_id` (no comma/semicolon) and the rest are fixed enums.
+    Fields: grant_id,subject,subject_kind,resource,resource_id,
+    capabilities(+joined),duration,memory_scope,project_id,status,
+    expires_at("" when none). No memory text, no file content.
+    """
+    gateway = _PERMISSION_GATEWAY
+    empty = {
+        "installed": False,
+        "opt_out": bool(_GATEWAY_OPT_OUT),
+        "snapshot_encrypted": bool(_SNAPSHOT_ENCRYPTED),
+        "grants": 0,
+        "grants_text": "",
+    }
+    if gateway is None:
+        return dict(empty)
+    try:
+        rows = gateway.list_grants()
+    except Exception:  # noqa: BLE001
+        return dict(empty)
+    lines: list[str] = []
+    for row in rows:
+        expires = row.get("expires_at")
+        lines.append(",".join((
+            str(row.get("grant_id", "")),
+            str(row.get("subject", "")),
+            str(row.get("subject_kind", "")),
+            str(row.get("resource", "")),
+            str(row.get("resource_id", "")),
+            "+".join(str(c) for c in row.get("capabilities", ())),
+            str(row.get("duration", "")),
+            str(row.get("memory_scope", "")),
+            str(row.get("project_id", "")),
+            str(row.get("status", "")),
+            "" if expires is None else str(expires),
+        )))
+    return {
+        **empty,
+        "installed": True,
+        "grants": len(lines),
+        "grants_text": ";".join(lines),
     }
 
 
@@ -1688,10 +1989,42 @@ def revoke_permission_grant(grant_id: Any = None, by: Any = None) -> dict[str, A
     if gateway is None:
         return {"ok": False, "reason": "no_gateway", "grant_id": gid}
     actor = by.strip() if isinstance(by, str) and by.strip() else _OWNER
+    # Slice 63 Patch D: a mirrored project grant revoked here also
+    # revokes its ledger counterpart(s), so the next sync/recall
+    # fails through the shipped ledger checks immediately.
+    mirrored_row: tuple[str, str] | None = None
+    try:
+        _row = gateway.get_grant(gid)
+        if (
+            _row is not None
+            and getattr(_row, "resource", "") == "memory"
+            and getattr(_row, "memory_scope", "") == "project"
+        ):
+            mirrored_row = (str(_row.subject), str(_row.project_id))
+    except Exception:  # noqa: BLE001
+        mirrored_row = None
     try:
         ok = bool(gateway.revoke(gid, actor))
     except Exception:  # noqa: BLE001
         ok = False
+    if ok and mirrored_row is not None and _NETWORK_LEDGER is not None:
+        _subject, _project = mirrored_row
+        try:
+            for _lg in _NETWORK_LEDGER.grants_for(
+                kind="project", resource_id=_project, active_only=True
+            ):
+                if (
+                    getattr(_lg, "grantee", "") == _subject
+                    and getattr(_lg, "grantor", "")
+                    == getattr(gateway, "owner_id", "")
+                ):
+                    _NETWORK_LEDGER.revoke(_lg.grant_id, _lg.grantor)
+        except Exception:  # noqa: BLE001 - gateway revoke stands regardless
+            pass
+        for _key, _gid in list(_MIRRORED_GRANTS.items()):
+            if _gid == gid:
+                del _MIRRORED_GRANTS[_key]
+        _mirror_ledger_grants()
     persist_shared_books()
     return {"ok": ok, "reason": "revoked" if ok else "revoke_denied", "grant_id": gid}
 
@@ -1719,6 +2052,7 @@ def grant_permission_gateway(
         caps = tuple(capabilities)
     else:
         caps = ()
+    _bind_gateway_owner()
     try:
         grant_id = gateway.grant(
             actor,
@@ -1740,4 +2074,82 @@ def grant_permission_gateway(
         "ok": bool(gid),
         "reason": "ok" if gid else "grant_denied",
         "grant_id": gid,
+    }
+
+
+# -- slice 63: owner memory surfaces (inspect / delete / export) ------------
+# Backed only by the real legacy store API (`recall` / `forget` on the
+# configured owner's own entries). There is NO edit API in the store,
+# so no edit surface is faked here. Owner-only by construction: the
+# actor is always the configured `_OWNER`, never a caller-supplied
+# name, and nothing here is reachable from transcript text.
+
+
+def _owner_memory_entries() -> list[Any] | None:
+    memory = _MEMORY
+    if memory is None or not hasattr(memory, "recall"):
+        return None
+    try:
+        return list(memory.recall(_OWNER, "", 50))
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def memory_inspect() -> dict[str, Any]:
+    """Owner's own legacy memory entries as flat display lines."""
+    entries = _owner_memory_entries()
+    if entries is None:
+        return {"ok": False, "reason": "no_memory", "count": 0,
+                "entries_text": "", "export_text": ""}
+    return {
+        "ok": True,
+        "reason": "ok",
+        "count": len(entries),
+        "entries_text": "\n".join(
+            f"{e.id}|{e.source}|{e.text}" for e in entries
+        ),
+        "export_text": "\n".join(e.text for e in entries),
+    }
+
+
+def memory_export_text() -> dict[str, Any]:
+    """Owner's own entries as plain text for copy/export by the host."""
+    entries = _owner_memory_entries()
+    if entries is None:
+        return {"ok": False, "reason": "no_memory", "count": 0,
+                "entries_text": "", "export_text": ""}
+    return {
+        "ok": True,
+        "reason": "ok",
+        "count": len(entries),
+        "entries_text": "\n".join(
+            f"{e.id}|{e.source}|{e.text}" for e in entries
+        ),
+        "export_text": "\n".join(e.text for e in entries),
+    }
+
+
+def memory_forget(entry_id: Any = None) -> dict[str, Any]:
+    """Delete ONE of the configured owner's own entries by id."""
+    if isinstance(entry_id, bool):
+        eid = 0
+    elif isinstance(entry_id, int):
+        eid = entry_id
+    elif isinstance(entry_id, str) and entry_id.strip().isdigit():
+        eid = int(entry_id.strip())
+    else:
+        eid = 0
+    memory = _MEMORY
+    if eid <= 0:
+        return {"ok": False, "reason": "bad_entry_id", "entry_id": 0}
+    if memory is None or not hasattr(memory, "forget"):
+        return {"ok": False, "reason": "no_memory", "entry_id": eid}
+    try:
+        ok = bool(memory.forget(_OWNER, eid))
+    except Exception:  # noqa: BLE001
+        ok = False
+    return {
+        "ok": ok,
+        "reason": "forgotten" if ok else "not_forgotten",
+        "entry_id": eid,
     }

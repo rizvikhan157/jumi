@@ -3096,6 +3096,61 @@ runtime NOT PROVEN, snapshot v2 still reads v1,
 `THIRD_PARTY_NOTICES.md` byte-identical, not device-verified,
 no Pixel step. Guarded by `test_beast_slice62.py`.
 
+**Slice 63 record (2026-12-15):** ALWAYS-ON-GATEWAY + ENCRYPTION-SEAM
+slice - slice 63 wired the slice-62 PermissionGateway always-on in
+the shipped bridge/orchestrator configuration (explicit visible
+opt-out only: `permission_gateway=False` is reported as
+`opt_out=True, installed=False`, never silent), added the Patch D
+mirror mode (`attach_to_books=False` for auto-created and bridge
+mirror gateways: installed/reported, tool/confirm judging and
+ledger-grant mirroring for the permission UI, but never attached
+into the books, so legacy ledger-only flows keep working; a
+host-supplied or book-adopted attachable gateway keeps full
+slice-62 enforcement), the bridge grant mirror with revoke cascade
+to the ledger, lazy gateway ensure and empty-gateway owner bind,
+owner memory inspect/export/forget bridge surfaces (no edit surface
+- the store has no edit API), and Kotlin parity in both hosts with
+real MainActivity Allow once/session/timed-300s/Deny/Revoke and
+Memory Inspect/Delete-first/Export buttons (Deny creates nothing),
+on feat branch only (main
+`5b5c83bf4427126755d8756a6f1edcd2cde2b079` untouched), on top of
+slice 62 `d7709f4d77c9bb7624d6ef405bcb9364aff1bb0c`.
+Baseline exact-CI-list before this slice: 739 passed / 67 files.
+New dependency (CI/CPython seam only, NOT bundled in the APK):
+`cryptography==44.0.3` - upstream license Apache-2.0 OR BSD-3-Clause
+(dual-licensed as stated upstream; attribution
+recorded here) - used lazily from `shared_books.py` only for the
+AES-256-GCM snapshot envelope (12-byte random nonce, host-held
+32-byte key file created 0600 when a host supplies a key path).
+Pinned in CI only (`cryptography==44.0.3` added to the python-test
+install step; `test_beast_slice63.py` inserted immediately after
+slice62 in the exact-CI list); it is absent from the APK pip
+closure / `build.gradle.kts` install list because Chaquopy ships
+no Android wheel for it. Encryption state stated plainly: the
+seam round-trips, migrates plain v1/v2 snapshots on keyed save,
+and fails closed (generic `bad_shared_books_snapshot`) on wrong/
+missing key or tamper under CPython/CI; shipped Android hosts pass
+NO key path, so on device the gateway is always-on while
+snapshot_encrypted=False and the snapshot remains plain JSON in
+the host SQLite file - on-device encryption is NOT claimed.
+True on-device encryption-at-rest remains a remaining risk until
+a Chaquopy Android wheel (or an equivalent on-device keystore
+design) exists; test-only fixes in this slice (no shipped guard
+weakened): slice57 + slice58 allow the `cryptography` import root
+only for `shared_books.py`; slice61 drops the now-backed
+memory_delete/memory_export forbidden tokens while keeping
+memory_edit and "89" forbidden; slice62 status keys gained
+opt_out/snapshot_encrypted. Carried truths unchanged: sensitive
+permissions still denied by default with no tool mapping/policy
+pathway, no INTERNET/CAMERA manifest permission, no
+sockets/relay/transport, tier names labels not weights, slot
+`filesDir/models/jumi-1.gguf` stays `loaded=False`, EN ASR
+excluded (339 MB acceptance still needed), Android/device runtime
+NOT PROVEN, snapshot v2 still reads v1, `THIRD_PARTY_NOTICES.md`
+byte-identical (cryptography is not bundled, so no bundled notice
+change), not device-verified, no Pixel step (deferred by Rizvi
+order to later). Guarded by `test_beast_slice63.py`.
+
 ## 5. Notice obligations for a shipped APK
 
 1. **PSF-2.0** — CPython bundled by Chaquopy. Full license text required.

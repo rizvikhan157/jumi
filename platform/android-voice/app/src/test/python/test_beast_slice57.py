@@ -201,7 +201,15 @@ def test_no_new_dependency_imports_slice57():
             else:
                 continue
             for r in roots:
-                assert r in stdlib or r == "jumi_runtime", (name, r)
+                # Slice 63 test-only allowance: shared_books.py lazily
+                # imports `cryptography` (AES-256-GCM seam, CI/CPython
+                # only; shipped Android reports snapshot_encrypted=
+                # False). No other new dependency root is allowed.
+                assert (
+                    r in stdlib
+                    or r == "jumi_runtime"
+                    or (name == "shared_books.py" and r == "cryptography")
+                ), (name, r)
 
 
 # -- design records -------------------------------------------------------------
