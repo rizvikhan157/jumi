@@ -82,8 +82,8 @@ object QrPairing {
             bitmap.getPixels(out, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
         }
 
-        override fun getRow(y: Int, row: Array<Byte>?): Array<Byte> {
-            val out = row ?: Array(width) { 0 }
+        override fun getRow(y: Int, row: ByteArray?): ByteArray {
+            val out = if (row != null && row.size >= width) row else ByteArray(width)
             val base = y * width
             for (x in 0 until width) {
                 out[x] = luminance(pixels[base + x]).toByte()
