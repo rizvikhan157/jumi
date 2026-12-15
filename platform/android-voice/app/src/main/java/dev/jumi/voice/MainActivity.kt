@@ -53,6 +53,11 @@ class MainActivity : AppCompatActivity() {
     private lateinit var batteryButton: Button
     private lateinit var noticesButton: Button
     private lateinit var sharedProjectsButton: Button
+    private lateinit var greetingText: TextView
+    private lateinit var todayText: TextView
+    private lateinit var yourDataText: TextView
+    private lateinit var permissionsHomeText: TextView
+    private lateinit var memoryHomeText: TextView
 
     private val transcriptListener: (List<JumiTranscriptLog.Entry>) -> Unit = { renderLog(it) }
     private val stateListener: (JumiState) -> Unit = { refresh() }
@@ -80,10 +85,15 @@ class MainActivity : AppCompatActivity() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(48, 64, 48, 48)
+            // Slice 61: Midnight Ownership palette (single-source
+            // tokens in res/values/colors.xml). The transcript area
+            // below stays, but the outcome home now comes first.
+            setBackgroundColor(ContextCompat.getColor(context, R.color.jumi_background))
         }
         val title = TextView(this).apply {
             text = getString(R.string.always_ready_title)
             textSize = 24f
+            setTextColor(ContextCompat.getColor(context, R.color.jumi_text))
         }
         val subtitle = TextView(this).apply {
             text = getString(R.string.always_ready_subtitle)
@@ -184,6 +194,98 @@ class MainActivity : AppCompatActivity() {
             setPadding(0, 16, 0, 0)
         }
 
+        // Slice 61: outcome-first home. Greeting, Today outcomes and
+        // the Projects / Jumi Network / Memory entries come FIRST;
+        // the voice settings and the transcript diagnostics below
+        // stay reachable but are no longer the default view. Every
+        // count and text block is fetched from the host-only
+        // `ui_home_status` surface - nothing is invented here, and
+        // an empty Today shows the honest empty string.
+        greetingText = TextView(this).apply {
+            text = greetingForHour()
+            textSize = 22f
+            setPadding(0, 0, 0, 4)
+            setTextColor(ContextCompat.getColor(context, R.color.jumi_text))
+        }
+        val questionText = TextView(this).apply {
+            text = getString(R.string.home_question)
+            textSize = 16f
+            setPadding(0, 0, 0, 16)
+            setTextColor(ContextCompat.getColor(context, R.color.jumi_text))
+        }
+        val todayHeader = TextView(this).apply {
+            text = getString(R.string.home_today_header)
+            textSize = 16f
+            setPadding(0, 8, 0, 4)
+            setTextColor(ContextCompat.getColor(context, R.color.jumi_accent))
+        }
+        todayText = TextView(this).apply {
+            textSize = 14f
+            setPadding(0, 0, 0, 16)
+            setTextColor(ContextCompat.getColor(context, R.color.jumi_text))
+        }
+        val projectsButton = Button(this).apply {
+            text = getString(R.string.home_projects_button)
+            setOnClickListener { onOpenSharedProjects() }
+        }
+        val networkButton = Button(this).apply {
+            text = getString(R.string.home_network_button)
+            setOnClickListener { onOpenSharedProjects() }
+        }
+        val memoryButton = Button(this).apply {
+            text = getString(R.string.home_memory_button)
+            setOnClickListener { loadHomeStatus() }
+        }
+        val yourDataHeader = TextView(this).apply {
+            text = getString(R.string.your_data_header)
+            textSize = 16f
+            setPadding(0, 24, 0, 4)
+            setTextColor(ContextCompat.getColor(context, R.color.jumi_accent))
+        }
+        yourDataText = TextView(this).apply {
+            textSize = 13f
+            setPadding(0, 0, 0, 12)
+            setTextIsSelectable(true)
+            setTextColor(ContextCompat.getColor(context, R.color.jumi_text))
+        }
+        val permissionsHeader = TextView(this).apply {
+            text = getString(R.string.permissions_header)
+            textSize = 16f
+            setPadding(0, 8, 0, 4)
+            setTextColor(ContextCompat.getColor(context, R.color.jumi_accent))
+        }
+        permissionsHomeText = TextView(this).apply {
+            textSize = 13f
+            setPadding(0, 0, 0, 12)
+            setTextIsSelectable(true)
+            setTextColor(ContextCompat.getColor(context, R.color.jumi_text))
+        }
+        val memoryHeader = TextView(this).apply {
+            text = getString(R.string.memory_header)
+            textSize = 16f
+            setPadding(0, 8, 0, 4)
+            setTextColor(ContextCompat.getColor(context, R.color.jumi_accent))
+        }
+        memoryHomeText = TextView(this).apply {
+            textSize = 13f
+            setPadding(0, 0, 0, 24)
+            setTextIsSelectable(true)
+            setTextColor(ContextCompat.getColor(context, R.color.jumi_text))
+        }
+
+        root.addView(greetingText)
+        root.addView(questionText)
+        root.addView(todayHeader)
+        root.addView(todayText)
+        root.addView(projectsButton)
+        root.addView(networkButton)
+        root.addView(memoryButton)
+        root.addView(yourDataHeader)
+        root.addView(yourDataText)
+        root.addView(permissionsHeader)
+        root.addView(permissionsHomeText)
+        root.addView(memoryHeader)
+        root.addView(memoryHomeText)
         root.addView(title)
         root.addView(subtitle)
         root.addView(stateText)
@@ -212,6 +314,7 @@ class MainActivity : AppCompatActivity() {
         JumiStateHolder.observe(stateListener)
         JumiTranscriptLog.observe(transcriptListener)
         refresh()
+        loadHomeStatus()
 
         maybeRequestNotificationPermission()
 
@@ -435,6 +538,46 @@ class MainActivity : AppCompatActivity() {
             held -> getString(R.string.role_status_held)
             else -> getString(R.string.role_status_not_held)
         }
+    }
+
+    /** Slice 61: time-of-day greeting from the device clock only. */
+    private fun greetingForHour(): String {
+        val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+        return getString(
+            if (hour < 12) R.string.home_greeting_morning
+            else if (hour < 18) R.string.home_greeting_afternoon
+            else R.string.home_greeting_evening
+        )
+    }
+
+    /**
+     * Slice 61: fetch the flat home status off the UI thread through
+     * the host-only `HomeStatusTransport` seam (both hosts implement
+     * it). With no runtime on this build the honest unavailable text
+     * shows; counts are never invented on this side.
+     */
+    private fun loadHomeStatus() {
+        Thread {
+            val transport =
+                JumiRuntime.install(applicationContext) as? JumiCoreBridge.HomeStatusTransport
+            val reply = transport?.homeStatus()
+                ?: JumiCoreBridge.UiHomeReply(ok = false, reason = "runtime_unavailable")
+            runOnUiThread { renderHome(reply) }
+        }.start()
+    }
+
+    private fun renderHome(reply: JumiCoreBridge.UiHomeReply) {
+        if (!reply.ok) {
+            todayText.text = getString(R.string.ui_unavailable)
+            yourDataText.text = getString(R.string.ui_unavailable)
+            permissionsHomeText.text = getString(R.string.ui_unavailable)
+            memoryHomeText.text = getString(R.string.ui_unavailable)
+            return
+        }
+        todayText.text = reply.todayText.ifBlank { getString(R.string.home_empty) }
+        yourDataText.text = reply.yourDataText
+        permissionsHomeText.text = reply.permissionsText
+        memoryHomeText.text = reply.memoryText
     }
 
     private fun renderLog(entries: List<JumiTranscriptLog.Entry>) {

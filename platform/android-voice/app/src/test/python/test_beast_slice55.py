@@ -501,8 +501,8 @@ def test_inventory_slice55_record_and_header():
     assert "contacts.read" in rec and "private_files" in rec
     assert "loaded=False" in rec and "339MB" in rec
     assert "test_beast_slice55.py" in rec
-    assert "at commit `8e76c01` (slice 59), updated" in inv
-    assert "in slice 60 on 2026-12-15" in inv
+    assert "at commit `29dbbb8` (slice 60), updated" in inv
+    assert "in slice 61 on 2026-12-15" in inv
     assert "slice 55 added bridge single-grant revoke" in _norm(inv)
     assert "at commit `ccc5f9a` (slice 54), updated" not in inv
 

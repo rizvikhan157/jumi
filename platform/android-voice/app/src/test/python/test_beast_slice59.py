@@ -216,7 +216,9 @@ def test_both_hosts_implement_shared_transport_slice59():
         assert f"fun {camel}(" in iface, camel
     assert "ttlSeconds: Int? = null" in iface
     for label, text in _hosts().items():
-        assert "JumiCoreBridge.SharedProjectTransport {" in text, label
+        # Slice 61: hosts now also implement HomeStatusTransport.
+        assert "JumiCoreBridge.SharedProjectTransport" in text, label
+        assert "JumiCoreBridge.HomeStatusTransport" in text, label
         for py_name, camel in WRAPPERS:
             assert text.count(f'"{py_name}"') == 1, (label, py_name)
             assert text.count(f"override fun {camel}(") == 1, (label, camel)
@@ -399,8 +401,8 @@ def test_inventory_slice59_record_and_header():
     assert "contacts.read" in rec and "private_files" in rec
     assert "loaded=False" in rec and "339MB" in rec
     assert "test_beast_slice59.py" in rec
-    assert "at commit `8e76c01` (slice 59), updated" in inv
-    assert "in slice 60 on 2026-12-15" in inv
+    assert "at commit `29dbbb8` (slice 60), updated" in inv
+    assert "in slice 61 on 2026-12-15" in inv
     assert "slice 59 added" in _norm(inv)
     assert "at commit `54697d0` (slice 57), updated" not in inv
 

@@ -105,7 +105,7 @@ object JumiRuntime {
      * host-invoked only, never from transcript text.
      */
     class EmbeddedPythonTransport : JumiCoreBridge.VoiceTransport,
-        JumiCoreBridge.SharedProjectTransport {
+        JumiCoreBridge.SharedProjectTransport, JumiCoreBridge.HomeStatusTransport {
 
         @Volatile private var ready = false
         private var module: Any? = null
@@ -302,6 +302,66 @@ object JumiRuntime {
             envelopeText: String?,
         ): JumiCoreBridge.SharedProjectReply =
             sharedCall("import_shared_envelope", envelopeText)
+
+
+        // -- Slice 61: home-status passthrough -----------------------------
+        //
+        // Typed wrapper over the bridge `ui_home_status` function,
+        // reached by the same reflective callAttr-by-name pattern as
+        // handle() below. Host-invoked only: nothing here is triggered
+        // from transcript text, and every count is live Python state.
+
+        override fun homeStatus(): JumiCoreBridge.UiHomeReply {
+            val m = callAttr ?: return homeFailure("runtime_not_ready")
+            val mod = module ?: return homeFailure("runtime_not_ready")
+            return try {
+                val result = m.invoke(mod, "ui_home_status", arrayOf<Any>())
+                    ?: return homeFailure("null_result")
+                @Suppress("UNCHECKED_CAST")
+                val map = (asMap?.invoke(result) as? Map<String, Any?>)
+                    ?: return homeFailure("not_a_dict")
+                homeReply(map)
+            } catch (t: Throwable) {
+                Log.e(TAG, "reflective home call failed", t)
+                homeFailure("python_error")
+            }
+        }
+
+        private fun homeReply(
+            map: Map<String, Any?>,
+        ): JumiCoreBridge.UiHomeReply = JumiCoreBridge.UiHomeReply(
+            ok = map["ok"]?.toString().equals("true", ignoreCase = true),
+            reason = map["reason"]?.toString().orEmpty(),
+            memoryEntries = map["memory_entries"]?.toString()?.toIntOrNull() ?: 0,
+            memoryPersistent = map["memory_persistent"]?.toString()
+                .equals("true", ignoreCase = true),
+            sharedEntries = map["shared_entries"]?.toString()?.toIntOrNull() ?: 0,
+            grants = map["grants"]?.toString()?.toIntOrNull() ?: 0,
+            flowRuns = map["flow_runs"]?.toString()?.toIntOrNull() ?: 0,
+            sharedInstalled = map["shared_installed"]?.toString()
+                .equals("true", ignoreCase = true),
+            sharedPersistent = map["shared_persistent"]?.toString()
+                .equals("true", ignoreCase = true),
+            modelConfigured = map["model_configured"]?.toString()
+                .equals("true", ignoreCase = true),
+            modelLoaded = map["model_loaded"]?.toString()
+                .equals("true", ignoreCase = true),
+            hasLastTurn = map["has_last_turn"]?.toString()
+                .equals("true", ignoreCase = true),
+            lastTool = map["last_tool"]?.toString().orEmpty(),
+            lastStatus = map["last_status"]?.toString().orEmpty(),
+            lastVerified = map["last_verified"]?.toString()
+                .equals("true", ignoreCase = true),
+            todayText = map["today_text"]?.toString().orEmpty(),
+            permissionsText = map["permissions_text"]?.toString().orEmpty(),
+            memoryText = map["memory_text"]?.toString().orEmpty(),
+            yourDataText = map["your_data_text"]?.toString().orEmpty(),
+        )
+
+        private fun homeFailure(reason: String) =
+            JumiCoreBridge.UiHomeReply(ok = false, reason = reason).also {
+                Log.w(TAG, "home status failure: $reason")
+            }
 
         private fun sharedCall(
             fn: String,

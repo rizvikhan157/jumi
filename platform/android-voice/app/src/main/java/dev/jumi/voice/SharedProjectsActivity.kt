@@ -8,6 +8,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
 
 /**
  * Slice 59: the minimal app-UI caller for the already-built
@@ -65,15 +66,19 @@ class SharedProjectsActivity : AppCompatActivity() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(48, 64, 48, 48)
+            // Slice 61: same Midnight Ownership tokens as MainActivity.
+            setBackgroundColor(ContextCompat.getColor(context, R.color.jumi_background))
         }
         val title = TextView(this).apply {
             text = getString(R.string.shared_projects_title)
             textSize = 24f
+            setTextColor(ContextCompat.getColor(context, R.color.jumi_text))
         }
         val intro = TextView(this).apply {
             text = getString(R.string.shared_intro)
             textSize = 13f
             setPadding(0, 8, 0, 24)
+            setTextColor(ContextCompat.getColor(context, R.color.jumi_muted))
         }
 
         peerEdit = field(R.string.shared_peer_hint, multiline = false)
@@ -91,9 +96,11 @@ class SharedProjectsActivity : AppCompatActivity() {
             text = getString(R.string.shared_result_header)
             textSize = 16f
             setPadding(0, 32, 0, 8)
+            setTextColor(ContextCompat.getColor(context, R.color.jumi_accent))
         }
         resultText = TextView(this).apply {
             textSize = 13f
+            setTextColor(ContextCompat.getColor(context, R.color.jumi_text))
             setTextIsSelectable(true)
             text = sharedTransport?.let { "" }
                 ?: getString(R.string.shared_unavailable)
@@ -102,9 +109,11 @@ class SharedProjectsActivity : AppCompatActivity() {
             text = getString(R.string.shared_envelope_header)
             textSize = 16f
             setPadding(0, 24, 0, 8)
+            setTextColor(ContextCompat.getColor(context, R.color.jumi_accent))
         }
         envelopeText = TextView(this).apply {
             textSize = 12f
+            setTextColor(ContextCompat.getColor(context, R.color.jumi_text))
             setTextIsSelectable(true)
         }
 
@@ -192,6 +201,8 @@ class SharedProjectsActivity : AppCompatActivity() {
     private fun field(hintRes: Int, multiline: Boolean): EditText =
         EditText(this).apply {
             hint = getString(hintRes)
+            setTextColor(ContextCompat.getColor(context, R.color.jumi_text))
+            setHintTextColor(ContextCompat.getColor(context, R.color.jumi_muted))
             if (multiline) {
                 inputType = InputType.TYPE_CLASS_TEXT or
                     InputType.TYPE_TEXT_FLAG_MULTI_LINE

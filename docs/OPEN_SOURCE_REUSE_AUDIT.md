@@ -10536,3 +10536,123 @@ After this slice: 697 passed / 65 files.
   Pixel install/screenshot/log exists; phone operation
   remains unproven, and no Pixel step is proposed or
   requested here.
+## Slice 61 - Midnight Ownership UI home (MIDNIGHT-OWNERSHIP-UI)
+
+On top of slice 60
+`29dbbb80352b362f9b448f374f13a6545ba5c87c` (parent
+`8e76c011db0dc27746823b15e842f326375b522f`), feat branch only;
+main `5b5c83bf4427126755d8756a6f1edcd2cde2b079` untouched.
+Baseline exact-CI-list before this slice: 697 passed / 65 files.
+After this slice: 710 passed / 66 files.
+
+### 1. What changed
+
+- Read-only audit first, screens found before any change:
+  `MainActivity` (launcher settings/status screen with the
+  transcript diagnostics below its controls), slice-59
+  `SharedProjectsActivity`, slice-5 `ThirdPartyNoticesActivity`,
+  `res/values/colors.xml` (only the old `#1F6FEB` primary),
+  `themes.xml`, the single-vector `drawable/ic_launcher.xml`,
+  and no Zozo or mascot assets anywhere in the repo. The
+  brand-sheet attachment (Zozo Happy/Thinking/Cool/Working/
+  Sleepy + Jumiqo J) was inspected as reference only: its
+  purple/neon gradient was NOT copied as the app palette and
+  the raster was not embedded, cropped or regenerated.
+- Theme tokens are now single-source resources: Background
+  `#0B1020`, Surface `#161B2E`, Primary `#0A84FF`, Accent
+  `#38BDF8`, Success `#22C55E`, Warning `#F59E0B`, Danger
+  `#EF4444`, Text `#F8FAFC` (plus muted text), mapped in
+  `themes.xml` (windowBackground/textColorPrimary/colorSurface)
+  and applied programmatically to Main, Shared Projects and
+  Notices. 80% neutral / 15% blue / 5% accent; no
+  purple-gradient/neon everywhere.
+- Outcome-first home: `MainActivity` adds greeting, "What
+  should we do today?", Today header+text, Projects and
+  Jumi Network buttons (both opening the existing slice-59
+  Shared Projects screen), a Memory refresh button, and
+  Your Data / Permissions / Memory text blocks ABOVE the
+  unchanged title, voice controls and transcript diagnostics.
+  Today is an outcome line from the last turn (honest empty
+  string when there is none) - conversation history is no
+  longer the default view, and no files, shares or calendar
+  items are fabricated.
+- One host-only Python surface feeds it: `ui_home_status()`
+  in `android_bridge.py`, a flat scalar dict built only from
+  live `beast_status()` counts, the owner-scoped
+  `LongTermMemory` recall (up to five newest own entries),
+  `KNOWN_PERMISSIONS`/`SENSITIVE_PERMISSIONS` and the shipped
+  `ToolPolicyTable`. Both Kotlin hosts implement the new
+  `HomeStatusTransport.homeStatus()` seam returning the flat
+  `UiHomeReply` (Chaquopy `callAttr` and reflective parity,
+  no defaults on the implementations). Transcript text never
+  reaches it; the frozen three-key wire dict is unchanged.
+- Permission UX is honest derived text, not fake one-tap
+  grants for personal scopes: known scopes print Read Only /
+  Read & Write with "per-call gate, no stored expiry" (no
+  expiry is invented), sensitive scopes print Denied -
+  denied by default, no expiry, and `reminder_create` /
+  `send_note` print Confirm required. Grant/revoke stays
+  only through the existing slice-53..60 SharedProjects
+  wrappers; approval alone still grants nothing.
+- Your Data shows only real counts: stored-on-device basis
+  (persistent vs this-session-only), personal memory entries,
+  shared project entries, network grants and shared projects,
+  plus "Cloud Usage: 0% (no INTERNET permission in this
+  build)" - verifiable from this build's manifest, which
+  carries no INTERNET permission. Copilot's example numbers
+  (89 files etc.) were never hardcoded. Count and permission
+  lines are content-free; memory lines show only the
+  configured owner's own entries.
+- Memory is view-only in this slice: owner-only count and
+  recall lines. Edit/Delete/Export buttons are honestly
+  deferred rather than shown dead - no host surface for them
+  was added here. Jumi Network keeps the slice-59 screen
+  (explicit participants and per-project grants through the
+  existing wrappers, copied-text signed envelopes, no QR-scan
+  invention, Private Notes/Personal Memory denied by default).
+- Brand: the app-icon vector is now midnight `#0B1020`
+  background, electric-blue `#0A84FF` J stroke and cyan
+  `#38BDF8` connected nodes - the J + connected-node primary
+  mark (no separate shield shape is drawn; privacy is carried
+  by the denied-by-default surfaces above). Zozo remains
+  SECONDARY and is honestly deferred: no Zozo assets exist in
+  the repo to reuse, so no mascot imagery is claimed.
+- Honest maintenance (test-only): inventory scope-header
+  assertions in the slice-13..60 tests minimally bumped for
+  this header move (slice 59 commit to slice 60 commit,
+  slice-60 update wording to slice-61); the slice-59
+  host-declaration assertion was likewise updated test-only
+  (hosts now declare both `SharedProjectTransport` and
+  `HomeStatusTransport`, so both are asserted instead of the
+  old single-interface line). No shipped guard was
+  weakened and no implementation guard changed beyond the
+  slice-61 additions above.
+
+### 2. Carried truths (unchanged)
+
+- Sensitive permissions (`contacts.read`, `photos.read`,
+  `location.precise`, `private_files.read/write`) are denied
+  by default with no tool mapping or policy pathway; no
+  manifest permission was added (no INTERNET, no CAMERA).
+- Tier names are labels, not weights; the real Jumi^2 slot
+  `filesDir/models/jumi-1.gguf` stays `loaded=False`, no
+  training, no weights download. EN ASR stays excluded
+  (~339MB acceptance still needed).
+- Android/device runtime still NOT PROVEN: slice-44 STL/ABI
+  caveat unchanged (1533 strong incl. 1103 STL/ABI, 1102 weak,
+  zero API collisions). Snapshot timestamps remain monotonic
+  clocks, not wall-clock promises across reboots; snapshot v2
+  still reads v1.
+- Rankings/KEEP-PINs unchanged: llama.cpp
+  `261cd49cda06bcecb74380acc9c6565a22fd0a79` KEEP-PIN;
+  LiteRT-LM `61c2248d536c4f7519490df43dae367baf0c38ef`
+  KEEP-PIN; ORT GenAI
+  `13c2f68d48ef6df293a54e16dee0622545dbfdd5` KEEP-PIN;
+  MediaPipe/sherpa-as-runner NO-GO. smolagents 1.23.0 remains
+  the only reused Python library (sherpa-onnx 2.0.4 ASR/KWS
+  runtime; Chaquopy 16.1.0 infrastructure).
+  `THIRD_PARTY_NOTICES.md` byte-identical.
+- Guarded by `test_beast_slice61.py`. Not a device claim: no
+  Pixel install/screenshot/log exists; phone operation
+  remains unproven, and no Pixel step is proposed or
+  requested here.

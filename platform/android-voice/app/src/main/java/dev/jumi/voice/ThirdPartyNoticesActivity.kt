@@ -4,6 +4,7 @@ import android.os.Bundle
 import android.widget.ScrollView
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
 import java.io.IOException
 
 /**
@@ -36,6 +37,8 @@ class ThirdPartyNoticesActivity : AppCompatActivity() {
 
         val body = TextView(this).apply {
             textSize = 13f
+            setTextColor(ContextCompat.getColor(context, R.color.jumi_text))
+            setBackgroundColor(ContextCompat.getColor(context, R.color.jumi_background))
             setPadding(48, 48, 48, 48)
             setTextIsSelectable(true)
             text = loadNotices()

@@ -3,5 +3,9 @@
     <style name="Theme.JumiVoice" parent="Theme.Material3.DayNight.NoActionBar">
         <item name="colorPrimary">@color/jumi_primary</item>
         <item name="colorOnPrimary">@color/white</item>
+        <item name="colorSurface">@color/jumi_surface</item>
+        <item name="colorOnSurface">@color/jumi_text</item>
+        <item name="android:windowBackground">@color/jumi_background</item>
+        <item name="android:textColorPrimary">@color/jumi_text</item>
     </style>
 </resources>

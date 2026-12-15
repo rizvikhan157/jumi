@@ -209,6 +209,41 @@ class JumiCoreBridge(private val context: Context) {
         fun importSharedEnvelope(envelopeText: String? = null): SharedProjectReply
     }
 
+    /**
+     * Slice 61: flat home-status reply (no nested maps, so both hosts
+     * parse it the same way). Counts come only from live Python state
+     * (`ui_home_status`); the three text blocks are prebuilt there
+     * from the real permission, memory and storage surfaces. Host-
+     * invoked only - transcript text never reaches it, and it is
+     * never part of the frozen three-key wire dict.
+     */
+    data class UiHomeReply(
+        val ok: Boolean,
+        val reason: String,
+        val memoryEntries: Int = 0,
+        val memoryPersistent: Boolean = false,
+        val sharedEntries: Int = 0,
+        val grants: Int = 0,
+        val flowRuns: Int = 0,
+        val sharedInstalled: Boolean = false,
+        val sharedPersistent: Boolean = false,
+        val modelConfigured: Boolean = false,
+        val modelLoaded: Boolean = false,
+        val hasLastTurn: Boolean = false,
+        val lastTool: String = "",
+        val lastStatus: String = "",
+        val lastVerified: Boolean = false,
+        val todayText: String = "",
+        val permissionsText: String = "",
+        val memoryText: String = "",
+        val yourDataText: String = "",
+    )
+
+    /** Slice 61: the home-status caller seam, implemented by both hosts. */
+    interface HomeStatusTransport {
+        fun homeStatus(): UiHomeReply
+    }
+
     private var transport: VoiceTransport? = null
 
     /** Installs the runtime transport. Called once during app start-up. */

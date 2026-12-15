@@ -78,4 +78,17 @@
     <string name="shared_pairing_confirm_button">Confirm pairing</string>
     <string name="shared_export_button">Export envelope</string>
     <string name="shared_import_button">Import envelope</string>
+    <string name="home_greeting_morning">Good morning.</string>
+    <string name="home_greeting_afternoon">Good afternoon.</string>
+    <string name="home_greeting_evening">Good evening.</string>
+    <string name="home_question">What should we do today?</string>
+    <string name="home_today_header">Today</string>
+    <string name="home_empty">Nothing yet today. Outcomes from voice actions will appear here.</string>
+    <string name="home_projects_button">Projects</string>
+    <string name="home_network_button">Jumi Network</string>
+    <string name="home_memory_button">Memory</string>
+    <string name="your_data_header">Your Data - stored on this device</string>
+    <string name="permissions_header">Permissions</string>
+    <string name="memory_header">Memory</string>
+    <string name="ui_unavailable">Runtime unavailable on this build. Nothing was changed.</string>
 </resources>

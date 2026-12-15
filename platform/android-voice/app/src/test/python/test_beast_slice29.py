@@ -357,7 +357,7 @@ def test_audit_and_inventory_slice29_records():
     assert "condition (b)" in rflat and "condition (c)" in rflat
 
     inventory = _inventory(root)
-    assert "at commit `8e76c01` (slice 59), updated" in inventory
+    assert "at commit `29dbbb8` (slice 60), updated" in inventory
     assert (
         "Since slice 29, `test_beast_slice29.py` additionally checks"
         in _norm(inventory)
@@ -379,7 +379,7 @@ def test_prior_hash_guards_superseded_only_for_notices():
         assert f"NOTICES_BYTES = {NOTICES_BYTES}" in t
     # Scope headers bumped in an older slice test as a spot check.
     t13 = (base / "test_beast_slice13.py").read_text(encoding="utf-8")
-    assert "at commit `8e76c01` (slice 59), updated" in t13
+    assert "at commit `29dbbb8` (slice 60), updated" in t13
 
 
 def test_no_prebuilt_integration_in_executable_surfaces():

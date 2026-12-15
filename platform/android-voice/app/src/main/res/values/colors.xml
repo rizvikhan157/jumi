@@ -1,6 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="jumi_primary">#1F6FEB</color>
+    <!-- Slice 61: Midnight Ownership tokens - the single source for every
+         screen. 80% neutral / 15% blue / 5% accent; no purple gradient,
+         no neon everywhere. -->
+    <color name="jumi_background">#FF0B1020</color>
+    <color name="jumi_surface">#FF161B2E</color>
+    <color name="jumi_primary">#FF0A84FF</color>
+    <color name="jumi_accent">#FF38BDF8</color>
+    <color name="jumi_success">#FF22C55E</color>
+    <color name="jumi_warning">#FFF59E0B</color>
+    <color name="jumi_danger">#FFEF4444</color>
+    <color name="jumi_text">#FFF8FAFC</color>
+    <color name="jumi_muted">#FF94A3B8</color>
     <color name="white">#FFFFFFFF</color>
     <color name="black">#FF000000</color>
 </resources>

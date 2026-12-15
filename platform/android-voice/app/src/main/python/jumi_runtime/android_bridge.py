@@ -550,6 +550,91 @@ def beast_status() -> dict[str, Any]:
     }
 
 
+def ui_home_status() -> dict[str, Any]:
+    """Slice 61 home diagnostics. Host-only - never on the wire dict.
+
+    One flat scalar dict (both Kotlin hosts parse it without nested
+    maps) built ONLY from live bridge state: the slice-3/51/52
+    `beast_status()` counts, the owner-scoped personal memory recall,
+    the declared skill permissions, and the shipped tool policy
+    table. Nothing is invented: with no turn yet the Today text is
+    empty (the UI shows its honest empty state), memory lines list
+    only the configured owner's own entries, and the cloud line
+    states its basis - this build's manifest carries no INTERNET
+    permission, so data cannot leave over a network from here.
+    Transcript text never reaches this function.
+    """
+    status = beast_status()
+    shared = status.get("shared_books", {})
+    storage = status.get("storage", {})
+    model_status = status.get("model_status", {}) or {}
+    owner = _OWNER
+    memory_entries = 0
+    memory_lines: list[str] = []
+    if _MEMORY is not None and hasattr(_MEMORY, "count"):
+        try:
+            memory_entries = int(_MEMORY.count(owner))
+        except Exception:  # noqa: BLE001 - diagnostics must never break the UI
+            memory_entries = 0
+        if hasattr(_MEMORY, "recall"):
+            try:
+                for entry in _MEMORY.recall(owner, "", 5):
+                    memory_lines.append(f"- {entry.text}")
+            except Exception:  # noqa: BLE001
+                memory_lines = []
+    from .policy import CONFIRM as _CONFIRM, ToolPolicyTable
+    from .skills import KNOWN_PERMISSIONS, SENSITIVE_PERMISSIONS
+
+    perm_lines: list[str] = []
+    for perm in sorted(KNOWN_PERMISSIONS):
+        label = "Read Only" if perm.endswith(".read") else "Read & Write"
+        perm_lines.append(f"{perm} - {label} - per-call gate, no stored expiry")
+    for perm in sorted(SENSITIVE_PERMISSIONS):
+        perm_lines.append(f"{perm} - Denied - denied by default, no expiry")
+    table = ToolPolicyTable.builtin()
+    for tool in ("reminder_create", "send_note"):
+        if table.get(tool).decision == _CONFIRM:
+            perm_lines.append(f"{tool} - Confirm required - asks before acting")
+    last = _LAST
+    today_text = ""
+    if last is not None:
+        tool_name = getattr(last, "tool", "") or ""
+        turn_status = getattr(last, "status", "") or ""
+        today_text = f"{tool_name}: {turn_status}".strip(": ")
+    persistent = bool(storage.get("persistent"))
+    your_data_lines = [
+        "Stored on device: " + ("yes" if persistent else "this session only"),
+        f"Personal memory entries: {memory_entries}",
+        f"Shared project entries: {shared.get('scoped_entries', 0)}",
+        f"Network grants: {shared.get('grants', 0)}",
+        f"Shared projects: {shared.get('flow_runs', 0)}",
+        "Cloud Usage: 0% (no INTERNET permission in this build)",
+    ]
+    return {
+        "ok": True,
+        "reason": "ok",
+        "memory_entries": memory_entries,
+        "memory_persistent": persistent,
+        "shared_entries": int(shared.get("scoped_entries", 0) or 0),
+        "grants": int(shared.get("grants", 0) or 0),
+        "flow_runs": int(shared.get("flow_runs", 0) or 0),
+        "shared_installed": bool(shared.get("shared")),
+        "shared_persistent": bool(shared.get("persistent")),
+        "model_configured": bool(status.get("model_configured")),
+        "model_loaded": bool(model_status.get("loaded", False)),
+        "has_last_turn": last is not None,
+        "last_tool": getattr(last, "tool", "") if last is not None else "",
+        "last_status": getattr(last, "status", "") if last is not None else "",
+        "last_verified": bool(getattr(last, "verified", False)) if last is not None else False,
+        "today_text": today_text,
+        "permissions_text": "\n".join(perm_lines),
+        "memory_text": "\n".join(
+            [f"Personal memory entries: {memory_entries}"] + memory_lines
+        ),
+        "your_data_text": "\n".join(your_data_lines),
+    }
+
+
 def make_native_runner(native: Any) -> Any:
     """Wrap the Kotlin JumiLlamaNative bridge as a `prompt -> str` runner.
 
