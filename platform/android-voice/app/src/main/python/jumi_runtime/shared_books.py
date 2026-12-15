@@ -47,6 +47,7 @@ from .memory import ScopedMemoryStore
 from .network import NetworkPermissionLedger
 from .network_flow import SharedProjectFlow
 from .pairing import PairingBook
+from .permission_gateway import PermissionGateway
 
 # Slice 58: snapshot v2 adds the pairing book. The loader still
 # reads v1 snapshots (empty pairing book); malformed v2 fails
@@ -78,7 +79,8 @@ def _check_wrapping(scoped: Any, ledger: Any, flow: Any) -> None:
 
 
 def export_shared_books(
-    scoped: Any, ledger: Any, flow: Any, pairing_book: Any = None
+    scoped: Any, ledger: Any, flow: Any, pairing_book: Any = None,
+    permission_gateway: Any = None,
 ) -> dict[str, Any]:
     """Snapshot the triple (+ pairing book when supplied, v2).
 
@@ -89,18 +91,25 @@ def export_shared_books(
     """
     _check_wrapping(scoped, ledger, flow)
     book = pairing_book if pairing_book is not None else PairingBook()
-    return {
+    state: dict[str, Any] = {
         "version": SNAPSHOT_VERSION,
         "scoped_memory": scoped.export_state(),
         "network_ledger": ledger.export_state(),
         "shared_project_flow": flow.export_state(),
         "pairing_book": book.export_state(),
     }
+    # Slice 62: the gateway section rides along ONLY when a gateway is
+    # supplied, so pre-62 snapshots stay byte-identical. The snapshot
+    # is plain JSON in a host-chosen SQLite file (existing custody);
+    # no encryption-at-rest is claimed for it.
+    if permission_gateway is not None:
+        state["permission_gateway"] = permission_gateway.export_state()
+    return state
 
 
 def _import_books(
     state: Any, clock: Callable[[], float] | None = None
-) -> tuple[ScopedMemoryStore, NetworkPermissionLedger, SharedProjectFlow, PairingBook]:
+) -> tuple[ScopedMemoryStore, NetworkPermissionLedger, SharedProjectFlow, PairingBook, Any]:
     if not isinstance(state, dict) or state.get("version") not in _SUPPORTED_SNAPSHOT_VERSIONS:
         raise ValueError("bad_shared_books_snapshot")
     try:
@@ -118,6 +127,13 @@ def _import_books(
         else:
             # v1 (slice 52-57 snapshots): no pairing book existed.
             pairing_book = PairingBook(clock=clock)
+        # Slice 62: optional gateway section (validated when present;
+        # a malformed section fails the whole import closed below).
+        permission_gateway = None
+        if "permission_gateway" in state:
+            permission_gateway = PermissionGateway.import_state(
+                state["permission_gateway"], ledger=ledger, clock=clock
+            )
     except KeyError as exc:
         raise ValueError("bad_shared_books_snapshot") from exc
     except ValueError as exc:
@@ -126,7 +142,7 @@ def _import_books(
         if str(exc) == "bad_shared_books_snapshot":
             raise
         raise ValueError("bad_shared_books_snapshot") from exc
-    return scoped, ledger, flow, pairing_book
+    return scoped, ledger, flow, pairing_book, permission_gateway
 
 
 def import_shared_books(
@@ -139,7 +155,7 @@ def import_shared_books(
     only the triple - use `import_shared_books_with_pairing` to get
     the pairing book itself.
     """
-    scoped, ledger, flow, _pairing = _import_books(state, clock=clock)
+    scoped, ledger, flow, _pairing, _gateway = _import_books(state, clock=clock)
     return scoped, ledger, flow
 
 
@@ -147,6 +163,13 @@ def import_shared_books_with_pairing(
     state: Any, clock: Callable[[], float] | None = None
 ) -> tuple[ScopedMemoryStore, NetworkPermissionLedger, SharedProjectFlow, PairingBook]:
     """Rebuild all four books from a snapshot (v1 -> empty pairing)."""
+    return _import_books(state, clock=clock)[:4]
+
+
+def import_shared_books_with_gateway(
+    state: Any, clock: Callable[[], float] | None = None
+) -> tuple[ScopedMemoryStore, NetworkPermissionLedger, SharedProjectFlow, PairingBook, Any]:
+    """Rebuild all books incl. the slice-62 gateway (None when absent)."""
     return _import_books(state, clock=clock)
 
 
@@ -204,14 +227,27 @@ class SqliteSharedBookStore:
             return None
         return import_shared_books_with_pairing(parsed, clock=self._clock)
 
+    def load_with_gateway(self) -> tuple[
+        ScopedMemoryStore, NetworkPermissionLedger, SharedProjectFlow, PairingBook, Any
+    ] | None:
+        """All stored books incl. gateway (5th item, may be None)."""
+        parsed = self._load_parsed()
+        if parsed is None:
+            return None
+        return import_shared_books_with_gateway(parsed, clock=self._clock)
+
     def save(
-        self, scoped: Any, ledger: Any, flow: Any, pairing_book: Any = None
+        self, scoped: Any, ledger: Any, flow: Any, pairing_book: Any = None,
+        permission_gateway: Any = None,
     ) -> bool:
         """Persist the current snapshot. Returns True on commit."""
         if self._closed:
             return False
         payload = json.dumps(
-            export_shared_books(scoped, ledger, flow, pairing_book),
+            export_shared_books(
+                scoped, ledger, flow, pairing_book,
+                permission_gateway=permission_gateway,
+            ),
             sort_keys=True,
         )
         with self._lock:

@@ -395,7 +395,7 @@ class NetworkPermissionLedger:
             "access_allowed" if allowed else "access_denied",
             actor=who,
             grantee=who,
-            resource_kind=parsed_kind.value if parsed_kind is not None else str(kind),
+            resource_kind=parsed_kind.value if parsed_kind is not None else "",
             resource_id=resource,
             at=stamp,
         )

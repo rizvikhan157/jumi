@@ -130,6 +130,10 @@ _SHARED_FLOW: Any | None = None
 # configure_storage/configure_shared_books or restored from
 # a v2 snapshot - pairing functions then fail closed.
 _PAIRING_BOOK: Any | None = None
+# Slice 62: host-supplied enforced permission gateway over the same
+# books. None until supplied via configure_* (or restored from a
+# snapshot section); the frozen three-key wire dict is unchanged.
+_PERMISSION_GATEWAY: Any | None = None
 _SHARED_BOOKS_DB: Any | None = None
 
 # The last Turn, kept for observability and tests. Deliberately NOT part of the
@@ -194,12 +198,13 @@ def get_model() -> Any | None:
 def _drop_shared_books() -> None:
     """Drop shared-book globals and close the snapshot store, if any."""
     global _SCOPED_MEMORY, _NETWORK_LEDGER, _SHARED_FLOW, _SHARED_BOOKS_DB
-    global _PAIRING_BOOK
+    global _PAIRING_BOOK, _PERMISSION_GATEWAY
     db = _SHARED_BOOKS_DB
     _SCOPED_MEMORY = None
     _NETWORK_LEDGER = None
     _SHARED_FLOW = None
     _PAIRING_BOOK = None
+    _PERMISSION_GATEWAY = None
     _SHARED_BOOKS_DB = None
     if db is not None:
         try:
@@ -223,7 +228,8 @@ def persist_shared_books() -> bool:
     try:
         return bool(
             _SHARED_BOOKS_DB.save(
-                _SCOPED_MEMORY, _NETWORK_LEDGER, _SHARED_FLOW, _PAIRING_BOOK
+                _SCOPED_MEMORY, _NETWORK_LEDGER, _SHARED_FLOW, _PAIRING_BOOK,
+                permission_gateway=_PERMISSION_GATEWAY,
             )
         )
     except Exception:  # noqa: BLE001 - persistence fault never fails a turn
@@ -238,6 +244,7 @@ def configure_shared_books(
     *,
     sqlite_path: Any = None,
     clock: Any = None,
+    permission_gateway: Any = None,
 ) -> bool:
     """Install shared slice-48/49 books for every future invocation.
 
@@ -258,7 +265,7 @@ def configure_shared_books(
     all this returns False and the bridge stays per-invocation RAM.
     """
     global _SCOPED_MEMORY, _NETWORK_LEDGER, _SHARED_FLOW, _SHARED_BOOKS_DB
-    global _PAIRING_BOOK
+    global _PAIRING_BOOK, _PERMISSION_GATEWAY
     db: Any = None
     try:
         if sqlite_path is not None:
@@ -267,29 +274,43 @@ def configure_shared_books(
                 or network_ledger is not None
                 or shared_project_flow is not None
                 or pairing_book is not None
+                or permission_gateway is not None
             ):
                 return False
             db = SqliteSharedBookStore(str(sqlite_path), clock=clock)
-            loader = getattr(db, "load_with_pairing", None)
-            loaded = loader() if callable(loader) else db.load()
+            loader = getattr(db, "load_with_gateway", None)
+            if callable(loader):
+                loaded = loader()
+            else:
+                pairing_loader = getattr(db, "load_with_pairing", None)
+                loaded = pairing_loader() if callable(pairing_loader) else db.load()
             if loaded is None:
                 candidate = make_shared_books(clock=clock)
                 candidate_pairing = PairingBook(clock=clock)
+                candidate_gateway = None
                 db.save(
-                    candidate[0], candidate[1], candidate[2], candidate_pairing
+                    candidate[0], candidate[1], candidate[2], candidate_pairing,
+                    permission_gateway=candidate_gateway,
                 )
+            elif len(loaded) == 5:
+                candidate = loaded[:3]
+                candidate_pairing = loaded[3]
+                candidate_gateway = loaded[4]
             elif len(loaded) == 4:
                 candidate = loaded[:3]
                 candidate_pairing = loaded[3]
+                candidate_gateway = None
             else:
                 candidate = loaded
                 candidate_pairing = PairingBook(clock=clock)
+                candidate_gateway = None
         else:
             if (
                 scoped_memory is None
                 and network_ledger is None
                 and shared_project_flow is None
                 and pairing_book is None
+                and permission_gateway is None
             ):
                 return False
             if shared_project_flow is not None:
@@ -313,6 +334,15 @@ def configure_shared_books(
                 )
             candidate = (scoped_memory, network_ledger, shared_project_flow)
             candidate_pairing = pairing_book
+            candidate_gateway = permission_gateway
+            if candidate_gateway is None:
+                # Adopt a gateway already attached to the host books so
+                # snapshots keep carrying it without a second supply.
+                for _book in (scoped_memory, network_ledger, shared_project_flow):
+                    _candidate = getattr(_book, "permission_gateway", None)
+                    if _candidate is not None:
+                        candidate_gateway = _candidate
+                        break
     except Exception:  # noqa: BLE001 - bad books must never break startup
         if db is not None:
             try:
@@ -320,11 +350,30 @@ def configure_shared_books(
             except Exception:  # noqa: BLE001
                 pass
         return False
+    # Slice 62: attach the gateway to the candidate books (duck-typed
+    # setters) before anything is swapped in. A fault installs nothing.
+    if candidate_gateway is not None:
+        try:
+            _set_ledger = getattr(candidate_gateway, "set_ledger", None)
+            if callable(_set_ledger):
+                _set_ledger(candidate[1])
+            for _book in (candidate[0], candidate[2]):
+                _setter = getattr(_book, "set_permission_gateway", None)
+                if callable(_setter):
+                    _setter(candidate_gateway)
+        except Exception:  # noqa: BLE001 - bad gateway must never break startup
+            if db is not None:
+                try:
+                    db.close()
+                except Exception:  # noqa: BLE001
+                    pass
+            return False
     # Success path only: flush + drop the previous snapshot store, swap in.
     persist_shared_books()
     _drop_shared_books()
     _SCOPED_MEMORY, _NETWORK_LEDGER, _SHARED_FLOW = candidate
     _PAIRING_BOOK = candidate_pairing
+    _PERMISSION_GATEWAY = candidate_gateway
     _SHARED_BOOKS_DB = db
     return True
 
@@ -340,6 +389,7 @@ def configure_storage(
     shared_network_ledger: Any = None,
     shared_project_flow: Any = None,
     shared_pairing_book: Any = None,
+    shared_permission_gateway: Any = None,
 ) -> bool:
     """Install durable backends. Called once at startup by the host.
 
@@ -371,6 +421,7 @@ def configure_storage(
         or shared_network_ledger is not None
         or shared_project_flow is not None
         or shared_pairing_book is not None
+        or shared_permission_gateway is not None
     ):
         if not configure_shared_books(
             scoped_memory=shared_scoped_memory,
@@ -378,6 +429,7 @@ def configure_storage(
             shared_project_flow=shared_project_flow,
             pairing_book=shared_pairing_book,
             sqlite_path=shared_books_path,
+            permission_gateway=shared_permission_gateway,
         ):
             close_storage()
             return False
@@ -723,6 +775,7 @@ def _shared_lifecycle_orchestrator() -> Orchestrator | None:
         network_ledger=_NETWORK_LEDGER,
         shared_project_flow=_SHARED_FLOW,
         pairing_book=_PAIRING_BOOK,
+        permission_gateway=_PERMISSION_GATEWAY,
     )
 
 
@@ -1533,6 +1586,7 @@ def handle(command: Any, locked: Any = False) -> dict[str, Any]:
             network_ledger=_NETWORK_LEDGER,
             shared_project_flow=_SHARED_FLOW,
             pairing_book=_PAIRING_BOOK,
+            permission_gateway=_PERMISSION_GATEWAY,
         )
         turn = _CURRENT.handle(command, bool(locked))
         _LAST = turn
@@ -1589,3 +1643,101 @@ def reset() -> None:
     global _CURRENT, _LAST
     _CURRENT = None
     _LAST = None
+
+
+# -- slice 62: host-invoked permission-gateway surfaces ---------------------
+# Python-only for now (flat scalar dicts, content-free). These are
+# never reachable from transcript/handle() text, and the frozen
+# three-key wire dict is unchanged. Kotlin parity wrappers are
+# deferred with the frozen UI - no fake buttons ship.
+
+def permission_gateway_status() -> dict[str, Any]:
+    """Content-free gateway counts, or installed=False when absent."""
+    gateway = _PERMISSION_GATEWAY
+    if gateway is None:
+        return {
+            "installed": False,
+            "grants": 0,
+            "active": 0,
+            "revoked": 0,
+            "audit_entries": 0,
+        }
+    try:
+        counts = gateway.counts()
+    except Exception:  # noqa: BLE001
+        return {
+            "installed": False,
+            "grants": 0,
+            "active": 0,
+            "revoked": 0,
+            "audit_entries": 0,
+        }
+    return {
+        "installed": True,
+        "grants": int(counts.get("grants", 0)),
+        "active": int(counts.get("active", 0)),
+        "revoked": int(counts.get("revoked", 0)),
+        "audit_entries": int(counts.get("audit_entries", 0)),
+    }
+
+
+def revoke_permission_grant(grant_id: Any = None, by: Any = None) -> dict[str, Any]:
+    """Revoke one gateway grant (owner only, immediate). Content-free."""
+    gateway = _PERMISSION_GATEWAY
+    gid = grant_id.strip() if isinstance(grant_id, str) else ""
+    if gateway is None:
+        return {"ok": False, "reason": "no_gateway", "grant_id": gid}
+    actor = by.strip() if isinstance(by, str) and by.strip() else _OWNER
+    try:
+        ok = bool(gateway.revoke(gid, actor))
+    except Exception:  # noqa: BLE001
+        ok = False
+    persist_shared_books()
+    return {"ok": ok, "reason": "revoked" if ok else "revoke_denied", "grant_id": gid}
+
+
+def grant_permission_gateway(
+    subject: Any = None,
+    subject_kind: Any = "peer",
+    resource: Any = "file",
+    resource_id: Any = "",
+    capabilities: Any = ("read",),
+    duration: Any = "persistent",
+    ttl_seconds: Any = None,
+    memory_scope: Any = "",
+    project_id: Any = "",
+    by: Any = None,
+) -> dict[str, Any]:
+    """Create one gateway grant (owner only). Content-free result."""
+    gateway = _PERMISSION_GATEWAY
+    if gateway is None:
+        return {"ok": False, "reason": "no_gateway", "grant_id": ""}
+    actor = by.strip() if isinstance(by, str) and by.strip() else _OWNER
+    if isinstance(capabilities, str):
+        caps: Any = (capabilities,)
+    elif isinstance(capabilities, (list, tuple)):
+        caps = tuple(capabilities)
+    else:
+        caps = ()
+    try:
+        grant_id = gateway.grant(
+            actor,
+            subject if isinstance(subject, str) else "",
+            subject_kind=subject_kind,
+            resource=resource,
+            resource_id=resource_id if isinstance(resource_id, str) else "",
+            capabilities=caps,
+            duration=duration,
+            ttl_seconds=ttl_seconds,
+            memory_scope=memory_scope if isinstance(memory_scope, str) else "",
+            project_id=project_id if isinstance(project_id, str) else "",
+        )
+    except Exception:  # noqa: BLE001
+        grant_id = ""
+    persist_shared_books()
+    gid = grant_id if isinstance(grant_id, str) else ""
+    return {
+        "ok": bool(gid),
+        "reason": "ok" if gid else "grant_denied",
+        "grant_id": gid,
+    }

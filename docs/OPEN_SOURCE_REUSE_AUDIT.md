@@ -10656,3 +10656,123 @@ After this slice: 710 passed / 66 files.
   Pixel install/screenshot/log exists; phone operation
   remains unproven, and no Pixel step is proposed or
   requested here.
+
+## Slice 62 - Enforced Permission Gateway + isolated memory (PRIVACY-CONTROL-PLANE)
+
+On top of slice 61
+`e1e7f4e4ce5ac17e576f193ae2af2531fc890f26` (parent
+`29dbbb80352b362f9b448f374f13a6545ba5c87c`), feat branch only;
+main `5b5c83bf4427126755d8756a6f1edcd2cde2b079` untouched.
+Baseline exact-CI-list before this slice: 710 passed / 66 files.
+After this slice: 739 passed / 67 files.
+
+### 1. What changed
+
+- New `permission_gateway.py` (stdlib only, no new dependency):
+  one enforced default-deny `PermissionGateway` every agent, tool
+  and peer-Jumi action must pass at execution time, not only in
+  UI. Resources: file, folder, memory, project, microphone,
+  contacts, calendar. Capabilities: read, write, execute, share,
+  delete. Subjects: local owner, a specific peer Jumi, a specific
+  shared project (`local`/`peer`/`project`). Durations: once,
+  session, timed (with TTL), persistent. Grant status is derived
+  active/expired/revoked from the stored grant.
+- Fail-closed rules: no matching active grant -> denied;
+  unknown/malformed scopes deny and are audited as `""` with a
+  reason code only, never the raw malformed value (the slice-48
+  ledger `can_access` audit leak of the raw kind string is fixed
+  the same way in `network.py`); microphone and contacts have no
+  grant pathway at all (`no_grant_pathway`); peer/project subjects
+  can never reach personal memory (`personal_memory_blocked`),
+  at grant time and at check time; peer write/delete/share need
+  a matching grant AND explicit confirmation at check time
+  (`confirmation_required`); file/project/calendar checks for
+  peer subjects also consult the live slice-48 ledger at
+  execution time (`ledger_denied`), so a ledger revocation is
+  immediate and grants are never cached as allows; revoking a
+  gateway grant blocks the next check immediately (`revoked`);
+  only the owner can grant or revoke; a gateway fault in a wired
+  path fails closed as a denial. The local owner passes as
+  `owner_local` and is still audited; approval alone still
+  grants nothing.
+- Local audit without private content: every grant/check/revoke
+  decision records ids, enum scopes (or `""` when malformed) and
+  a reason code only - no entry text, file content or private
+  payload is written to the audit log or to exported gateway
+  state. `permission_gateway_denied` denial wording was added
+  to `execution.py` so a gateway denial reads as a plain refusal.
+- Memory isolation enforced through the same gateway: the four
+  scopes personal/project/shared/temporary stay separate stores;
+  scoped recall groups and `entry_by_id` require a matching
+  gateway decision for a non-owner requester, cross-project
+  recall stays denied without a grant for that project, legacy
+  `build_context` personal recall is gateway-checked, temporary
+  entries expire by TTL and expiry purges the actual record,
+  peer temporary writes are denied, and forget/delete removes
+  the actual stored row (not a hide flag) after its gateway
+  check. Personal memory never enters shared memory implicitly:
+  shared writes accept only explicitly selected content through
+  the flow surfaces below.
+- Wiring (opt-in, host-supplied, so slices 1-61 behaviour is
+  unchanged when no gateway is installed): `orchestrator.py`
+  checks the gateway on claimed-tool execution and re-checks at
+  confirm time, so a grant revoked after the proposal blocks
+  confirmation; `memory.py` legacy/scoped recall, writes and
+  forget pass the gateway when attached; `network_flow.py`
+  sync, create-shared-space, receive and forget paths pass the
+  gateway (`_gateway_checked` is set only by the trusted flow
+  after its own actor-correct check); `android_bridge.py` gains
+  host-invoked content-free surfaces `permission_gateway_status`,
+  `grant_permission_gateway` and `revoke_permission_grant`
+  (owner-only grant/revoke, no transcript-text trigger, frozen
+  three-key wire dict unchanged). Kotlin parity for these new
+  bridge surfaces is deferred with the frozen UI - no second
+  host surface is claimed.
+- Persistence: the gateway rides the shared-books snapshot as
+  an optional `permission_gateway` section included only when a
+  gateway is supplied (`import_shared_books_with_gateway` /
+  `load_with_gateway`); snapshot stays v2 and v1 snapshots
+  without the section still load readable; a malformed gateway
+  section fails closed. The stored snapshot is plain JSON in a
+  host-chosen SQLite file, so no encryption-at-rest is claimed:
+  encryption at rest remains a remaining risk, not a shipped
+  property. Audit/ledger/gateway state never mixes with durable
+  memory entries (separate sections/books).
+- Vertical proof (end-to-end test, in `test_beast_slice62.py`):
+  owner grants a specific peer Jumi read-only access to one
+  project file and one project-memory grant; the peer reads that
+  file/scope only, other files and cross-project scopes deny,
+  personal memory stays blocked (`personal_memory_blocked`, no
+  sentinel content in recall, audit log or exported state);
+  the owner revokes; the very next peer request fails with
+  `revoked`; the local audit log shows the grant -> check ->
+  revoke lifecycle. Restart proof rebuilds all books from the
+  SQLite snapshot and the revoked/allowed state survives.
+
+### 2. Carried truths (unchanged)
+
+- UI polish stays frozen and Zozo stays deferred (no Zozo
+  assets in repo); Allow once / session / timed / Deny / Revoke
+  one-tap UI buttons are NOT added in this slice - the gateway
+  surfaces above are host-invoked and content-free, and the
+  existing SharedProjects wrappers remain the grant pathway.
+  Memory inspect/edit/delete/export UI beyond the existing
+  host surfaces is likewise not claimed.
+- Sensitive permissions (`contacts.read`, `photos.read`,
+  `location.precise`, `private_files.read/write`) still denied
+  by default with no tool mapping/policy pathway; no manifest
+  permission was added (no INTERNET, no CAMERA), no sockets,
+  relay or transport in `permission_gateway.py`.
+- Tier names are labels, not weights; the real Jumi^2 slot
+  `filesDir/models/jumi-1.gguf` stays `loaded=False`, no
+  training, no weights download. EN ASR stays excluded
+  (~339MB acceptance still needed).
+- Android/device runtime still NOT PROVEN: slice-44 STL/ABI
+  caveat unchanged. Snapshot timestamps remain monotonic
+  clocks, not wall-clock promises across reboots; snapshot v2
+  still reads v1. Not device-verified: no Pixel
+  install/screenshot/log exists, and no Pixel step is proposed
+  or requested here.
+- `THIRD_PARTY_NOTICES.md` byte-identical. Guarded by
+  `test_beast_slice62.py`. No new dependency, so no notice
+  change.

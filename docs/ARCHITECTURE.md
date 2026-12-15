@@ -151,3 +151,46 @@ boundary you control.
 3. **Device verification remains BLOCKED** pending the founder's Pixel 6 test.
 4. **`platform.py` is an interface + in-memory reference**, not a working
    Windows or robotics transport.
+
+---
+
+## 8. Slice 62 - PermissionGateway (privacy control plane)
+
+Slice 62 turns the slice-61 view-only Permission/Memory surfaces
+into enforced systems on the feature branch (on top of slice 61
+`e1e7f4e4ce5ac17e576f193ae2af2531fc890f26`; main `5b5c83bf4427126755d8756a6f1edcd2cde2b079` untouched; 739 passed / 67 files
+in the exact-CI-list suite, baseline 710 passed / 66 files).
+
+`PermissionGateway` (`permission_gateway.py`, stdlib only) is the
+single default-deny gateway every agent, tool and peer-Jumi action
+passes at execution time: resources file/folder/memory/project/
+microphone/contacts/calendar, capabilities read/write/execute/
+share/delete, subjects local/specific peer/specific shared
+project, durations once/session/timed/persistent. Malformed
+scopes fail closed and audit as an empty string with a reason
+code only; microphone/contacts have no grant pathway; peer
+personal memory is always blocked; peer write/delete/share need a
+grant plus explicit confirmation; file/project/calendar peer
+checks consult the live slice-48 ledger so revocation is
+immediate; the local audit log holds ids and reason codes, never
+private content.
+
+Memory stays four isolated stores (personal/project/shared/
+temporary) enforced through the same gateway: scoped recall,
+`entry_by_id`, legacy context recall, writes and forget all pass
+the gateway when attached, cross-project access denies without
+its own grant, temporary entries expire by TTL with the actual
+record purged, and deletion removes the stored row. Personal
+memory never enters shared memory implicitly. The orchestrator
+re-checks the gateway at confirm time, `network_flow` gates
+sync/create/receive/forget, and `android_bridge` exposes
+content-free host surfaces (`permission_gateway_status`,
+`grant_permission_gateway`, `revoke_permission_grant`). The
+gateway persists as an optional section of the shared-books
+snapshot v2 (v1 still readable) - plain JSON in a host-chosen
+SQLite file, so no encryption-at-rest is claimed. One end-to-end
+test proves the vertical: peer read-only grant on one project
+file works, personal memory blocked, owner revoke, next peer
+request denied, audit lifecycle visible, state survives restart.
+UI polish and Zozo remain deferred; the Jumi^2 slot stays
+`loaded=False`; this is not device-verified (no Pixel proof).

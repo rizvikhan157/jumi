@@ -121,6 +121,8 @@ def denial_wording(outcome: Outcome) -> str:
         return "I'm not allowed to do that."
     if reason.startswith("skill_manifest_denied"):
         return "I'm not allowed to do that."
+    if reason.startswith("permission_gateway_denied"):
+        return "I'm not allowed to do that."
     if reason.startswith("invalid_arguments"):
         return "That didn't work. Nothing was changed."
     if reason == "approval_required":

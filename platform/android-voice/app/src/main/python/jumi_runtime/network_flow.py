@@ -111,7 +111,7 @@ class SharedProjectFlow:
     returning False / -1 / "" - default deny, never a half-transition.
     """
 
-    def __init__(self, ledger, memory_store, clock=None, audit_cap=1000) -> None:
+    def __init__(self, ledger, memory_store, clock=None, audit_cap=1000, permission_gateway=None) -> None:
         if ledger is None or memory_store is None:
             raise TypeError("SharedProjectFlow needs a ledger and a memory store")
         self._ledger = ledger
@@ -130,6 +130,51 @@ class SharedProjectFlow:
         self._audit: list[dict[str, Any]] = []
         self._seq = 0
         self._audit_seq = 0
+        # Slice 62: opt-in gateway. None keeps slices 53-60 behaviour
+        # byte-identical; supplied, sync/create/forget paths also pass
+        # the gateway (fail-closed on any gateway fault).
+        self._permission_gateway = permission_gateway
+
+    def set_permission_gateway(self, gateway) -> None:
+        """Attach the slice-62 gateway (host-supplied, opt-in)."""
+        self._permission_gateway = gateway
+
+    @property
+    def permission_gateway(self):
+        return getattr(self, "_permission_gateway", None)
+
+    def _gateway_memory_allowed(self, actor, scope, capability, project_id, confirmed, stamp) -> bool:
+        gateway = getattr(self, "_permission_gateway", None)
+        if gateway is None:
+            return True
+        try:
+            decision = gateway.check_memory(
+                actor, scope, capability,
+                project_id=project_id or "", confirmed=confirmed, now=stamp,
+            )
+            return bool(decision.allowed)
+        except Exception:  # noqa: BLE001 - gateway fault fails closed
+            return False
+
+    def _forget_after_gateway_check(self, author, entry_id, stamp) -> bool:
+        """Delete via the store after the flow's actor-correct check.
+
+        The flow has just gateway-checked the ACTOR (owner for
+        owner-forget-peer, author for author-forget) with explicit
+        confirmation. The store delete is keyed by the entry author,
+        so asking the store to re-decide would judge the wrong
+        principal (and burn a "once" grant twice). Foreign stores
+        without the slice-62 kwarg fall back to the plain call.
+        """
+        try:
+            return bool(self._memory.forget(
+                author, entry_id, now=stamp, confirmed=True,
+                _gateway_checked=True,
+            ))
+        except TypeError:
+            return bool(self._memory.forget(
+                author, entry_id, now=stamp, confirmed=True,
+            ))
 
     def _stamp(self, now):
         return float(self._clock()) if now is None else float(now)
@@ -297,6 +342,12 @@ class SharedProjectFlow:
         project = self._ledger.project(run.project_id)
         if project is None or project.status != "active":
             return False
+        # Slice 62: creating the shared space also passes the gateway.
+        if not self._gateway_memory_allowed(
+            run.owner_jumi, "project", "write", run.project_id, True, stamp
+        ):
+            self._record("create_space_failed", run, run.owner_jumi, stamp)
+            return False
         entry_id = self._memory.remember(
             run.owner_jumi,
             f"Shared space for project {run.project_id}",
@@ -319,7 +370,7 @@ class SharedProjectFlow:
         self._record("shared_space_created", updated, run.owner_jumi, stamp)
         return True
 
-    def sync(self, flow_id, by, text, *, now=None):
+    def sync(self, flow_id, by, text, *, now=None, confirmed=False):
         """Write one PROJECT entry. Returns its id, or -1 fail-closed.
 
         Requires the shared space to exist and `can_collaborate(write)`
@@ -339,6 +390,13 @@ class SharedProjectFlow:
             return -1
         if not self._ledger.can_collaborate(
             run.project_id, actor, "write", now=stamp
+        ):
+            self._record("sync_denied", run, actor, stamp)
+            return -1
+        # Slice 62: same gateway for local sync and received sync.
+        # Peer writes need a matching grant + explicit confirmation.
+        if not self._gateway_memory_allowed(
+            actor, "project", "write", run.project_id, confirmed, stamp
         ):
             self._record("sync_denied", run, actor, stamp)
             return -1
@@ -431,7 +489,11 @@ class SharedProjectFlow:
                 or getattr(entry, "project_id", "") != run.project_id
             ):
                 return False
-        if not self._memory.forget(run.peer_jumi, entry_id, now=stamp):
+        if not self._gateway_memory_allowed(
+            run.owner_jumi, "project", "delete", run.project_id, True, stamp
+        ):
+            return False
+        if not self._forget_after_gateway_check(run.peer_jumi, entry_id, stamp):
             return False
         remaining = dict(self._entry_owners.get(run.flow_id, {}))
         remaining.pop(entry_id, None)
@@ -490,7 +552,11 @@ class SharedProjectFlow:
                 or getattr(entry, "project_id", "") != run.project_id
             ):
                 return False
-        if not self._memory.forget(actor, entry_id, now=stamp):
+        if not self._gateway_memory_allowed(
+            actor, "project", "delete", run.project_id, True, stamp
+        ):
+            return False
+        if not self._forget_after_gateway_check(actor, entry_id, stamp):
             return False
         remaining = dict(self._entry_owners.get(run.flow_id, {}))
         remaining.pop(entry_id, None)
@@ -715,7 +781,9 @@ class SharedProjectFlow:
         run = self._live(flow_id, stamp)
         if run is None:
             return False, "no_local_flow", -1
-        entry_id = self.sync(run.flow_id, by, text, now=stamp)
+        # Host envelope import is the explicit confirmation (slice 62);
+        # the gateway + ledger still decide whether the write lands.
+        entry_id = self.sync(run.flow_id, by, text, now=stamp, confirmed=True)
         if entry_id == -1:
             return False, "sync_denied", -1
         if isinstance(remote_entry_id, int) and not isinstance(remote_entry_id, bool) and remote_entry_id > 0:
@@ -804,7 +872,11 @@ class SharedProjectFlow:
             or owners.get(local_id) != author
         ):
             return False, "foreign_entry", -1
-        if not self._memory.forget(author, local_id, now=stamp):
+        if not self._gateway_memory_allowed(
+            actor, "project", "delete", run.project_id, True, stamp
+        ):
+            return False, "forget_denied", -1
+        if not self._forget_after_gateway_check(author, local_id, stamp):
             return False, "forget_denied", -1
         remaining_owners = dict(self._entry_owners.get(run.flow_id, {}))
         remaining_owners.pop(local_id, None)

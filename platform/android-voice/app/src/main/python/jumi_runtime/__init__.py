@@ -30,6 +30,9 @@ Architecture layers (this milestone, composed on top):
   pairing.py        signed-envelope pairing/transport book (slice 58:
                     manual QR/file/copy handoff only - no sockets,
                     no relay; replay/expiry fail closed)
+  permission_gateway.py enforced default-deny gateway (slice 62:
+                    every agent/tool/peer action passes it at execution
+                    time; metadata-only local audit, instant revoke)
 
 Security invariant across every layer: the model only proposes. The gate,
 approval ledger and verifier all live outside it, and `Verifier` refuses to
@@ -114,6 +117,12 @@ from .pairing import (
     PairingBook,
     PairingRecord,
 )
+from .permission_gateway import (
+    GatewayAuditEvent,
+    GatewayDecision,
+    GatewayGrant,
+    PermissionGateway,
+)
 
 __all__ = [
     "Orchestrator",
@@ -193,4 +202,8 @@ __all__ = [
     "PAIR_INVITE",
     "PairingBook",
     "PairingRecord",
+    "GatewayAuditEvent",
+    "GatewayDecision",
+    "GatewayGrant",
+    "PermissionGateway",
 ]

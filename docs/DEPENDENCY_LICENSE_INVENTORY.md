@@ -3044,6 +3044,58 @@ and the slice-59 host-declaration assertion was updated
 test-only for the added `HomeStatusTransport` interface
 (both interfaces now asserted); all other guards preserved. Guarded by `test_beast_slice61.py`.
 
+**Slice 62 record (2026-12-15):** PRIVACY-CONTROL-PLANE slice -
+slice 62 added the enforced default-deny PermissionGateway
+(`permission_gateway.py`, stdlib only, no new dependency) on
+feat branch only (main
+`5b5c83bf4427126755d8756a6f1edcd2cde2b079` untouched), on top of
+slice 61 `e1e7f4e4ce5ac17e576f193ae2af2531fc890f26`. Baseline
+exact-CI-list before this slice: 710 passed / 66 files. After
+this slice: 739 passed / 67 files. Scopes: resources file,
+folder, memory, project, microphone, contacts, calendar;
+capabilities read, write, execute, share, delete; subjects
+local/specific peer/specific shared project; durations once,
+session, timed, persistent; status active/expired/revoked
+derived at check time. Default deny, unknown/malformed fail
+closed and audit as empty string with a reason code only (raw
+malformed kind no longer audited by the slice-48 ledger either);
+microphone/contacts have no grant pathway; peer/project
+personal memory always blocked; peer write/delete/share need a
+matching grant plus explicit confirmation; ledger-backed
+file/project/calendar peer checks consult the live slice-48
+ledger at execution time so revocation is immediate; owner-only
+grant/revoke; gateway faults fail closed in wired paths. Every
+decision writes a local audit entry with ids/enums/reason codes
+only, never private content. Memory: personal/project/shared/
+temporary stores stay isolated, scoped recall and `entry_by_id`
+are gateway-checked for non-owner requesters, cross-project
+isolation holds, temporary TTL expiry purges the actual record,
+forget/delete removes the actual row after its gateway check,
+personal memory never enters shared implicitly. Wiring is
+opt-in host-supplied (orchestrator claimed-tool + confirm-time
+recheck, memory legacy/scoped recall/write/forget,
+network_flow sync/create/receive/forget, android_bridge
+content-free `permission_gateway_status` /
+`grant_permission_gateway` / `revoke_permission_grant` host
+surfaces; Kotlin parity for the new surfaces deferred with the
+frozen UI, UI polish frozen, Zozo deferred). Persistence rides
+the shared-books snapshot v2 as an optional gateway section
+only when supplied; v1 stays readable; the snapshot is plain
+JSON in a host-chosen SQLite file, so no encryption-at-rest is
+claimed and true encryption remains a remaining risk. Vertical
+proof: peer read-only grant on one project file works,
+personal memory blocked, revoke then immediate retry denied,
+audit shows grant/check/revoke, restart from SQLite preserves
+state. Carried truths unchanged: sensitive permissions still
+denied by default with no tool mapping/policy pathway, no
+INTERNET/CAMERA manifest permission, no sockets/relay/transport,
+tier names labels not weights, slot
+`filesDir/models/jumi-1.gguf` stays `loaded=False`, EN ASR
+excluded (339 MB acceptance still needed), Android/device
+runtime NOT PROVEN, snapshot v2 still reads v1,
+`THIRD_PARTY_NOTICES.md` byte-identical, not device-verified,
+no Pixel step. Guarded by `test_beast_slice62.py`.
+
 ## 5. Notice obligations for a shipped APK
 
 1. **PSF-2.0** — CPython bundled by Chaquopy. Full license text required.

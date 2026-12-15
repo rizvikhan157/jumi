@@ -255,6 +255,7 @@ def build_context(
     query: str,
     working: WorkingMemory | None = None,
     limit: int = 5,
+    gateway: Any = None,
 ) -> str:
     """Assemble the context block handed to the model.
 
@@ -264,6 +265,16 @@ def build_context(
     """
     parts: list[str] = []
     recalled = memory.recall(owner, query, limit=limit)
+    if gateway is not None:
+        # Slice 62: legacy recall reaches the model only through the
+        # gateway. Denied (or a gateway fault) -> no recalled facts;
+        # working turns still render below.
+        try:
+            allowed = gateway.check_memory(owner, "personal", "read").allowed
+        except Exception:  # noqa: BLE001 - fail closed
+            allowed = False
+        if not allowed:
+            recalled = []
     if recalled:
         parts.append("Known facts:")
         for entry in recalled:
@@ -401,6 +412,7 @@ class ScopedMemoryStore:
         self,
         cap: int = DEFAULT_CAP,
         clock: Callable[[], float] | None = None,
+        permission_gateway: Any = None,
     ) -> None:
         self.cap = max(1, int(cap))
         self._clock = clock or time.monotonic
@@ -408,6 +420,32 @@ class ScopedMemoryStore:
         self._next_id = 1
         self._seq = 0
         self._audit: list[dict[str, Any]] = []
+        # Slice 62: opt-in gateway. None keeps the shipped visibility
+        # rules byte-identical; supplied by the host, every check below
+        # also passes the gateway (fail-closed on any gateway fault).
+        self._permission_gateway = permission_gateway
+
+    def set_permission_gateway(self, gateway: Any) -> None:
+        """Attach the slice-62 gateway (host-supplied, opt-in)."""
+        self._permission_gateway = gateway
+
+    @property
+    def permission_gateway(self) -> Any:
+        return self._permission_gateway
+
+    def _gateway_allows(self, requester: str, scope_value: str, capability: str,
+                        project_id: str, confirmed: bool, now: float | None) -> bool:
+        gateway = self._permission_gateway
+        if gateway is None:
+            return True
+        try:
+            decision = gateway.check_memory(
+                requester, scope_value, capability,
+                project_id=project_id or "", confirmed=confirmed, now=now,
+            )
+            return bool(decision.allowed)
+        except Exception:  # noqa: BLE001 - gateway fault fails closed
+            return False
 
     def _now(self, now: float | None) -> float:
         return float(self._clock()) if now is None else float(now)
@@ -460,6 +498,22 @@ class ScopedMemoryStore:
         if parsed_scope is None:
             return -1
         owner_clean = owner.strip()
+        # Slice 62: a non-owner author writes only through the gateway.
+        # PROJECT writes stay governed by the flow + ledger check in
+        # network_flow.sync (checked there before this store is called);
+        # personal/shared/temporary writes need a matching grant here.
+        # Peer personal writes are denied by the gateway itself.
+        if (
+            self._permission_gateway is not None
+            and parsed_scope is not MemoryScope.PROJECT
+            and owner_clean != getattr(self._permission_gateway, "owner_id", owner_clean)
+            and not self._gateway_allows(
+                owner_clean, parsed_scope.value, "write",
+                project_id.strip() if isinstance(project_id, str) else "",
+                False, now,
+            )
+        ):
+            return -1
         if not isinstance(project_id, str):
             return -1
         project_clean = project_id.strip()
@@ -559,10 +613,24 @@ class ScopedMemoryStore:
             cap = max(0, int(limit))
         except (TypeError, ValueError):
             return []
+        if self._permission_gateway is not None:
+            # Slice 62: visibility is necessary, not sufficient - each
+            # (scope, project) group must also pass the gateway.
+            group_ok: dict[tuple[str, str], bool] = {}
+            kept: list[ScopedMemoryEntry] = []
+            for row in rows:
+                key = (row.scope.value, row.project_id)
+                if key not in group_ok:
+                    group_ok[key] = self._gateway_allows(
+                        who, row.scope.value, "read", row.project_id, False, now
+                    )
+                if group_ok[key]:
+                    kept.append(row)
+            rows = kept
         rows.sort(key=lambda r: r.seq, reverse=True)
         return rows[:cap]
 
-    def forget(self, owner: str, entry_id: int, *, now: float | None = None) -> bool:
+    def forget(self, owner: str, entry_id: int, *, now: float | None = None, confirmed: bool = False, _gateway_checked: bool = False) -> bool:
         """Owner-only delete. A grantee can never delete the owner's entry."""
         if not isinstance(owner, str) or not owner.strip():
             return False
@@ -570,13 +638,29 @@ class ScopedMemoryStore:
         self.purge_expired(now)
         for index, entry in enumerate(self._rows):
             if entry.owner == who and entry.id == entry_id:
+                # Slice 62: deletes pass the gateway too (owner_local for
+                # the principal; peer delete needs grant + confirmation).
+                # _gateway_checked is set ONLY by the trusted host flow
+                # (network_flow) after its own actor-correct gateway
+                # check, so one delete is checked exactly once: without
+                # this, owner-forget of a peer entry would be re-decided
+                # as the peer author, and a "once" delete grant would be
+                # consumed by the flow check and then fail the recheck.
+                # Direct/host callers keep the default False and are
+                # always gateway-checked here.
+                if not _gateway_checked and not self._gateway_allows(
+                    who, entry.scope.value, "delete", entry.project_id,
+                    confirmed, now,
+                ):
+                    return False
                 del self._rows[index]
                 self._record("forget", entry, who, self._now(now))
                 return True
         return False
 
     def entry_by_id(
-        self, entry_id: int, *, now: float | None = None
+        self, entry_id: int, *, now: float | None = None,
+        requester: str | None = None,
     ) -> ScopedMemoryEntry | None:
         """Host-side metadata lookup by id (slice 56).
 
@@ -592,6 +676,18 @@ class ScopedMemoryStore:
         self.purge_expired(now)
         for entry in self._rows:
             if entry.id == entry_id:
+                if requester is not None:
+                    # Slice 62: a named requester is visibility- AND
+                    # gateway-checked. The no-requester host lookup
+                    # stays for the flow's own classification checks.
+                    who = requester.strip() if isinstance(requester, str) else ""
+                    if not who or not self._visible_to(entry, who):
+                        return None
+                    if not self._gateway_allows(
+                        who, entry.scope.value, "read", entry.project_id,
+                        False, now,
+                    ):
+                        return None
                 return entry
         return None
 

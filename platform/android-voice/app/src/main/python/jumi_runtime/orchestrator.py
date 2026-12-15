@@ -140,6 +140,7 @@ class Orchestrator:
         network_ledger: Any | None = None,
         shared_project_flow: Any | None = None,
         pairing_book: Any | None = None,
+        permission_gateway: Any | None = None,
     ) -> None:
         self.owner = owner
         self.notes = notes or NoteStore()
@@ -186,6 +187,25 @@ class Orchestrator:
         # behaviour: transport entry points fail closed with
         # `no_pairing_book` and local books stay the whole story.
         self.pairing_book = pairing_book
+        # Slice 62: opt-in enforced gateway. None keeps every shipped
+        # path byte-identical; supplied (or already attached to the
+        # host books), tool execution, confirm() rechecks and context
+        # recall all pass through it at execution time.
+        self.permission_gateway = permission_gateway
+        if self.permission_gateway is None:
+            for _book in (self.scoped_memory, self.shared_project_flow):
+                _candidate = getattr(_book, "permission_gateway", None)
+                if _candidate is not None:
+                    self.permission_gateway = _candidate
+                    break
+        if self.permission_gateway is not None:
+            for _book in (self.scoped_memory, self.shared_project_flow):
+                _setter = getattr(_book, "set_permission_gateway", None)
+                if callable(_setter):
+                    try:
+                        _setter(self.permission_gateway)
+                    except Exception:  # noqa: BLE001 - attach is best-effort shape only
+                        pass
         self._active_flow_id = ""
         self.last_shared_check: dict[str, Any] = {
             "flow_id": "",
@@ -283,6 +303,28 @@ class Orchestrator:
                     tool=peeked[0],
                 )
 
+        if peeked is not None and getattr(self, "permission_gateway", None) is not None:
+            # Slice 62: a confirmation is not a grant. Recheck the
+            # gateway at wake time - a grant revoked after the proposal
+            # was deferred blocks the execution here.
+            _peeked_args = peeked[1] if len(peeked) > 1 else {}
+            gateway_decision = self._gateway_tool_decision(
+                peeked[0], _peeked_args, confirmed=True
+            )
+            if gateway_decision is not None and not gateway_decision.allowed:
+                reason = (
+                    getattr(gateway_decision, "reason_code", "") or "gateway_denied"
+                )
+                self._approvals.discard(token)
+                self.tracer.warn(
+                    "permission.gateway_denied", tool=peeked[0], reason=reason
+                )
+                return Turn(
+                    "I'm not allowed to do that.",
+                    Status.BLOCKED.value,
+                    tool=peeked[0],
+                )
+
         outcome = confirm_outcome(self._approvals, self._core, self.ledger, token)
         if outcome is None:
             return Turn("That confirmation has expired.", Status.EXPIRED.value)
@@ -327,7 +369,10 @@ class Orchestrator:
             # exists. A route never starts/approves/creates/syncs, and
             # never invents a peer or project from transcript text.
             self.last_shared_check = self._check_active_shared_project()
-        context = build_context(self.memory, self.owner, text, self.working)
+        context = build_context(
+            self.memory, self.owner, text, self.working,
+            gateway=getattr(self, "permission_gateway", None),
+        )
         # Routing/emotion are read-only context for the model. They are
         # computed outside it and can never widen a permission: the gate
         # below sees exactly the same allowlist either way.
@@ -340,8 +385,21 @@ class Orchestrator:
         if scoped_block:
             context = f"{context}\n\n{scoped_block}"
         if self.vault is not None:
+            # Slice 62: vault recall reaches the model only when the
+            # gateway allows shared-memory reads for this subject.
+            vault_allowed = True
+            _gateway = getattr(self, "permission_gateway", None)
+            if _gateway is not None:
+                try:
+                    vault_allowed = bool(
+                        _gateway.check_memory(self.owner, "shared", "read").allowed
+                    )
+                except Exception:  # noqa: BLE001 - gateway fault fails closed
+                    vault_allowed = False
             try:
-                vault_text = self.vault.recall_for_prompt(text, limit=3)
+                vault_text = (
+                    self.vault.recall_for_prompt(text, limit=3) if vault_allowed else ""
+                )
             except Exception:  # noqa: BLE001 - a vault fault degrades context, never the turn
                 vault_text = ""
             if vault_text:
@@ -467,6 +525,65 @@ class Orchestrator:
         self.last_skill_decision = worst
         return worst
 
+    def _gateway_tool_decision(
+        self, tool: Any, args: Any = None, confirmed: bool = False
+    ) -> Any:
+        """Slice 62 gateway verdict for one claimed tool, or None to skip.
+
+        Only tools that touch gated resources are mapped; everything
+        else returns None and the shipped skill/policy gates alone
+        decide it. A gateway fault fails closed as a denial.
+        """
+        gateway = getattr(self, "permission_gateway", None)
+        if gateway is None:
+            return None
+        name = tool.strip().lower() if isinstance(tool, str) else ""
+        safe_args: dict[str, Any] = args if isinstance(args, dict) else {}
+
+        def _arg_path() -> str:
+            for key in ("path", "filename", "file", "resource_id", "calendar_id", "id"):
+                value = safe_args.get(key)
+                if isinstance(value, str) and value.strip():
+                    return value.strip()
+            return ""
+
+        kwargs: dict[str, Any] = {}
+        if name in ("send_note", "create_note", "note_create"):
+            resource, capability = "memory", "write"
+            kwargs = {"memory_scope": "shared"}
+        elif name in (
+            "read_note", "note_read", "list_notes", "note_list",
+            "search_notes", "note_search",
+        ):
+            resource, capability = "memory", "read"
+            kwargs = {"memory_scope": "shared"}
+        elif name in ("file_read", "read_file"):
+            resource, capability = "file", "read"
+            kwargs = {"resource_id": _arg_path()}
+        elif name in ("file_list", "list_files"):
+            resource, capability = "folder", "read"
+            kwargs = {"resource_id": _arg_path()}
+        elif name.startswith("calendar"):
+            capability = (
+                "write"
+                if any(word in name for word in ("create", "update", "delete", "write"))
+                else "read"
+            )
+            resource = "calendar"
+            kwargs = {"resource_id": _arg_path()}
+        else:
+            return None
+        kind = "local" if self.owner == getattr(gateway, "owner_id", None) else "peer"
+        try:
+            return gateway.check(
+                self.owner, kind, resource, capability,
+                confirmed=confirmed, **kwargs,
+            )
+        except Exception:  # noqa: BLE001 - gateway fault fails closed
+            import types as _types
+
+            return _types.SimpleNamespace(allowed=False, reason_code="gateway_error")
+
     def execute_verified(self, tool: str, args: dict[str, Any]) -> Outcome:
         """The single path to a handler. Gate, then independent verify.
 
@@ -486,6 +603,18 @@ class Orchestrator:
         if worst is not None and worst.decision == CONFIRM:
             self.tracer.info("skill.gate_confirm", tool=tool, reason=worst.reason_code)
             return Outcome(Status.NEEDS_CONFIRMATION, "approval_required")
+        # Slice 62: after the skill gates, the permission gateway is
+        # checked at execution time. Denied (default for peer subjects
+        # with no live grant) never reaches a handler.
+        gateway_decision = self._gateway_tool_decision(tool, args, confirmed=False)
+        if gateway_decision is not None and not gateway_decision.allowed:
+            reason = (
+                getattr(gateway_decision, "reason_code", "") or "gateway_denied"
+            )
+            self.tracer.warn(
+                "permission.gateway_denied", tool=tool, reason=reason
+            )
+            return Outcome(Status.BLOCKED, f"permission_gateway_denied:{reason}")
         verified = self._core.run(tool, args)
         self.tracer.info("tool.executed", tool=tool, status=verified.status.value)
         return verified
@@ -540,9 +669,37 @@ class Orchestrator:
     ) -> Any:
         """Visibility-checked scoped recall (defaults to this owner)."""
         who = self.owner if requester is None else requester
-        return self.scoped_memory.recall(
+        rows = self.scoped_memory.recall(
             who, query, scope=scope, project_id=project_id, limit=limit
         )
+        # Slice 62: a foreign store without its own gateway attachment
+        # still gets the orchestrator-level gateway filter (grouped by
+        # scope/project so one verdict covers each group).
+        gateway = getattr(self, "permission_gateway", None)
+        if gateway is not None and getattr(
+            self.scoped_memory, "_permission_gateway", None
+        ) is None:
+            verdicts: dict[tuple[str, str], bool] = {}
+            kept: list[Any] = []
+            for row in rows:
+                scope_value = (
+                    row.scope.value if hasattr(row.scope, "value") else str(row.scope)
+                )
+                key = (scope_value, row.project_id)
+                if key not in verdicts:
+                    try:
+                        verdicts[key] = bool(
+                            gateway.check_memory(
+                                who, scope_value, "read",
+                                project_id=row.project_id,
+                            ).allowed
+                        )
+                    except Exception:  # noqa: BLE001 - gateway fault fails closed
+                        verdicts[key] = False
+                if verdicts[key]:
+                    kept.append(row)
+            rows = kept
+        return rows
 
     def _scoped_context_block(self) -> str:
         """Owner-visible project/shared/temporary entries, bounded.
@@ -657,12 +814,19 @@ class Orchestrator:
         )
 
     def sync_shared_project(
-        self, text: str, flow_id: Any = None, by: Any = None
+        self, text: str, flow_id: Any = None, by: Any = None,
+        *, confirmed: bool = False,
     ) -> int:
         """Sync one PROJECT entry. Needs can_collaborate(write); else -1."""
-        return self.shared_project_flow.sync(
-            self._resolve_flow_id(flow_id), self.owner if by is None else by, text
-        )
+        actor = self.owner if by is None else by
+        flow_id_resolved = self._resolve_flow_id(flow_id)
+        try:
+            return self.shared_project_flow.sync(
+                flow_id_resolved, actor, text, confirmed=confirmed
+            )
+        except TypeError:
+            # Foreign/older flow without the slice-62 confirmation kwarg.
+            return self.shared_project_flow.sync(flow_id_resolved, actor, text)
 
     def revoke_shared_project(self, flow_id: Any = None, by: Any = None) -> bool:
         """Owner-only revoke on the local books (flow-enforced)."""
