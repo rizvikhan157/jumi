@@ -145,4 +145,14 @@
     <string name="memory_entries_empty">No memory entries yet.</string>
     <string name="memory_deleted">Deleted entry %1$d.</string>
     <string name="memory_delete_failed">Delete failed (%1$s).</string>
+    <string name="chat_header_subtitle">Local on this phone</string>
+    <string name="chat_welcome">Hi, I\'m Jumi. Type what you need done - I will ask permission first, then act. Tap + for voice.</string>
+    <string name="chat_hint">Message Jumi</string>
+    <string name="chat_send">Send</string>
+    <string name="chat_plus_desc">Start voice</string>
+    <string name="chat_chip_today">Today</string>
+    <string name="chat_chip_permissions">Permissions</string>
+    <string name="chat_chip_memory">Memory</string>
+    <string name="chat_confirm">Confirm</string>
+    <string name="chat_decline">Deny</string>
 </resources>

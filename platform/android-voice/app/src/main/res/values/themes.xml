@@ -2,7 +2,8 @@
 <resources>
     <style name="Theme.JumiVoice" parent="Theme.Material3.DayNight.NoActionBar">
         <item name="colorPrimary">@color/jumi_primary</item>
-        <item name="colorOnPrimary">@color/white</item>
+        <!-- Slice 66: white primary on pure black carries black labels. -->
+        <item name="colorOnPrimary">@color/black</item>
         <item name="colorSurface">@color/jumi_surface</item>
         <item name="colorOnSurface">@color/jumi_text</item>
         <item name="android:windowBackground">@color/jumi_background</item>

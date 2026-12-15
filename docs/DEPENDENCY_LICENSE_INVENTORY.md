@@ -3242,6 +3242,32 @@ Guarded by `test_beast_slice65.py` (inserted after slice64 in the
 exact-CI list).
 
 
+**Slice 66 record (2026-12-15):** PURE-BLACK CHAT-FIRST INTERFACE
+slice - on top of slice 65 `9e48d29f8ffe1e6deec1946669bceb8117357ed1` (parent `9e3e9b604c9dc2b3c48dd20468f4daaec801e3c4`; main `5b5c83bf4427126755d8756a6f1edcd2cde2b079`
+untouched). Baseline exact-CI-list before this slice: 770 passed / 70 files. No new bundled dependencies: the slice adds only first-party Kotlin/resources/tests/docs, so THIRD_PARTY_NOTICES.md
+is byte-identical (324932 bytes,
+b917f9cbcc076a0ac2d5e545c404cafcc8cb44df96d0dfe02aaf1e4b54522106,
+root == bundled asset). Interface: pure-black tokens replace the
+rejected blue combination in both Kotlin hosts; a Grok-clean
+chat-first MainActivity (minimal header, bubbles, Today /
+Permissions / Memory / Jumi Network cards, pinned pill composer
+with + voice entry and Send, real bridge handle/confirm/decline
+including a NeedsApproval Confirm/Deny card) sits above the
+unchanged slice-61/63 panel in one scroll; SharedProjectsActivity
+uses raised-surface cards. Reference UIs were inspiration only -
+no copied logos, assets, code or proprietary text; Jumi keeps its
+own minimal J mark. Residuals rechecked and unchanged: English
+ASR gated at 635693775 bytes compressed; Cloud relay NOT built
+(LAN+QR+manual only, no live relay claimed); real Jumi^2 slot
+stays empty `loaded=False` with MODEL_SLOT and the frozen
+three-key wire unchanged; Zozo deferred (no approved in-repo
+asset). Carried truths unchanged: gateway always-on by default,
+personal memory blocked for peers, immediate revoke,
+metadata-only audit and timeline, snapshot v2 reads v1,
+TouchFeel >=48dp with instant pressed feedback. Guarded by
+`test_beast_slice66.py` (inserted after slice65 in the exact-CI list).
+
+
 ## 5. Notice obligations for a shipped APK
 
 1. **PSF-2.0** — CPython bundled by Chaquopy. Full license text required.

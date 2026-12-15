@@ -2,6 +2,7 @@ package dev.jumi.voice
 
 import android.app.Activity
 import android.content.Intent
+import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.text.InputType
 import android.view.View
@@ -81,7 +82,7 @@ class SharedProjectsActivity : AppCompatActivity() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(48, 64, 48, 48)
-            // Slice 61: same Midnight Ownership tokens as MainActivity.
+            // Slice 66: same pure-black tokens as MainActivity.
             setBackgroundColor(ContextCompat.getColor(context, R.color.jumi_background))
         }
         val title = TextView(this).apply {
@@ -112,12 +113,15 @@ class SharedProjectsActivity : AppCompatActivity() {
             text = getString(R.string.shared_result_header)
             textSize = 16f
             setPadding(0, 32, 0, 8)
-            setTextColor(ContextCompat.getColor(context, R.color.jumi_accent))
+            setTextColor(ContextCompat.getColor(context, R.color.jumi_text))
         }
         resultText = TextView(this).apply {
             textSize = 13f
             setTextColor(ContextCompat.getColor(context, R.color.jumi_text))
             setTextIsSelectable(true)
+            background = cardBackground()
+            val pad = dp(14)
+            setPadding(pad, pad, pad, pad)
             text = sharedTransport?.let { "" }
                 ?: getString(R.string.shared_unavailable)
         }
@@ -128,24 +132,30 @@ class SharedProjectsActivity : AppCompatActivity() {
             text = getString(R.string.shared_timeline_header)
             textSize = 16f
             setPadding(0, 24, 0, 8)
-            setTextColor(ContextCompat.getColor(context, R.color.jumi_accent))
+            setTextColor(ContextCompat.getColor(context, R.color.jumi_text))
         }
         timelineTextView = TextView(this).apply {
             textSize = 12f
             setTextColor(ContextCompat.getColor(context, R.color.jumi_text))
             setTextIsSelectable(true)
+            background = cardBackground()
+            val pad = dp(14)
+            setPadding(pad, pad, pad, pad)
             text = getString(R.string.shared_timeline_empty)
         }
         val envelopeHeader = TextView(this).apply {
             text = getString(R.string.shared_envelope_header)
             textSize = 16f
             setPadding(0, 24, 0, 8)
-            setTextColor(ContextCompat.getColor(context, R.color.jumi_accent))
+            setTextColor(ContextCompat.getColor(context, R.color.jumi_text))
         }
         envelopeText = TextView(this).apply {
             textSize = 12f
             setTextColor(ContextCompat.getColor(context, R.color.jumi_text))
             setTextIsSelectable(true)
+            background = cardBackground()
+            val pad = dp(14)
+            setPadding(pad, pad, pad, pad)
         }
         qrImage = ImageView(this).apply {
             contentDescription = getString(R.string.qr_image_description)
@@ -268,9 +278,23 @@ class SharedProjectsActivity : AppCompatActivity() {
         setContentView(contentScroll)
     }
 
+    private fun dp(value: Int): Int =
+        (value * resources.displayMetrics.density + 0.5f).toInt()
+
+    /** Slice 66: one dark rounded card surface for fields/results. */
+    private fun cardBackground(): GradientDrawable = GradientDrawable().apply {
+        shape = GradientDrawable.RECTANGLE
+        cornerRadius = 16 * resources.displayMetrics.density
+        setColor(ContextCompat.getColor(this@SharedProjectsActivity, R.color.jumi_surface_raised))
+        setStroke(dp(1), ContextCompat.getColor(this@SharedProjectsActivity, R.color.jumi_border))
+    }
+
     private fun field(hintRes: Int, multiline: Boolean): EditText =
         EditText(this).apply {
             hint = getString(hintRes)
+            background = cardBackground()
+            val padH = dp(14)
+            setPadding(padH, dp(12), padH, dp(12))
             setTextColor(ContextCompat.getColor(context, R.color.jumi_text))
             setHintTextColor(ContextCompat.getColor(context, R.color.jumi_muted))
             if (multiline) {

@@ -119,17 +119,21 @@ def _home_probe():
 
 def test_theme_tokens_single_source_slice61():
     colors = (_res() / "values/colors.xml").read_text()
+    # Slice 66 test-only allowance: Rizvi rejected the blue-heavy
+    # Midnight combination and ordered a pure-black platform, so the
+    # token expectations below are the slice-66 black set (semantic
+    # success/warning/danger unchanged, no blue wash).
     for token in (
-        '<color name="jumi_background">#FF0B1020</color>',
-        '<color name="jumi_surface">#FF161B2E</color>',
-        '<color name="jumi_primary">#FF0A84FF</color>',
-        '<color name="jumi_accent">#FF38BDF8</color>',
+        '<color name="jumi_background">#FF000000</color>',
+        '<color name="jumi_surface">#FF111111</color>',
+        '<color name="jumi_primary">#FFFFFFFF</color>',
+        '<color name="jumi_accent">#FFD4D4D4</color>',
         '<color name="jumi_success">#FF22C55E</color>',
         '<color name="jumi_warning">#FFF59E0B</color>',
         '<color name="jumi_danger">#FFEF4444</color>',
-        '<color name="jumi_text">#FFF8FAFC</color>',
-        '<color name="jumi_muted">#FF94A3B8</color>',
-        "80% neutral / 15% blue / 5% accent",
+        '<color name="jumi_text">#FFFFFFFF</color>',
+        '<color name="jumi_muted">#FFA3A3A3</color>',
+        "pure-black platform tokens",
     ):
         assert token in colors, token
     themes = (_res() / "values/themes.xml").read_text()
@@ -140,7 +144,7 @@ def test_theme_tokens_single_source_slice61():
     ):
         assert token in themes, token
     icon = (_res() / "drawable/ic_launcher.xml").read_text()
-    for token in ("#FF0B1020", "#FF0A84FF", "#FF38BDF8"):
+    for token in ("#FF000000", "#FFFFFFFF"):
         assert token in icon, token
     assert "#1F6FEB" not in colors and "#1F6FEB" not in themes
     assert "#1F6FEB" not in icon
@@ -282,7 +286,13 @@ def test_frozen_wire_transcript_starts_nothing_slice61():
         bridge_src = (_runtime() / "android_bridge.py").read_text()
         handle_src = bridge_src[bridge_src.index("def handle("):]
         assert "ui_home_status(" not in handle_src
-        assert ".handle(" not in (_voice() / "MainActivity.kt").read_text()
+        # Slice 66 test-only allowance (Rizvi chat-first order): the
+        # only MainActivity .handle( is the explicitly-typed chat send
+        # through the same bridge seam, guarded by slice66 tests;
+        # SharedProjectsActivity still never calls handle.
+        main_src = (_voice() / "MainActivity.kt").read_text()
+        assert main_src.count(".handle(text, false)") == 1
+        assert main_src.count(".handle(") == 1
         assert ".handle(" not in (
             _voice() / "SharedProjectsActivity.kt"
         ).read_text()

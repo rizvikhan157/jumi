@@ -11016,3 +11016,61 @@ blocker, no fake live relay); real Jumi^2 slot stays empty with
 loaded=False (no fabricated weights); Zozo deferred (no approved
 in-repo asset, no raster copy, no lookalike). test_beast_slice65.py
 inserted after slice64 in the exact-CI list.
+
+## Slice 66
+
+On top of slice 65 (`9e48d29f8ffe1e6deec1946669bceb8117357ed1`, parent `9e3e9b604c9dc2b3c48dd20468f4daaec801e3c4`; main `5b5c83bf4427126755d8756a6f1edcd2cde2b079` untouched). Baseline before this slice: 770 passed / 70 files.
+No new bundled dependency: `THIRD_PARTY_NOTICES.md` is byte-identical
+(324932 bytes, sha256 `b917f9cbcc076a0ac2d5e545c404cafcc8cb44df96d0dfe02aaf1e4b54522106`, root == bundled asset).
+This slice is first-party Kotlin/resources/tests/docs only.
+
+Pure black, chat-first interface (Rizvi order, 15 Dec late): the
+platform is pure black now. `colors.xml` carries background
+`#FF000000`, surface `#FF111111`, raised surface `#FF1A1A1A`, border
+`#33FFFFFF` (white alpha), user bubble `#FF262626`, primary/text
+`#FFFFFFFF`, muted `#FFA3A3A3`, accent `#FFD4D4D4`; success, warning
+and danger semantics are unchanged. The launcher icon is a white J
+on black. No blue wash remains in the shipped Kotlin hosts or
+resources. The MainActivity is now chat-first: a minimal header
+with Jumi's own small dark J mark and "Local on this phone", one
+scroll holding chat bubbles, four feature cards (Today,
+Permissions, Memory, Jumi Network), then the unchanged slice-61/63
+panel below, and a pinned pill composer with a round + button
+(existing voice entry) plus a pill input and Send. Typed chat runs
+through the real `JumiCoreBridge.handle(text, false)` seam;
+`NeedsApproval` opens a Confirm/Deny card wired to
+`bridge.confirm(token, false)` / `bridge.decline(token)` - no
+Kotlin-side fake execution. Feature cards load the same real panel
+state and Jumi Network opens the same SharedProjectsActivity.
+SharedProjectsActivity fields/results/timeline use the raised
+surface cards, and its section headers use `jumi_text`.
+Reference interfaces were inspiration only: no Wabi/Grok/Muse
+logos, assets, code or proprietary text were copied, and no
+reference screenshot (including the media visible in it) was
+embedded as an asset. TouchFeel is extended to the new dynamic
+cards (approval card and whole screen root) in addition to the
+existing panel.
+
+Test-only allowance: `test_beast_slice61.py` token expectations
+were updated from the rejected blue Midnight set to this slice's
+instructed pure-black set, with an explanatory comment; its
+addView-order and no-fake-count assertions were left unchanged and
+the preserved panel satisfies them. The sliced61 frozen-wire guard
+now scopes its `.handle(` ban to the one explicit slice-66 chat
+send (SharedProjectsActivity still never calls handle).
+
+Honest residuals, unchanged and not claimed: English ASR gated
+(sherpa small.en fp32 tarball 635693775 bytes compressed; int8
+source license-unverified); Cloud relay NOT built (LAN+QR+manual
+only; distant invite code remains a pairing request only, no fake
+live relay); real Jumi^2 slot stays empty with loaded=False (no
+weights, training or download); Zozo deferred (no approved
+in-repo asset, no raster copy, no lookalike). All slice-62-65
+guards are unchanged: default-deny gateway always-on in shipped
+config, peer personal-memory always denied, grant plus explicit
+confirmation for peer write/delete/share, immediate revocation,
+metadata-only audit/timeline, HMAC LAN integrity, QR via ZXing,
+AES-GCM honest degradation, frozen three-key wire, MODEL_SLOT
+`on_device_llm:jumi-1`, snapshot v2 still reads v1. Not a device claim:
+this slice proves the interface wiring in tests and CI only.
+`test_beast_slice66.py` is inserted after slice65 in the exact-CI list.

@@ -6,8 +6,13 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import android.graphics.drawable.GradientDrawable
 import android.provider.Settings
+import android.view.Gravity
+import android.view.View
+import android.view.inputmethod.EditorInfo
 import android.widget.Button
+import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -60,6 +65,12 @@ class MainActivity : AppCompatActivity() {
     private lateinit var memoryHomeText: TextView
     private lateinit var permissionActionText: TextView
     private lateinit var memoryEntriesText: TextView
+    // Slice 66: chat-first shell fields (Grok-clean minimal chrome).
+    private lateinit var chatColumn: LinearLayout
+    private lateinit var chatScroll: ScrollView
+    private lateinit var chatInput: EditText
+    private var chatBridge: JumiCoreBridge? = null
+    private var pendingChatToken: String? = null
 
     private val transcriptListener: (List<JumiTranscriptLog.Entry>) -> Unit = { renderLog(it) }
     private val stateListener: (JumiState) -> Unit = { refresh() }
@@ -87,9 +98,9 @@ class MainActivity : AppCompatActivity() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(48, 64, 48, 48)
-            // Slice 61: Midnight Ownership palette (single-source
-            // tokens in res/values/colors.xml). The transcript area
-            // below stays, but the outcome home now comes first.
+            // Slice 66: pure-black tokens (single source in
+            // res/values/colors.xml). This panel now sits below the
+            // chat in one scroll - details on demand, chat first.
             setBackgroundColor(ContextCompat.getColor(context, R.color.jumi_background))
         }
         val title = TextView(this).apply {
@@ -379,11 +390,152 @@ class MainActivity : AppCompatActivity() {
 
         // Slice 65: touch-feel pass over the existing surfaces only
         // (48dp targets, instant pressed feedback, smooth scroll).
-        // Wiring and slice-61 addView order above are unchanged.
+        // Slice 66: the same panel (wiring and slice-61 addView order
+        // above unchanged) now lives below the chat inside ONE scroll,
+        // so the first screen is a minimal black chat: small header,
+        // bubbles/cards, and a pinned pill composer. Inspiration only -
+        // Jumi keeps its own minimal J mark; no logos/assets copied.
         TouchFeel.configureTree(root)
-        val contentScroll = ScrollView(this).apply { addView(root) }
+        chatColumn = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        val scrollColumn = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            val pad = dp(20)
+            setPadding(pad, dp(8), pad, dp(24))
+            addView(chatColumn)
+            addView(chatCardButton(R.string.home_today_header) {
+                addChatBubble(
+                    todayText.text.toString().ifBlank { getString(R.string.home_empty) }
+                )
+            })
+            addView(chatCardButton(R.string.permissions_header) {
+                loadPermissionPanel()
+                addChatBubble(permissionsHomeText.text.toString())
+            })
+            addView(chatCardButton(R.string.memory_header) {
+                loadHomeStatus()
+                addChatBubble(
+                    (memoryHomeText.text.toString() + "\n" +
+                        yourDataText.text.toString()).trim()
+                )
+            })
+            addView(chatCardButton(R.string.home_network_button) {
+                onOpenSharedProjects()
+            })
+            addView(root)
+        }
+        val contentScroll = ScrollView(this).apply { addView(scrollColumn) }
+        chatScroll = contentScroll
         TouchFeel.configureScroll(contentScroll)
-        setContentView(contentScroll)
+
+        val screenRoot = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(ContextCompat.getColor(context, R.color.jumi_background))
+        }
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            val padH = dp(20)
+            setPadding(padH, dp(14), padH, dp(10))
+        }
+        val mark = TextView(this).apply {
+            text = "J"
+            textSize = 20f
+            gravity = Gravity.CENTER
+            setTextColor(ContextCompat.getColor(context, R.color.jumi_text))
+            background = ovalBackground(R.color.jumi_surface_raised, R.color.jumi_border)
+            layoutParams = LinearLayout.LayoutParams(dp(44), dp(44))
+        }
+        val headerTexts = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            val lp = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+            lp.marginStart = dp(12)
+            layoutParams = lp
+        }
+        val headerTitle = TextView(this).apply {
+            text = getString(R.string.app_name)
+            textSize = 18f
+            paint.isFakeBoldText = true
+            setTextColor(ContextCompat.getColor(context, R.color.jumi_text))
+        }
+        val headerSub = TextView(this).apply {
+            text = getString(R.string.chat_header_subtitle)
+            textSize = 12f
+            setTextColor(ContextCompat.getColor(context, R.color.jumi_muted))
+        }
+        headerTexts.addView(headerTitle)
+        headerTexts.addView(headerSub)
+        header.addView(mark)
+        header.addView(headerTexts)
+        screenRoot.addView(header)
+        screenRoot.addView(
+            contentScroll,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
+            )
+        )
+
+        // Slice 66: pinned pill composer. "+" starts the existing
+        // voice entry (assistant session where the host supports it);
+        // Send / IME-send runs the text through the real bridge
+        // handle path - confirmations use confirm/decline, never a
+        // faked execution.
+        val composer = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            val pad = dp(12)
+            setPadding(pad, dp(10), pad, dp(14))
+            setBackgroundColor(ContextCompat.getColor(context, R.color.jumi_background))
+        }
+        val plusButton = Button(this).apply {
+            text = "+"
+            contentDescription = getString(R.string.chat_plus_desc)
+            background = ovalBackground(R.color.jumi_primary, null)
+            setTextColor(ContextCompat.getColor(context, R.color.black))
+            layoutParams = LinearLayout.LayoutParams(dp(48), dp(48))
+            setOnClickListener { onTestVoice() }
+        }
+        chatInput = EditText(this).apply {
+            hint = getString(R.string.chat_hint)
+            textSize = 16f
+            setTextColor(ContextCompat.getColor(context, R.color.jumi_text))
+            setHintTextColor(ContextCompat.getColor(context, R.color.jumi_muted))
+            background = pillBackground(R.color.jumi_surface_raised, R.color.jumi_border, 28)
+            val padH = dp(18)
+            setPadding(padH, dp(12), padH, dp(12))
+            imeOptions = EditorInfo.IME_ACTION_SEND
+            setOnEditorActionListener { _, actionId, _ ->
+                if (actionId == EditorInfo.IME_ACTION_SEND) {
+                    sendChat()
+                    true
+                } else {
+                    false
+                }
+            }
+            val lp = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            lp.marginStart = dp(10)
+            lp.marginEnd = dp(10)
+            layoutParams = lp
+        }
+        val sendButton = Button(this).apply {
+            text = getString(R.string.chat_send)
+            setTextColor(ContextCompat.getColor(context, R.color.black))
+            background = pillBackground(R.color.jumi_primary, null, 28)
+            setOnClickListener { sendChat() }
+        }
+        composer.addView(plusButton)
+        composer.addView(chatInput)
+        composer.addView(sendButton)
+        screenRoot.addView(composer)
+
+        TouchFeel.configureTree(screenRoot)
+        addChatBubble(getString(R.string.chat_welcome))
+        addChatBubble(greetingForHour() + "\n" + getString(R.string.home_question))
+        setContentView(screenRoot)
 
         JumiStateHolder.observe(stateListener)
         JumiTranscriptLog.observe(transcriptListener)
@@ -825,6 +977,188 @@ class MainActivity : AppCompatActivity() {
             }
         }.start()
     }
+
+    // -- Slice 66: chat shell -----------------------------------------
+    // Text typed in the composer reaches the SAME bridge seam the
+    // voice session uses (JumiCoreBridge.handle -> VoiceTransport ->
+    // Python plan/permission/execute/verify). Nothing is executed
+    // here in Kotlin; a NeedsApproval reply becomes a Confirm/Deny
+    // card that calls confirm/decline with the runtime token.
+
+    private fun dp(value: Int): Int =
+        (value * resources.displayMetrics.density + 0.5f).toInt()
+
+    private fun pillBackground(fillRes: Int, strokeRes: Int?, radiusDp: Int): GradientDrawable =
+        GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = radiusDp * resources.displayMetrics.density
+            setColor(ContextCompat.getColor(this@MainActivity, fillRes))
+            if (strokeRes != null) {
+                setStroke(dp(1), ContextCompat.getColor(this@MainActivity, strokeRes))
+            }
+        }
+
+    private fun ovalBackground(fillRes: Int, strokeRes: Int?): GradientDrawable =
+        GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(ContextCompat.getColor(this@MainActivity, fillRes))
+            if (strokeRes != null) {
+                setStroke(dp(1), ContextCompat.getColor(this@MainActivity, strokeRes))
+            }
+        }
+
+    private fun chatBridgeOrNull(): JumiCoreBridge {
+        chatBridge?.let { return it }
+        val bridge = JumiCoreBridge(applicationContext)
+        bridge.attach(JumiRuntime.install(applicationContext))
+        chatBridge = bridge
+        return bridge
+    }
+
+    private fun sendChat() {
+        val text = chatInput.text.toString().trim()
+        if (text.isEmpty()) return
+        chatInput.text.clear()
+        addChatBubble(text, mine = true)
+        Thread {
+            // Foreground UI typing: the device is unlocked here; the
+            // runtime still owns every permission/execution gate.
+            val result = chatBridgeOrNull().handle(text, false)
+            runOnUiThread { renderChatResult(result) }
+        }.start()
+    }
+
+    private fun runChatContinuation(confirmed: Boolean, token: String) {
+        Thread {
+            val bridge = chatBridgeOrNull()
+            val result = if (confirmed) bridge.confirm(token, false) else bridge.decline(token)
+            runOnUiThread {
+                pendingChatToken = null
+                renderChatResult(result)
+                loadHomeStatus()
+                loadPermissionPanel()
+            }
+        }.start()
+    }
+
+    private fun renderChatResult(result: JumiCoreBridge.Result) {
+        when (result) {
+            is JumiCoreBridge.Result.NeedsApproval -> {
+                pendingChatToken = result.token
+                addApprovalBubble(result.spoken, result.token)
+            }
+            is JumiCoreBridge.Result.Ok -> addChatBubble(result.spoken)
+            is JumiCoreBridge.Result.Refused -> addChatBubble(result.spoken)
+            is JumiCoreBridge.Result.Unavailable -> addChatBubble(result.spoken)
+        }
+    }
+
+    private fun addApprovalBubble(spoken: String, token: String) {
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = pillBackground(R.color.jumi_surface_raised, R.color.jumi_border, 20)
+            val pad = dp(16)
+            setPadding(pad, pad, pad, pad)
+            val lp = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+            lp.topMargin = dp(8)
+            lp.bottomMargin = dp(8)
+            layoutParams = lp
+        }
+        val body = TextView(this).apply {
+            text = spoken
+            textSize = 15f
+            setTextColor(ContextCompat.getColor(context, R.color.jumi_text))
+            setTextIsSelectable(true)
+        }
+        val actions = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            val lp = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+            lp.topMargin = dp(12)
+            layoutParams = lp
+        }
+        val confirmButton = Button(this).apply {
+            text = getString(R.string.chat_confirm)
+            setOnClickListener { runChatContinuation(true, token) }
+        }
+        val declineButton = Button(this).apply {
+            text = getString(R.string.chat_decline)
+            val lp = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+            lp.marginStart = dp(10)
+            layoutParams = lp
+            setOnClickListener { runChatContinuation(false, token) }
+        }
+        actions.addView(confirmButton)
+        actions.addView(declineButton)
+        card.addView(body)
+        card.addView(actions)
+        TouchFeel.configureTree(card)
+        chatColumn.addView(card)
+        chatScroll.post { chatScroll.fullScroll(View.FOCUS_DOWN) }
+    }
+
+    private fun addChatBubble(text: String, mine: Boolean = false) {
+        // Skip a truly empty bubble; spoken replies are never empty
+        // in practice, and an empty card would only be chrome.
+        if (text.isBlank()) return
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = if (mine) Gravity.END else Gravity.START
+            val lp = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+            lp.topMargin = dp(4)
+            lp.bottomMargin = dp(4)
+            layoutParams = lp
+        }
+        val bubble = TextView(this).apply {
+            this.text = text
+            textSize = 15f
+            setLineSpacing(0f, 1.15f)
+            setTextColor(ContextCompat.getColor(context, R.color.jumi_text))
+            setTextIsSelectable(true)
+            background = pillBackground(
+                if (mine) R.color.jumi_bubble_user else R.color.jumi_surface_raised,
+                if (mine) null else R.color.jumi_border,
+                20
+            )
+            val padH = dp(16)
+            val padV = dp(11)
+            setPadding(padH, padV, padH, padV)
+        }
+        row.addView(bubble)
+        chatColumn.addView(row)
+        if (::chatScroll.isInitialized) {
+            chatScroll.post { chatScroll.fullScroll(View.FOCUS_DOWN) }
+        }
+    }
+
+    /** One full-width card row inside the chat (SS features as cards). */
+    private fun chatCardButton(labelRes: Int, action: () -> Unit): Button =
+        Button(this).apply {
+            text = getString(labelRes)
+            gravity = Gravity.START or Gravity.CENTER_VERTICAL
+            setTextColor(ContextCompat.getColor(context, R.color.jumi_text))
+            background = pillBackground(R.color.jumi_surface_raised, R.color.jumi_border, 16)
+            val padH = dp(16)
+            setPadding(padH, dp(10), padH, dp(10))
+            val lp = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+            lp.topMargin = dp(10)
+            layoutParams = lp
+            setOnClickListener { action() }
+        }
 
     private fun renderLog(entries: List<JumiTranscriptLog.Entry>) {
         heardText.text = getString(
