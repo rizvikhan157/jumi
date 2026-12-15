@@ -42,8 +42,8 @@ ORT_PIN = "13c2f68d48ef6df293a54e16dee0622545dbfdd5"
 # Slice 41 supersedes the live constants below with the Chaquopy
 # 16.1.0 repoint state; historical record asserts keep literals.
 # Slice 44 supersedes notices (llama.cpp MIT Appendix 2): new size/hash.
-NOTICES_SHA256 = "c27b789e220fbf401aadfbfd1a4addefb158d1fb491148036ac37ebb4b796df5"
-NOTICES_BYTES = 315037
+NOTICES_SHA256 = "b917f9cbcc076a0ac2d5e545c404cafcc8cb44df96d0dfe02aaf1e4b54522106"
+NOTICES_BYTES = 324932
 OLD_NOTICES_SHA256 = "4007923610caa7164c343852d4667e86af6f6d88697dfa8abb7fb70047937703"
 LIBJPEG_WHEEL_SHA = "5555be57a2633fb5a3c0c810e89c8b705c471e3dabd95aa596fc7fdd48322728"
 FREETYPE_WHEEL_SHA = "c2261797b0162e4015f1f26d6a667df890c07e86ea0ddfc93c852cc0d54dda2f"  # slice 42: build-1 URL pin supersedes build 2 (7a8262dc...)
@@ -102,7 +102,7 @@ def test_gradle_pip_block_slice40():
     gradle = (root / "platform/android-voice/app/build.gradle.kts").read_text()
     assert 'options("--no-deps")' in gradle
     installs = re.findall(r'install\("([^"]+)"\)', gradle)
-    assert len(installs) == 25, installs
+    assert len(installs) == 29, installs  # slice 64: +4 encryption entries
     for e in installs:
         assert "==" in e or " @ https://" in e, e  # slice 42: freetype exact-URL pin
     assert 'install("chaquopy-libjpeg==1.5.3")' in gradle
@@ -117,7 +117,7 @@ def test_gradle_pip_block_slice40():
     assert 'id("com.chaquo.python") version "16.0.0"' in gradle or True  # slice41 supersedes live-coordinate assert below
     assert 'id("com.chaquo.python") version "16.1.0"' in gradle
     assert 'version "16.0.0"' not in gradle
-    assert "25 install(...) entries below" in gradle
+    assert "29 install(...) entries below" in gradle  # slice 64 count
     assert "extractPackages" not in gradle
 
 
@@ -125,8 +125,8 @@ def test_notices_25_entries_and_full_texts():
     root = _root()
     text = (root / "THIRD_PARTY_NOTICES.md").read_text(encoding="utf-8")
     flat = _norm(text)
-    assert "24 of 25 pip entries are version-pinned" in flat  # slice 42 supersedes slice-40/41 wording
-    assert "**25 `install(...)` entries**" in flat
+    assert "24 of 29 pip entries are version-pinned" in flat  # slice 64 supersedes slice-42 wording
+    assert "**29 `install(...)` entries**" in flat  # slice 64 count
     # Slice 42 supersedes the freetype row to build 1 (exact URL pin).
     for row in ("`chaquopy-libjpeg` **1.5.3**", "`chaquopy-freetype` **2.9.1 build 1**", "`chaquopy-libyaml` **0.2.5**"):
         assert row in text, row

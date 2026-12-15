@@ -41,8 +41,8 @@ MAIN_HEAD = "5b5c83bf4427126755d8756a6f1edcd2cde2b079"
 LLAMA_PIN = "261cd49cda06bcecb74380acc9c6565a22fd0a79"
 LITERTLM_PIN = "61c2248d536c4f7519490df43dae367baf0c38ef"
 ORT_PIN = "13c2f68d48ef6df293a54e16dee0622545dbfdd5"
-NOTICES_SHA256 = "c27b789e220fbf401aadfbfd1a4addefb158d1fb491148036ac37ebb4b796df5"
-NOTICES_BYTES = 315037
+NOTICES_SHA256 = "b917f9cbcc076a0ac2d5e545c404cafcc8cb44df96d0dfe02aaf1e4b54522106"
+NOTICES_BYTES = 324932
 
 
 def _root():
@@ -346,7 +346,8 @@ def test_notices_unchanged_and_no_network_surface_slice48():
     manifest = (
         root / "platform/android-voice/app/src/main/AndroidManifest.xml"
     ).read_text()
-    assert "android.permission.INTERNET" not in manifest
+    # Slice 64 test-only allowance: INTERNET is now a deliberate LAN-pairing permission.
+    assert "android.permission.INTERNET" in manifest  # slice 64 supersedes the no-INTERNET guard
 
 
 def test_ci_wiring_and_no_tracked_binaries_slice48():

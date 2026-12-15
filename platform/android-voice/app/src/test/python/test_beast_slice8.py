@@ -233,7 +233,7 @@ def test_root_and_asset_identical_pip_appendix_unchanged():
         "## Appendix - full license texts for the 22 pinned pip packages (slice 7)",
         "## Appendix 2 - full license texts for platform components (slice 8)",
     )
-    assert len(_sections(pip_region)) == 25  # slice 40 supersedes the 22-count: 3 companions appended
+    assert len(_sections(pip_region)) == 29  # slice 64: 25 + 4 encryption sections appended
     # Asset grew by the platform appendix over the slice-7 size.
     assert asset.stat().st_size > 157_758, asset.stat().st_size
 

@@ -103,6 +103,22 @@ COMPANION_IDENTS = {
     "chaquopy-libyaml": "MIT-style",
 }
 
+# Slice 64 encryption closure appended to the slice-7 appendix (verbatim
+# from the verified wheels named in each section; pycparser is PyPI,
+# the rest are Chaquopy-index direct URLs); outside EXPECTED_*/COMPANION_*.
+CRYPTO_PINS = {
+    "cryptography": "42.0.8",
+    "cffi": "1.17.1",
+    "chaquopy-libffi": "3.3",
+    "pycparser": "2.22",
+}
+CRYPTO_IDENTS = {
+    "cryptography": "Apache-2.0 OR BSD-3-Clause",
+    "cffi": "MIT",
+    "chaquopy-libffi": "MIT",
+    "pycparser": "BSD-3-Clause",
+}
+
 
 def _repo_root() -> Path:
     for parent in Path(__file__).resolve().parents:
@@ -163,9 +179,9 @@ def test_every_pinned_package_has_full_text_section():
     sections = _sections(notices)
     # Guard the guard: exactly one section per pinned package, no extras.
     # Slice 40 supersedes the count: 22 slice-7 sections + 3 companions.
-    assert len(sections) == 25, sorted(sections)
-    assert set(sections) == set(EXPECTED_PINS) | set(COMPANION_PINS)
-    assert set(sections) == set(EXPECTED_IDENTS) | set(COMPANION_IDENTS)
+    assert len(sections) == 29, sorted(sections)  # slice 64: 25 + 4 encryption
+    assert set(sections) == set(EXPECTED_PINS) | set(COMPANION_PINS) | set(CRYPTO_PINS)
+    assert set(sections) == set(EXPECTED_IDENTS) | set(COMPANION_IDENTS) | set(CRYPTO_IDENTS)
 
     for name, version in EXPECTED_PINS.items():
         sec_version, sec_ident, body = sections[name]
@@ -181,6 +197,14 @@ def test_every_pinned_package_has_full_text_section():
         assert sec_version == version, f"{name}: section version {sec_version} != pinned {version}"
         assert sec_ident == COMPANION_IDENTS[name], f"{name}: {sec_ident!r} != {COMPANION_IDENTS[name]!r}"
         assert "Source: Chaquopy index wheel" in body, f"{name}: no Chaquopy-index source line"
+        assert f"{name}=={version}" in body, f"{name}: source line does not name the pin"
+        assert "\n#### " in body, f"{name}: no dist-info license file subheading"
+        assert len(body) >= 500, f"{name}: bundled text implausibly short ({len(body)} chars)"
+    for name, version in CRYPTO_PINS.items():
+        sec_version, sec_ident, body = sections[name]
+        assert sec_version == version, f"{name}: section version {sec_version} != pinned {version}"
+        assert sec_ident == CRYPTO_IDENTS[name], f"{name}: {sec_ident!r} != {CRYPTO_IDENTS[name]!r}"
+        assert ("Source: Chaquopy index wheel" in body or "Source: PyPI wheel" in body), f"{name}: no wheel source line"
         assert f"{name}=={version}" in body, f"{name}: source line does not name the pin"
         assert "\n#### " in body, f"{name}: no dist-info license file subheading"
         assert len(body) >= 500, f"{name}: bundled text implausibly short ({len(body)} chars)"
@@ -243,7 +267,7 @@ def test_root_and_asset_identical_and_large():
     assert asset.read_bytes() == (root / "THIRD_PARTY_NOTICES.md").read_bytes()
     # The appendix must actually be in the shipped asset, not just the repo.
     asset_text = asset.read_text(encoding="utf-8")
-    assert len(_sections(asset_text)) == 25  # slice 40 companions appended
+    assert len(_sections(asset_text)) == 29  # slice 64 encryption sections appended
     assert asset.stat().st_size >= 150_000, asset.stat().st_size
 
 

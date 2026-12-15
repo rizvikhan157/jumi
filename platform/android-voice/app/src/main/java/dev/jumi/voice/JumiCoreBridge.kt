@@ -121,9 +121,9 @@ class JumiCoreBridge(private val context: Context) {
      * Host-invoked only: a caller hands ids and envelope text in
      * and gets the content-free [SharedProjectReply] back, where
      * `envelope` is the one signed-envelope handoff payload.
-     * Nothing here is reachable from transcript text, and no
-     * network surface exists behind it - pairing transport stays
-     * manual handoff with every gate downstream in Python.
+     * Nothing here is reachable from transcript text. Slice 64 adds
+     * the LAN wrappers below; manual handoff stays the fallback and
+     * every gate downstream stays in Python either way.
      */
     interface SharedProjectTransport {
         fun startSharedProject(
@@ -207,6 +207,27 @@ class JumiCoreBridge(private val context: Context) {
         ): SharedProjectReply
 
         fun importSharedEnvelope(envelopeText: String? = null): SharedProjectReply
+
+        // Slice 64: LAN pairing transport + peer status (stdlib Python
+        // http.server over the installed books; ZXing QR stays in the
+        // UI layer). Host-invoked only, never transcript-reachable.
+        // Every LAN access delegates to the same accept/import bridge
+        // functions, so PairingBook + gateway/ledger gates apply.
+        fun startLanPairing(host: String? = null, port: Int? = null): SharedProjectReply
+
+        fun stopLanPairing(): SharedProjectReply
+
+        fun lanPairingStatus(): SharedProjectReply
+
+        fun sendLanPairingInvite(
+            baseUrl: String? = null,
+            envelopeText: String? = null,
+        ): SharedProjectReply
+
+        fun sendLanEnvelope(
+            baseUrl: String? = null,
+            envelopeText: String? = null,
+        ): SharedProjectReply
     }
 
     /**

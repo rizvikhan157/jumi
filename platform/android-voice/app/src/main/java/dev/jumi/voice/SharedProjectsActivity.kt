@@ -1,9 +1,13 @@
 package dev.jumi.voice
 
+import android.app.Activity
+import android.content.Intent
 import android.os.Bundle
 import android.text.InputType
+import android.view.View
 import android.widget.Button
 import android.widget.EditText
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -27,11 +31,12 @@ import androidx.core.content.ContextCompat
  *
  * The one payload a reply may carry is the signed envelope text,
  * shown in a selectable view for manual handoff (copied text; the
- * same envelope is the QR/file payload by design). Everything else
- * shown is content-free ids and state from the reply. Nothing here
- * is reached from transcript text, and this screen opens no network
- * surface: no socket, no relay and no camera permission arrived
- * with it.
+ * same envelope is the QR/file payload by design). Slice 64 adds
+ * QR show/scan (ZXing + Camera2, scan only fills the field) and LAN
+ * start/stop/status/send buttons over the stdlib pairing server.
+ * Everything else shown is content-free ids and state from the
+ * reply. Nothing here is reached from transcript text; every LAN
+ * or scanned access still passes the Python pairing/gateway gates.
  *
  * Calls run on a short-lived thread and the reply is rendered back
  * on the UI thread, matching the wake-word self-test pattern in
@@ -50,8 +55,14 @@ class SharedProjectsActivity : AppCompatActivity() {
     private lateinit var kindEdit: EditText
     private lateinit var textEdit: EditText
     private lateinit var envelopeEdit: EditText
+    private lateinit var peerUrlEdit: EditText
     private lateinit var resultText: TextView
     private lateinit var envelopeText: TextView
+    private lateinit var qrImage: ImageView
+
+    companion object {
+        private const val REQUEST_QR_SCAN: Int = 9102
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -91,6 +102,7 @@ class SharedProjectsActivity : AppCompatActivity() {
         kindEdit = field(R.string.shared_kind_hint, multiline = false)
         textEdit = field(R.string.shared_text_hint, multiline = true)
         envelopeEdit = field(R.string.shared_envelope_hint, multiline = true)
+        peerUrlEdit = field(R.string.shared_peer_url_hint, multiline = false)
 
         val resultHeader = TextView(this).apply {
             text = getString(R.string.shared_result_header)
@@ -116,6 +128,10 @@ class SharedProjectsActivity : AppCompatActivity() {
             setTextColor(ContextCompat.getColor(context, R.color.jumi_text))
             setTextIsSelectable(true)
         }
+        qrImage = ImageView(this).apply {
+            contentDescription = getString(R.string.qr_image_description)
+            visibility = View.GONE
+        }
 
         root.addView(title)
         root.addView(intro)
@@ -127,10 +143,12 @@ class SharedProjectsActivity : AppCompatActivity() {
         root.addView(kindEdit)
         root.addView(textEdit)
         root.addView(envelopeEdit)
+        root.addView(peerUrlEdit)
         root.addView(resultHeader)
         root.addView(resultText)
         root.addView(envelopeHeader)
         root.addView(envelopeText)
+        root.addView(qrImage)
 
         // Shared-project lifecycle buttons (slices 53-56 surfaces).
         root.addView(button(R.string.shared_start_button) {
@@ -195,6 +213,30 @@ class SharedProjectsActivity : AppCompatActivity() {
             it.importSharedEnvelope(textOrNull(envelopeEdit))
         })
 
+        // Slice 64: LAN transport + QR handoff. Start/status/stop run
+        // the stdlib server over installed books; send buttons POST
+        // the current envelope; QR show encodes it, scan fills the
+        // envelope field only (gates still decide on import/accept).
+        root.addView(button(R.string.shared_lan_start_button) {
+            it.startLanPairing(null, null)
+        })
+        root.addView(button(R.string.shared_lan_status_button) {
+            it.lanPairingStatus()
+        })
+        root.addView(button(R.string.shared_lan_stop_button) {
+            it.stopLanPairing()
+        })
+        root.addView(button(R.string.shared_lan_invite_button) {
+            it.sendLanPairingInvite(textOrNull(peerUrlEdit), envelopeValue())
+        })
+        root.addView(button(R.string.shared_lan_envelope_button) {
+            it.sendLanEnvelope(textOrNull(peerUrlEdit), envelopeValue())
+        })
+        root.addView(actionButton(R.string.shared_qr_show_button) { showQr() })
+        root.addView(actionButton(R.string.shared_qr_scan_button) {
+            startActivityForResult(Intent(this, QrScanActivity::class.java), REQUEST_QR_SCAN)
+        })
+
         setContentView(ScrollView(this).apply { addView(root) })
     }
 
@@ -254,6 +296,37 @@ class SharedProjectsActivity : AppCompatActivity() {
                 "entry=${reply.entryId} grant=${reply.grantId}\n" +
                 "pairing=${reply.pairingId} kind=${reply.kind}"
         envelopeText.text = reply.envelope.orEmpty()
+    }
+
+    private fun actionButton(labelRes: Int, action: () -> Unit): Button =
+        Button(this).apply {
+            text = getString(labelRes)
+            setOnClickListener { action() }
+        }
+
+    private fun envelopeValue(): String? =
+        textOrNull(envelopeEdit) ?: envelopeText.text.toString().trim().ifEmpty { null }
+
+    private fun showQr() {
+        val bitmap = QrPairing.encode(envelopeValue())
+        if (bitmap == null) {
+            qrImage.visibility = View.GONE
+            resultText.text = getString(R.string.shared_qr_unavailable)
+        } else {
+            qrImage.setImageBitmap(bitmap)
+            qrImage.visibility = View.VISIBLE
+        }
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQUEST_QR_SCAN && resultCode == Activity.RESULT_OK) {
+            val scanned = data?.getStringExtra(QrScanActivity.EXTRA_TEXT)
+            if (!scanned.isNullOrBlank()) {
+                envelopeEdit.setText(scanned)
+                resultText.text = getString(R.string.shared_qr_scanned)
+            }
+        }
     }
 
     private fun textValue(edit: EditText): String = edit.text.toString().trim()

@@ -69,6 +69,11 @@ EXPECTED_PINS = {
     "chaquopy-libjpeg": "1.5.3",
     "chaquopy-freetype": "2.9.1",
     "chaquopy-libyaml": "0.2.5",
+    # Slice 64 encryption closure (exact direct-URL pins).
+    "cryptography": "42.0.8",
+    "cffi": "1.17.1",
+    "chaquopy-libffi": "3.3",
+    "pycparser": "2.22",
 }
 
 
@@ -99,9 +104,12 @@ def _pinned(build: str):
         # Slice 42 supersedes the ==-only guard: chaquopy-freetype is
         # pinned by exact build-1 direct URL (still an exact pin).
         if " @ " in entry:
+            # Slice 42 (freetype) + slice 64 (encryption closure):
+            # exact direct-URL pins, version from EXPECTED_PINS.
             name, url = entry.split(" @ ", 1)
-            assert "chaquopy_freetype-2.9.1-1-py3-none-android_21_arm64_v8a.whl" in url, entry
-            pinned[name.strip()] = "2.9.1"
+            assert url.strip().endswith(".whl"), entry
+            assert "chaquo.com/pypi-13.1/" in url or url.startswith("https://files.pythonhosted.org/"), entry
+            pinned[name.strip()] = EXPECTED_PINS[name.strip()]
             continue
         assert "==" in entry, f"pip entry left unpinned: {entry}"
         name, version = entry.split("==", 1)
@@ -118,7 +126,7 @@ def _reset():
 
 def test_all_22_pip_entries_pinned_to_recorded_versions():
     pinned = _pinned(_build_text(_repo_root()))
-    assert len(pinned) == 25, pinned  # slice 40: 22 + 3 companions
+    assert len(pinned) == 29, pinned  # slice 64: 25 + 4 encryption entries
     assert pinned == EXPECTED_PINS
 
 
@@ -127,7 +135,7 @@ def test_build_comment_count_matches_actual_installs():
     installs = _installs(build)
     m = re.search(r"(\d+)\s+install\(\.\.\.\) entries below", build)
     assert m, "build comment must state the install-entry count"
-    assert int(m.group(1)) == len(installs) == 25  # slice 40 count
+    assert int(m.group(1)) == len(installs) == 29  # slice 64 count
     # The pre-slice-6 stale claim must not come back as a live comment.
     assert "minus hf-xet = 23 below" not in build
     assert "24 packages in the closure, minus hf-xet = 23" not in build
@@ -159,7 +167,7 @@ def test_root_notices_and_bundled_asset_identical_and_honest():
         encoding="utf-8"
     )
     assert "(unpinned)" not in notices
-    assert "24 of 25 pip entries are version-pinned" in notices.lower()  # slice 42: 24 pinned + freetype exact-URL
+    assert "24 of 29 pip entries are version-pinned" in notices.lower()  # slice 64: 24 pinned + 5 exact-URL
     for text in (notices, inventory):
         lowered = text.lower()
         # Slice 7 bundled the pinned wheels' texts; platform texts remain open.

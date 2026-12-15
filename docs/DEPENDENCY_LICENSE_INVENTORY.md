@@ -3151,6 +3151,72 @@ byte-identical (cryptography is not bundled, so no bundled notice
 change), not device-verified, no Pixel step (deferred by Rizvi
 order to later). Guarded by `test_beast_slice63.py`.
 
+
+**Slice 64 record (2026-12-15):** LAN/QR TRANSPORT + PHONE ENCRYPTION +
+MODEL LOAD HARDENING slice - on top of slice 63
+`347b80a572b14c2052c2c8fa2dd51f90f576e345` (parent `d7709f4d77c9bb7624d6ef405bcb9364aff1bb0c`; main `5b5c83bf4427126755d8756a6f1edcd2cde2b079` untouched). Baseline exact-CI-list before
+this slice: 751 passed / 68 files. New bundled dependencies (all
+exact direct-URL pins in build.gradle.kts, pip closure 25 -> 29, full
+license texts in THIRD_PARTY_NOTICES.md Appendix 1, assets copy
+byte-identical): `cryptography==42.0.8` (Apache-2.0 OR BSD-3-Clause,
+Chaquopy android_24 arm64 wheel direct URL, 1090096 bytes, sha256
+efca75f2ad2b0e29e2c6994316af98b59fc8f28161065e599a816678f061258e);
+`cffi==1.17.1` (MIT, Chaquopy direct URL, 184596 bytes, sha256
+87f4d395d14d77f3cbe65a3468904b35214bd68c8c34233bc0fc6422a4c0052b);
+`chaquopy-libffi==3.3` (MIT, Chaquopy direct URL, 35618 bytes, sha256
+dc60147da7a265a29515b968edf989d37f2fd6bcb7aa946c6a7914c511f79e10; the
+wheel LICENSE-BUILDTOOLS GPL file is not shipped runtime code and is
+not reproduced); `pycparser==2.22` (BSD-3-Clause, PyPI direct URL,
+117552 bytes, sha256
+c3702b6d3dd8c7abc1afa565d7e63d53a1d0bd86cdc24edd75470f4de499cfcc).
+Platform dependency added: ZXing core 3.5.3
+`com.google.zxing:core:3.5.3` (Apache-2.0, Maven Central, 607650-byte
+jar sha1 ca1349214a356cd7958651b2d5a0e1f3811a9c4b) for QR
+encode/decode; no new Appendix 2 section (canonical Apache-2.0 text
+already bundled for AndroidX/Kotlin), platform-table row added.
+LAN transport uses CPython stdlib http.server/http.client (PSF-2.0,
+already bundled) - `lan_pairing.py` - endpoints POST /v1/invite,
+POST /v1/envelope, GET /v1/status; every access still passes
+PairingBook HMAC verification then Permission Gateway/ledger
+re-checks, personal memory stays blocked, revoke is immediate, audit
+metadata-only; plain HTTP on trusted LAN only (envelope text visible
+on LAN, integrity from pairing HMAC). Cloud relay NOT built (needs
+account/server commitments outside local-first; exact blocker
+reported). Encryption: both Kotlin hosts pass the app-private key
+file `jumi-shared-books.key` (0600) as 6th configure_storage arg;
+bridge probes `_aes_gcm_available()` and degrades to plain honestly
+(`snapshot_encrypted=False`) if the wheel cannot load; plain v1/v2
+still read/migrate, wrong key fails closed; measured ELF caveat -
+cryptography `_rust.so` LOAD align 0x1000, so the 16KB-page claim no
+longer extends to the APK (CI CPython pin stays `cryptography==44.0.3`).
+English ASR recheck stays gated: sherpa-onnx release small.en fp32
+tarball 635693775 bytes compressed, distil-small.en 453710017,
+tiny.en 118071777 / base.en 208576005 rejected on accuracy, int8
+358.1 MB source still license-unverified at origin; Bangla/wake-word
+untouched. Real Jumi^2 slot stays empty `loaded=False`; load path
+hardened opt-in only (expected_size_bytes/expected_sha256/
+require_gguf_header, empty always fails), MODEL_SLOT unchanged.
+Test-only fixes in this slice (no shipped guard weakened):
+slice6/slice7/slice8/slice40 counts 25 -> 29 with the new pin dicts;
+slice63 host/gradle/manifest assertions repointed to the shipped
+wheel, key path and INTERNET/CAMERA; NOTICES_BYTES/SHA256 constants in
+slice15-63 tests repointed (324932 bytes,
+b917f9cbcc076a0ac2d5e545c404cafcc8cb44df96d0dfe02aaf1e4b54522106).
+Carried truths unchanged: gateway always-on (Patch D mirror),
+sensitive permissions denied by default, frozen three-key wire,
+snapshot v2 reads v1, Android/device runtime NOT PROVEN (Pixel
+deferred by Rizvi order, no Pixel step requested), Zozo deferred.
+Guarded by `test_beast_slice64.py`.
+
+
+Test-only allowances in this slice (no shipped guard weakened): the
+slice57/58/59/60/61 manifest guards now treat INTERNET (LAN) and CAMERA
+(QR) as deliberate slice-64 permissions, and the slice57/58 stdlib
+import guards also allow the android_bridge `cryptography` probe
+import beside shared_books. One shipped one-line fix: bridge
+`_lan_result` now defaults `reason` to `ok` when an ok LAN reply
+carries no reason key (the /v1/status shape).
+
 ## 5. Notice obligations for a shipped APK
 
 1. **PSF-2.0** — CPython bundled by Chaquopy. Full license text required.

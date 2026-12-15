@@ -44,8 +44,8 @@ MAIN_HEAD = "5b5c83bf4427126755d8756a6f1edcd2cde2b079"
 LLAMA_PIN = "261cd49cda06bcecb74380acc9c6565a22fd0a79"
 LITERTLM_PIN = "61c2248d536c4f7519490df43dae367baf0c38ef"
 ORT_PIN = "13c2f68d48ef6df293a54e16dee0622545dbfdd5"
-NOTICES_SHA256 = "c27b789e220fbf401aadfbfd1a4addefb158d1fb491148036ac37ebb4b796df5"
-NOTICES_BYTES = 315037
+NOTICES_SHA256 = "b917f9cbcc076a0ac2d5e545c404cafcc8cb44df96d0dfe02aaf1e4b54522106"
+NOTICES_BYTES = 324932
 OWNER = "rizvi-jumi"
 PEER = "rafi-jumi"
 
@@ -146,8 +146,10 @@ def test_no_transport_code_or_permissions_slice57():
     manifest = (
         _root() / "platform/android-voice/app/src/main/AndroidManifest.xml"
     ).read_text()
-    for token in ("android.permission.INTERNET", "android.permission.CAMERA",
-                  "NEARBY_WIFI_DEVICES", "BLUETOOTH",
+    # Slice 64 test-only allowance: INTERNET (LAN pairing) and CAMERA
+    # (QR scan) are now deliberate manifest permissions; the other
+    # location/proximity permissions stay forbidden here.
+    for token in ("NEARBY_WIFI_DEVICES", "BLUETOOTH",
                   "ACCESS_WIFI_STATE", "ACCESS_FINE_LOCATION"):
         assert token not in manifest, token
 
@@ -201,14 +203,14 @@ def test_no_new_dependency_imports_slice57():
             else:
                 continue
             for r in roots:
-                # Slice 63 test-only allowance: shared_books.py lazily
+                # Slices 63+64 test-only allowance (64 adds the android_bridge probe): shared_books.py lazily
                 # imports `cryptography` (AES-256-GCM seam, CI/CPython
                 # only; shipped Android reports snapshot_encrypted=
                 # False). No other new dependency root is allowed.
                 assert (
                     r in stdlib
                     or r == "jumi_runtime"
-                    or (name == "shared_books.py" and r == "cryptography")
+                    or (name in ("shared_books.py", "android_bridge.py") and r == "cryptography")
                 ), (name, r)
 
 

@@ -40,8 +40,8 @@ ORT_PIN = "13c2f68d48ef6df293a54e16dee0622545dbfdd5"
 # Slice 41 supersedes the slice-40 notices guard with the
 # Chaquopy 16.1.0 repoint state; that guard only.
 # Slice 44 supersedes notices (llama.cpp MIT Appendix 2): new size/hash.
-NOTICES_SHA256 = "c27b789e220fbf401aadfbfd1a4addefb158d1fb491148036ac37ebb4b796df5"
-NOTICES_BYTES = 315037
+NOTICES_SHA256 = "b917f9cbcc076a0ac2d5e545c404cafcc8cb44df96d0dfe02aaf1e4b54522106"
+NOTICES_BYTES = 324932
 OLD_NOTICES_SHA256 = "ef9388d0b2bcee17d6ea4f785b8e81270f645afbea03f01c54e6306d2fdea9f7"
 
 
@@ -96,7 +96,7 @@ def test_gradle_plugin_bump_slice41():
     assert 'version "16.0.0"' not in gradle
     assert 'options("--no-deps")' in gradle
     installs = re.findall(r'install\("([^"]+)"\)', gradle)
-    assert len(installs) == 25, installs
+    assert len(installs) == 29, installs  # slice 64: +cryptography/cffi/libffi/pycparser
     for e in installs:
         assert "==" in e or " @ https://" in e, e  # slice 42: freetype exact-URL pin
     assert 'install("chaquopy-libjpeg==1.5.3")' in gradle
@@ -105,7 +105,7 @@ def test_gradle_plugin_bump_slice41():
     assert 'install("smolagents==1.23.0")' in gradle
     assert 'install("pillow==11.0.0")' in gradle
     assert 'version = "3.11"' in gradle
-    assert "25 install(...) entries below" in gradle
+    assert "29 install(...) entries below" in gradle  # slice 64 count
     assert "extractPackages" not in gradle
 
 
@@ -119,7 +119,7 @@ def test_notices_chaquopy_161_repoint():
     assert "byte-identical" in flat
     assert 'PYTHON_VERSIONS.put("3.11.10", "1")' in text
     assert "CPython 3.11.10" in text
-    assert "24 of 25 pip entries are version-pinned" in flat  # slice 42 supersedes slice-40/41 wording
+    assert "24 of 29 pip entries are version-pinned" in flat  # slice 64: 5 exact-URL pinned  # slice 42 supersedes slice-40/41 wording
     assert "### Full license text: chaquopy-libjpeg 1.5.3" in text
     assert "### Full license text: Chaquopy 16.0.0 (MIT)" not in text
 

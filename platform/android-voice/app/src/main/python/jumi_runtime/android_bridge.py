@@ -96,6 +96,7 @@ from .pairing import PairingBook
 from .security import Status
 from .shadow_mode import ShadowMode
 from .shared_books import SqliteSharedBookStore, make_shared_books
+from .lan_pairing import LanPairingServer, lan_status as _lan_status, send_pairing_invite as _lan_send_invite, send_shared_envelope as _lan_send_envelope
 
 # Model seam. Left as None => UnconfiguredProvider, which proposes nothing and
 # makes the runtime answer "I don't have a model configured yet". Nothing here
@@ -152,6 +153,11 @@ _SNAPSHOT_ENCRYPTED: bool = False
 _GATEWAY_SOURCE: str = ""
 _MIRRORED_GRANTS: dict[tuple, str] = {}
 _SHARED_BOOKS_DB: Any | None = None
+# Slice 64: running LAN pairing server (stdlib http.server over the
+# installed books), or None. Host-invoked start/stop only; the server
+# handler delegates straight to accept_pairing_invite /
+# import_shared_envelope so every shipped gate still runs.
+_LAN_SERVER: Any | None = None
 
 # The last Turn, kept for observability and tests. Deliberately NOT part of the
 # wire dict: Kotlin's contract is three keys, and widening it would be a
@@ -255,6 +261,23 @@ def persist_shared_books() -> bool:
             )
         )
     except Exception:  # noqa: BLE001 - persistence fault never fails a turn
+        return False
+
+
+def _aes_gcm_available() -> bool:
+    """Slice 64: True only when AESGCM genuinely imports here.
+
+    On the shipped APK the Chaquopy cryptography 42.0.8 wheel (slice 64)
+    makes this True; on a host where the wheel is missing/broken (or a
+    16KB-page device refuses the wheel's .so) it stays False and
+    configure_storage degrades to the honest plain snapshot instead of
+    failing storage closed. Direct configure_shared_books callers with
+    an explicit key keep the slice-63 fail-closed behaviour.
+    """
+    try:
+        from cryptography.hazmat.primitives.ciphers.aead import AESGCM  # noqa: F401
+        return True
+    except Exception:  # noqa: BLE001
         return False
 
 
@@ -524,7 +547,12 @@ def configure_storage(
             _VAULT = LocalKnowledgeVault(str(vault_path), owner=resolved_owner)
         _OWNER = resolved_owner
         encryption_key = None
-        if shared_encryption_key_path:
+        if shared_encryption_key_path and _aes_gcm_available():
+            # Slice 64: probe first - if the cryptography wheel cannot
+            # load on this device/build, degrade to plain honestly
+            # (snapshot_encrypted=False) rather than failing all
+            # storage closed. With the wheel present the key file is
+            # loaded/created exactly as slice 63 designed.
             encryption_key = _load_or_create_encryption_key(
                 str(shared_encryption_key_path)
             )
@@ -565,6 +593,7 @@ def close_storage() -> None:
     are the host's - only the bridge's references are dropped.
     """
     global _MEMORY, _VAULT, _SHADOW, _CURRENT
+    _stop_lan_server()
     persist_shared_books()
     for store in (_MEMORY, _VAULT):
         if store is not None:
@@ -1738,6 +1767,131 @@ def import_shared_envelope(envelope_text: Any = None) -> dict[str, Any]:
         )
     except Exception:  # noqa: BLE001
         return _pairing_result(False, "failed", orch)
+
+
+
+def _stop_lan_server() -> None:
+    """Stop the slice-64 LAN server if running. Never raises."""
+    global _LAN_SERVER
+    server = _LAN_SERVER
+    _LAN_SERVER = None
+    if server is not None:
+        try:
+            server.stop()
+        except Exception:  # noqa: BLE001
+            pass
+
+
+def _lan_result(resp: Any, orch: Any = None) -> dict[str, Any]:
+    """Content-free LAN reply from a lan_pairing client/server dict."""
+    base = _pairing_result(False, "failed", orch)
+    if not isinstance(resp, dict):
+        return base
+    result = _pairing_result(
+        bool(resp.get("ok")), str(resp.get("reason") or ("ok" if resp.get("ok") else "failed")), orch,
+        str(resp.get("flow_id") or ""),
+        pairing_id=resp.get("pairing_id", ""),
+        kind=resp.get("kind", ""),
+        envelope=resp.get("envelope"),
+        entry_id=resp.get("entry_id"), grant_id=resp.get("grant_id"),
+        consumed=resp.get("consumed") if "consumed" in resp else None,
+    )
+    if resp.get("project_id") is not None:
+        result["project_id"] = resp.get("project_id") or ""
+    if resp.get("state") is not None:
+        result["state"] = resp.get("state") or ""
+    if "grant_present" in resp:
+        result["grant_present"] = bool(resp.get("grant_present"))
+    return result
+
+
+def start_lan_pairing(host: Any = None, port: Any = None) -> dict[str, Any]:
+    """Host-invoked: start LAN pairing server over installed books.
+
+    Binds (host or 0.0.0.0, port or 0=ephemeral). Handlers are the
+    bridge accept/import functions themselves, so PairingBook +
+    gateway/ledger gates and persist-after-mutation all apply
+    unchanged. Returns envelope=url for the peer to use.
+    """
+    global _LAN_SERVER
+    if _LAN_SERVER is not None:
+        return _lan_start_state("already_running")
+    orch = _shared_lifecycle_orchestrator()
+    if orch is None:
+        return _pairing_result(False, "no_shared_books", kind="lan")
+    bind_host = str(host) if host else "0.0.0.0"
+    try:
+        bind_port = 0 if port is None else int(port)
+        if isinstance(port, bool) or bind_port < 0 or bind_port > 65535:
+            raise ValueError("bad_port")
+    except Exception:  # noqa: BLE001
+        return _pairing_result(False, "bad_port", orch, kind="lan")
+    try:
+        server = LanPairingServer(bind_host, bind_port, accept_pairing_invite, import_shared_envelope)
+        server.start()
+    except Exception:  # noqa: BLE001
+        return _pairing_result(False, "bind_failed", orch, kind="lan")
+    _LAN_SERVER = server
+    return _lan_start_state("running", orch=orch)
+
+
+def _lan_start_state(state: str, orch: Any = None) -> dict[str, Any]:
+    result = _pairing_result(state == "running", "ok" if state == "running" else state,
+                             orch, kind="lan",
+                             envelope=getattr(_LAN_SERVER, "url", None))
+    result["state"] = state
+    return result
+
+
+def stop_lan_pairing() -> dict[str, Any]:
+    if _LAN_SERVER is None:
+        result = _pairing_result(False, "not_running", kind="lan")
+        result["state"] = "not_running"
+        return result
+    _stop_lan_server()
+    result = _pairing_result(True, "ok", kind="lan")
+    result["state"] = "stopped"
+    return result
+
+
+def lan_pairing_status() -> dict[str, Any]:
+    if _LAN_SERVER is None:
+        result = _pairing_result(False, "not_running", kind="lan")
+        result["state"] = "not_running"
+        return result
+    result = _pairing_result(True, "ok", kind="lan", envelope=_LAN_SERVER.url)
+    result["state"] = "running"
+    return result
+
+
+def send_lan_pairing_invite(base_url: Any = None, envelope_text: Any = None) -> dict[str, Any]:
+    """Host-invoked client: POST a pair_invite envelope over LAN."""
+    if not isinstance(envelope_text, str) or not envelope_text.strip():
+        return _pairing_result(False, "empty_envelope", kind="lan")
+    try:
+        _status, resp = _lan_send_invite(base_url, envelope_text)
+    except Exception:  # noqa: BLE001 - client never raises into Kotlin
+        return _pairing_result(False, "failed", kind="lan")
+    return _lan_result(resp)
+
+
+def send_lan_envelope(base_url: Any = None, envelope_text: Any = None) -> dict[str, Any]:
+    """Host-invoked client: POST any signed envelope over LAN."""
+    if not isinstance(envelope_text, str) or not envelope_text.strip():
+        return _pairing_result(False, "empty_envelope", kind="lan")
+    try:
+        _status, resp = _lan_send_envelope(base_url, envelope_text)
+    except Exception:  # noqa: BLE001
+        return _pairing_result(False, "failed", kind="lan")
+    return _lan_result(resp)
+
+
+def lan_pairing_peer_status(base_url: Any = None) -> dict[str, Any]:
+    try:
+        _status, resp = _lan_status(base_url)
+    except Exception:  # noqa: BLE001
+        return _pairing_result(False, "failed", kind="lan")
+    return _lan_result(resp)
 
 
 def forget_and_export_shared_entry(

@@ -9,11 +9,18 @@
     <!-- Android 14+ requires a declared foreground-service type. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Slice 64: LAN pairing on the local network only. Envelopes are
+         HMAC-verified downstream; personal memory stays blocked. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Slice 64: QR pairing scan. Runtime-requested only from the
+         shared-projects screen; scanning fills a field, grants nothing. -->
+    <uses-permission android:name="android.permission.CAMERA" />
     <!-- Needed to offer "set Jumi as the system assistant" from the settings screen. -->
     <uses-permission android:name="android.permission.MANAGE_VOICE_KEYPHRASES"
         tools:ignore="ProtectedPermissions" />
 
     <uses-feature android:name="android.hardware.microphone" android:required="true" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
 
     <application
         android:allowBackup="false"
@@ -41,13 +48,16 @@
             android:exported="false"
             android:label="@string/third_party_notices_title" />
         <!-- Slice 59: minimal shared-project / pairing caller screen.
-             Wiring only over the slice 53-58 host wrappers; the
-             signed envelope travels as copied text, so no new
-             permission arrives with this screen. -->
+             Slice 64 adds QR show/scan + LAN buttons over the same
+             wrappers; manual copied-text handoff stays the fallback. -->
         <activity
             android:name=".SharedProjectsActivity"
             android:exported="false"
             android:label="@string/shared_projects_title" />
+        <activity
+            android:name=".QrScanActivity"
+            android:exported="false"
+            android:label="@string/qr_scan_title" />
 
         <!-- Always-Ready entry point. The system binds this when Jumi is the selected
              digital assistant. It must stay lightweight: it only arms the detector.

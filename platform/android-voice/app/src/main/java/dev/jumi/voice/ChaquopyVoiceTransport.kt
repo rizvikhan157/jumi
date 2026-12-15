@@ -82,14 +82,14 @@ class ChaquopyVoiceTransport : JumiCoreBridge.VoiceTransport,
                 500,
                 // Slice 52: host-chosen shared-books snapshot path.
                 "$base/jumi-shared-books.db",
-                // Slice 63: the bridge/store encryption seam is ready
-                // (AES-256-GCM, host-held key file via the optional
-                // 6th configure_storage arg), but Chaquopy ships no
-                // Android wheel for `cryptography` yet - passing a key
-                // path today would fail configure closed and drop the
-                // always-on gateway. So the shipped host passes no key
-                // path: gateway installed, snapshot_encrypted=False,
-                // reported honestly in the permission status line.
+                // Slice 64: host-held snapshot encryption key file
+                // (app-private, 0600, created by the bridge). The
+                // Chaquopy cryptography wheel now ships in the APK
+                // closure, so this genuinely activates the slice-63
+                // AES-256-GCM seam; the bridge probe degrades to
+                // plain (snapshot_encrypted=False) if the wheel
+                // cannot load on a device. Gateway stays always-on.
+                "$base/jumi-shared-books.key",
             ) ?: return false
             // PyObject has no asBoolean() in Chaquopy 16; the Python bool
             // stringifies to "True"/"False".
@@ -280,6 +280,32 @@ class ChaquopyVoiceTransport : JumiCoreBridge.VoiceTransport,
         envelopeText: String?,
     ): JumiCoreBridge.SharedProjectReply =
         sharedCall("import_shared_envelope", envelopeText)
+
+    // -- Slice 64: LAN pairing passthroughs --------------------------------
+
+    override fun startLanPairing(
+        host: String?,
+        port: Int?,
+    ): JumiCoreBridge.SharedProjectReply =
+        sharedCall("start_lan_pairing", host, port)
+
+    override fun stopLanPairing(): JumiCoreBridge.SharedProjectReply =
+        sharedCall("stop_lan_pairing")
+
+    override fun lanPairingStatus(): JumiCoreBridge.SharedProjectReply =
+        sharedCall("lan_pairing_status")
+
+    override fun sendLanPairingInvite(
+        baseUrl: String?,
+        envelopeText: String?,
+    ): JumiCoreBridge.SharedProjectReply =
+        sharedCall("send_lan_pairing_invite", baseUrl, envelopeText)
+
+    override fun sendLanEnvelope(
+        baseUrl: String?,
+        envelopeText: String?,
+    ): JumiCoreBridge.SharedProjectReply =
+        sharedCall("send_lan_envelope", baseUrl, envelopeText)
 
 
     // -- Slice 61: home-status passthrough ---------------------------------

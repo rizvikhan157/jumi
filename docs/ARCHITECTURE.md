@@ -275,3 +275,79 @@ cosmetic polish frozen. Remaining risks: true on-device encryption
 waits for a Chaquopy Android wheel (or another on-device keystore
 design), Pixel runtime proof is deferred to Rizvi's later step, and
 the real Jumi^2 model is a later mission into the empty slot.
+
+## 10. Slice 64
+
+Slice 64 (2026-12-15) closed the remaining non-Pixel code gaps on top of
+slice 63 `347b80a572b14c2052c2c8fa2dd51f90f576e345` (parent `d7709f4d77c9bb7624d6ef405bcb9364aff1bb0c`; main `5b5c83bf4427126755d8756a6f1edcd2cde2b079` untouched; baseline 751 passed / 68
+files, CI run 49530239844 attempt 1 SUCCESS 4/4). No Pixel/device proof
+is claimed: Rizvi deferred Pixel testing to a later step, and Zozo
+stays deferred (no approved in-repo asset).
+
+Jumi Network transport beyond manual handoff: QR pairing (ZXing core
+3.5.3, Apache-2.0, Maven Central; encode to a bitmap in
+SharedProjectsActivity, Camera2 scan in QrScanActivity fills the
+envelope field only) and a local LAN transport (`lan_pairing.py`,
+CPython stdlib http.server/http.client, PSF-2.0 - no new server
+dependency). POST /v1/invite and POST /v1/envelope hand the signed
+envelope text straight to the existing bridge accept/import
+functions, so every peer access still passes PairingBook verification
+and then the default-deny Permission Gateway / ledger re-checks;
+personal memory never traverses (sync scope stays exactly project),
+revoke takes effect immediately through the existing ledger cascade,
+and audit stays metadata-only (handler logs suppressed, response keys
+whitelisted, body capped at 65536 bytes fail-closed). Plain HTTP on a
+trusted LAN only: integrity comes from the pairing HMAC, not the
+transport, and envelope text is visible on the LAN - stated honestly,
+not hidden. Cloud relay was NOT built: it would need account/server
+commitments outside the local-first order, so the exact blocker is
+reported instead; manual copied-text and QR handoff remain fallbacks.
+
+Phone-active encryption-at-rest: the slice-63 AES-256-GCM seam now
+ships in the APK. Chaquopy hosts Android cp311 wheels slice 63 missed:
+`cryptography==42.0.8` (Apache-2.0 OR BSD-3-Clause, direct URL,
+1090096 bytes), `cffi==1.17.1` (MIT), `chaquopy-libffi==3.3` (MIT),
+`pycparser==2.22` (BSD-3-Clause, PyPI direct URL) - pip closure
+25 -> 29, all exact direct-URL pinned like the slice-42 freetype
+precedent, full license texts in THIRD_PARTY_NOTICES.md Appendix 1.
+Both Kotlin hosts now pass the app-private key file
+(`jumi-shared-books.key`, 0600, created by the bridge) as the 6th
+configure_storage argument, and the bridge probes
+`_aes_gcm_available()` first: if the wheel cannot load on a device,
+storage degrades to plain honestly (`snapshot_encrypted=False`)
+instead of failing closed entirely. Plain v1/v2 snapshots still read
+and migrate; wrong/missing key still fails closed. Known risk:
+cryptography `_rust.so` has ELF LOAD align 0x1000, so the slice-42
+16KB-page claim no longer extends to the APK (Pixel 6 is 4KB-page and
+unaffected; the probe is the honest fallback). CI CPython keeps
+`cryptography==44.0.3` (same AESGCM API). No homebrew crypto.
+
+English ASR stays gated after the slice-64 recheck: the licensed
+k2-fsa sherpa-onnx release `sherpa-onnx-whisper-small.en.tar.bz2` is
+fp32 at 635693775 bytes compressed (extracted larger; distil-small.en
+453710017; tiny.en 118071777 and base.en 208576005 already rejected on
+accuracy evidence), while the measured int8 small.en (358.1 MB) still
+has no verifiable license at its exact source (fetch_deps.sh section
+3). Including EN would balloon the full APK by roughly 700 MB and
+exceed this machine's free disk (about 412 MB), so it is left gated
+with Bangla/wake-word paths untouched.
+
+Real Jumi^2 slot: still empty (`loaded=False`, no fabricated or
+downloaded weights). The load path is hardened opt-in only:
+OnDeviceLLM accepts expected_size_bytes / expected_sha256 /
+require_gguf_header; when supplied, a real file must match size/hash
+(and GGUF magic when required) or loaded stays False fail-closed, and
+empty files always fail. Legacy no-expectation behavior is identical
+(Manifest still exactly 4 fields), MODEL_SLOT stays
+`on_device_llm:jumi-1`, and the frozen three-key wire is unchanged.
+
+Test-only fixes in this slice (no shipped guard weakened):
+slice6/7/8/40 pip-count and closure guards updated 25 -> 29 for the
+four slice-64 entries; slice63 host/manifest/gradle assertions updated
+for the now-real key path, INTERNET/CAMERA permissions and shipped
+cryptography wheel; NOTICES_BYTES/SHA256 constants in slice15-63
+test files repointed to the new notices (324932 bytes). Carried
+truths: gateway always-on by default (Patch D mirror unchanged),
+sensitive permissions denied by default, frozen wire, snapshot v2
+reads v1, EN ASR excluded, Zozo deferred. Guarded by
+`test_beast_slice64.py`.

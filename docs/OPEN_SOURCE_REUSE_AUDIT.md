@@ -10898,3 +10898,79 @@ NOT claimed; no device proof is offered for this slice.
   notice is owed; its license/attribution for the CI/CPython seam
   is recorded in the inventory. Guarded by
   `test_beast_slice63.py`.
+
+## Slice 64
+
+Slice 64 (2026-12-15) on top of slice 63 `347b80a572b14c2052c2c8fa2dd51f90f576e345` (parent `d7709f4d77c9bb7624d6ef405bcb9364aff1bb0c`; main
+`5b5c83bf4427126755d8756a6f1edcd2cde2b079` untouched; baseline 751 passed / 68 files, CI run 49530239844
+attempt 1 SUCCESS 4/4). Guarded by `test_beast_slice64.py`.
+
+### 1. What was reused (all successful, production-proven, licensed)
+
+- **pyca/cryptography 42.0.8** (Apache-2.0 OR BSD-3-Clause) via the
+  Chaquopy Android cp311 wheel (direct URL, 1090096 bytes, sha256
+  efca75f2ad2b0e29e2c6994316af98b59fc8f28161065e599a816678f061258e),
+  plus **cffi 1.17.1** (MIT, 184596 bytes), **chaquopy-libffi 3.3**
+  (MIT-style LICENSE in wheel; GPL build-tools file excluded, 35618
+  bytes) and **pycparser 2.22** (BSD-3-Clause, PyPI wheel, 117552
+  bytes) - the runtime closure cryptography needs on Android. This
+  activates the shipped slice-63 AES-256-GCM seam on device:
+  `snapshot_encrypted` becomes True when the wheel loads; the bridge
+  probe `_aes_gcm_available()` degrades to plain honestly otherwise.
+  ELF caveat measured: cryptography `_rust.so` LOAD align 0x1000
+  (16KB-page claim does not extend; Pixel 6 4KB unaffected), cffi
+  0x4000 and libffi 0x10000. CI CPython pin stays cryptography 44.0.3.
+- **ZXing core 3.5.3** (Apache-2.0, Maven Central
+  `com.google.zxing:core:3.5.3`, 607650-byte jar sha1
+  ca1349214a356cd7958651b2d5a0e1f3811a9c4b) for QR encode/decode of
+  pairing envelopes; Camera2 is platform API (no new camera library).
+  Scan only fills the envelope field - gates still decide.
+- **CPython stdlib http.server/http.client** (PSF-2.0) for the new
+  `lan_pairing.py` LAN transport (POST /v1/invite, POST /v1/envelope,
+  GET /v1/status on the local network). Deliberately no new HTTP
+  server dependency: stdlib ThreadingHTTPServer is proven, and every
+  request still flows through PairingBook + Permission Gateway
+  re-checks downstream. Plain HTTP trusted-LAN only (HMAC integrity,
+  no transport confidentiality) - stated, not hidden.
+
+### 2. Blocked / not built (exact)
+
+- Cloud relay NOT built: a relay needs account/server commitments
+  beyond the local-first order in this slice; LAN + QR + manual
+  handoff land instead. Reported as a decision/blocker, not claimed.
+- English ASR stays gated: licensed-source sherpa-onnx whisper
+  small.en fp32 tarball is 635693775 bytes compressed (distil
+  453710017; tiny 118071777 / base 208576005 rejected on accuracy);
+  the 358.1 MB int8 source still has no verifiable license at its
+  exact origin. Bangla + wake-word untouched.
+- Real Jumi^2 slot still empty, `loaded=False`: no weights fabricated
+  or downloaded. Load path hardened opt-in (expected size/sha256/GGUF
+  header) fail-closed; MODEL_SLOT `on_device_llm:jumi-1` and frozen
+  three-key wire unchanged.
+
+### 3. Carried truths (unchanged)
+
+Gateway always-on by default with Patch D mirror, personal memory
+blocked for peers over LAN/QR/manual alike, immediate revoke, audit
+metadata-only, snapshot v2 still reads v1, sensitive permissions
+denied by default. Android/device runtime still NOT PROVEN on Pixel
+(deferred by Rizvi order; CI compile is not device proof). Zozo
+deferred (no approved asset). `test_beast_slice64.py` inserted after
+slice63 in the exact-CI list.
+
+Test-only allowances in this slice (no shipped guard weakened): the
+slice57/58/59/60/61 manifest guards now treat INTERNET (LAN) and CAMERA
+(QR) as deliberate slice-64 permissions, and the slice57/58 stdlib
+import guards also allow the android_bridge `cryptography` probe
+import beside shared_books. One shipped one-line fix: bridge
+`_lan_result` now defaults `reason` to `ok` when an ok LAN reply
+carries no reason key (the /v1/status shape).
+
+Current notices evidence after slice 64: `THIRD_PARTY_NOTICES.md` 324932 bytes,
+sha256 `b917f9cbcc076a0ac2d5e545c404cafcc8cb44df96d0dfe02aaf1e4b54522106`
+(root == bundled asset). The same slice-64 test-only allowance pattern also
+updates the slice48-56 manifest INTERNET guards, the slice9/11 pip-section
+count (25 -> 29), the slice41-46 install counts/URL-pin lists (25 -> 29
+gradle entries, five exact-URL pins), and narrows the slice28/29 bare
+`1.17.1` token to `onnxruntime==1.17.1` (cffi 1.17.1 is a different,
+legitimate dependency). No shipped guard was weakened by any of these.

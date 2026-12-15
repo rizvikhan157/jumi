@@ -7,7 +7,7 @@ fallback in the core; bridge is a thin JNI wrapper), the host
 harness sources + stdlib strip script, the CI host-proof wiring
 (pinned test GGUF downloaded to runner temp only, size+sha256
 verified, no tokens), the libomp Appendix-2 notices entry
-(315037B state, root==asset), slice-17 loaded semantics, frozen
+(324932B state, root==asset), slice-17 loaded semantics, frozen
 wire, EN exclusion, no test-GGUF token in app surfaces, no
 tracked binaries. The runtime numbers themselves live in the
 CI host-runtime-proof log; this file guards that the recorded
@@ -38,8 +38,8 @@ ORT_PIN = "13c2f68d48ef6df293a54e16dee0622545dbfdd5"
 BART_SHA256 = "2e8040ceae7815abe0dcb3540b9995eaa1fa0d2ca9e797d0a635ae4433c68c2d"
 BART_SIZE = 105454432
 GGUF_URL = "https://huggingface.co/bartowski/SmolLM2-135M-Instruct-GGUF/resolve/main/SmolLM2-135M-Instruct-Q4_K_M.gguf"
-NOTICES_SHA256 = "c27b789e220fbf401aadfbfd1a4addefb158d1fb491148036ac37ebb4b796df5"
-NOTICES_BYTES = 315037
+NOTICES_SHA256 = "b917f9cbcc076a0ac2d5e545c404cafcc8cb44df96d0dfe02aaf1e4b54522106"
+NOTICES_BYTES = 324932
 OLD_NOTICES_SHA256 = "3721072bf418b64471101164a05b7514fb0dd2defb850f1737f7849714d41a43"
 LIBOMP_BLOB = "9907566382922012bef0c339f7b2b757c0f43e92"
 LIBOMP_SHA256 = "fdad1758a9e1f9d5a81e18879b3406772115edc92c24bfa36b70c654f325e8e4"
@@ -303,8 +303,8 @@ def test_no_tracked_binaries_and_pins_slice46():
     assert 'ndkVersion = "27.0.12077973"' in gradle
     assert 'version = "3.22.1"' in gradle
     installs = re.findall(r'install\("([^"]+)"\)', gradle)
-    assert len(installs) == 25, installs
-    assert [e for e in installs if " @ https://" in e] == ["chaquopy-freetype @ " + FREETYPE_URL]
+    assert len(installs) == 29, installs  # slice 64 count
+    assert [e for e in installs if " @ https://" in e] == ["chaquopy-freetype @ " + FREETYPE_URL, "cryptography @ https://chaquo.com/pypi-13.1/cryptography/cryptography-42.0.8-0-cp311-cp311-android_24_arm64_v8a.whl", "cffi @ https://chaquo.com/pypi-13.1/cffi/cffi-1.17.1-1-cp311-cp311-android_24_arm64_v8a.whl", "chaquopy-libffi @ https://chaquo.com/pypi-13.1/chaquopy-libffi/chaquopy_libffi-3.3-1-py3-none-android_21_arm64_v8a.whl", "pycparser @ https://files.pythonhosted.org/packages/13/a3/a812df4e2dd5696d1f351d58b8fe16a405b234ad2886a0dab9183fb78109/pycparser-2.22-py3-none-any.whl"]  # slice 64 URL pins
     script = (root / "platform/android-voice/scripts/fetch_deps.sh").read_text()
     assert 'SHERPA_VERSION="2.0.4"' in script
     assert 'SHERPA_SHA256="' + NEW_SHERPA_SHA256 + '"' in script

@@ -61,8 +61,8 @@ from jumi_runtime.shared_books import (  # noqa: E402
 HEAD62 = "d7709f4d77c9bb7624d6ef405bcb9364aff1bb0c"
 PARENT61 = "e1e7f4e4ce5ac17e576f193ae2af2531fc890f26"
 MAIN_HEAD = "5b5c83bf4427126755d8756a6f1edcd2cde2b079"
-NOTICES_SHA256 = "c27b789e220fbf401aadfbfd1a4addefb158d1fb491148036ac37ebb4b796df5"
-NOTICES_BYTES = 315037
+NOTICES_SHA256 = "b917f9cbcc076a0ac2d5e545c404cafcc8cb44df96d0dfe02aaf1e4b54522106"
+NOTICES_BYTES = 324932
 OWNER63 = "owner63"
 PEER63 = "peer63"
 PROJ63 = "proj-63"
@@ -562,14 +562,14 @@ def test_kotlin_parity_and_deny_creates_nothing():
             "memoryInspect", "memoryExport", "memoryForget",
         ):
             assert token in text, token
-        # Shipped hosts pass NO encryption key path: the only mention is
-        # the honest no-Chaquopy-wheel explanation, never an argument.
+        # Slice 64 supersedes the slice-63 no-key claim: both hosts now
+        # pass the app-private key file path (6th configure arg).
         assert "sharedEncryptionKeyPath" not in text
         assert "encryptionKeyPath" not in text
-        assert "Android wheel for `cryptography`" in text
+        assert "jumi-shared-books.key" in text
         assert "configure_storage" in text
     assert "snapshot_encrypted=False" in chaq
-    assert "no key-path arg" in runtime
+    assert "jumi-shared-books.key" in runtime  # slice 64: key path now passed
     assert "Gateway stays always-on" in runtime
     for token in (
         "interface PermissionGatewayTransport",
@@ -645,7 +645,7 @@ def test_docs_ci_notices_and_frozen_invariants_slice63():
     assert order == sorted(order)
     gradle = (
         root / "platform/android-voice/app/build.gradle.kts").read_text()
-    assert "cryptography" not in gradle  # never in the APK pip closure
+    assert "cryptography @ https://chaquo.com/pypi-13.1/cryptography/cryptography-42.0.8-0-cp311-cp311-android_24_arm64_v8a.whl" in gradle  # slice 64: Chaquopy wheel ships
     # Notices byte-identical; frozen slot and wire unchanged.
     data = (root / "THIRD_PARTY_NOTICES.md").read_bytes()
     assert len(data) == NOTICES_BYTES
@@ -658,7 +658,8 @@ def test_docs_ci_notices_and_frozen_invariants_slice63():
     assert llm.loaded is False
     manifest = (root / "platform/android-voice/app/src/main/"
                 "AndroidManifest.xml").read_text()
-    assert "android.permission.INTERNET" not in manifest
+    assert "android.permission.INTERNET" in manifest  # slice 64 LAN
+    assert "android.permission.CAMERA" in manifest  # slice 64 QR scan
     tracked = subprocess.run(
         ["git", "-C", str(root), "ls-files"], check=True,
         capture_output=True, text=True).stdout.splitlines()

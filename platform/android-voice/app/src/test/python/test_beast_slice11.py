@@ -199,7 +199,7 @@ def test_notices_state_excluded_gate_texts_intact():
     # Pip (22) and platform (4) appendices intact in the shipped asset.
     asset_text = asset.read_text(encoding="utf-8")
     pip_region = _region(asset_text, APP1, APP2)
-    assert len(_sections(pip_region)) == 25  # slice 40 supersedes the 22-count: 3 companions appended
+    assert len(_sections(pip_region)) == 29  # slice 64 supersedes slice-40 25-count: +4 cryptography closure sections
     platform_region = _region(asset_text, APP2, APP3)
     assert len(_sections(platform_region)) == 4
 

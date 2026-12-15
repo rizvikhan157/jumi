@@ -11,6 +11,7 @@ Llama-3 8B Q4 - 3-4 GB footprint, NPU via Android NNAPI / iOS CoreML.
 
 from __future__ import annotations
 
+import hashlib
 import os
 from dataclasses import dataclass
 from typing import Any
@@ -58,11 +59,50 @@ class OnDeviceLLM:
     behaves like UnconfiguredModel: proposes nothing.
     """
 
-    def __init__(self, manifest: ModelManifest, runner=None, platform: str = "android") -> None:
+    def __init__(self, manifest: ModelManifest, runner=None, platform: str = "android",
+                 expected_size_bytes=None, expected_sha256=None,
+                 require_gguf_header: bool = False) -> None:
+        # Slice 64: opt-in fail-closed integrity expectations. All
+        # default to off, so legacy callers keep exact slice-17
+        # behaviour; a real Jumi^2 file later placed in the slot can
+        # be bound to its expected size/sha256/GGUF header here.
         self.manifest = manifest
         self._runner = runner
         self.platform = platform
         self.backend = BACKENDS.get(platform, "CPU")
+        self._expected_size = expected_size_bytes
+        self._expected_sha256 = str(expected_sha256).lower() if expected_sha256 else None
+        self._require_gguf = bool(require_gguf_header)
+        self._integrity_cache: tuple | None = None
+
+    def _file_ok(self) -> bool:
+        path = self.manifest.path
+        if not bool(path) or not os.path.isfile(path):
+            return False
+        try:
+            st = os.stat(path)
+        except Exception:  # noqa: BLE001
+            return False
+        if st.st_size <= 0:
+            return False
+        if self._expected_size is None and self._expected_sha256 is None and not self._require_gguf:
+            return True
+        cache_key = (path, st.st_size, st.st_mtime_ns, self._expected_size,
+                     self._expected_sha256, self._require_gguf)
+        if self._integrity_cache is not None and self._integrity_cache[0] == cache_key:
+            return bool(self._integrity_cache[1])
+        ok = True
+        if self._expected_size is not None and st.st_size != int(self._expected_size):
+            ok = False
+        if ok and self._require_gguf and not has_gguf_header(path):
+            ok = False
+        if ok and self._expected_sha256 is not None:
+            try:
+                ok = file_sha256(path) == self._expected_sha256
+            except Exception:  # noqa: BLE001
+                ok = False
+        self._integrity_cache = (cache_key, ok)
+        return ok
 
     @property
     def loaded(self) -> bool:
@@ -70,6 +110,7 @@ class OnDeviceLLM:
             self._runner is not None
             and self.manifest.validate() is None
             and file_present(self.manifest.path)
+            and self._file_ok()
         )
 
     def status(self) -> dict[str, Any]:
@@ -100,3 +141,19 @@ def manifest_from_file(model_id: str, path: str, quant: str = "Q4_K_M", platform
 
 def file_present(path: str) -> bool:
     return bool(path) and os.path.isfile(path)
+
+
+def file_sha256(path: str) -> str:
+    h = hashlib.sha256()
+    with open(path, 'rb') as fh:
+        for chunk in iter(lambda: fh.read(1024*1024), b''):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def has_gguf_header(path: str) -> bool:
+    try:
+        with open(path, 'rb') as fh:
+            return fh.read(4) == b'GGUF'
+    except Exception:
+        return False

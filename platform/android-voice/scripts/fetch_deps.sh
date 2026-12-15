@@ -95,6 +95,16 @@ fi
 # record in docs/DEPENDENCY_LICENSE_INVENTORY.md. The app already
 # tolerates the missing English assets (Bangla fallback in JumiAsr /
 # JumiVoiceInteractionSession) - the same state the lite build used.
+# Slice 64 recheck (2026-12-15): still gated. The licensed k2-fsa
+# sherpa-onnx release assets are fp32 and far larger: small.en tarball
+# 635693775 bytes compressed (extracted larger), distil-small.en
+# 453710017, tiny.en 118071777 and base.en 208576005 (tiny/base already
+# rejected on accuracy evidence in JumiAsr.kt). The measured int8
+# small.en (358.1 MB) still has no verifiable license at its exact
+# source above. Shipping EN from the licensed source would grow the
+# full APK by roughly 700 MB+, so it stays excluded; Bangla ASR and
+# the wake-word path are untouched. Revisit only with a licensed,
+# size-sound exact file.
 
 # --- 4. KWS wake-word model ------------------------------------------------
 if [[ $VERIFY_ONLY -eq 0 && ! -f "$ASSETS/kws/encoder-epoch-13-avg-2-chunk-16-left-64.int8.onnx" ]]; then

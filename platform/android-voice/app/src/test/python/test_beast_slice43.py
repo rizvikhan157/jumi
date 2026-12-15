@@ -36,8 +36,8 @@ LLAMA_LICENSE_BLOB = "e7dca554bcb802f98408383a864404e3aa4eacca"
 KLEIDIAI_MD5 = "05f1953428ffe8e8c7f585dc6d508887"
 # Slice 43 does not edit notices; the slice-42 state stands.
 # Slice 44 supersedes notices (llama.cpp MIT Appendix 2): new size/hash.
-NOTICES_SHA256 = "c27b789e220fbf401aadfbfd1a4addefb158d1fb491148036ac37ebb4b796df5"
-NOTICES_BYTES = 315037
+NOTICES_SHA256 = "b917f9cbcc076a0ac2d5e545c404cafcc8cb44df96d0dfe02aaf1e4b54522106"
+NOTICES_BYTES = 324932
 
 
 def _root():
@@ -166,9 +166,9 @@ def test_gradle_pip_block_unchanged_slice43():
     assert 'id("com.chaquo.python") version "16.1.0"' in gradle
     assert 'options("--no-deps")' in gradle
     installs = re.findall(r'install\("([^"]+)"\)', gradle)
-    assert len(installs) == 25, installs
+    assert len(installs) == 29, installs  # slice 64 count
     url_entries = [e for e in installs if " @ https://" in e]
-    assert url_entries == ["chaquopy-freetype @ " + FREETYPE_URL], url_entries
+    assert url_entries == ["chaquopy-freetype @ " + FREETYPE_URL, "cryptography @ https://chaquo.com/pypi-13.1/cryptography/cryptography-42.0.8-0-cp311-cp311-android_24_arm64_v8a.whl", "cffi @ https://chaquo.com/pypi-13.1/cffi/cffi-1.17.1-1-cp311-cp311-android_24_arm64_v8a.whl", "chaquopy-libffi @ https://chaquo.com/pypi-13.1/chaquopy-libffi/chaquopy_libffi-3.3-1-py3-none-android_21_arm64_v8a.whl", "pycparser @ https://files.pythonhosted.org/packages/13/a3/a812df4e2dd5696d1f351d58b8fe16a405b234ad2886a0dab9183fb78109/pycparser-2.22-py3-none-any.whl"], url_entries  # slice 64 URL pins
     assert 'install("chaquopy-libjpeg==1.5.3")' in gradle
     assert 'install("chaquopy-libyaml==0.2.5")' in gradle
     assert 'install("smolagents==1.23.0")' in gradle

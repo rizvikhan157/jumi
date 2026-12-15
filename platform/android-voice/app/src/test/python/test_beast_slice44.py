@@ -37,8 +37,8 @@ LLAMA_LICENSE_SHA256 = "94f29bbed6a22c35b992c5c6ebf0e7c92f13b836b90f36f461c9cf2f
 KLEIDIAI_MD5 = "05f1953428ffe8e8c7f585dc6d508887"
 # Slice 44 lands the llama.cpp MIT Appendix 2 text (condition c);
 # this state supersedes the slice-42/43 291104B state.
-NOTICES_SHA256 = "c27b789e220fbf401aadfbfd1a4addefb158d1fb491148036ac37ebb4b796df5"
-NOTICES_BYTES = 315037
+NOTICES_SHA256 = "b917f9cbcc076a0ac2d5e545c404cafcc8cb44df96d0dfe02aaf1e4b54522106"
+NOTICES_BYTES = 324932
 OLD_NOTICES_SHA256 = "8af00233b40c39a36994618da82e415adcafd33b37c6a2f036b4720bec82e1b2"
 
 
@@ -284,8 +284,8 @@ def test_kotlin_python_gradle_wiring_slice44():
     assert 'id("com.chaquo.python") version "16.1.0"' in gradle
     assert 'options("--no-deps")' in gradle
     installs = re.findall(r'install\("([^"]+)"\)', gradle)
-    assert len(installs) == 25, installs
-    assert [e for e in installs if " @ https://" in e] == ["chaquopy-freetype @ " + FREETYPE_URL]
+    assert len(installs) == 29, installs  # slice 64 count
+    assert [e for e in installs if " @ https://" in e] == ["chaquopy-freetype @ " + FREETYPE_URL, "cryptography @ https://chaquo.com/pypi-13.1/cryptography/cryptography-42.0.8-0-cp311-cp311-android_24_arm64_v8a.whl", "cffi @ https://chaquo.com/pypi-13.1/cffi/cffi-1.17.1-1-cp311-cp311-android_24_arm64_v8a.whl", "chaquopy-libffi @ https://chaquo.com/pypi-13.1/chaquopy-libffi/chaquopy_libffi-3.3-1-py3-none-android_21_arm64_v8a.whl", "pycparser @ https://files.pythonhosted.org/packages/13/a3/a812df4e2dd5696d1f351d58b8fe16a405b234ad2886a0dab9183fb78109/pycparser-2.22-py3-none-any.whl"]  # slice 64 URL pins
 
 
 def test_local_surfaces_unchanged_slice44():

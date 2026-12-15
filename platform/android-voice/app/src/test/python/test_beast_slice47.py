@@ -7,7 +7,7 @@ committed slice-46 local numbers unoverwritten, CI stderr lines
 recorded as observed accompaniment only), the merged-lite notices
 verdict (MERGED NOTICES PROVEN only because the asset inside the
 downloaded run-49262083491 lite APK byte-matches the repo root:
-315037 bytes, sha256 c27b789e...), the same-lite sanity lines
+324932 bytes, sha256 c27b789e...), the same-lite sanity lines
 (94/94 LOAD >= 0x4000, libomp.so present, asr/en 0, no INTERNET),
 and the carried slice-44/45/46 truths (STL/ABI residual,
 loaded=False, EN excluded, NOT device-verified). No runtime,
@@ -22,8 +22,8 @@ HEAD46 = "cbff13b257848e59accbf081b7158772eae54aba"
 LLAMA_PIN = "261cd49cda06bcecb74380acc9c6565a22fd0a79"
 LITERTLM_PIN = "61c2248d536c4f7519490df43dae367baf0c38ef"
 ORT_PIN = "13c2f68d48ef6df293a54e16dee0622545dbfdd5"
-NOTICES_SHA256 = "c27b789e220fbf401aadfbfd1a4addefb158d1fb491148036ac37ebb4b796df5"
-NOTICES_BYTES = 315037
+NOTICES_SHA256 = "b917f9cbcc076a0ac2d5e545c404cafcc8cb44df96d0dfe02aaf1e4b54522106"
+NOTICES_BYTES = 324932
 RUN46 = "49262083491"
 LITE_ID = "16739900270"
 LITE_BYTES = 104503209

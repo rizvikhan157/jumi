@@ -44,8 +44,8 @@ ORT_PIN = "13c2f68d48ef6df293a54e16dee0622545dbfdd5"
 # Slice 42 supersedes the slice-41 notices guard with the
 # freetype build-1 URL-pin state; that guard only.
 # Slice 44 supersedes notices (llama.cpp MIT Appendix 2): new size/hash.
-NOTICES_SHA256 = "c27b789e220fbf401aadfbfd1a4addefb158d1fb491148036ac37ebb4b796df5"
-NOTICES_BYTES = 315037
+NOTICES_SHA256 = "b917f9cbcc076a0ac2d5e545c404cafcc8cb44df96d0dfe02aaf1e4b54522106"
+NOTICES_BYTES = 324932
 OLD_NOTICES_SHA256 = "2f1ba1c7edfbd0a318a88126559e50a220b762c1c00eb5983a079595958921d0"
 
 
@@ -99,18 +99,18 @@ def test_gradle_freetype_url_pin_slice42():
     assert 'id("com.chaquo.python") version "16.1.0"' in gradle
     assert 'options("--no-deps")' in gradle
     installs = re.findall(r'install\("([^"]+)"\)', gradle)
-    assert len(installs) == 25, installs
+    assert len(installs) == 29, installs  # slice 64: +cryptography closure
     for e in installs:
         assert "==" in e or " @ https://" in e, e
     url_entries = [e for e in installs if " @ https://" in e]
-    assert url_entries == ["chaquopy-freetype @ " + FREETYPE_URL], url_entries
+    assert url_entries == ["chaquopy-freetype @ " + FREETYPE_URL, "cryptography @ https://chaquo.com/pypi-13.1/cryptography/cryptography-42.0.8-0-cp311-cp311-android_24_arm64_v8a.whl", "cffi @ https://chaquo.com/pypi-13.1/cffi/cffi-1.17.1-1-cp311-cp311-android_24_arm64_v8a.whl", "chaquopy-libffi @ https://chaquo.com/pypi-13.1/chaquopy-libffi/chaquopy_libffi-3.3-1-py3-none-android_21_arm64_v8a.whl", "pycparser @ https://files.pythonhosted.org/packages/13/a3/a812df4e2dd5696d1f351d58b8fe16a405b234ad2886a0dab9183fb78109/pycparser-2.22-py3-none-any.whl"], url_entries  # slice 64: freetype + 4 cryptography-closure URL pins
     assert 'install("chaquopy-freetype==2.9.1")' not in gradle
     assert 'install("chaquopy-libjpeg==1.5.3")' in gradle
     assert 'install("chaquopy-libyaml==0.2.5")' in gradle
     assert 'install("smolagents==1.23.0")' in gradle
     assert 'install("pillow==11.0.0")' in gradle
     assert 'version = "3.11"' in gradle
-    assert "25 install(...) entries below" in gradle
+    assert "29 install(...) entries below" in gradle  # slice 64 count
     assert "extractPackages" not in gradle
 
 
@@ -120,8 +120,8 @@ def test_notices_freetype_build1_repoint():
     flat = _norm(text)
     assert FREETYPE_URL in text
     assert B1_WHEEL_SHA in text and B1_SO_SHA in text
-    assert "24 of 25 pip entries are version-pinned" in flat
-    assert "exact-URL pinned" in flat
+    assert "24 of 29 pip entries are version-pinned" in flat  # slice 64 wording
+    assert "exact direct-URL pinned" in flat  # slice 64 wording (5 URL-pinned entries)
     assert "`chaquopy-freetype` **2.9.1 build 1**" in text
     assert "LOAD align 0x10000" in flat
     assert "### Full license text: chaquopy-freetype 2.9.1 (FTL)" in text

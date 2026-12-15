@@ -42,8 +42,8 @@ OFFICIAL360_SIZE = 386404992
 QWEN_SHA256 = "9ee36184e616dfc76df4f5dd66f908dbde6979524ae36e6cefb67f532f798cb8"
 QWEN_SIZE = 415182688
 # Slice 45 does not edit notices; the slice-44 state stands.
-NOTICES_SHA256 = "c27b789e220fbf401aadfbfd1a4addefb158d1fb491148036ac37ebb4b796df5"
-NOTICES_BYTES = 315037
+NOTICES_SHA256 = "b917f9cbcc076a0ac2d5e545c404cafcc8cb44df96d0dfe02aaf1e4b54522106"
+NOTICES_BYTES = 324932
 
 
 def _root():
@@ -247,8 +247,8 @@ def test_gradle_pins_unchanged_slice45():
     assert 'version = "3.22.1"' in gradle
     assert '"-DGGML_CPU_KLEIDIAI=OFF"' in gradle and '"-DLLAMA_BUILD_COMMON=OFF"' in gradle
     installs = re.findall(r'install\("([^"]+)"\)', gradle)
-    assert len(installs) == 25, installs
-    assert [e for e in installs if " @ https://" in e] == ["chaquopy-freetype @ " + FREETYPE_URL]
+    assert len(installs) == 29, installs  # slice 64 count
+    assert [e for e in installs if " @ https://" in e] == ["chaquopy-freetype @ " + FREETYPE_URL, "cryptography @ https://chaquo.com/pypi-13.1/cryptography/cryptography-42.0.8-0-cp311-cp311-android_24_arm64_v8a.whl", "cffi @ https://chaquo.com/pypi-13.1/cffi/cffi-1.17.1-1-cp311-cp311-android_24_arm64_v8a.whl", "chaquopy-libffi @ https://chaquo.com/pypi-13.1/chaquopy-libffi/chaquopy_libffi-3.3-1-py3-none-android_21_arm64_v8a.whl", "pycparser @ https://files.pythonhosted.org/packages/13/a3/a812df4e2dd5696d1f351d58b8fe16a405b234ad2886a0dab9183fb78109/pycparser-2.22-py3-none-any.whl"]  # slice 64 URL pins
     top = (_android(root) / "cpp/CMakeLists.txt").read_text()
     assert "LLAMA_BUILD_COMMON OFF" in top and "GGML_CPU_KLEIDIAI OFF" in top
     workflow = (root / ".github/workflows/android-build.yml").read_text()

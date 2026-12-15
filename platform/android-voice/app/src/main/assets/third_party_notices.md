@@ -75,7 +75,7 @@ present and which open-source projects contributed patterns only (no code).
    longer fetches it, so it is excluded from all CI APK builds; it
    must not ship in a public APK until its license is resolved
    (see `docs/DEPENDENCY_LICENSE_INVENTORY.md` section 5).
-2. **24 of 25 pip entries are version-pinned; chaquopy-freetype is exact-URL pinned** in
+2. **24 of 29 pip entries are version-pinned; 5 are exact direct-URL pinned** (chaquopy-freetype plus the slice-64 cryptography/cffi/libffi/pycparser wheels) in
    `platform/android-voice/app/build.gradle.kts` (slice 6, base commit
    `bda9e05`). The pinned versions are the exact versions Chaquopy
    downloaded in CI run 49145716980 (2026-12-13; APK jobs succeeded for
@@ -100,9 +100,9 @@ present and which open-source projects contributed patterns only (no code).
    `libfreetype.so` is 1122992 bytes with LOAD align 0x10000,
    superseding build 2's 0x1000 in the arm64 lite APK, and
    `chaquopy-libyaml==0.2.5`); slice 42 changed only that one
-   freetype spec, no other entry or version changed then.
-3. **25 `install(...)` entries** exist in `build.gradle.kts` (7 roots +
-   15 transitive + 3 Chaquopy companions from slice 40, listed below).
+   freetype spec, no other entry or version changed then. Slice 64 (2026-12-15) added four exact direct-URL pins (`cryptography==42.0.8`, `cffi==1.17.1`, `chaquopy-libffi==3.3`, `pycparser==2.22`) so the shipped Chaquopy APK genuinely loads AES-256-GCM for shared-books snapshot encryption-at-rest; the CI CPython pin stays `cryptography==44.0.3` (same AESGCM API).
+3. **29 `install(...)` entries** exist in `build.gradle.kts` (7 roots +
+   15 transitive + 3 Chaquopy companions from slice 40 + 4 slice-64 encryption entries, listed below).
    The build-file comment previously claimed
    "23 below", which did not match the 22 entries actually present; that
    count discrepancy was reconciled in slice 6 and the comment now states
@@ -159,6 +159,10 @@ source was checked instead and is noted.
 | `chaquopy-libjpeg` **1.5.3** (pinned) | Chaquopy companion (slice 40): supplies `libjpeg_chaquopy.so` declared by pillow | IJG License + Modified (3-clause) BSD + zlib License (libjpeg-turbo `LICENSE.md` shipped in the wheel) |
 | `chaquopy-freetype` **2.9.1 build 1** (exact direct-URL pin, slice 42; arm64 LOAD align 0x10000) | Chaquopy companion (slice 40): supplies `libfreetype.so` declared by pillow | FreeType License (FTL) (wheel `FTL.TXT`) |
 | `chaquopy-libyaml` **0.2.5** (pinned) | Chaquopy companion (slice 40): supplies `libyaml-0.so` declared by pyyaml | MIT-style (libyaml `License` shipped in the wheel) |
+| `cryptography` **42.0.8** (exact direct-URL pin, slice 64) | Encryption-at-rest (slice 64): AES-256-GCM for shared-books snapshots; Chaquopy android_24 arm64 wheel, direct URL (see Appendix 1) | Apache-2.0 OR BSD-3-Clause |
+| `cffi` **1.17.1** (exact direct-URL pin, slice 64) | Runtime dependency of cryptography on Android (slice 64): Chaquopy android_24 arm64 wheel, direct URL | MIT |
+| `chaquopy-libffi` **3.3** (exact direct-URL pin, slice 64) | Runtime dependency of cffi on Android (slice 64): supplies `libffi.so`; Chaquopy android_21 arm64 wheel, direct URL | MIT (libffi LICENSE shipped in the wheel) |
+| `pycparser` **2.22** (exact direct-URL pin, slice 64) | Runtime dependency of cffi (slice 64): pure-Python wheel from PyPI (Chaquopy index has no pycparser page), direct URL | BSD-3-Clause |
 
 Deliberately **excluded** (not bundled, therefore no notice obligation):
 `hf-xet` (native Rust wheel, lazy-imported only) and `numpy` (not imported by
@@ -172,6 +176,7 @@ smolagents). See the comments in `build.gradle.kts`.
 | Chaquopy Gradle plugin 16.1.0 (bumped from 16.0.0 in slice 41) | MIT | Full text in Appendix 2 (slice 8 text, repointed in slice 41; LICENSE.txt byte-identical to 16.0.0), from chaquo/chaquopy tag 16.1.0 `LICENSE.txt`; CPython itself is PSF-2.0, above |
 | AndroidX Core 1.13.1 / AppCompat 1.7.0 / Material 1.12.0 / Lifecycle 2.8.4 (versions in `build.gradle.kts`) | Apache-2.0 | Full text in Appendix 2 (slice 8), tied by each artifact's shipped POM license declaration; no NOTICE ships in the checked artifacts |
 | Kotlin standard library 1.9.24 + kotlinx-coroutines-android 1.8.1 | Apache-2.0 | Full texts + Kotlin NOTICE.txt in Appendix 2 (slice 8), from JetBrains/kotlin v1.9.24 and Kotlin/kotlinx.coroutines 1.8.1 |
+| ZXing core 3.5.3 (`com.google.zxing:core:3.5.3`, slice 64) | Apache-2.0 | Full text in Appendix 2 (slice 8 AndroidX/Kotlin Apache-2.0 text applies); Maven Central jar 607650 bytes sha1 `ca1349214a356cd7958651b2d5a0e1f3811a9c4b`, QR encode/decode for pairing envelopes |
 | sherpa-onnx Android AAR 2.0.4 (pinned SHA-256 in `scripts/fetch_deps.sh`; upgraded from 1.12.14 in slice 35) | Apache-2.0 | Full text in Appendix 2 (slice 8 text, repointed in slice 35), from k2-fsa/sherpa-onnx tag v2.0.4 `LICENSE` (blob byte-identical to v1.12.14); AAR is a build input fetched by `fetch_deps.sh`, not committed |
 | Prebuilt ONNX Runtime 1.28.2 `libonnxruntime.so` (consumed by the sherpa-onnx v2.0.4 pin via the csukuangfj/onnxruntime-libs v1.28.2 release; slice 29 attribution for 1.17.1 superseded in slice 35) | MIT (upstream microsoft/onnxruntime v1.28.2) | Full text in Appendix 2 (slice 29 text, repointed in slice 35), from microsoft/onnxruntime commit `33ca9628233dc8f002435e868d4c2e9f82766ca1` `LICENSE` blob `48bc6bb4996ac924359e8e28b9ae88970e5ed3fc` (1073 bytes, byte-identical to v1.17.1); the ort-libs tag itself has no LICENSE (slices 28/33) and binary-internal provenance beyond the arm64 readelf evidence in slice 35 is still unproven |
 | llama.cpp (vendored source subtree, `app/src/main/cpp/third_party/llama.cpp` at exact pin `261cd49cda06bcecb74380acc9c6565a22fd0a79`; beast slice 44, Route A llama+ggml only, arm64-v8a only) | MIT | Full text in Appendix 2 (slice 44), from ggml-org/llama.cpp `LICENSE` at the exact pin (blob `e7dca554bcb802f98408383a864404e3aa4eacca`, 1078 bytes); KleidiAI is OFF in this build so no KleidiAI texts ship, and no llama-common vendor set (nlohmann/sheredom/cpp-httplib) is compiled or listed |
@@ -215,7 +220,7 @@ library, plus `smolagents` through the single guarded adapter named above.
 ---
 
 ## Appendix - full license texts for the 22 pinned pip packages (slice 7)
-Each section below reproduces, verbatim, the license file(s) shipped in that package's pinned wheel under `.dist-info`, collected from PyPI on 2026-12-14 (wheel SHA-256 verified against the PyPI digest for the exact wheel named). Where a pinned wheel ships a `NOTICE` file, it is reproduced in that package's section. Platform components (CPython PSF-2.0, Chaquopy plugin, AndroidX/Kotlin, sherpa-onnx) are not in this appendix - their full texts are in Appendix 2 below (slice 8). Slice 40 appended three companion sections at the end of this appendix (`chaquopy-libjpeg`, `chaquopy-freetype`, `chaquopy-libyaml`), bringing the pip closure from 22 to 25 pinned entries; their texts are verbatim from the verified Chaquopy-index wheels named in each section, not from PyPI.
+Each section below reproduces, verbatim, the license file(s) shipped in that package's pinned wheel under `.dist-info`, collected from PyPI on 2026-12-14 (wheel SHA-256 verified against the PyPI digest for the exact wheel named). Where a pinned wheel ships a `NOTICE` file, it is reproduced in that package's section. Platform components (CPython PSF-2.0, Chaquopy plugin, AndroidX/Kotlin, sherpa-onnx) are not in this appendix - their full texts are in Appendix 2 below (slice 8). Slice 40 appended three companion sections at the end of this appendix (`chaquopy-libjpeg`, `chaquopy-freetype`, `chaquopy-libyaml`), bringing the pip closure from 22 to 25 pinned entries; their texts are verbatim from the verified Chaquopy-index wheels named in each section, not from PyPI. Slice 64 appended four encryption-closure sections (`cryptography`, `cffi`, `chaquopy-libffi`, `pycparser`) at the end of this appendix, bringing the closure from 25 to 29 entries; their texts are verbatim from the verified wheels named in each section. The heading above keeps its historical slice-7 wording (22) by design.
 
 ### Full license text: smolagents 1.23.0 (Apache-2.0)
 Source: PyPI wheel `smolagents-1.23.0-py3-none-any.whl` for smolagents==1.23.0, collected 2026-12-14; wheel SHA-256 verified against the PyPI digest. License file(s) from the wheel's dist-info, reproduced verbatim below.
@@ -3536,6 +3541,131 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+### Full license text: cryptography 42.0.8 (Apache-2.0 OR BSD-3-Clause)
+Source: Chaquopy index wheel `cryptography-42.0.8-0-cp311-cp311-android_24_arm64_v8a.whl` for cryptography==42.0.8 (direct URL https://chaquo.com/pypi-13.1/cryptography/cryptography-42.0.8-0-cp311-cp311-android_24_arm64_v8a.whl), collected 2026-12-15 in slice 64; wheel 1090096 bytes SHA-256 verified (efca75f2ad2b0e29e2c6994316af98b59fc8f28161065e599a816678f061258e). Dual-licensed Apache-2.0 OR BSD-3-Clause per wheel METADATA; both license files are reproduced below. License file(s) from the wheel's dist-info, reproduced verbatim below.
+
+#### cryptography-42.0.8.dist-info/LICENSE
+This software is made available under the terms of *either* of the licenses
+found in LICENSE.APACHE or LICENSE.BSD. Contributions to cryptography are made
+under the terms of *both* these licenses.
+
+#### cryptography-42.0.8.dist-info/LICENSE.BSD
+Copyright (c) Individual contributors.
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+    1. Redistributions of source code must retain the above copyright notice,
+       this list of conditions and the following disclaimer.
+
+    2. Redistributions in binary form must reproduce the above copyright
+       notice, this list of conditions and the following disclaimer in the
+       documentation and/or other materials provided with the distribution.
+
+    3. Neither the name of PyCA Cryptography nor the names of its contributors
+       may be used to endorse or promote products derived from this software
+       without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
+ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE LIABLE FOR
+ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+(INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
+LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON
+ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+### Full license text: cffi 1.17.1 (MIT)
+Source: Chaquopy index wheel `cffi-1.17.1-1-cp311-cp311-android_24_arm64_v8a.whl` for cffi==1.17.1 (direct URL https://chaquo.com/pypi-13.1/cffi/cffi-1.17.1-1-cp311-cp311-android_24_arm64_v8a.whl), collected 2026-12-15 in slice 64; wheel 184596 bytes SHA-256 verified (87f4d395d14d77f3cbe65a3468904b35214bd68c8c34233bc0fc6422a4c0052b). License file(s) from the wheel's dist-info, reproduced verbatim below.
+
+#### cffi-1.17.1.dist-info/LICENSE
+
+Except when otherwise stated (look for LICENSE files in directories or
+information at the beginning of each file) all software and
+documentation is licensed as follows:
+
+    The MIT License
+
+    Permission is hereby granted, free of charge, to any person
+    obtaining a copy of this software and associated documentation
+    files (the "Software"), to deal in the Software without
+    restriction, including without limitation the rights to use,
+    copy, modify, merge, publish, distribute, sublicense, and/or
+    sell copies of the Software, and to permit persons to whom the
+    Software is furnished to do so, subject to the following conditions:
+
+    The above copyright notice and this permission notice shall be included
+    in all copies or substantial portions of the Software.
+
+    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS
+    OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+    FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL
+    THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+    LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+    FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+    DEALINGS IN THE SOFTWARE.
+
+### Full license text: chaquopy-libffi 3.3 (MIT)
+Source: Chaquopy index wheel `chaquopy_libffi-3.3-1-py3-none-android_21_arm64_v8a.whl` for chaquopy-libffi==3.3 (direct URL https://chaquo.com/pypi-13.1/chaquopy-libffi/chaquopy_libffi-3.3-1-py3-none-android_21_arm64_v8a.whl), collected 2026-12-15 in slice 64; wheel 35618 bytes SHA-256 verified (dc60147da7a265a29515b968edf989d37f2fd6bcb7aa946c6a7914c511f79e10). The wheel's LICENSE-BUILDTOOLS file (GPL-2.0 build tools, not shipped runtime code) is intentionally not reproduced. License file(s) from the wheel's dist-info, reproduced verbatim below.
+
+#### chaquopy_libffi-3.3.dist-info/LICENSE
+libffi - Copyright (c) 1996-2019  Anthony Green, Red Hat, Inc and others.
+See source files for details.
+
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of this software and associated documentation files (the
+``Software''), to deal in the Software without restriction, including
+without limitation the rights to use, copy, modify, merge, publish,
+distribute, sublicense, and/or sell copies of the Software, and to
+permit persons to whom the Software is furnished to do so, subject to
+the following conditions:
+
+The above copyright notice and this permission notice shall be
+included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED ``AS IS'', WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
+IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,
+TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
+SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+### Full license text: pycparser 2.22 (BSD-3-Clause)
+Source: PyPI wheel `pycparser-2.22-py3-none-any.whl` for pycparser==2.22 (direct URL https://files.pythonhosted.org/packages/13/a3/a812df4e2dd5696d1f351d58b8fe16a405b234ad2886a0dab9183fb78109/pycparser-2.22-py3-none-any.whl; the Chaquopy index has no pycparser page), collected 2026-12-15 in slice 64; wheel 117552 bytes SHA-256 verified (c3702b6d3dd8c7abc1afa565d7e63d53a1d0bd86cdc24edd75470f4de499cfcc). License file(s) from the wheel's dist-info, reproduced verbatim below.
+
+#### pycparser-2.22.dist-info/LICENSE
+pycparser -- A C parser in Python
+
+Copyright (c) 2008-2022, Eli Bendersky
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without modification,
+are permitted provided that the following conditions are met:
+
+* Redistributions of source code must retain the above copyright notice, this
+  list of conditions and the following disclaimer.
+* Redistributions in binary form must reproduce the above copyright notice,
+  this list of conditions and the following disclaimer in the documentation
+  and/or other materials provided with the distribution.
+* Neither the name of the copyright holder nor the names of its contributors may
+  be used to endorse or promote products derived from this software without
+  specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
+ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE
+LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE
+GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION)
+HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT
+LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT
+OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ## Appendix 2 - full license texts for platform components (slice 8)
 Each section below reproduces, verbatim, the license file(s) for a platform component that slice 7 left identifier-only, collected 2026-12-14 from the exact release sources named in each section. The slice-7 pip appendix above is unchanged. Android SDK / platform APIs are accepted at build time and not redistributed (see the platform table), so no text is bundled for them here.
