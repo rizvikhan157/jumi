@@ -3266,6 +3266,9 @@ personal memory blocked for peers, immediate revoke,
 metadata-only audit and timeline, snapshot v2 reads v1,
 TouchFeel >=48dp with instant pressed feedback. Guarded by
 `test_beast_slice66.py` (inserted after slice65 in the exact-CI list).
+Logo refinement: the owner-selected right-box winking Zozo crop
+(204x221 `jumi_logo.png`) ships as the small UI logo/avatar only;
+Zozo deferred otherwise, no lookalike or other asset added.
 
 
 ## 5. Notice obligations for a shipped APK

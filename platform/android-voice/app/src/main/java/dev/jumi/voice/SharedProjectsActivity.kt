@@ -162,6 +162,15 @@ class SharedProjectsActivity : AppCompatActivity() {
             visibility = View.GONE
         }
 
+        // Slice 66 logo refinement: same owner-supplied Zozo crop
+        // as the MainActivity header logo, small size only.
+        val logo = ImageView(this).apply {
+            setImageResource(R.drawable.jumi_logo)
+            contentDescription = getString(R.string.app_name)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            layoutParams = LinearLayout.LayoutParams(dp(56), dp(56))
+        }
+        root.addView(logo)
         root.addView(title)
         root.addView(intro)
         root.addView(peerEdit)

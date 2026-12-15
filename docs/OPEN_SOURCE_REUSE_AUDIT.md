@@ -11074,3 +11074,12 @@ AES-GCM honest degradation, frozen three-key wire, MODEL_SLOT
 `on_device_llm:jumi-1`, snapshot v2 still reads v1. Not a device claim:
 this slice proves the interface wiring in tests and CI only.
 `test_beast_slice66.py` is inserted after slice65 in the exact-CI list.
+
+Logo refinement (same slice, Rizvi-selected): a tight crop of only
+the right-side boxed winking Zozo from his owner-supplied brand
+sheet (204x221, `drawable-nodpi/jumi_logo.png`, no sheet text, no
+big left figure, no bottom pose row, no redrawn lookalike) ships
+as the small UI logo/avatar in the MainActivity header (44dp,
+"Jumi" text beside it) and at the top of SharedProjectsActivity
+(56dp). Zozo deferred otherwise: no other Zozo asset, hero or
+lookalike was added.

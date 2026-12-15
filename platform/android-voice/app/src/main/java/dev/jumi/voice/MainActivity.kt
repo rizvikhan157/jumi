@@ -13,6 +13,7 @@ import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.widget.Button
 import android.widget.EditText
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -394,7 +395,7 @@ class MainActivity : AppCompatActivity() {
         // above unchanged) now lives below the chat inside ONE scroll,
         // so the first screen is a minimal black chat: small header,
         // bubbles/cards, and a pinned pill composer. Inspiration only -
-        // Jumi keeps its own minimal J mark; no logos/assets copied.
+        // Jumi UI logo: owner-supplied Zozo crop (slice 66 refinement); no other brand assets copied.
         TouchFeel.configureTree(root)
         chatColumn = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -439,12 +440,14 @@ class MainActivity : AppCompatActivity() {
             val padH = dp(20)
             setPadding(padH, dp(14), padH, dp(10))
         }
-        val mark = TextView(this).apply {
-            text = "J"
-            textSize = 20f
-            gravity = Gravity.CENTER
-            setTextColor(ContextCompat.getColor(context, R.color.jumi_text))
-            background = ovalBackground(R.color.jumi_surface_raised, R.color.jumi_border)
+        // Slice 66 logo refinement: owner-selected tight crop of
+        // the winking Zozo from his brand sheet (right-side box
+        // only) as the small UI logo/avatar; "Jumi" text stays
+        // beside it. Small-size use only, no redrawn lookalike.
+        val mark = ImageView(this).apply {
+            setImageResource(R.drawable.jumi_logo)
+            contentDescription = getString(R.string.app_name)
+            scaleType = ImageView.ScaleType.FIT_CENTER
             layoutParams = LinearLayout.LayoutParams(dp(44), dp(44))
         }
         val headerTexts = LinearLayout(this).apply {

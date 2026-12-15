@@ -31,6 +31,7 @@ and responsive, inspiration only - no copied logos/assets/code.
 
 import hashlib
 import os
+import struct
 import sys
 from pathlib import Path
 
@@ -114,7 +115,7 @@ def test_chat_first_shell_slice66():
         "chatColumn", "chatScroll", "chatInput", "chat_welcome",
         "chat_header_subtitle", "chat_hint", "chat_send",
         "pillBackground(", "ovalBackground(",
-        'text = "J"',
+        "R.drawable.jumi_logo", "ImageView",
         "setContentView(screenRoot)",
         "TouchFeel.configureTree(screenRoot)",
         "TouchFeel.configureScroll(contentScroll)",
@@ -242,9 +243,17 @@ def test_no_copied_brand_assets_slice66():
     for label, text in (("Main", main), ("Shared", shared)):
         assert "A1632553" not in text and "A1632554" not in text, label
         assert "wabi" not in text.lower(), label
-    # Jumi's own minimal mark only: text J in a dark oval.
-    assert 'text = "J"' in main
-    assert "ovalBackground(R.color.jumi_surface_raised, R.color.jumi_border)" in main
+    # Slice 66 logo refinement: owner-selected right-box winking
+    # Zozo crop ships as the small UI logo only (204x221 PNG), in
+    # both hosts' headers; the ellipse J text mark is replaced.
+    assert "R.drawable.jumi_logo" in main
+    assert "R.drawable.jumi_logo" in shared
+    assert 'setOnClickListener { onTestVoice() }' in main
+    logo = _res() / "drawable-nodpi/jumi_logo.png"
+    data = logo.read_bytes()
+    assert data[:8] == b"\x89PNG\r\n\x1a\n"
+    assert struct.unpack(">II", data[16:24]) == (204, 221)
+    assert len(data) > 10000
 
 
 def test_audit_and_inventory_slice66_records():
@@ -256,7 +265,7 @@ def test_audit_and_inventory_slice66_records():
     for token in (
         "pure black", "chat-first", "635693775", "loaded=False",
         "test_beast_slice66.py", "Cloud relay NOT built",
-        "Zozo deferred", "Not a device claim",
+        "Zozo deferred", "Not a device claim", "jumi_logo.png",
     ):
         assert token in sec, token
     assert "inspiration only" in flat
@@ -268,7 +277,7 @@ def test_audit_and_inventory_slice66_records():
     for token in (
         "PURE-BLACK CHAT-FIRST", "loaded=False", "635693775",
         "Cloud relay NOT built", "Zozo deferred",
-        "test_beast_slice66.py",
+        "test_beast_slice66.py", "jumi_logo.png",
     ):
         assert token in rec, token
 
