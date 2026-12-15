@@ -38,6 +38,9 @@ import androidx.core.content.ContextCompat
  * reply. Nothing here is reached from transcript text; every LAN
  * or scanned access still passes the Python pairing/gateway gates.
  *
+ * Slice 65 adds the outcome-first summary + metadata-only activity
+ * timeline on this screen and the shared touch-feel pass.
+ *
  * Calls run on a short-lived thread and the reply is rendered back
  * on the UI thread, matching the wake-word self-test pattern in
  * MainActivity. If this build has no embedded runtime the transport
@@ -57,6 +60,7 @@ class SharedProjectsActivity : AppCompatActivity() {
     private lateinit var envelopeEdit: EditText
     private lateinit var peerUrlEdit: EditText
     private lateinit var resultText: TextView
+    private lateinit var timelineTextView: TextView
     private lateinit var envelopeText: TextView
     private lateinit var qrImage: ImageView
 
@@ -117,6 +121,21 @@ class SharedProjectsActivity : AppCompatActivity() {
             text = sharedTransport?.let { "" }
                 ?: getString(R.string.shared_unavailable)
         }
+        // Slice 65: outcome-first Jumi Network surface. The plain-
+        // language summary above and this metadata-only timeline come
+        // from the same content-free reply; raw ids stay below them.
+        val timelineHeader = TextView(this).apply {
+            text = getString(R.string.shared_timeline_header)
+            textSize = 16f
+            setPadding(0, 24, 0, 8)
+            setTextColor(ContextCompat.getColor(context, R.color.jumi_accent))
+        }
+        timelineTextView = TextView(this).apply {
+            textSize = 12f
+            setTextColor(ContextCompat.getColor(context, R.color.jumi_text))
+            setTextIsSelectable(true)
+            text = getString(R.string.shared_timeline_empty)
+        }
         val envelopeHeader = TextView(this).apply {
             text = getString(R.string.shared_envelope_header)
             textSize = 16f
@@ -146,6 +165,8 @@ class SharedProjectsActivity : AppCompatActivity() {
         root.addView(peerUrlEdit)
         root.addView(resultHeader)
         root.addView(resultText)
+        root.addView(timelineHeader)
+        root.addView(timelineTextView)
         root.addView(envelopeHeader)
         root.addView(envelopeText)
         root.addView(qrImage)
@@ -185,6 +206,9 @@ class SharedProjectsActivity : AppCompatActivity() {
         })
         root.addView(button(R.string.shared_status_button) {
             it.sharedProjectStatus(textOrNull(flowEdit))
+        })
+        root.addView(button(R.string.shared_timeline_button) {
+            it.sharedActivityTimeline(textOrNull(flowEdit))
         })
 
         // Pairing / signed-envelope buttons (slice 58 surfaces):
@@ -237,7 +261,11 @@ class SharedProjectsActivity : AppCompatActivity() {
             startActivityForResult(Intent(this, QrScanActivity::class.java), REQUEST_QR_SCAN)
         })
 
-        setContentView(ScrollView(this).apply { addView(root) })
+        // Slice 65: same touch-feel pass as MainActivity.
+        TouchFeel.configureTree(root)
+        val contentScroll = ScrollView(this).apply { addView(root) }
+        TouchFeel.configureScroll(contentScroll)
+        setContentView(contentScroll)
     }
 
     private fun field(hintRes: Int, multiline: Boolean): EditText =
@@ -272,30 +300,75 @@ class SharedProjectsActivity : AppCompatActivity() {
         val transport = sharedTransport
         if (transport == null) {
             resultText.text = getString(R.string.shared_unavailable)
+            timelineTextView.text = getString(R.string.shared_timeline_empty)
             envelopeText.text = ""
             return
         }
         Thread {
-            val reply = try {
+            var reply = try {
                 call(transport)
             } catch (t: Throwable) {
                 // The hosts already convert Python failures into a
                 // reply; this keeps any surprise fail-closed too.
                 JumiCoreBridge.SharedProjectReply(ok = false, reason = "caller_error")
             }
+            // Slice 65: refresh the metadata-only timeline after a
+            // successful step so the surface always shows the latest
+            // grant/revoke/sync state at a glance. A timeline miss
+            // never masks the step's own reply.
+            if (reply.ok && reply.timelineText.isEmpty()) {
+                val timeline = try {
+                    transport.sharedActivityTimeline(textOrNull(flowEdit))
+                } catch (t: Throwable) {
+                    null
+                }
+                if (timeline != null && timeline.ok) {
+                    reply = reply.copy(timelineText = timeline.timelineText)
+                }
+            }
             runOnUiThread { showReply(reply) }
         }.start()
     }
 
-    /** Content-free rendering: ids/state only, plus the envelope. */
+    /**
+     * Outcome-first rendering (slice 65): one plain-language line on
+     * what just happened, then the same content-free ids/state as
+     * before, plus the envelope. The timeline below only ever shows
+     * ids and state from the audit books - never entry text.
+     */
     private fun showReply(reply: JumiCoreBridge.SharedProjectReply) {
         resultText.text =
-            "ok=${reply.ok} reason=${reply.reason}\n" +
+            summaryFor(reply) + "\n" +
+                "ok=${reply.ok} reason=${reply.reason}\n" +
                 "flow=${reply.flowId} project=${reply.projectId}\n" +
                 "state=${reply.state} grant_present=${reply.grantPresent}\n" +
                 "entry=${reply.entryId} grant=${reply.grantId}\n" +
                 "pairing=${reply.pairingId} kind=${reply.kind}"
+        timelineTextView.text = reply.timelineText.ifBlank {
+            getString(R.string.shared_timeline_empty)
+        }
         envelopeText.text = reply.envelope.orEmpty()
+    }
+
+    private fun summaryFor(reply: JumiCoreBridge.SharedProjectReply): String {
+        if (!reply.ok) {
+            return when (reply.reason) {
+                "no_shared_books" -> getString(R.string.shared_summary_no_books)
+                "no_active_flow" -> getString(R.string.shared_summary_no_flow)
+                else -> getString(R.string.shared_summary_failed, reply.reason)
+            }
+        }
+        return when (reply.state) {
+            "invited" -> getString(R.string.shared_summary_invited)
+            "permission_checked" -> getString(R.string.shared_summary_checked)
+            "approved" -> getString(R.string.shared_summary_approved)
+            "shared_space_created" -> getString(R.string.shared_summary_created)
+            "synced" -> getString(R.string.shared_summary_synced)
+            "revoked" -> getString(R.string.shared_summary_revoked)
+            "declined" -> getString(R.string.shared_summary_declined)
+            "expired" -> getString(R.string.shared_summary_expired)
+            else -> getString(R.string.shared_summary_ok)
+        }
     }
 
     private fun actionButton(labelRes: Int, action: () -> Unit): Button =

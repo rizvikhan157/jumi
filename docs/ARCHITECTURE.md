@@ -351,3 +351,40 @@ truths: gateway always-on by default (Patch D mirror unchanged),
 sensitive permissions denied by default, frozen wire, snapshot v2
 reads v1, EN ASR excluded, Zozo deferred. Guarded by
 `test_beast_slice64.py`.
+
+## 11. Slice 65
+
+On top of slice 64 (`9e3e9b604c9dc2b3c48dd20468f4daaec801e3c4`, parent `b81a4d32bd183da43e7de357b9c1a2ed000d4df6`; main `5b5c83bf4427126755d8756a6f1edcd2cde2b079`
+untouched). Baseline: 761 passed / 69 files.
+
+Touch feel: `TouchFeel.kt` is the slice-65 UI pass for the two
+shipped classic-View hosts - 48dp minimum targets, instant
+pressed feedback (stateListAnimator removed, clicks never
+consumed), smooth scroll/over-scroll on every ScrollView, light
+haptics on touch-down skipped when ANIMATOR_DURATION_SCALE is 0
+(reduced motion). ThirdPartyNoticesActivity shows its frame at
+once and reads the bundled asset on a background thread. Existing
+surfaces, wiring, slice-61 addView order and slice-63 real
+Permission/Memory buttons are preserved; Midnight Ownership
+tokens unchanged.
+
+Jumi Network: SharedProjectsActivity becomes the outcome-first
+flagship surface - plain-language summary per reply (invited,
+checked, approved, created, synced, revoked, declined, expired,
+plus honest no-books/no-flow/failed lines), the previous raw
+id/state block beneath it, and a metadata-only activity timeline.
+Bridge-side `shared_activity_timeline(flow_id)` merges the ledger,
+flow, pairing and project/shared-memory audit books with strict
+field whitelists (pairing fingerprint never rendered, personal
+scope never included), wrong explicit flow ids fail closed with an
+empty timeline, and output is capped at 40 newest-first rows. The
+Kotlin contract adds only an optional `timelineText` (default "")
+and a default interface method, so both hosts parse it identically
+and older replies are unaffected. All slice-62 gateway, slice-63
+always-on wiring and slice-64 LAN/QR gates underneath stay as-is.
+
+Residuals unchanged and honestly gated: English ASR at 635693775
+bytes compressed (licensed fp32 tarball), cloud relay not built
+(deployment commitments outside local-first), Jumi^2 slot empty
+with loaded=False, Zozo deferred. No new dependency; notices
+unchanged. Guarded by `test_beast_slice65.py`.

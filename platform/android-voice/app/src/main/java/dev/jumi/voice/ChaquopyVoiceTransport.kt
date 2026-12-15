@@ -307,6 +307,11 @@ class ChaquopyVoiceTransport : JumiCoreBridge.VoiceTransport,
     ): JumiCoreBridge.SharedProjectReply =
         sharedCall("send_lan_envelope", baseUrl, envelopeText)
 
+    override fun sharedActivityTimeline(
+        flowId: String?,
+    ): JumiCoreBridge.SharedProjectReply =
+        sharedCall("shared_activity_timeline", flowId)
+
 
     // -- Slice 61: home-status passthrough ---------------------------------
     //
@@ -511,6 +516,7 @@ class ChaquopyVoiceTransport : JumiCoreBridge.VoiceTransport,
         pairingId = map["pairing_id"]?.toString().orEmpty(),
         kind = map["kind"]?.toString().orEmpty(),
         envelope = map["envelope"]?.toString(),
+        timelineText = map["timeline_text"]?.toString().orEmpty(),
     )
 
     private fun sharedFailure(reason: String) =

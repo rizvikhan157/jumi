@@ -41,10 +41,19 @@ class ThirdPartyNoticesActivity : AppCompatActivity() {
             setBackgroundColor(ContextCompat.getColor(context, R.color.jumi_background))
             setPadding(48, 48, 48, 48)
             setTextIsSelectable(true)
-            text = loadNotices()
+            // Slice 65: show the frame immediately; the bundled
+            // notices text loads off the UI thread below.
+            text = getString(R.string.third_party_notices_loading)
         }
 
-        setContentView(ScrollView(this).apply { addView(body) })
+        val scroll = ScrollView(this).apply { addView(body) }
+        TouchFeel.configureScroll(scroll)
+        setContentView(scroll)
+
+        Thread {
+            val loaded = loadNotices()
+            runOnUiThread { body.text = loaded }
+        }.start()
     }
 
     private fun loadNotices(): String {

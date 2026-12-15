@@ -377,7 +377,13 @@ class MainActivity : AppCompatActivity() {
         root.addView(errorText)
         root.addView(eventsScroll)
 
-        setContentView(ScrollView(this).apply { addView(root) })
+        // Slice 65: touch-feel pass over the existing surfaces only
+        // (48dp targets, instant pressed feedback, smooth scroll).
+        // Wiring and slice-61 addView order above are unchanged.
+        TouchFeel.configureTree(root)
+        val contentScroll = ScrollView(this).apply { addView(root) }
+        TouchFeel.configureScroll(contentScroll)
+        setContentView(contentScroll)
 
         JumiStateHolder.observe(stateListener)
         JumiTranscriptLog.observe(transcriptListener)

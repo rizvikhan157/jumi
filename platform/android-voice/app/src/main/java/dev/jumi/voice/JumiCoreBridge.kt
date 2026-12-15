@@ -105,6 +105,9 @@ class JumiCoreBridge(private val context: Context) {
         val pairingId: String = "",
         val kind: String = "",
         val envelope: String? = null,
+        // Slice 65: metadata-only shared-activity timeline text
+        // (ids/state from the existing audit books; empty elsewhere).
+        val timelineText: String = "",
     )
 
     /**
@@ -228,6 +231,14 @@ class JumiCoreBridge(private val context: Context) {
             baseUrl: String? = null,
             envelopeText: String? = null,
         ): SharedProjectReply
+
+        // Slice 65: content-free activity timeline over the existing
+        // metadata-only audit books. Default keeps older hosts safe.
+        fun sharedActivityTimeline(
+            flowId: String? = null,
+        ): SharedProjectReply = SharedProjectReply(
+            ok = false, reason = "timeline_unavailable"
+        )
     }
 
     /**

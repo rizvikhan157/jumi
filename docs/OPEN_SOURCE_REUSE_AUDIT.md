@@ -10974,3 +10974,45 @@ count (25 -> 29), the slice41-46 install counts/URL-pin lists (25 -> 29
 gradle entries, five exact-URL pins), and narrows the slice28/29 bare
 `1.17.1` token to `onnxruntime==1.17.1` (cffi 1.17.1 is a different,
 legitimate dependency). No shipped guard was weakened by any of these.
+
+## Slice 65
+
+On top of slice 64 (`9e3e9b604c9dc2b3c48dd20468f4daaec801e3c4`, parent `b81a4d32bd183da43e7de357b9c1a2ed000d4df6`; main `5b5c83bf4427126755d8756a6f1edcd2cde2b079`
+untouched). Baseline before this slice: 761 passed / 69 files.
+No new bundled dependency: THIRD_PARTY_NOTICES.md unchanged
+(324932 bytes, root == bundled asset).
+
+Touch-feel pass only (UI polish unfrozen for touch by Rizvi's
+order; no redesign, no new screens): new `TouchFeel.kt` applies
+to both shipped Kotlin hosts - >=48dp targets, instant pressed
+feedback with the state-list animator dropped (click delivery
+untouched), smooth scrolling/over-scroll, haptics only when the
+system animator scale is not 0 (reduced motion respected).
+ThirdPartyNoticesActivity loads its bundled text off the UI
+thread. Slice-63 real Permission/Memory buttons and the slice-61
+outcome-first home order are unchanged; Midnight Ownership
+tokens stay the single source.
+
+Jumi Network flagship surface (outcome-first, Copilot direction):
+SharedProjectsActivity now leads each reply with one plain-language
+summary line, then the same content-free ids, plus a metadata-only
+activity timeline. The bridge `shared_activity_timeline()` merges
+the existing audit books (network ledger, shared flow, pairing
+book, project/shared-scope memory only), whitelists id/state fields
+(never entry text, envelopes, secrets or the pairing fingerprint),
+excludes personal-scope events, fails closed on an explicit wrong
+flow id, and caps at 40 rows newest-first. Both Kotlin hosts carry
+the optional `timelineText` field with a default interface method;
+LAN/QR/manual transport and every slice-62/63/64 gate underneath
+are unchanged. The two-Jumi handshake/sync/revoke/personal-block
+proof is kept end-to-end in tests (slice 64 LAN proof plus the
+slice-65 timeline proof).
+
+Honest residuals, unchanged and not claimed: English ASR gated
+(sherpa small.en fp32 tarball 635693775 bytes compressed; int8
+source license-unverified); Cloud relay NOT built (needs
+account/server commitments outside local-first; exact deployment
+blocker, no fake live relay); real Jumi^2 slot stays empty with
+loaded=False (no fabricated weights); Zozo deferred (no approved
+in-repo asset, no raster copy, no lookalike). test_beast_slice65.py
+inserted after slice64 in the exact-CI list.

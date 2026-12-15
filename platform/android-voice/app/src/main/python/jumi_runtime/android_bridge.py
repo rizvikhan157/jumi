@@ -1582,6 +1582,182 @@ def shared_project_status(flow_id: Any = None) -> dict[str, Any]:
         return _shared_result(False, "failed", orch)
 
 
+_TIMELINE_CAP = 40
+_TIMELINE_SAFE = frozenset(
+    "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-.:"
+)
+
+
+def _timeline_id(value: Any) -> str:
+    """One audit id rendered safe: known id characters only, capped.
+
+    Audit rows are already content-free, but the timeline re-whitelists
+    every field it prints so a future audit field can never smuggle
+    entry text (or a pairing fingerprint) onto the screen by accident.
+    """
+    if value is None:
+        return ""
+    text = str(value)
+    cleaned = "".join(ch for ch in text if ch in _TIMELINE_SAFE)
+    return cleaned[:80]
+
+
+def _timeline_line(parts: list[tuple[str, Any]]) -> str:
+    rendered = []
+    for label, value in parts:
+        safe = _timeline_id(value)
+        if safe:
+            rendered.append(f"{label}={safe}")
+    return " ".join(rendered)
+
+
+def shared_activity_timeline(flow_id: Any = None) -> dict[str, Any]:
+    """Metadata-only Jumi Network activity timeline (slice 65).
+
+    Merges the existing content-free audit books - network ledger,
+    shared-project flow, pairing book, and project/shared-scope
+    memory - into one capped, newest-first text block for the
+    Shared Projects screen. Only whitelisted id/state fields are
+    rendered (never entry text, envelope payloads, secrets or the
+    pairing fingerprint), personal-scope memory events are excluded,
+    and an explicit flow id that does not resolve fails closed with
+    no timeline at all. With no books installed the honest
+    no_shared_books reply rides along, timeline empty.
+    """
+    orch = _shared_lifecycle_orchestrator()
+    if orch is None:
+        result = _shared_no_books()
+        result["timeline_text"] = ""
+        return result
+    try:
+        resolved = ""
+        wanted_project = ""
+        if flow_id is not None and str(flow_id).strip():
+            resolved = _shared_resolve(orch, flow_id)
+            if not resolved:
+                result = _shared_result(False, "no_active_flow", orch)
+                result["timeline_text"] = ""
+                return result
+            run = orch.shared_project_flow.get_run(resolved)
+            if run is None:
+                # Explicit wrong-device/wrong-flow id: fail closed,
+                # never fall back to another project's timeline.
+                result = _shared_result(False, "no_active_flow", orch, resolved)
+                result["timeline_text"] = ""
+                return result
+            wanted_project = _timeline_id(run.project_id)
+
+        def _wanted(event_flow: Any, event_project: Any) -> bool:
+            if not resolved:
+                return True
+            if _timeline_id(event_flow) == _timeline_id(resolved):
+                return True
+            return bool(
+                wanted_project
+                and _timeline_id(event_project) == wanted_project
+            )
+
+        rows: list[tuple[float, int, int, str]] = []
+        order = 0
+
+        def _push(at: Any, seq: Any, line: str) -> None:
+            nonlocal order
+            if not line:
+                return
+            try:
+                stamp = float(at)
+            except Exception:  # noqa: BLE001 - unknown time sorts first
+                stamp = 0.0
+            try:
+                seq_no = int(seq)
+            except Exception:  # noqa: BLE001
+                seq_no = 0
+            rows.append((stamp, order, seq_no, line))
+            order += 1
+
+        for event in orch.network_ledger.audit_events():
+            # Ledger grant rows carry the project in resource_id
+            # (resource_kind="project") with project_id empty; count
+            # that as the project so grant/revoke rows reach the
+            # flow timeline instead of being filtered out.
+            event_project = getattr(event, "project_id", "") or (
+                getattr(event, "resource_id", "")
+                if getattr(event, "resource_kind", "") == "project"
+                else ""
+            )
+            if not _wanted("", event_project):
+                continue
+            head = _timeline_id(getattr(event, "kind", ""))
+            if not head:
+                continue
+            line = _timeline_line([
+                ("actor", getattr(event, "actor", "")),
+                ("grantee", getattr(event, "grantee", "")),
+                ("resource", getattr(event, "resource_id", "")),
+                ("grant", getattr(event, "grant_id", "")),
+                ("project", getattr(event, "project_id", "")),
+            ])
+            _push(getattr(event, "at", 0.0), getattr(event, "seq", 0),
+                  f"#{_timeline_id(getattr(event, 'seq', ''))} {head} {line}".strip())
+
+        for event in orch.shared_project_flow.audit_events():
+            if not _wanted(event.get("flow_id", ""), event.get("project_id", "")):
+                continue
+            head = _timeline_id(event.get("kind", ""))
+            if not head:
+                continue
+            line = _timeline_line([
+                ("state", event.get("state", "")),
+                ("actor", event.get("actor", "")),
+                ("project", event.get("project_id", "")),
+                ("flow", event.get("flow_id", "")),
+            ])
+            _push(event.get("at", 0.0), event.get("seq", 0),
+                  f"#{_timeline_id(event.get('seq', ''))} {head} {line}".strip())
+
+        if orch.pairing_book is not None and not resolved:
+            for event in orch.pairing_book.audit_events():
+                head = _timeline_id(event.get("kind", ""))
+                if not head:
+                    continue
+                # The pairing fingerprint is deliberately NOT rendered.
+                line = _timeline_line([
+                    ("state", event.get("state", "")),
+                    ("actor", event.get("actor", "")),
+                    ("peer", event.get("peer_jumi", "")),
+                    ("pairing", event.get("pairing_id", "")),
+                ])
+                _push(event.get("at", 0.0), event.get("seq", 0),
+                      f"#{_timeline_id(event.get('seq', ''))} {head} {line}".strip())
+
+        for event in orch.scoped_memory.audit_events():
+            if event.get("scope", "") not in ("project", "shared"):
+                continue
+            if not _wanted("", event.get("project_id", "")):
+                continue
+            head = _timeline_id(event.get("kind", ""))
+            if not head:
+                continue
+            line = _timeline_line([
+                ("scope", event.get("scope", "")),
+                ("project", event.get("project_id", "")),
+                ("owner", event.get("owner", "")),
+                ("entry", event.get("entry_id", "")),
+            ])
+            _push(event.get("at", 0.0), 0, f"{head} {line}".strip())
+
+        rows.sort(key=lambda row: (row[0], row[1]))
+        recent = rows[-_TIMELINE_CAP:]
+        text = "\n".join(row[3] for row in reversed(recent))
+        result = _shared_result(True, "ok", orch, resolved)
+        result["timeline_text"] = text
+        return result
+    except Exception:  # noqa: BLE001 - boundary never raises into Kotlin
+        result = _shared_result(False, "failed", orch, resolved)
+        result["timeline_text"] = ""
+        return result
+
+
 def _pairing_result(
     ok: bool,
     reason: str,

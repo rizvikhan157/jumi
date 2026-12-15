@@ -3217,6 +3217,31 @@ import beside shared_books. One shipped one-line fix: bridge
 `_lan_result` now defaults `reason` to `ok` when an ok LAN reply
 carries no reason key (the /v1/status shape).
 
+
+**Slice 65 record (2026-12-15):** TOUCH-FEEL + JUMI NETWORK SURFACE
+slice - on top of slice 64 `9e3e9b604c9dc2b3c48dd20468f4daaec801e3c4` (parent `b81a4d32bd183da43e7de357b9c1a2ed000d4df6`; main `5b5c83bf4427126755d8756a6f1edcd2cde2b079`
+untouched). Baseline exact-CI-list before this slice: 761 passed /
+69 files. No new bundled dependencies: the slice adds only
+first-party Kotlin (`TouchFeel.kt`), a bridge timeline over the
+existing audit books, strings and tests, so THIRD_PARTY_NOTICES.md
+is byte-identical (324932 bytes,
+b917f9cbcc076a0ac2d5e545c404cafcc8cb44df96d0dfe02aaf1e4b54522106,
+root == bundled asset). Residuals rechecked and unchanged:
+English ASR gated at 635693775 bytes compressed (licensed sherpa
+small.en fp32 tarball; int8 source license-unverified; Bangla /
+wake-word untouched); Cloud relay NOT built (in-repo relay would
+still need account/server deployment outside the local-first
+order - exact blocker reported, no live relay claimed); real
+Jumi^2 slot stays empty `loaded=False` with MODEL_SLOT and the
+frozen three-key wire unchanged; Zozo deferred (no approved
+in-repo asset). Carried truths unchanged: gateway always-on by
+default (Patch D mirror), personal memory blocked for peers,
+immediate revoke, metadata-only audit and timeline, snapshot v2
+reads v1, Midnight Ownership tokens, slice-63 real buttons working.
+Guarded by `test_beast_slice65.py` (inserted after slice64 in the
+exact-CI list).
+
+
 ## 5. Notice obligations for a shipped APK
 
 1. **PSF-2.0** — CPython bundled by Chaquopy. Full license text required.
