@@ -12156,3 +12156,134 @@ owner decision); EN ASR gated 635693775 bytes; cloud relay NOT
 built; Jumi^2 loaded=False; peer E2E transport-only with local
 chat NOT E2E and plain sync NOT encrypted-labelled; genuine
 screenshot/device/Pixel proof still owed and unclaimed.
+
+## Slice 80 - OpenMausBot fresh-head re-audit / integration attempt (2026-12-16)
+
+Starting point clean HEAD 2e7bdf951658e97fd1435b785636673bc89b1bb9
+(Slice 79 fix, parent f3a7c9988655fc24627fc1c91705186e55a43ab6;
+Slice 79 main parent e53964728827a2ff6996bdbddd111385257c76cb), feat
+branch only; main 5b5c83bf4427126755d8756a6f1edcd2cde2b079 untouched.
+
+Owner process and words preserved verbatim, not guessed or
+expanded: "banaba bolte age code dekhe then ki change kora lage
+kore then add korbe numi te"; "open bot theke nio". Earlier words
+also remain preserved, including "harmes open claw theke oder
+jinish dulo dekhe rakho then amder moto kore inspiration niye
+architecture banao", "taholei to hoi jodi copy ba phoen e support
+na hoi", "valo motion graphics usr korio gpt level er", and the
+unguessed "gpy 6.3astra" (never identified, not expanded).
+
+Fresh upstream recheck (age code dekhe): the exact repo
+https://github.com/milind-soni/OpenMausBot was re-inspected via
+GitHub API + raw files, no clone (repo is about 1 GB and the
+worker disk is constrained). The recheck first encountered head
+acc4e6fdde6584e928d2ab991c9342bd902598b5
+(2026-12-16T09:07:20Z); upstream then moved during inspection to
+f70dd3e07f1b08f5289cbcef8128b238b1cb0c72 (2026-12-16T09:39:45Z,
+"fix(codex): cap npm release lookup response body and cancel
+unread streams (#9810)"). The actual final head inspected for
+this verdict is f70dd3e07f1b08f5289cbcef8128b238b1cb0c72. The
+Slice 77 audited head was 544f73148e58779895e8c99e1034a74c5c312fae;
+no guessing or name-resemblance substitution was made for any
+other candidate.
+
+Repo facts at that head: milind-soni/OpenMausBot, public, not
+archived, default branch main, size 1024777 KB, primary language
+TypeScript. Languages by bytes: TypeScript 89165356, JavaScript
+8791686, Python only 3755 bytes. Recursive tree: 12435 entries,
+truncated False. Root package openmausbot 0.1.208, private true,
+engines node >=24, 62 dependencies + 24 devDependencies. The
+stack remains an Electron/TypeScript desktop harness with
+server/cloud machinery, the opposite direction from Jumi's
+local-first Android phone operation.
+
+License verdict unchanged in substance: core code is Apache
+License 2.0, but enterprise/ is a carve-out under the
+OpenMausBot Enterprise License and is EXCLUDED entirely.
+OpenMausBot/Grok names, mascots and assets are trademarks and
+stay excluded. A component could be added only if separable,
+license-compatible, phone-fit, necessary now, and tested inside
+the existing Chaquopy closure without weakening the sole
+default-deny gateway, exactly one .handle(, isolated memory, or
+local-first rules, with THIRD_PARTY_NOTICES deliberately updated
+in the same checkpoint.
+
+Component-wise verdicts at f70dd3e07f1b08f5289cbcef8128b238b1cb0c72:
+- Wholesale repo / Electron desktop app and Node server harness
+  (src/, electron/, server/; 12435 tree entries overall):
+  REJECTED wholesale. Node >=24 desktop/cloud monorepo hosting
+  external CLI/agent processes; no Android/Chaquopy phone fit.
+- Bot VM / cloud computer machinery under server/cloud
+  (220 entries, 3230390 bytes, plus cloud desktop/browser):
+  REJECTED. Cloud Linux desktops and remote computers are not
+  on-device Android execution, and Jumi's cloud relay remains
+  not built by standing rule.
+- packages/phone-protocol (@openmausbot/phone-protocol;
+  150 entries, 1059829 bytes): REJECTED for integration,
+  pattern-only vocabulary. It is a private TypeScript package
+  (version 0.0.0, private true) of wire/type modules such as
+  bot-body, bot-avatar, carved-bodies and cursor-face-data for a
+  phone talking to a desktop harness. Chaquopy/Python cannot
+  consume it as-is; porting would mean copying/rewriting
+  upstream types and branding, and Slice 79 already ships
+  Jumi's own flat scalar roster wire. No code, types, names or
+  assets copied.
+- companion/ (103 entries, 1036613 bytes): REJECTED. Node
+  sidecar with mDNS/proxy/routes and E2E relay to a desktop
+  harness; reverse direction from Jumi and an added network
+  surface.
+- relay/ (57 entries, 549331 bytes), connector/ (76 entries,
+  717867 bytes), cloudflare/ (95 entries, 1157669 bytes) and
+  the server/cloud team/sync machinery: REJECTED wholesale.
+  Docker/Rust/TypeScript cloud relay, connector and control-
+  plane services are not phone-local components.
+- enterprise/ (12 entries, 78213 bytes): EXCLUDED entirely
+  (non-Apache production license carve-out; nothing inspected
+  for reuse and nothing used).
+- third_party/ (60 entries, 1383427 bytes): NONE integrated.
+  Bundled browser/cua-driver/fluidaudio/HPKE/model-metadata
+  subtrees keep their own licenses and desktop purposes; none
+  is a separable roster component necessary now on Android.
+- Sole Python file in the whole tree: scripts/testing/
+  firefox-sandbox.py (3755 bytes, the only Python in the repo).
+  It drives desktop Firefox ESR headless via Marionette/socket/
+  subprocess in a disposable container to read sandbox fields.
+  REJECTED: unrelated desktop test script, external process and
+  loopback socket, not an Android/Chaquopy phone component.
+
+INTEGRATION VERDICT Slice 80: NONE integrated. No component
+passed separable + license-clean + phone-fit +
+tested-in-closure + necessary-now without weakening the
+gate/local-first rules. Therefore THIRD_PARTY_NOTICES.md stays
+byte-identical (324932 bytes, sha256
+b917f9cbcc076a0ac2d5e545c404cafcc8cb44df96d0dfe02aaf1e4b54522106),
+no upstream code/types/names/mascots/assets were copied, the
+sparklet base and smolagents brain are unchanged, and any
+"change needed" for Jumi is already covered by the original
+Slice 79 phone wiring rather than an upstream component.
+
+Honest execution limit unchanged: per-agent independent
+execution is still NOT backed. The shipped roster core and
+bridge remain under the sole default-deny gateway with no
+specialist executor wired, so a gateway-allowed check honestly
+returns executor_unavailable and disabled/unassigned/revoked/
+denied and microphone/no-grant paths never execute. Audit
+stays metadata-only. No motion was added to permission/secure
+surfaces and no tokens were changed.
+
+Proof scope honest: behaviour/source-contract tests in
+test_beast_slice80.py plus targeted/neighbour/full counts and
+CI at the checkpoint commit. No device claim: no Pixel/device
+run, no two-phone Network proof, no screenshot. Residuals
+unchanged and queued one slice at a time after this checkpoint:
+Slice 74 learning phone wiring (still session_time host API
+only); Slice 70 secure-sheet normal-flow consumer/durable
+custody limits (durable still refused no_secure_custody);
+Slice 69 Network two-phone proof/cloud-relay absence
+(LAN/QR/manual only, plain sync never encrypted-labelled);
+Slice 71 Project/Shared import UI and native ChatGPT/Claude
+shapes absence; muted-text contrast AA failure (token
+unchanged pending owner decision); EN ASR gated 635693775
+bytes; cloud relay NOT built; Jumi^2 loaded=False; peer E2E
+transport-only with local chat NOT E2E; genuine
+screenshot/device/Pixel proof still owed and unclaimed.
