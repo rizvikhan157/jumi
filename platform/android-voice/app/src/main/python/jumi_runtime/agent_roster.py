@@ -46,6 +46,24 @@ Honest bounds, stated in code rather than implied:
     main Jumi's gated path with the routed specialist as a label.
     Per-agent independent execution is still NOT backed.
 
+  * Slice 92 hardens the executor contract only (no new tool, no
+    execution claim): ``executed=True`` is returned ONLY on a
+    verified success result from the host executor (an Outcome /
+    dict with status succeeded/success/ok and no explicit
+    verified=False or ok=False, or a dict with both verified and
+    ok explicitly True). BLOCKED, NEEDS_CONFIRMATION, partial,
+    refused, failed or otherwise unverified results - and an
+    executor that raises - yield ``executed=False`` with a fixed
+    honest reason (executor_blocked, executor_needs_confirmation,
+    executor_failed, executor_partial, executor_unverified or
+    executor_error). The bridge deliberately keeps executor=None:
+    status_dict derives ``executor_wired`` from
+    ``self._executor is not None``, which feeds the bridge flat
+    reply, the Kotlin executorWired flag and the
+    agent_status_line string - installing even an honest stub
+    would flip ``executor_wired`` to true on every shipped
+    surface and falsely claim a wired specialist executor.
+
 Pattern sources (Slice 75 audit, see docs/OPEN_SOURCE_REUSE_AUDIT.md):
 open-bot candidates audited upstream, NONE integrated (server/TS
 monorepos, no separable phone-fit component); OpenClaw separable
@@ -175,6 +193,72 @@ def _clean_instruction(value: Any) -> str | None:
     if any(rx.search(text) for rx in _CREDENTIAL_RES):
         return None
     return text
+
+
+# -- Slice 92: executor-result contract (fail-closed) -----------------------
+# A host executor result counts as executed ONLY when it carries an
+# explicit verified-success shape. Anything else - BLOCKED,
+# NEEDS_CONFIRMATION, partial, refused, failed, a legacy
+# {"executed_by": ...} dict with no status/verified/ok claim, None,
+# or a non-dict/non-Outcome value - is executed=False. Reasons are
+# fixed tokens derived from a small status vocabulary; arbitrary
+# executor text is never echoed into the reason or the audit.
+_EXECUTOR_SUCCESS_STATUSES = frozenset({"succeeded", "success", "ok"})
+_EXECUTOR_FAILURE_REASONS = {
+    "blocked": "executor_blocked",
+    "needs_confirmation": "executor_needs_confirmation",
+    "failed": "executor_failed",
+    "failure": "executor_failed",
+    "error": "executor_failed",
+    "refused": "executor_refused",
+    "denied": "executor_denied",
+    "partial": "executor_partial",
+    "locked": "executor_failed",
+    "expired": "executor_failed",
+    "clarify": "executor_unverified",
+    "empty": "executor_unverified",
+    "unknown": "executor_unverified",
+    "tool_unmapped": "tool_unmapped",
+    "unmapped": "tool_unmapped",
+}
+
+
+def _executor_verified_success(result: Any) -> tuple[bool, str]:
+    """(verified_success, honest_reason) for one executor result.
+
+    Success requires: a status of succeeded/success/ok (Outcome
+    enum, plain string, or dict ``status``) with no explicit
+    ``verified=False`` / ``ok=False``, OR a dict carrying both
+    ``verified=True`` and ``ok=True`` with no failure status.
+    PARTIAL is deliberately not full success here.
+    """
+    status_raw: Any = None
+    verified_flag: Any = None
+    ok_flag: Any = None
+    if isinstance(result, dict):
+        status_raw = result.get("status")
+        verified_flag = result.get("verified")
+        ok_flag = result.get("ok")
+    elif result is not None and hasattr(result, "status"):
+        status_attr = getattr(result, "status")
+        status_raw = getattr(status_attr, "value", status_attr)
+        verified_flag = getattr(result, "verified", None)
+        ok_flag = getattr(result, "ok", None)
+    else:
+        return False, "executor_unverified"
+    status = str(status_raw or "").strip().lower()
+    if status in _EXECUTOR_SUCCESS_STATUSES:
+        if verified_flag is False or ok_flag is False:
+            return False, "executor_unverified"
+        return True, "ok"
+    if status:
+        return False, _EXECUTOR_FAILURE_REASONS.get(
+            status, "executor_unverified")
+    if verified_flag is True and ok_flag is True:
+        return True, "ok"
+    if ok_flag is False:
+        return False, "executor_failed"
+    return False, "executor_unverified"
 
 
 class AgentRosterService:
@@ -514,7 +598,23 @@ class AgentRosterService:
             return {**base, "allowed": True,
                     "reason": "executor_unavailable",
                     "descriptor": descriptor}
-        result = self._executor(descriptor)
+        try:
+            result = self._executor(descriptor)
+        except Exception:  # noqa: BLE001 - fault fails closed, no leak
+            self._record("request_execution", "executor_not_executed",
+                         "executor_error", agent["role"])
+            return {**base, "allowed": True, "executed": False,
+                    "reason": "executor_error",
+                    "descriptor": descriptor, "result": None}
+        verified_ok, verdict_reason = _executor_verified_success(result)
+        if not verified_ok:
+            # Slice 92: a BLOCKED / NEEDS_CONFIRMATION / failed /
+            # unverified executor return is never label-only success.
+            self._record("request_execution", "executor_not_executed",
+                         verdict_reason, agent["role"])
+            return {**base, "allowed": True, "executed": False,
+                    "reason": verdict_reason,
+                    "descriptor": descriptor, "result": result}
         self._record("request_execution", "executed", "ok", agent["role"])
         return {**base, "allowed": True, "executed": True, "reason": "ok",
                 "descriptor": descriptor, "result": result}

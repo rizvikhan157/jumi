@@ -83,7 +83,8 @@ class _SpyExecutor:
 
     def __call__(self, descriptor):
         self.calls.append(descriptor)
-        return {"executed_by": "main_jumi"}
+        return {"executed_by": "main_jumi", "status": "succeeded",
+                "verified": True, "ok": True}
 
 
 class _RevokedGateway:

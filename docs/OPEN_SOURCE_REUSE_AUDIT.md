@@ -13367,3 +13367,106 @@ proof; licensed EN ASR source + disk; Jumi^2 staging later.
 Owner words for this phase preserved verbatim: "ja ja hoi nai
 ta ta iron hand e complete korte hbe", "ar kaje faki jeno na
 dey employees ra ata kheyal rakhio".
+
+## Slice 92 - Multiagent executor contract hardening: executed only on verified success (2026-12-16)
+
+On top of slice 91 (872869c72a8625b8b9a8fcfe51ba2957df9648b6);
+main 5b5c83bf4427126755d8756a6f1edcd2cde2b079 untouched. Trigger:
+the Engineer 3 per-agent execution audit proved
+request_execution returned executed=True / reason=ok for ANY
+executor return value, including BLOCKED and
+NEEDS_CONFIRMATION results - a fake-success risk the moment any
+executor is wired. This slice hardens exactly that contract and
+nothing wider: no new tool handler, no per-agent execution
+claim, no instruction-to-model/prompt wiring, no visual
+picker/UI work, no principal/grant redesign. Those remain
+owner-decision gated as audited. Not a device claim: no
+Pixel/device proof, Jumi^2 loaded=False.
+
+Contract change (agent_roster.py): executed=True is now returned
+ONLY on a verified success result - an Outcome/dict with status
+succeeded/success/ok and no explicit verified=False or ok=False,
+or a dict with both verified=True and ok=True and no failure
+status. BLOCKED yields executor_blocked, NEEDS_CONFIRMATION
+yields executor_needs_confirmation, failed/refused/denied yield
+executor_failed / executor_refused / executor_denied, PARTIAL
+yields executor_partial, tool_unmapped stays tool_unmapped, and
+every other unverified shape (including the legacy
+{"executed_by": ...} dict alone, None, non-dict returns, and
+success-marked results contradicted by verified=False/ok=False)
+yields executor_unverified, always with executed=False,
+allowed=True (the gateway allowed it; nothing executed), the
+descriptor, and the raw result. An executor that raises yields
+executor_error with executed=False and no exception text in the
+reason, result or audit. Reasons are fixed tokens from a small
+status vocabulary; arbitrary executor text is never echoed.
+Audit stays metadata-only (role/outcome/reason; never name,
+instruction or task text) on success, failure and error paths.
+
+Stub-vs-None decision: bridge keeps executor=None, deliberately.
+Evidence inspected before deciding: AgentRosterService
+.status_dict derives executor_wired from
+``self._executor is not None`` (agent_roster.py);
+android_bridge._agent_roster_flat copies it as executor_wired;
+Kotlin (JumiRuntime / ChaquopyVoiceTransport) parses it into
+executorWired; MainActivity prints it via agent_status_line
+("Specialist executor wired: %3$s", default false in
+JumiCoreBridge). Installing even an honest tool_unmapped stub
+would flip executor_wired to true on every shipped surface and
+falsely claim a wired specialist executor. The hardened
+contract is therefore proven with spy executors in tests only;
+no executor is installed in the bridge. If status honesty
+cannot be preserved with a stub, keep executor=None - it cannot
+(role above), so None stands.
+
+Preserved fail-closed preflight: disabled specialist,
+task_not_assigned, agent_not_found, no_gateway, gateway denial
+(revoked stub) and microphone no_grant_pathway (real gateway)
+never call the executor (spy call count 0, tested per path).
+
+Existing-expectation updates (intentional, documented here):
+test_beast_slice75.py and test_beast_slice77.py spy executors
+now return the verified-success shape
+{"status": "succeeded", "verified": true, "ok": true,
+"executed_by": "main_jumi"} instead of the bare legacy shape.
+Their assertions (allowed reaches only the main executor,
+instruction only after gate allow) are unchanged. A new slice92
+test pins that the legacy bare shape now yields
+executed=false / executor_unverified.
+
+Tests (local, pinned pytest 8.3.4 + cryptography 44.0.3 via
+uv - the same pins as the workflow): slice92 13 passed;
+neighbours slice62+75+77+79+80+89+91 = 88 passed; full
+exact-CI workflow list 1056 passed / 97 files (baseline
+pre-edit 1043/96, +13 tests/+1 file). git diff --check clean;
+secret scan
+of the change clean; THIRD_PARTY_NOTICES.md unchanged (no
+dependency changed), byte-identical 324932 bytes sha256
+b917f9cbcc076a0ac2d5e545c404cafcc8cb44df96d0dfe02aaf1e4b54522106
+(root == asset), exactly one .handle( in MainActivity.
+
+INTEGRATION VERDICT Slice 92: NONE integrated. No upstream
+code used and no new dependency; this is original Jumi code
+hardening a shipped seam, with the Slice 75/73 pattern-only
+verdicts standing. Carried limits unchanged: per-agent
+execution still executor_unavailable on the shipped surface
+(executor=None, executor_wired=false everywhere), specialists
+remain role labels over the one gated main-Jumi path, learning
+session_time only, peer E2E configured+pinned only with plain
+labelled e2e 0, cloud relay NOT built, no link pairing, durable
+secure custody still bounded one-time/no Keystore
+(owner-decision gated), EN ASR gated, Jumi^2 loaded=False.
+Device proof: still zero - no Pixel install or screenshot/log
+evidence, so no works-on-phone, Grok-beat or two-phone claim.
+Grok-level remains the target, not a proven result.
+
+Owner decisions still needed before gated items can genuinely
+complete (not faked here): per-agent execution scope (first
+bounded task/resource/capability, principal model,
+instruction-to-model, visual picker); Keystore custody design;
+cloud relay + link-pairing format; opening L1/T1/T2
+learning/tool candidates; real device(s) for proof; licensed
+EN ASR source + disk; Jumi^2 staging later. Owner words for
+this phase preserved verbatim: "ja ja hoi nai ta ta iron hand e
+complete korte hbe", "ar kaje faki jeno na dey employees ra ata
+kheyal rakhio".
