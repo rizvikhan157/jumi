@@ -45,7 +45,7 @@ import com.chaquo.python.Python
 class ChaquopyVoiceTransport : JumiCoreBridge.VoiceTransport,
     JumiCoreBridge.SharedProjectTransport, JumiCoreBridge.HomeStatusTransport,
     JumiCoreBridge.PermissionGatewayTransport, JumiCoreBridge.MemoryPanelTransport,
-    JumiCoreBridge.SecureInputTransport {
+    JumiCoreBridge.SecureInputTransport, JumiCoreBridge.ManualImportTransport {
 
     private val module: PyObject? = try {
         Python.getInstance().getModule(PY_ENTRY)
@@ -463,6 +463,78 @@ class ChaquopyVoiceTransport : JumiCoreBridge.VoiceTransport,
     private fun secureFailure(reason: String) =
         JumiCoreBridge.SecureInputReply(ok = false, reason = reason).also {
             Log.w(TAG, "secure-input failure: $reason")
+        }
+
+    // Slice 71: bounded manual Import memory. Host-invoked only
+    // from the details panel; the preview text is the owner's own
+    // chosen items (credential-like ones already masked in
+    // Python), and approve returns counts only, never content.
+    override fun manualImportPreview(
+        sourceType: String,
+        text: String,
+        filename: String,
+    ): JumiCoreBridge.ManualImportReply =
+        manualImportCall("manual_import_preview", sourceType, text, filename)
+
+    override fun manualImportStatus(): JumiCoreBridge.ManualImportReply =
+        manualImportCall("manual_import_status")
+
+    override fun manualImportApproveOnce(
+        previewId: String,
+        destination: String,
+        selectedIdsText: String,
+    ): JumiCoreBridge.ManualImportReply = manualImportCall(
+        "manual_import_approve_once", previewId, destination,
+        selectedIdsText, "", "", "", ""
+    )
+
+    override fun manualImportDeny(
+        previewId: String,
+    ): JumiCoreBridge.ManualImportReply =
+        manualImportCall("manual_import_deny", previewId)
+
+    private fun manualImportCall(
+        fn: String,
+        vararg args: Any?,
+    ): JumiCoreBridge.ManualImportReply {
+        val mod = module ?: return manualImportFailure("runtime_not_loaded")
+        return try {
+            val result = mod.callAttr(fn, *args)
+                ?: return manualImportFailure("null_result")
+            val raw = result.asMap() ?: return manualImportFailure("not_a_dict")
+            val map = raw.entries.associate { it.key.toString() to it.value }
+            manualImportReply(map)
+        } catch (t: Throwable) {
+            Log.e(TAG, "python manual-import call '$fn' failed", t)
+            manualImportFailure("python_error")
+        }
+    }
+
+    private fun manualImportReply(
+        map: Map<String, Any?>,
+    ): JumiCoreBridge.ManualImportReply =
+        JumiCoreBridge.ManualImportReply(
+            ok = map["ok"]?.toString().equals("true", ignoreCase = true),
+            reason = map["reason"]?.toString().orEmpty(),
+            previewId = map["preview_id"]?.toString().orEmpty(),
+            sourceType = map["source_type"]?.toString().orEmpty(),
+            format = map["format"]?.toString().orEmpty(),
+            count = map["count"]?.toString()?.toIntOrNull() ?: 0,
+            eligibleCount =
+                map["eligible_count"]?.toString()?.toIntOrNull() ?: 0,
+            storedCount =
+                map["stored_count"]?.toString()?.toIntOrNull() ?: 0,
+            destination = map["destination"]?.toString().orEmpty(),
+            itemsText = map["items_text"]?.toString().orEmpty(),
+            hasPending =
+                map["has_pending"]?.toString().equals("true", ignoreCase = true),
+            touchTargetDp =
+                map["touch_target_dp"]?.toString()?.toIntOrNull() ?: 48,
+        )
+
+    private fun manualImportFailure(reason: String) =
+        JumiCoreBridge.ManualImportReply(ok = false, reason = reason).also {
+            Log.w(TAG, "manual-import failure: $reason")
         }
 
     override fun memoryInspect(): JumiCoreBridge.MemoryPanelReply =

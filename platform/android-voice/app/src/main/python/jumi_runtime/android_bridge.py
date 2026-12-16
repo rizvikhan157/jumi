@@ -95,6 +95,7 @@ from .permission_gateway import PermissionGateway
 from .pairing import PairingBook
 from .peer_e2e import PeerE2EBook
 from .secure_input import SecureInputBox
+from .manual_import import ManualImportService
 from .security import Status
 from .shadow_mode import ShadowMode
 from .shared_books import SqliteSharedBookStore, make_shared_books
@@ -177,6 +178,27 @@ _LAN_SERVER: Any | None = None
 # an entered value. Resetting the session drops any pending
 # request without calling its consumer.
 _SECURE_INPUT_BOX = SecureInputBox()
+# Slice 71: bounded manual Import memory. One RAM-only pending
+# preview owned by ManualImportService; store/gateway/owner are read
+# dynamically through getters so configure/reset/reconfigure always
+# apply to the live books. Preview stores nothing; only an explicit
+# owner allow-once (manual_import_approve_once) writes, into the
+# chosen isolated memory category only. Never reachable from handle() text.
+def _manual_import_store() -> Any:
+    return _SCOPED_MEMORY
+
+
+def _manual_import_gateway() -> Any:
+    return _PERMISSION_GATEWAY
+
+
+def _manual_import_owner() -> str:
+    return _OWNER or "local"
+
+
+_MANUAL_IMPORT_SERVICE = ManualImportService(
+    _manual_import_store, _manual_import_gateway, _manual_import_owner
+)
 
 # The last Turn, kept for observability and tests. Deliberately NOT part of the
 # wire dict: Kotlin's contract is three keys, and widening it would be a
@@ -244,6 +266,7 @@ def _drop_shared_books() -> None:
     global _PEER_E2E_BOOK
     global _SNAPSHOT_ENCRYPTED, _GATEWAY_SOURCE
     _MIRRORED_GRANTS.clear()
+    _MANUAL_IMPORT_SERVICE.reset()
     db = _SHARED_BOOKS_DB
     _SCOPED_MEMORY = None
     _NETWORK_LEDGER = None
@@ -2326,6 +2349,7 @@ def reset() -> None:
     _CURRENT = None
     _LAST = None
     _SECURE_INPUT_BOX.reset()
+    _MANUAL_IMPORT_SERVICE.reset()
 
 
 # -- slice 62/63: host-invoked permission-gateway surfaces -----------------
@@ -2763,3 +2787,121 @@ def cancel_secure_input(request_id: Any) -> dict[str, Any]:
     except Exception:  # noqa: BLE001 - boundary never raises into Kotlin
         ok, reason, rid = False, "failed", ""
     return {"ok": bool(ok), "reason": reason, "request_id": rid}
+
+# -- slice 71: bounded manual Import memory (host-invoked only) --------
+# Flat scalar dicts, never reachable from transcript text; the frozen
+# three-key wire dict is unchanged. Preview parses on-device and
+# stores nothing. Approve-once is the only store path and requires
+# the owner's explicit tap (confirmed_by_owner=True is set by the
+# Kotlin Allow once button handler, never by parsing text). Audit
+# stays metadata-only inside ManualImportService.
+
+
+def _manual_import_fail(reason: str) -> dict[str, Any]:
+    return {"ok": False, "reason": reason, "preview_id": "",
+            "source_type": "", "format": "", "count": 0,
+            "eligible_count": 0, "stored_count": 0, "destination": "",
+            "items_text": "", "has_pending": False, "touch_target_dp": 48}
+
+
+def manual_import_preview(source_type: Any, text: Any, filename: Any = "") -> dict[str, Any]:
+    """Parse a user-chosen file/paste into a preview; stores nothing."""
+    try:
+        result = _MANUAL_IMPORT_SERVICE.preview(source_type, text, filename)
+    except Exception:  # noqa: BLE001 - boundary never raises into Kotlin
+        return _manual_import_fail("failed")
+    return {"ok": bool(result.get("ok")), "reason": result.get("reason", ""),
+            "preview_id": result.get("preview_id", ""),
+            "source_type": result.get("source_type", ""),
+            "format": result.get("format", ""),
+            "count": int(result.get("count", 0) or 0),
+            "eligible_count": int(result.get("eligible_count", 0) or 0),
+            "stored_count": 0, "destination": "",
+            "items_text": result.get("items_text", ""),
+            "has_pending": bool(result.get("has_pending")),
+            "touch_target_dp": 48}
+
+
+def manual_import_status() -> dict[str, Any]:
+    """Content-free pending-preview descriptor (slice 71)."""
+    try:
+        status = _MANUAL_IMPORT_SERVICE.status_dict()
+    except Exception:  # noqa: BLE001
+        return _manual_import_fail("failed")
+    return {"ok": True, "reason": "ok",
+            "preview_id": status.get("preview_id", ""),
+            "source_type": status.get("source_type", ""),
+            "format": status.get("format", ""),
+            "count": int(status.get("count", 0) or 0),
+            "eligible_count": int(status.get("eligible_count", 0) or 0),
+            "stored_count": 0, "destination": "", "items_text": "",
+            "has_pending": bool(status.get("has_pending")),
+            "touch_target_dp": 48}
+
+
+def manual_import_approve_once(
+    preview_id: Any,
+    destination: Any = "",
+    selected_ids_text: Any = "",
+    project_id: Any = "",
+    shared_with_text: Any = "",
+    participants_text: Any = "",
+    ttl_seconds: Any = "",
+) -> dict[str, Any]:
+    """Store the owner-selected preview items once, into one category.
+
+    ``selected_ids_text`` is comma-separated 1-based preview numbers.
+    Destination is explicit and never defaults to Shared. This is
+    the only store path; it is host-invoked only, from the Kotlin
+    Allow once tap, which is what makes confirmed_by_owner True.
+    """
+    def _split(raw: Any) -> list[str]:
+        parts = str(raw or "").replace(";", ",").split(",")
+        return [part.strip() for part in parts if part.strip()]
+
+    try:
+        selected: list[int] = []
+        for part in _split(selected_ids_text):
+            selected.append(int(part))
+    except Exception:  # noqa: BLE001
+        return _manual_import_fail("bad_selection")
+    try:
+        ttl: Any = int(str(ttl_seconds).strip()) if str(ttl_seconds or "").strip() else None
+    except Exception:  # noqa: BLE001
+        return _manual_import_fail("bad_temporary_destination")
+    try:
+        result = _MANUAL_IMPORT_SERVICE.approve_once(
+            preview_id, destination, selected,
+            project_id=project_id, shared_with=_split(shared_with_text),
+            participants=_split(participants_text), ttl_seconds=ttl,
+            confirmed_by_owner=True,
+        )
+    except Exception:  # noqa: BLE001 - boundary never raises into Kotlin
+        return _manual_import_fail("failed")
+    if result.get("ok"):
+        persist_shared_books()
+    return {"ok": bool(result.get("ok")), "reason": result.get("reason", ""),
+            "preview_id": result.get("preview_id", ""),
+            "source_type": result.get("source_type", ""),
+            "format": result.get("format", ""),
+            "count": int(result.get("stored_count", 0) or 0),
+            "eligible_count": 0,
+            "stored_count": int(result.get("stored_count", 0) or 0),
+            "destination": result.get("destination", ""), "items_text": "",
+            "has_pending": False, "touch_target_dp": 48}
+
+
+def manual_import_deny(preview_id: Any) -> dict[str, Any]:
+    """Drop the pending preview; nothing was or will be stored."""
+    try:
+        _ok, reason, pid = _MANUAL_IMPORT_SERVICE.deny(preview_id)
+    except Exception:  # noqa: BLE001
+        return _manual_import_fail("failed")
+    out = _manual_import_fail(reason)
+    out.update({"ok": bool(_ok), "preview_id": pid})
+    return out
+
+
+def manual_import_cancel(preview_id: Any) -> dict[str, Any]:
+    """Cancel alias for deny: drops the pending preview, stores nothing."""
+    return manual_import_deny(preview_id)

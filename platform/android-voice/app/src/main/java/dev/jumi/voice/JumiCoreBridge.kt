@@ -403,6 +403,55 @@ class JumiCoreBridge(private val context: Context) {
             SecureInputReply(ok = false, reason = "unavailable")
     }
 
+    /**
+     * Slice 71: bounded manual Import memory reply. Scalar counts
+     * plus [itemsText], the owner preview only: credential-like
+     * items arrive already masked by Python and can never be
+     * selected for storage. No stored content ever comes back -
+     * [storedCount] and [destination] are the whole outcome.
+     */
+    data class ManualImportReply(
+        val ok: Boolean,
+        val reason: String = "",
+        val previewId: String = "",
+        val sourceType: String = "",
+        val format: String = "",
+        val count: Int = 0,
+        val eligibleCount: Int = 0,
+        val storedCount: Int = 0,
+        val destination: String = "",
+        val itemsText: String = "",
+        val hasPending: Boolean = false,
+        val touchTargetDp: Int = 48,
+    )
+
+    /**
+     * Slice 71: the manual-import caller seam, implemented by both
+     * hosts. Host-invoked only from the details-panel owner taps;
+     * never reachable from transcript text.
+     */
+    interface ManualImportTransport {
+        fun manualImportPreview(
+            sourceType: String,
+            text: String,
+            filename: String,
+        ): ManualImportReply =
+            ManualImportReply(ok = false, reason = "unavailable")
+
+        fun manualImportStatus(): ManualImportReply =
+            ManualImportReply(ok = false, reason = "unavailable")
+
+        fun manualImportApproveOnce(
+            previewId: String,
+            destination: String,
+            selectedIdsText: String,
+        ): ManualImportReply =
+            ManualImportReply(ok = false, reason = "unavailable")
+
+        fun manualImportDeny(previewId: String): ManualImportReply =
+            ManualImportReply(ok = false, reason = "unavailable")
+    }
+
     private var transport: VoiceTransport? = null
 
     /** Installs the runtime transport. Called once during app start-up. */

@@ -120,6 +120,13 @@ class MainActivity : AppCompatActivity() {
     private lateinit var detailsSegmentText: TextView
     private lateinit var detailsThemeStatusText: TextView
     private lateinit var detailsSearchText: TextView
+    // Slice 71: manual-import controls (details panel only).
+    private lateinit var importPasteInput: EditText
+    private lateinit var importItemsText: TextView
+    private lateinit var importSelectionInput: EditText
+    private lateinit var importStatusText: TextView
+    private var importPreviewId: String = ""
+    private var importDestination: String = ""
     private lateinit var composerBar: LinearLayout
     private var detailsVisible = false
 
@@ -141,6 +148,16 @@ class MainActivity : AppCompatActivity() {
 
     private val notificationPermission =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { /* optional */ }
+
+    // Slice 71: user-chosen local file for manual import. The
+    // picker returns a content Uri; the bytes are read capped and
+    // handed to the preview path - nothing is stored from here.
+    private val importFilePicker =
+        registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            if (uri != null) {
+                Thread { readImportFile(uri) }.start()
+            }
+        }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -1119,6 +1136,162 @@ class MainActivity : AppCompatActivity() {
         if (requestId.isBlank()) return
         Thread {
             secureInputTransport()?.cancelSecureInput(requestId)
+        }.start()
+    }
+
+    // Slice 71: manual-import seam + handlers. Preview item text
+    // renders only into the dedicated non-selectable details view;
+    // it is never added as a chat bubble, so it cannot reach chat
+    // search or copy surfaces. Only counts reach the status line.
+    private fun manualImportTransport(): JumiCoreBridge.ManualImportTransport? =
+        JumiRuntime.install(applicationContext)
+            as? JumiCoreBridge.ManualImportTransport
+
+    private fun manualImportDestinationLabel(destination: String): String =
+        when (destination) {
+            "temporary" -> getString(R.string.import_dest_temporary)
+            else -> getString(R.string.import_dest_personal)
+        }
+
+    private fun renderImportPreview(reply: JumiCoreBridge.ManualImportReply?) {
+        if (!::importItemsText.isInitialized) return
+        when {
+            reply == null -> {
+                importPreviewId = ""
+                importItemsText.text = ""
+                importStatusText.text =
+                    getString(R.string.import_status_failed, "unavailable")
+            }
+            reply.ok -> {
+                importPreviewId = reply.previewId
+                importItemsText.text = reply.itemsText
+                importStatusText.text = getString(
+                    R.string.import_status_preview,
+                    reply.count, reply.eligibleCount
+                )
+            }
+            else -> {
+                importPreviewId = ""
+                importItemsText.text = ""
+                importStatusText.text = getString(
+                    R.string.import_status_failed,
+                    reply.reason.ifBlank { "failed" }
+                )
+            }
+        }
+    }
+
+    private fun previewManualImportPaste(text: String) {
+        Thread {
+            val reply = manualImportTransport()
+                ?.manualImportPreview("paste", text, "")
+            runOnUiThread { renderImportPreview(reply) }
+        }.start()
+    }
+
+    private fun readImportFile(uri: android.net.Uri) {
+        var filename = ""
+        var text = ""
+        try {
+            contentResolver.query(
+                uri,
+                arrayOf(android.provider.OpenableColumns.DISPLAY_NAME),
+                null, null, null
+            )?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val idx = cursor.getColumnIndex(
+                        android.provider.OpenableColumns.DISPLAY_NAME
+                    )
+                    if (idx >= 0) {
+                        filename = cursor.getString(idx) ?: ""
+                    }
+                }
+            }
+            contentResolver.openInputStream(uri)?.use { input ->
+                val buffer = ByteArray(100001)
+                var total = 0
+                while (total < buffer.size) {
+                    val read = input.read(buffer, total, buffer.size - total)
+                    if (read <= 0) break
+                    total += read
+                }
+                text = String(buffer, 0, total, Charsets.UTF_8)
+            }
+        } catch (t: Throwable) {
+            text = ""
+        }
+        if (text.isBlank()) {
+            runOnUiThread {
+                if (::importStatusText.isInitialized) {
+                    importStatusText.text =
+                        getString(R.string.import_status_failed, "read_failed")
+                }
+            }
+            return
+        }
+        val reply = manualImportTransport()
+            ?.manualImportPreview("file", text, filename)
+        runOnUiThread { renderImportPreview(reply) }
+    }
+
+    private fun approveManualImportOnce() {
+        val previewId = importPreviewId
+        val destination = importDestination
+        val selected = if (::importSelectionInput.isInitialized) {
+            importSelectionInput.text.toString().trim()
+        } else {
+            ""
+        }
+        if (previewId.isBlank() || destination.isBlank() || selected.isBlank()) {
+            if (::importStatusText.isInitialized) {
+                importStatusText.text = getString(R.string.import_status_none)
+            }
+            return
+        }
+        Thread {
+            val reply = manualImportTransport()
+                ?.manualImportApproveOnce(previewId, destination, selected)
+            runOnUiThread {
+                if (::importStatusText.isInitialized) {
+                    importStatusText.text = when {
+                        reply == null ->
+                            getString(R.string.import_status_failed, "unavailable")
+                        reply.ok -> getString(
+                            R.string.import_status_stored,
+                            reply.storedCount,
+                            manualImportDestinationLabel(
+                                reply.destination.ifBlank { destination }
+                            )
+                        )
+                        else -> getString(
+                            R.string.import_status_failed,
+                            reply.reason.ifBlank { "failed" }
+                        )
+                    }
+                }
+                if (reply?.ok == true) {
+                    importPreviewId = ""
+                    if (::importItemsText.isInitialized) {
+                        importItemsText.text = ""
+                    }
+                    if (::importSelectionInput.isInitialized) {
+                        importSelectionInput.text.clear()
+                    }
+                }
+            }
+        }.start()
+    }
+
+    private fun denyManualImport() {
+        val previewId = importPreviewId
+        importPreviewId = ""
+        if (::importItemsText.isInitialized) importItemsText.text = ""
+        if (::importStatusText.isInitialized) {
+            importStatusText.text = getString(R.string.import_status_denied)
+        }
+        if (previewId.isBlank()) return
+        Thread {
+            manualImportTransport()?.manualImportDeny(previewId)
         }.start()
     }
 
@@ -2414,6 +2587,113 @@ class MainActivity : AppCompatActivity() {
                 )
             }
         }
+        // Slice 71: bounded manual Import memory, inside Privacy
+        // & ownership. Manual only: user-chosen local file or
+        // paste, previewed on-device, stored only on the explicit
+        // Allow once tap into the chosen destination below.
+        // Project/Shared destinations exist in the Python core
+        // (with their full params + gateway confirm) but have no
+        // picker UI in this build, so they are not offered here.
+        val importMemoryButton = Button(this).apply {
+            text = getString(R.string.import_memory_button)
+            contentDescription = getString(R.string.import_memory_button)
+            minimumHeight = dp(48)
+            setOnClickListener {
+                importFilePicker.launch(
+                    arrayOf(
+                        "text/plain", "text/markdown", "text/*",
+                        "application/json"
+                    )
+                )
+            }
+        }
+        importPasteInput = EditText(this).apply {
+            hint = getString(R.string.import_paste_hint)
+            contentDescription = getString(R.string.import_paste_hint)
+            textSize = 14f
+            setTextColor(ContextCompat.getColor(context, R.color.jumi_text))
+            setHintTextColor(
+                ContextCompat.getColor(context, R.color.jumi_muted)
+            )
+            minHeight = dp(48)
+        }
+        val importPastePreviewButton = Button(this).apply {
+            text = getString(R.string.import_paste_preview_button)
+            contentDescription =
+                getString(R.string.import_paste_preview_button)
+            minimumHeight = dp(48)
+            setOnClickListener {
+                val pasted = importPasteInput.text.toString()
+                importPasteInput.text.clear()
+                previewManualImportPaste(pasted)
+            }
+        }
+        val importItemsHeader = TextView(this).apply {
+            text = getString(R.string.import_items_header)
+            textSize = 13f
+            paint.isFakeBoldText = true
+            setTextColor(ContextCompat.getColor(context, R.color.jumi_text))
+            setPadding(0, dp(8), 0, dp(4))
+        }
+        importItemsText = TextView(this).apply {
+            textSize = 13f
+            setTextColor(ContextCompat.getColor(context, R.color.jumi_text))
+            setTextIsSelectable(false)
+            setPadding(0, dp(4), 0, dp(8))
+        }
+        importSelectionInput = EditText(this).apply {
+            hint = getString(R.string.import_selection_hint)
+            contentDescription = getString(R.string.import_selection_hint)
+            setSingleLine(true)
+            inputType = android.text.InputType.TYPE_CLASS_TEXT
+            textSize = 14f
+            setTextColor(ContextCompat.getColor(context, R.color.jumi_text))
+            setHintTextColor(
+                ContextCompat.getColor(context, R.color.jumi_muted)
+            )
+            minHeight = dp(48)
+        }
+        val importSaveLabel = TextView(this).apply {
+            text = getString(R.string.save_result_to)
+            textSize = 13f
+            paint.isFakeBoldText = true
+            setTextColor(ContextCompat.getColor(context, R.color.jumi_text))
+            setPadding(0, dp(8), 0, dp(4))
+        }
+        val importPersonalButton = Button(this).apply {
+            text = getString(R.string.import_dest_personal)
+            contentDescription = getString(R.string.import_dest_personal)
+            minimumHeight = dp(48)
+            minimumWidth = dp(48)
+            setOnClickListener { importDestination = "personal" }
+        }
+        val importTemporaryButton = Button(this).apply {
+            text = getString(R.string.import_dest_temporary)
+            contentDescription = getString(R.string.import_dest_temporary)
+            minimumHeight = dp(48)
+            minimumWidth = dp(48)
+            setOnClickListener { importDestination = "temporary" }
+        }
+        val importAllowOnceButton = Button(this).apply {
+            text = getString(R.string.import_allow_once)
+            contentDescription = getString(R.string.import_allow_once)
+            minimumHeight = dp(48)
+            minimumWidth = dp(48)
+            setOnClickListener { approveManualImportOnce() }
+        }
+        val importDenyButton = Button(this).apply {
+            text = getString(R.string.import_deny)
+            contentDescription = getString(R.string.import_deny)
+            minimumHeight = dp(48)
+            minimumWidth = dp(48)
+            setOnClickListener { denyManualImport() }
+        }
+        importStatusText = TextView(this).apply {
+            text = getString(R.string.import_status_none)
+            textSize = 13f
+            setTextColor(ContextCompat.getColor(context, R.color.jumi_muted))
+            setPadding(0, dp(8), 0, dp(8))
+        }
         val activityLogButton = Button(this).apply {
             text = getString(R.string.chat_details_activity_log)
             setOnClickListener {
@@ -2553,6 +2833,18 @@ class MainActivity : AppCompatActivity() {
         rows.addView(sectionHeader(R.string.chat_details_privacy_ownership))
         rows.addView(detailsPermissionsButton)
         rows.addView(detailsMemoryButton)
+        rows.addView(importMemoryButton)
+        rows.addView(importPasteInput)
+        rows.addView(importPastePreviewButton)
+        rows.addView(importItemsHeader)
+        rows.addView(importItemsText)
+        rows.addView(importSelectionInput)
+        rows.addView(importSaveLabel)
+        rows.addView(importPersonalButton)
+        rows.addView(importTemporaryButton)
+        rows.addView(importAllowOnceButton)
+        rows.addView(importDenyButton)
+        rows.addView(importStatusText)
         rows.addView(activityLogButton)
         rows.addView(exportDataButton)
         rows.addView(deleteDataButton)

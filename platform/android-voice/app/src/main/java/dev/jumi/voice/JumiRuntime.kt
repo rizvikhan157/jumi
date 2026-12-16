@@ -107,7 +107,7 @@ object JumiRuntime {
     class EmbeddedPythonTransport : JumiCoreBridge.VoiceTransport,
         JumiCoreBridge.SharedProjectTransport, JumiCoreBridge.HomeStatusTransport,
         JumiCoreBridge.PermissionGatewayTransport, JumiCoreBridge.MemoryPanelTransport,
-        JumiCoreBridge.SecureInputTransport {
+        JumiCoreBridge.SecureInputTransport, JumiCoreBridge.ManualImportTransport {
 
         @Volatile private var ready = false
         private var module: Any? = null
@@ -498,6 +498,79 @@ object JumiRuntime {
         private fun secureFailure(reason: String) =
             JumiCoreBridge.SecureInputReply(ok = false, reason = reason).also {
                 Log.w(TAG, "secure-input failure: $reason")
+            }
+
+        // Slice 71: bounded manual Import memory (reflective host).
+        // Same host-invoked-only rule as the direct host; scalar
+        // args only, counts-only replies except the owner preview.
+        override fun manualImportPreview(
+            sourceType: String,
+            text: String,
+            filename: String,
+        ): JumiCoreBridge.ManualImportReply =
+            manualImportCall("manual_import_preview", sourceType, text, filename)
+
+        override fun manualImportStatus(): JumiCoreBridge.ManualImportReply =
+            manualImportCall("manual_import_status")
+
+        override fun manualImportApproveOnce(
+            previewId: String,
+            destination: String,
+            selectedIdsText: String,
+        ): JumiCoreBridge.ManualImportReply = manualImportCall(
+            "manual_import_approve_once", previewId, destination,
+            selectedIdsText, "", "", "", ""
+        )
+
+        override fun manualImportDeny(
+            previewId: String,
+        ): JumiCoreBridge.ManualImportReply =
+            manualImportCall("manual_import_deny", previewId)
+
+        private fun manualImportCall(
+            fn: String,
+            vararg args: Any?,
+        ): JumiCoreBridge.ManualImportReply {
+            val m = callAttr ?: return manualImportFailure("runtime_not_ready")
+            val mod = module ?: return manualImportFailure("runtime_not_ready")
+            return try {
+                val result = m.invoke(mod, fn, args)
+                    ?: return manualImportFailure("null_result")
+                @Suppress("UNCHECKED_CAST")
+                val map = (asMap?.invoke(result) as? Map<String, Any?>)
+                    ?: return manualImportFailure("not_a_dict")
+                manualImportReply(map)
+            } catch (t: Throwable) {
+                Log.e(TAG, "reflective manual-import call '$fn' failed", t)
+                manualImportFailure("python_error")
+            }
+        }
+
+        private fun manualImportReply(
+            map: Map<String, Any?>,
+        ): JumiCoreBridge.ManualImportReply =
+            JumiCoreBridge.ManualImportReply(
+                ok = map["ok"]?.toString().equals("true", ignoreCase = true),
+                reason = map["reason"]?.toString().orEmpty(),
+                previewId = map["preview_id"]?.toString().orEmpty(),
+                sourceType = map["source_type"]?.toString().orEmpty(),
+                format = map["format"]?.toString().orEmpty(),
+                count = map["count"]?.toString()?.toIntOrNull() ?: 0,
+                eligibleCount =
+                    map["eligible_count"]?.toString()?.toIntOrNull() ?: 0,
+                storedCount =
+                    map["stored_count"]?.toString()?.toIntOrNull() ?: 0,
+                destination = map["destination"]?.toString().orEmpty(),
+                itemsText = map["items_text"]?.toString().orEmpty(),
+                hasPending =
+                    map["has_pending"]?.toString().equals("true", ignoreCase = true),
+                touchTargetDp =
+                    map["touch_target_dp"]?.toString()?.toIntOrNull() ?: 48,
+            )
+
+        private fun manualImportFailure(reason: String) =
+            JumiCoreBridge.ManualImportReply(ok = false, reason = reason).also {
+                Log.w(TAG, "manual-import failure: $reason")
             }
 
         override fun memoryInspect(): JumiCoreBridge.MemoryPanelReply =
