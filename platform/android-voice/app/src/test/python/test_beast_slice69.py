@@ -446,7 +446,8 @@ def test_orchestrator_legacy_plain_sync_and_bookless_receiver():
     assert eid > 0
     env = _make(a, "sync", fid_a, entry_id=eid)
     assert "legacy plain note 69" in env
-    assert "e2e" not in json.loads(env)["body"]
+    assert json.loads(env)["body"].get("e2e") == 0
+    assert type(json.loads(env)["body"]["e2e"]) is int
     _import(b, env)
     assert "legacy plain note 69" in _project_texts(b, PEER)
 

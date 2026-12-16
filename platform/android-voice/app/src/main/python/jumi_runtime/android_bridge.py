@@ -2065,6 +2065,7 @@ def _peer_e2e_no_book() -> dict[str, Any]:
         "reason": "no_peer_e2e_book",
         "configured": False,
         "available": False,
+        "transport_mode": "plain_legacy",
         "local_fingerprint": "",
         "peers": [],
     }
@@ -2084,7 +2085,18 @@ def peer_e2e_status() -> dict[str, Any]:
         status = _PEER_E2E_BOOK.status_dict()
     except Exception:  # noqa: BLE001 - boundary never raises into Kotlin
         return _peer_e2e_no_book()
-    return {"ok": True, "reason": "ok", **status}
+    # Slice 90: transport_mode rides only on this status shape. The
+    # slice-84 panel flat shape and _shared_result stay unchanged
+    # (exact-shape neighbours); per-envelope honesty for syncs is
+    # the body e2e marker itself (1 encrypted / 0 explicit plain).
+    return {
+        "ok": True,
+        "reason": "ok",
+        **status,
+        "transport_mode": (
+            "e2e_configured" if status.get("available") else "unavailable"
+        ),
+    }
 
 
 def register_peer_e2e_key(peer_jumi: Any, public_key_b64: Any) -> dict[str, Any]:
@@ -2099,7 +2111,10 @@ def register_peer_e2e_key(peer_jumi: Any, public_key_b64: Any) -> dict[str, Any]
     try:
         ok, reason = _PEER_E2E_BOOK.register_peer(peer_jumi, public_key_b64)
     except Exception:  # noqa: BLE001
-        return {**_peer_e2e_no_book(), "configured": True, "ok": False, "reason": "failed"}
+        return {
+            **_peer_e2e_no_book(), "configured": True, "ok": False,
+            "reason": "failed", "transport_mode": "unavailable",
+        }
     result = peer_e2e_status()
     result["ok"] = bool(ok)
     result["reason"] = reason

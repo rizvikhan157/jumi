@@ -13178,3 +13178,97 @@ copy ba phoen e support na hoi", "jumi hermes er moto
 regular shikhbe daily shikhte thakbe hermes theke aro valo
 jinish nao open ckaw thekeo valo jinsih nao jar jonnh
 famoous aro open source cide theke nao".
+
+## Slice 90 - Explicit plain-sync marker: plain is labelled plain (2026-12-16)
+
+On top of slice 89 (ff4f6648245a7c3e5f7d5fe03f0b67c9b517bdf2),
+feat branch only; main
+5b5c83bf4427126755d8756a6f1edcd2cde2b079 untouched. Built from
+the CEO Network audit at the same HEAD (code inspected first,
+then changed): gap (a) was that a book-less legacy plain sync
+carried NO e2e field, so plain was distinguished on the wire
+only by absence - a receiver-side downgrade ambiguity. This
+slice closes exactly that gap and nothing wider: no custody,
+cloud-relay, link-pairing, gate or device claim changes.
+
+Shipped changes (jumi_runtime only):
+
+- orchestrator.py maker, book-less plain branch: body now adds
+  "e2e": 0 - an explicit plain-sync marker. The sync is
+  labelled plain on the wire, never encrypted. The
+  configured peer_e2e_book branch is unchanged: it encrypts
+  (e2e 1) or returns the failure reason and sends NOTHING; it
+  can never fall back to, or emit, e2e 0.
+- orchestrator.py receiver (sync kind): exact int 1 keeps the
+  Slice 69 decrypt-only path (now via a type check, so true
+  and 1.0 no longer enter it); exact int 0 is explicit plain;
+  an absent marker keeps the pre-90 legacy import; every
+  other present marker (2, "1", 1.0, true/false, null, -1,
+  "0") is bad_envelope with nothing stored - never a silent
+  plaintext downgrade. Scope must still be "project":
+  Personal never traverses at maker or receiver.
+- android_bridge.py peer_e2e_status gains transport_mode:
+  plain_legacy when no book is installed
+  (_peer_e2e_no_book carries it), e2e_configured when a book
+  is configured and available, unavailable when a configured
+  book reports unavailable; the register_peer_e2e_key
+  exception branch (configured override) forces unavailable
+  instead of inheriting plain_legacy.
+- Deliberately UNCHANGED, with reason: _peer_e2e_panel_flat /
+  peer_e2e_panel_status (Slice 84 exact-shape test and the
+  Kotlin PeerE2ePanelReply flat parser freeze that shape -
+  transport_mode must not ride there), and _shared_result /
+  the sync_shared_project reply (one helper serves every
+  lifecycle kind, exact-shape neighbours exist). Per-envelope
+  honesty for a sync is the body marker itself (1 encrypted /
+  0 explicit plain); transport_mode is a status-only signal.
+- test_beast_slice69.py legacy assertion updated from
+  `"e2e" not in body` to the Slice 90 expectation
+  (body e2e == 0, exact int).
+
+AndroidManifest sub-check (audit gap (d) unverified sub-item,
+closed locally at ff4f664): QrScanActivity is declared
+android:exported="false"; the only intent-filters are
+MainActivity MAIN/LAUNCHER, JumiVoiceInteractionService
+VOICE_INTERACTION and JumiRecognitionService
+SPEECH_RECOGNITION - no VIEW/BROWSABLE/scheme deep link
+exists. Link pairing remains NOT built: "link" today is a
+manually typed LAN URL or copied envelope text, and the QR
+payload is raw envelope JSON, not a URL.
+
+Tests (local, pinned pytest 8.3.4 + cryptography 44.0.3
+via uv - the same pins as the workflow): slice90 13 passed;
+changed neighbours slice58+64+69+83+84+89 = 71 passed (84
+passed with slice90 in the same run); full exact-CI workflow
+list 1028 passed / 95 files (baseline pre-edit 1015/94).
+git diff --check clean; secret scan of the change clean;
+THIRD_PARTY_NOTICES.md unchanged (no dependency changed).
+
+INTEGRATION VERDICT Slice 90: NONE integrated. No upstream
+code used and no new dependency; THIRD_PARTY_NOTICES.md
+byte-identical (324932 bytes, sha256
+b917f9cbcc076a0ac2d5e545c404cafcc8cb44df96d0dfe02aaf1e4b54522106,
+root == asset), exactly one .handle( in MainActivity and
+MotionFeel. count 7 unchanged, jumi_text_muted stays
+#FF8D8D9A and Secondary stays #A7A7B3, no motion on
+permission/secure surfaces, sole default-deny gateway
+unchanged. Carried limits unchanged: peer E2E
+configured+pinned only, plain never encrypted-labelled (now
+explicit e2e 0 on the wire), local chat is not E2E,
+private-key custody still a 0600 app-private file NOT
+Keystore-backed (owner-decision gated), Cloud relay NOT
+built (owner decision), no link pairing, per-agent
+execution still executor_unavailable, learning session_time
+only, EN ASR gated, Jumi^2 loaded=False. Device proof: still
+zero - no Pixel install, no camera scan loop, no two-phone
+LAN/pin exchange, no screenshot/log evidence, so no
+two-phone or works-on-phone claim. Simulated in-process and
+loopback tests remain simulation only.
+
+Owner decisions still needed before those gated items can
+genuinely complete (not faked here): Keystore-backed custody
+design; cloud-relay account/server/trust/hosting model;
+tap-link pairing format; two real devices for two-phone
+proof. Owner words for this slice preserved verbatim:
+"ja ja hoi nai ta ta iron hand e complete korte hbe", "ar
+kaje faki jeno na dey employees ra ata kheyal rakhio".

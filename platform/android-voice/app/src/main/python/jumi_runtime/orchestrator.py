@@ -1513,9 +1513,15 @@ class Orchestrator:
                     "e2e": 1,
                 }
             else:
+                # Slice 90: explicit plaintext marker. A book-less
+                # legacy sync is labelled plain on the wire (e2e 0),
+                # never encrypted; the configured-book branch above
+                # encrypts or returns a failure reason and never
+                # falls back to this marker.
                 body = {
                     "text": entry.text, "scope": "project",
                     "entry_id": int(entry.id),
+                    "e2e": 0,
                 }
         elif clean_kind == "revoke":
             if not is_owner_side:
@@ -1705,7 +1711,8 @@ class Orchestrator:
             sync_text = body.get("text")
             if not isinstance(sync_text, str):
                 return False, "bad_envelope", meta
-            if body.get("e2e") == 1:
+            e2e_marker = body.get("e2e")
+            if type(e2e_marker) is int and e2e_marker == 1:
                 # Slice 69: an E2E packet decrypts only here, after
                 # transport verification consumed this envelope, and
                 # only with a configured book + pinned sender key +
@@ -1732,7 +1739,14 @@ class Orchestrator:
                 if plain is None:
                     return False, "e2e_decrypt_failed", meta
                 sync_text = plain
-            elif "e2e" in body:
+            elif "e2e" in body and not (
+                type(e2e_marker) is int and e2e_marker == 0
+            ):
+                # Slice 90: only exact int 0 is explicit plaintext and
+                # exact int 1 (above) is E2E. Every other present
+                # marker (2, "1", 1.0, true/false, null, ...) is a
+                # bad envelope - never a silent plaintext downgrade.
+                # An absent marker keeps the pre-90 legacy import.
                 return False, "bad_envelope", meta
             ok, reason, _val = _call(
                 "receive_sync", run.flow_id, sender, sync_text,
