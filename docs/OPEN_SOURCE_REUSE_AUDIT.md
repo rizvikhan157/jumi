@@ -11613,3 +11613,132 @@ durable secrets refused no_secure_custody; Project/Shared import UI
 omitted; screenshots/rendered 320dp/device proof still owed.
 Not a device claim. Queued next: open-bot exact-repo audit +
 multi-agent roster only if compatible.
+
+## Slice 75 - open-bot exact-repo audit + multi-agent roster core (2026-12-16)
+
+Starting point clean HEAD 5aa7602c58704d46a28e0c3c1caa8d225059ac57
+(Slice 74), feat branch only, main
+5b5c83bf4427126755d8756a6f1edcd2cde2b079 untouched. Owner orders:
+build multi-agent and seat it in our architecture ("valo korr
+amder architecture e boshaio"); take from open source ("open bot
+namer akta github e ase oder theke pabe"); user himself chooses
+mascot, agent name and tasks ("user k option dibe je kon mascot
+selet korbe kon agent er nam ki ki kaj korbe o shob dibe");
+architecture too, not UI/UX only ("ata just ui ux e dibe na
+architecture eo dhukao jate real e kaj kore oke"); one simple
+mascot family for all specialists, Grok-like only in simplicity
+but NOT Zozo and no Grok name/logo/trademark/copy ("shob agent k
+akta simple mascit tyoe kiau akta dao like grok bot er moto but
+amder zozo na").
+
+### Open-bot audit (upstream GitHub API inspected 2026-12-16)
+
+Blocker first: the owner's "open bot" pointer names no owner/org,
+and upstream search returns hundreds of exact-name repos, so NO
+unique exact repo is identified. The identifiable leading
+candidates were audited (URL, head, license, size/stack,
+maintenance, phone-first fit, separability, runtime deps) and
+NONE integrated:
+
+- CopilotKit/OpenBot https://github.com/CopilotKit/OpenBot head
+  159faa447fce9fb84ff295737c41990b9f2d2a43 MIT (license sha
+  3b2206e4a39953e65bfde70f550573d343f5b510), 233683 KB,
+  TypeScript/Rust/Python monorepo (Tauri desktop/app, mobile,
+  many agent-* dirs, bun workspaces, docker-compose), pushed
+  2026-12-16. REJECTED wholesale: server/desktop monorepo, no
+  separable Chaquopy-phone component proven necessary now.
+- openbot-hub/openbot https://github.com/openbot-hub/openbot head
+  84963817cb7966794f3bb4801d80ba344b4c5395, license NOASSERTION
+  Other (not clean MIT), 508836 KB TypeScript desktop workspace,
+  pushed 2026-12-16. REJECTED: unclear license text plus huge
+  desktop stack.
+- openbotx/openbotx https://github.com/openbotx/openbotx head
+  0aa69d58269095cd69a3bec3081d80890ab8197d MIT, 897 KB Python but a
+  FastAPI/uvicorn/litellm/python-telegram-bot/Vue web-panel server
+  platform (docker/heroku/render configs), pushed 2026-03-03.
+  REJECTED wholesale: cloud/server runtime deps conflict with
+  local-first phone closure; no separable necessary component.
+- regnull/openbot https://github.com/regnull/openbot head
+  c1743763394000afcaa43303fd8fc38a89913ac7 MIT, 31585 KB
+  Python+TypeScript backend/frontend/Electron/docker platform,
+  pushed 2026-11-18. REJECTED wholesale (server platform).
+- tiagovilasboas/openbot https://github.com/tiagovilasboas/openbot
+  head 104848fe5965569fe995b48ecbdba0a4cf2a4dfa MIT, 4891 KB
+  TypeScript Next/React/playwright-core web app; its own listing
+  says keys stay on your own server. REJECTED: server-dependent
+  web stack, not Android/Python separable.
+- meetopenbot/openbot https://github.com/meetopenbot/openbot head
+  276c20ee2f171ddeb0622d349e59d71a77f086ad MIT, 4181 KB TypeScript
+  "OS for Agents". REJECTED for this slice: no Android/phone-first
+  separable component evidenced.
+
+Integration rule held: code is integrated ONLY if separable +
+license-compatible + tested in closure + necessary now without
+weakening the permission gate / one .handle( / isolated memory /
+local-first. No candidate passed, so THIRD_PARTY_NOTICES.md stays
+byte-identical (324932 bytes, sha256
+b917f9cbcc076a0ac2d5e545c404cafcc8cb44df96d0dfe02aaf1e4b54522106)
+and NONE integrated is the honest verdict, recorded with the
+ambiguity blocker above rather than a guessed repo.
+
+### OpenClaw separable re-check (against Slice 73 verdicts only)
+
+Re-inspected 2026-12-16: openclaw/openclaw head now
+ae4756cb0904876734ed58011aa81b311c7e5c85, MIT text, size 23466942
+KB (Node/TypeScript gateway monorepo, docker/fly/render configs).
+Slice 73 verdicts stand unchanged: wholesale REJECTED; skills /
+self-learning / active-memory / cron remain pattern-only
+vocabulary (skills.py, Slice 74 learning). No new separable
+phone-fit component was proven, so the Slice 75 OpenClaw verdict
+is NONE integrated, no gate weakening. Hermes verdicts likewise
+stand from Slices 73-74 (pattern-only, no code).
+
+### Shipped: agent_roster.py multi-agent roster core (stdlib only)
+
+Original stdlib module, no new dependency, no upstream code.
+Persisted-by-host roster (export_state/import_state, validate-then-
+swap) of user-chosen specialists: name, role
+(voice/memory/file/photo/browser/chat), tasks from the fixed
+per-role catalog, and ONE simple mascot family for all specialists
+("sparklet": dot/ring/kite/wave text-labelled spark marks),
+explicitly NOT Zozo and with zozo/grok mascot variants and names
+rejected. Zozo remains the Jumi companion only. Safe defaults:
+roster starts empty, new agents start disabled, enabling needs
+explicit owner confirmation; disabled/unassigned specialists and
+unassigned tasks never run. Accessible labels are text
+(mascot + name + role + enabled/disabled word), never colour-only;
+TOUCH_TARGET_DP = 48 is recorded for any future UI (no UI ships
+here).
+
+Gate honesty: main Jumi is the sole planning/permission gate.
+request_execution preflights the existing PermissionGateway as the
+local owner (fail-closed: no gateway = no_gateway, gateway fault =
+gateway_error, microphone/contacts = no_grant_pathway) and only
+then hands a descriptor to a host-supplied executor, which is main
+Jumi's execution path. Specialists are role labels over the ONE
+gated executor: per-agent independent execution is NOT backed and
+never claimed, and with no executor wired the honest result is
+executor_unavailable (nothing runs). Slot routing reuses the
+existing micro-agent keyword hint. Audit is metadata-only
+(action/outcome/reason/role), never names or user text.
+
+Omitted, stated plainly: NO bridge/Kotlin chat wiring and NO UI
+surface in this slice (host-invoked Python API only, same limit
+class as Slice 74); no open-bot/Hermes/OpenClaw code integrated.
+Motion carry-forward preserved verbatim from the owner: "valo
+motion graphics usr korio gpt level er" and "motion design thakbe
+gpy 6.3astra er moto" (the latter not guessed or expanded);
+GPT-level means smooth premium quality only, lightweight native
+MotionFeel unless a future licensed phone-fit audit proves
+otherwise, reduced-motion gated, no motion on permission/secure
+surfaces, Slice 72 lottie rejection stands. Slice 75 does not
+expand into a motion pass.
+Residuals unchanged: EN ASR gated 635693775 bytes; cloud relay NOT
+built (LAN+QR+manual only); Jumi^2 loaded=False; peer E2E
+transport-only with local chat NOT E2E; durable secrets refused
+no_secure_custody; Project/Shared import UI omitted, native
+ChatGPT/Claude import shapes unsupported; Slice 74 learning is
+session_time host-invoked API only (no bridge/Kotlin wiring,
+RAM-only keys); screenshots/rendered 320dp/device/a11y proof
+still owed. Not a device claim. Queued next: motion-hardening
+carry-forward, then still-owed Slice 68 rendered deliverables.
