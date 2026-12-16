@@ -294,6 +294,27 @@ class JumiCoreBridge(private val context: Context) {
         val auditEntries: Int = 0,
         val grantId: String = "",
         val grantsText: String = "",
+        // Slice 68: flat approval-detail / receipt / activity fields,
+        // parsed from the same flat dicts by both hosts. Empty/false
+        // when the runtime supplied nothing - never invented in UI.
+        val tool: String = "",
+        val actionTitle: String = "",
+        val resource: String = "",
+        val resourceId: String = "",
+        val capability: String = "",
+        val memoryScope: String = "",
+        val memoryDestination: String = "",
+        val projectId: String = "",
+        val purpose: String = "",
+        val durationText: String = "",
+        val hasMapping: Boolean = false,
+        val sessionAllowed: Boolean = false,
+        val groupCount: Int = 0,
+        val routineRead: Boolean = false,
+        val completedLocally: Boolean = false,
+        val sharedExternally: String = "",
+        val activityText: String = "",
+        val token: String = "",
     )
 
     /** Slice 63: the permission-gateway caller seam, both hosts. */
@@ -312,6 +333,18 @@ class JumiCoreBridge(private val context: Context) {
             projectId: String,
         ): PermissionGatewayReply
         fun revokePermissionGrant(grantId: String): PermissionGatewayReply
+
+        // Slice 68 (defaults, both hosts override): approval detail
+        // for a pending token, owner-local session allow creation,
+        // last verified outcome receipt, metadata-only activity log.
+        fun approvalDetail(token: String): PermissionGatewayReply =
+            PermissionGatewayReply(ok = false, reason = "unavailable")
+        fun grantSessionAllowForToken(token: String): PermissionGatewayReply =
+            PermissionGatewayReply(ok = false, reason = "unavailable")
+        fun outcomeReceipt(): PermissionGatewayReply =
+            PermissionGatewayReply(ok = false, reason = "unavailable")
+        fun activityLog(): PermissionGatewayReply =
+            PermissionGatewayReply(ok = false, reason = "unavailable")
     }
 
     /**
@@ -333,6 +366,11 @@ class JumiCoreBridge(private val context: Context) {
         fun memoryInspect(): MemoryPanelReply
         fun memoryExport(): MemoryPanelReply
         fun memoryForget(entryId: Int): MemoryPanelReply
+
+        // Slice 68 default (both hosts override): delete all of the
+        // owner's own entries, count only in the reply.
+        fun memoryDeleteAll(): MemoryPanelReply =
+            MemoryPanelReply(ok = false, reason = "unavailable")
     }
 
     private var transport: VoiceTransport? = null

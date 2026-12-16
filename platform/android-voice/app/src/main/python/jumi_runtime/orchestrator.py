@@ -272,6 +272,10 @@ class Orchestrator:
         # verification path, one set of denial sentences.
         self._core = VerifiedExecutor(self.executor, self.verifier)
         self._approvals = DeferredApprovals()
+        # Slice 68: receipt for the last verified tool success in this
+        # invocation only. Cleared at every _run/confirm entry so a
+        # plain chat answer never shows a stale receipt.
+        self._last_receipt: dict[str, Any] = {}
 
         self.skills = SkillRegistry(self.registry.names())
         for skill in default_skills(self.registry.names()):
@@ -320,6 +324,7 @@ class Orchestrator:
     def confirm(self, token: str, locked: bool = False) -> Turn:
         if locked:
             return Turn("The phone is locked, so I can't confirm that.", Status.LOCKED.value)
+        self._last_receipt = {}
 
         peeked = self._approvals.peek(token)
         if peeked is not None:
@@ -369,6 +374,7 @@ class Orchestrator:
         if outcome.is_success:
             self._remember(f"{tool} ok")
             self._vault_put(tool, args)
+            self._record_receipt(tool, args)
             return Turn(f"Done. {outcome.payload}", Status.SUCCEEDED.value, tool=tool, verified=True)
         return Turn(denial_wording(outcome), outcome.status.value, tool=tool)
 
@@ -378,6 +384,7 @@ class Orchestrator:
 
     # -- the loop ----------------------------------------------------------
     def _run(self, text: str, lang: str) -> Turn:
+        self._last_receipt = {}
         # Beast routing signals, computed outside the model. The micro-agent
         # label only selects observability/shadow counters in this slice -
         # execution still goes through the one gate below, whichever agent
@@ -619,6 +626,214 @@ class Orchestrator:
 
             return _types.SimpleNamespace(allowed=False, reason_code="gateway_error")
 
+    # -- slice 68: tool scope, approval detail, session allow, receipt ---
+    def _tool_scope(self, tool: Any, args: Any = None) -> dict[str, Any] | None:
+        """Gateway scope for one tool call, mirroring the shipped
+        _gateway_tool_decision mapping exactly (that method is left
+        untouched). None means unmapped: no session button, no
+        permission detail beyond the tool name."""
+        name = tool.strip().lower() if isinstance(tool, str) else ""
+        safe_args: dict[str, Any] = args if isinstance(args, dict) else {}
+
+        def _arg_path() -> str:
+            for key in ("path", "filename", "file", "resource_id", "calendar_id", "id"):
+                value = safe_args.get(key)
+                if isinstance(value, str) and value.strip():
+                    return value.strip()
+            return ""
+
+        project_id = safe_args.get("project_id") if isinstance(safe_args.get("project_id"), str) else ""
+        scope: dict[str, Any] = {
+            "tool": name,
+            "resource": "",
+            "capability": "",
+            "resource_id": "",
+            "memory_scope": "",
+            "memory_destination": "",
+            "project_id": project_id.strip(),
+        }
+        if name in ("send_note", "create_note", "note_create"):
+            scope["resource"], scope["capability"] = "memory", "write"
+            scope["memory_scope"] = "shared"
+            scope["memory_destination"] = "Shared"
+        elif name in ("read_note", "note_read", "list_notes", "note_list",
+                      "search_notes", "note_search"):
+            scope["resource"], scope["capability"] = "memory", "read"
+            scope["memory_scope"] = "shared"
+            scope["memory_destination"] = "Shared"
+        elif name in ("file_read", "read_file"):
+            scope["resource"], scope["capability"] = "file", "read"
+            scope["resource_id"] = _arg_path()
+        elif name in ("file_list", "list_files"):
+            scope["resource"], scope["capability"] = "folder", "read"
+            scope["resource_id"] = _arg_path()
+        elif name.startswith("calendar"):
+            scope["capability"] = (
+                "write"
+                if any(word in name for word in ("create", "update", "delete", "write"))
+                else "read"
+            )
+            scope["resource"] = "calendar"
+            scope["resource_id"] = _arg_path()
+        else:
+            return None
+        return scope
+
+    # Slice 68 owner refinement (Wabi-like split, in Jumi terms):
+    # routine, reversible on-device reads already inside an exact
+    # granted scope proceed without a fresh prompt (receipt/audit
+    # still recorded); every consequential step prompts once.
+    _ROUTINE_BLOCKED_TOKENS = (
+        "delete", "share", "sync", "send", "write", "create", "update",
+        "credential", "password", "secret", "pay", "payment", "external",
+        "network", "upload", "purge", "remove", "drop", "execute",
+    )
+
+    def _is_routine_read_scope(self, tool: Any, scope: Any) -> bool:
+        if not scope or scope.get("capability") != "read":
+            return False
+        name = tool.strip().lower() if isinstance(tool, str) else ""
+        return not any(tok in name for tok in self._ROUTINE_BLOCKED_TOKENS)
+
+    @staticmethod
+    def _scope_key(scope: Any) -> tuple[str, str, str, str, str] | None:
+        if not scope:
+            return None
+        return (
+            str(scope.get("resource", "")), str(scope.get("capability", "")),
+            str(scope.get("resource_id", "")), str(scope.get("memory_scope", "")),
+            str(scope.get("project_id", "")),
+        )
+
+    def _group_count_for(self, token: Any, scope: Any) -> int:
+        key = self._scope_key(scope)
+        if key is None:
+            return 1 if isinstance(token, str) and token else 0
+        pending = getattr(self._approvals, "pending", None)
+        if not callable(pending):
+            return 1
+        count = 0
+        for _tok, p_tool, p_args in pending():
+            if self._scope_key(self._tool_scope(p_tool, p_args)) == key:
+                count += 1
+        return count if count else 1
+
+    def _has_session_allow(self, tool: Any, args: Any = None) -> bool:
+        gateway = getattr(self, "permission_gateway", None)
+        if gateway is None or not hasattr(gateway, "has_active_session_allow"):
+            return False
+        scope = self._tool_scope(tool, args)
+        if scope is None or not self._is_routine_read_scope(tool, scope):
+            return False
+        try:
+            return bool(gateway.has_active_session_allow(
+                resource=scope["resource"],
+                capability=scope["capability"],
+                resource_id=scope["resource_id"],
+                memory_scope=scope["memory_scope"],
+                project_id=scope["project_id"],
+            ))
+        except Exception:  # noqa: BLE001 - fault fails closed
+            return False
+
+    def _record_receipt(self, tool: Any, args: Any = None) -> None:
+        name = tool.strip().lower() if isinstance(tool, str) else ""
+        scope = self._tool_scope(name, args) or {}
+        shared = "Nothing"
+        if "share" in name or "sync" in name:
+            shared = "Approved shared destination"
+        self._last_receipt = {
+            "ok": True,
+            "completed_locally": True,
+            "tool": name,
+            "resource": scope.get("resource", ""),
+            "resource_id": scope.get("resource_id", ""),
+            "capability": scope.get("capability", ""),
+            "memory_scope": scope.get("memory_scope", ""),
+            "memory_destination": scope.get("memory_destination", ""),
+            "project_id": scope.get("project_id", ""),
+            "shared_externally": shared,
+        }
+
+    def last_receipt(self) -> dict[str, Any]:
+        return dict(self._last_receipt)
+
+    def approval_detail(self, token: Any) -> dict[str, Any]:
+        """Peek (non-consuming) detail for one pending approval token.
+        Only fields the stored proposal actually supplies; purpose is
+        "" unless the proposal args carry one. Content-free ids only."""
+        base: dict[str, Any] = {
+            "ok": False, "reason": "expired", "token": "",
+            "tool": "", "action_title": "", "resource": "",
+            "resource_id": "", "capability": "", "memory_scope": "",
+            "memory_destination": "", "project_id": "", "purpose": "",
+            "duration": "Once", "has_mapping": False, "session_allowed": False,
+            "group_count": 0, "routine_read": False, "requires_prompt": True,
+        }
+        peeked = self._approvals.peek(token) if isinstance(token, str) else None
+        if peeked is None:
+            return base
+        tool, args = peeked
+        safe_args: dict[str, Any] = args if isinstance(args, dict) else {}
+        scope = self._tool_scope(tool, safe_args)
+        purpose = safe_args.get("purpose")
+        routine = self._is_routine_read_scope(tool, scope)
+        session_ok = self._has_session_allow(tool, safe_args) if scope else False
+        base.update({
+            "ok": True,
+            "reason": "ok",
+            "token": token,
+            "tool": tool,
+            "action_title": tool,
+            "purpose": purpose.strip() if isinstance(purpose, str) else "",
+            "group_count": self._group_count_for(token, scope),
+            "routine_read": routine,
+            "requires_prompt": not (routine and session_ok),
+        })
+        if scope is not None:
+            base.update({
+                "resource": scope["resource"],
+                "resource_id": scope["resource_id"],
+                "capability": scope["capability"],
+                "memory_scope": scope["memory_scope"],
+                "memory_destination": scope["memory_destination"],
+                "project_id": scope["project_id"],
+                "has_mapping": True,
+                "session_allowed": session_ok,
+            })
+        return base
+
+    def grant_session_allow_for_token(self, token: Any) -> dict[str, Any]:
+        """Create the owner-local session allow for a peeked token's
+        exact mapped scope. Peek only - the token itself is NOT
+        consumed here; the caller then confirms it unchanged."""
+        empty = {"ok": False, "reason": "no_mapping", "grant_id": ""}
+        gateway = getattr(self, "permission_gateway", None)
+        if gateway is None or not hasattr(gateway, "grant_session_allow"):
+            return {**empty, "reason": "no_gateway"}
+        peeked = self._approvals.peek(token) if isinstance(token, str) else None
+        if peeked is None:
+            return {**empty, "reason": "expired"}
+        scope = self._tool_scope(peeked[0], peeked[1])
+        if scope is None:
+            return empty
+        if not self._is_routine_read_scope(peeked[0], scope):
+            return {"ok": False, "reason": "consequential_prompt_required",
+                    "grant_id": ""}
+        try:
+            grant_id = gateway.grant_session_allow(
+                resource=scope["resource"],
+                capability=scope["capability"],
+                resource_id=scope["resource_id"],
+                memory_scope=scope["memory_scope"],
+                project_id=scope["project_id"],
+            )
+        except Exception:  # noqa: BLE001 - fault fails closed
+            grant_id = ""
+        gid = grant_id if isinstance(grant_id, str) else ""
+        return {"ok": bool(gid), "reason": "ok" if gid else "grant_denied",
+                "grant_id": gid}
+
     def execute_verified(self, tool: str, args: dict[str, Any]) -> Outcome:
         """The single path to a handler. Gate, then independent verify.
 
@@ -636,8 +851,12 @@ class Orchestrator:
             self.tracer.warn("skill.gate_denied", tool=tool, reason=worst.reason_code)
             return Outcome(Status.BLOCKED, f"skill_manifest_denied:{worst.reason_code}")
         if worst is not None and worst.decision == CONFIRM:
-            self.tracer.info("skill.gate_confirm", tool=tool, reason=worst.reason_code)
-            return Outcome(Status.NEEDS_CONFIRMATION, "approval_required")
+            # Slice 68: an active owner-local session allow for this
+            # exact mapped scope skips only the confirmation prompt.
+            # DENY above is never widened; unmapped tools never match.
+            if not self._has_session_allow(tool, args):
+                self.tracer.info("skill.gate_confirm", tool=tool, reason=worst.reason_code)
+                return Outcome(Status.NEEDS_CONFIRMATION, "approval_required")
         # Slice 62: after the skill gates, the permission gateway is
         # checked at execution time. Denied (default for peer subjects
         # with no live grant) never reaches a handler.
@@ -652,6 +871,8 @@ class Orchestrator:
             return Outcome(Status.BLOCKED, f"permission_gateway_denied:{reason}")
         verified = self._core.run(tool, args)
         self.tracer.info("tool.executed", tool=tool, status=verified.status.value)
+        if verified.is_success:
+            self._record_receipt(tool, args)
         return verified
 
     # -- scoped memory (slice 51 wiring) -----------------------------------

@@ -284,6 +284,98 @@ class PermissionGateway:
         self._record("end_session", True, "session_ended",
                      at=self._now(None))
 
+    # -- slice 68: owner-local session allow -------------------------------
+    # grant() intentionally refuses subject == grantor, and check()
+    # always allows the local owner principal, so an owner "allow for
+    # this session" cannot ride the peer-grant path. It is recorded
+    # here as a real, revocable session grant for the owner alone:
+    # the orchestrator consults has_active_session_allow() to skip a
+    # confirmation prompt for the exact mapped tool scope only.
+    # end_session() expires it (session_seq mismatch) and revoke()
+    # blocks it immediately. No pathway is created for any other
+    # subject, resource without a pathway, or personal-scope leak.
+
+    def grant_session_allow(self, *, resource: Any = "memory",
+                            capability: Any = "read", resource_id: Any = "",
+                            memory_scope: Any = "", project_id: Any = "",
+                            now: float | None = None) -> str:
+        stamp = self._now(now)
+        resource_e = _enum(resource, RESOURCES)
+        cap_e = _enum(capability, CAPABILITIES)
+        scope_e = _enum(memory_scope, MEMORY_SCOPES) if _clean(memory_scope) else ""
+
+        def deny(reason: str) -> str:
+            self._record("grant", False, reason, subject=self.owner_id,
+                         subject_kind="local", resource=resource_e,
+                         resource_id=_safe_id(resource_id),
+                         memory_scope=scope_e,
+                         project_id=_safe_id(project_id), at=stamp)
+            return ""
+
+        if not resource_e or not cap_e:
+            return deny("malformed_scope")
+        if resource_e in _NO_GRANT_PATHWAY:
+            return deny("no_grant_pathway")
+        if cap_e != "read":
+            # Slice 68 owner refinement: session reuse covers only
+            # routine, reversible on-device reads already inside the
+            # granted scope. Consequential scopes (write/share/delete/
+            # execute) always get their own exact prompt.
+            return deny("consequential_prompt_required")
+        if resource_e == "memory" and not scope_e:
+            return deny("malformed_scope")
+        self._grant_seq += 1
+        grant_id = f"gw-{self._grant_seq}"
+        self._grants[grant_id] = GatewayGrant(
+            grant_id=grant_id,
+            grantor=self.owner_id,
+            subject=self.owner_id,
+            subject_kind="local",
+            resource=resource_e,
+            resource_id=_clean(resource_id),
+            capabilities=(cap_e,),
+            duration="session",
+            memory_scope=scope_e,
+            project_id=_clean(project_id),
+            created_at=stamp,
+            expires_at=None,
+            session_seq=self._session_seq,
+        )
+        self._record(
+            "grant", True, "granted", grant_id=grant_id,
+            subject=self.owner_id, subject_kind="local",
+            resource=resource_e, capability=cap_e,
+            resource_id=_safe_id(resource_id), memory_scope=scope_e,
+            project_id=_safe_id(project_id), at=stamp,
+        )
+        return grant_id
+
+    def has_active_session_allow(self, *, resource: Any = "memory",
+                                 capability: Any = "read", resource_id: Any = "",
+                                 memory_scope: Any = "", project_id: Any = "",
+                                 now: float | None = None) -> bool:
+        stamp = self._now(now)
+        resource_e = _enum(resource, RESOURCES)
+        cap_e = _enum(capability, CAPABILITIES)
+        if not resource_e or not cap_e or resource_e in _NO_GRANT_PATHWAY:
+            return False
+        if cap_e != "read":
+            return False
+        scope_e = _enum(memory_scope, MEMORY_SCOPES) if _clean(memory_scope) else ""
+        for grant in self._grants.values():
+            if grant.duration != "session":
+                continue
+            if not grant.is_active(stamp, self._session_seq):
+                continue
+            if _matches(
+                grant, subject=self.owner_id, subject_kind="local",
+                resource=resource_e, capability=cap_e,
+                resource_id=_clean(resource_id), memory_scope=scope_e,
+                project_id=_clean(project_id),
+            ):
+                return True
+        return False
+
     # -- grant / revoke -----------------------------------------------------
 
     def grant(self, grantor: Any, subject: Any, subject_kind: Any = "peer",

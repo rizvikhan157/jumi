@@ -64,6 +64,7 @@ class SharedProjectsActivity : AppCompatActivity() {
     private lateinit var timelineTextView: TextView
     private lateinit var envelopeText: TextView
     private lateinit var qrImage: ImageView
+    private lateinit var activeAccessList: LinearLayout
 
     companion object {
         private const val REQUEST_QR_SCAN: Int = 9102
@@ -161,6 +162,22 @@ class SharedProjectsActivity : AppCompatActivity() {
             contentDescription = getString(R.string.qr_image_description)
             visibility = View.GONE
         }
+        // Slice 68: Jumi Network Access Ring - the live gateway
+        // grants for this phone, each with its own Revoke. Values
+        // come only from permissionGatewayGrants(); empty stays
+        // an honest empty state.
+        val accessHeader = TextView(this).apply {
+            text = getString(R.string.shared_active_access_header)
+            textSize = 16f
+            setPadding(0, 24, 0, 8)
+            setTextColor(ContextCompat.getColor(context, R.color.jumi_text))
+        }
+        activeAccessList = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        val accessButton = actionButton(R.string.shared_active_access_button) {
+            refreshActiveAccess()
+        }
 
         // Slice 66 logo refinement: same owner-supplied Zozo crop
         // as the MainActivity header logo, small size only.
@@ -189,6 +206,10 @@ class SharedProjectsActivity : AppCompatActivity() {
         root.addView(envelopeHeader)
         root.addView(envelopeText)
         root.addView(qrImage)
+        root.addView(accessHeader)
+        root.addView(activeAccessList)
+        root.addView(accessButton)
+        refreshActiveAccess()
 
         // Shared-project lifecycle buttons (slices 53-56 surfaces).
         root.addView(button(R.string.shared_start_button) {
@@ -433,6 +454,96 @@ class SharedProjectsActivity : AppCompatActivity() {
                 resultText.text = getString(R.string.shared_qr_scanned)
             }
         }
+    }
+
+    // -- Slice 68: active-access list -----------------------------------
+
+    private fun refreshActiveAccess() {
+        Thread {
+            val transport = JumiRuntime.install(applicationContext)
+                as? JumiCoreBridge.PermissionGatewayTransport
+            val grants = transport?.permissionGatewayGrants()
+            runOnUiThread {
+                renderActiveAccess(
+                    grants?.grantsText.orEmpty(),
+                    grants?.ok == true
+                )
+            }
+        }.start()
+    }
+
+    private fun renderActiveAccess(grantsText: String, ok: Boolean) {
+        activeAccessList.removeAllViews()
+        val lines = if (!ok) {
+            emptyList()
+        } else {
+            grantsText.split(";")
+                .map { it.trim() }
+                .filter { it.isNotBlank() }
+                .take(10)
+        }
+        if (lines.isEmpty()) {
+            activeAccessList.addView(TextView(this).apply {
+                text = getString(R.string.shared_access_empty)
+                textSize = 13f
+                setTextColor(ContextCompat.getColor(context, R.color.jumi_text))
+                background = cardBackground()
+                val pad = dp(14)
+                setPadding(pad, pad, pad, pad)
+            })
+            return
+        }
+        for (line in lines) {
+            val grantId = line.substringBefore(",").trim()
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = android.view.Gravity.CENTER_VERTICAL
+                background = cardBackground()
+                val pad = dp(10)
+                setPadding(pad, pad, pad, pad)
+                val lp = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                )
+                lp.topMargin = dp(8)
+                layoutParams = lp
+            }
+            val label = TextView(this).apply {
+                text = line.replace(",", " \u00b7 ")
+                textSize = 13f
+                setTextColor(ContextCompat.getColor(context, R.color.jumi_text))
+                layoutParams = LinearLayout.LayoutParams(
+                    0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
+                )
+            }
+            val revoke = Button(this).apply {
+                text = getString(R.string.shared_revoke_grant_button)
+                setOnClickListener { revokeAccess(grantId) }
+            }
+            row.addView(label)
+            row.addView(revoke)
+            activeAccessList.addView(row)
+        }
+        TouchFeel.configureTree(activeAccessList)
+    }
+
+    private fun revokeAccess(grantId: String) {
+        if (grantId.isBlank()) return
+        Thread {
+            val transport = JumiRuntime.install(applicationContext)
+                as? JumiCoreBridge.PermissionGatewayTransport
+            val reply = transport?.revokePermissionGrant(grantId)
+            runOnUiThread {
+                resultText.text = when {
+                    reply == null -> getString(R.string.shared_unavailable)
+                    reply.ok -> getString(R.string.perm_revoked_template, grantId)
+                    else -> getString(
+                        R.string.shared_access_revoke_failed, reply.reason
+                    )
+                }
+                refreshActiveAccess()
+            }
+        }.start()
     }
 
     private fun textValue(edit: EditText): String = edit.text.toString().trim()

@@ -76,6 +76,18 @@ class DeferredApprovals:
             return None
         return taken[0], dict(taken[1])
 
+    def pending(self) -> list[tuple[str, str, dict[str, Any]]]:
+        """Non-consuming snapshot in mint order (slice 68).
+
+        Used only to count pending tokens with an identical exact
+        scope for one grouped approval card. Peeking never consumes:
+        confirming one token still confirms only that token.
+        """
+        return [
+            (token, tool, dict(args))
+            for token, (tool, args) in self._deferred.items()
+        ]
+
     def discard(self, token: Any) -> None:
         if isinstance(token, str):
             self._deferred.pop(token, None)

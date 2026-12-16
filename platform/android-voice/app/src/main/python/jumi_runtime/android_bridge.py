@@ -2484,3 +2484,125 @@ def memory_forget(entry_id: Any = None) -> dict[str, Any]:
         "reason": "forgotten" if ok else "not_forgotten",
         "entry_id": eid,
     }
+
+
+# -- slice 68: approval detail / session allow / receipt / activity -------
+# Host-invoked only, flat scalar dicts, frozen three-key wire unchanged.
+# approval_detail peeks the live orchestrator's deferred token without
+# consuming it; grant_session_allow_for_token creates only the
+# gateway's owner-local session grant for that exact mapped scope and
+# is deliberately NOT persisted (a session grant must not resurrect
+# after a restart). outcome_receipt returns the last verified receipt
+# of the live invocation only. activity_log is metadata-only gateway
+# audit lines: kind/resource/capability/allowed/reason - no content.
+
+
+def approval_detail(token: Any = None) -> dict[str, Any]:
+    orch = _CURRENT
+    empty = {
+        "ok": False, "reason": "no_active_runtime", "token": "",
+        "tool": "", "action_title": "", "resource": "", "resource_id": "",
+        "capability": "", "memory_scope": "", "memory_destination": "",
+        "project_id": "", "purpose": "", "duration": "Once",
+        "has_mapping": False, "session_allowed": False,
+        "group_count": 0, "routine_read": False, "requires_prompt": True,
+    }
+    if orch is None or not hasattr(orch, "approval_detail"):
+        return dict(empty)
+    try:
+        detail = orch.approval_detail(token if isinstance(token, str) else "")
+        return {**empty, **detail}
+    except Exception:  # noqa: BLE001 - boundary never raises into Kotlin
+        return dict(empty)
+
+
+def grant_session_allow_for_token(token: Any = None) -> dict[str, Any]:
+    orch = _CURRENT
+    if orch is None or not hasattr(orch, "grant_session_allow_for_token"):
+        return {"ok": False, "reason": "no_active_runtime", "grant_id": ""}
+    try:
+        result = orch.grant_session_allow_for_token(
+            token if isinstance(token, str) else ""
+        )
+        return {
+            "ok": bool(result.get("ok")),
+            "reason": str(result.get("reason", "")),
+            "grant_id": str(result.get("grant_id", "")),
+        }
+    except Exception:  # noqa: BLE001
+        return {"ok": False, "reason": "grant_denied", "grant_id": ""}
+
+
+def outcome_receipt() -> dict[str, Any]:
+    orch = _CURRENT
+    empty = {
+        "ok": False, "reason": "no_receipt", "completed_locally": False,
+        "tool": "", "resource": "", "resource_id": "", "capability": "",
+        "memory_scope": "", "memory_destination": "", "project_id": "",
+        "shared_externally": "",
+    }
+    if orch is None or not hasattr(orch, "last_receipt"):
+        return dict(empty)
+    try:
+        receipt = orch.last_receipt()
+    except Exception:  # noqa: BLE001
+        return dict(empty)
+    if not receipt:
+        return dict(empty)
+    return {**empty, **receipt, "ok": True, "reason": "ok"}
+
+
+def activity_log() -> dict[str, Any]:
+    """Metadata-only gateway audit lines (newest last, cap 20)."""
+    gateway = _PERMISSION_GATEWAY
+    if gateway is None and _CURRENT is not None:
+        gateway = getattr(_CURRENT, "permission_gateway", None)
+    if gateway is None or not hasattr(gateway, "audit_events"):
+        return {"ok": False, "reason": "no_gateway", "count": 0,
+                "activity_text": ""}
+    try:
+        events = list(gateway.audit_events())[-20:]
+    except Exception:  # noqa: BLE001
+        return {"ok": False, "reason": "no_gateway", "count": 0,
+                "activity_text": ""}
+    lines = []
+    for e in events:
+        lines.append(" ".join(str(part) for part in (
+            e.get("kind", ""), e.get("resource", ""), e.get("capability", ""),
+            "allowed" if e.get("allowed") else "denied",
+            e.get("reason_code", ""),
+        )).strip())
+    return {"ok": True, "reason": "ok", "count": len(lines),
+            "activity_text": "\n".join(lines)}
+
+
+def memory_delete_all() -> dict[str, Any]:
+    """Delete ALL of the configured owner's own legacy entries.
+    Owner-only by construction (actor is always _OWNER); scoped-store
+    entries belonging to the owner are forgotten too where the store
+    genuinely supports owner forget. Returns a count only."""
+    deleted = 0
+    memory = _MEMORY
+    entries = _owner_memory_entries()
+    if entries is None:
+        return {"ok": False, "reason": "no_memory", "count": 0}
+    if memory is not None and hasattr(memory, "forget"):
+        for entry in entries:
+            try:
+                if bool(memory.forget(_OWNER, int(entry.id))):
+                    deleted += 1
+            except Exception:  # noqa: BLE001 - keep deleting the rest
+                continue
+    scoped = _SCOPED_MEMORY
+    if scoped is not None and hasattr(scoped, "recall") and hasattr(scoped, "forget"):
+        try:
+            for entry in scoped.recall(_OWNER, "", limit=200):
+                try:
+                    if bool(scoped.forget(_OWNER, int(entry.id), confirmed=True)):
+                        deleted += 1
+                except Exception:  # noqa: BLE001
+                    continue
+        except Exception:  # noqa: BLE001 - legacy deletions above stand
+            pass
+    persist_shared_books()
+    return {"ok": True, "reason": "ok", "count": deleted}

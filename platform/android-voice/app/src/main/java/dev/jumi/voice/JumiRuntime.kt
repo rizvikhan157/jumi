@@ -433,6 +433,18 @@ object JumiRuntime {
         override fun revokePermissionGrant(grantId: String): JumiCoreBridge.PermissionGatewayReply =
             permissionCall("revoke_permission_grant", grantId)
 
+        override fun approvalDetail(token: String): JumiCoreBridge.PermissionGatewayReply =
+            permissionCall("approval_detail", token)
+
+        override fun grantSessionAllowForToken(token: String): JumiCoreBridge.PermissionGatewayReply =
+            permissionCall("grant_session_allow_for_token", token)
+
+        override fun outcomeReceipt(): JumiCoreBridge.PermissionGatewayReply =
+            permissionCall("outcome_receipt")
+
+        override fun activityLog(): JumiCoreBridge.PermissionGatewayReply =
+            permissionCall("activity_log")
+
         override fun memoryInspect(): JumiCoreBridge.MemoryPanelReply =
             memoryCall("memory_inspect")
 
@@ -441,6 +453,9 @@ object JumiRuntime {
 
         override fun memoryForget(entryId: Int): JumiCoreBridge.MemoryPanelReply =
             memoryCall("memory_forget", entryId)
+
+        override fun memoryDeleteAll(): JumiCoreBridge.MemoryPanelReply =
+            memoryCall("memory_delete_all")
 
         private fun permissionCall(
             fn: String,
@@ -477,6 +492,24 @@ object JumiRuntime {
             auditEntries = map["audit_entries"]?.toString()?.toIntOrNull() ?: 0,
             grantId = map["grant_id"]?.toString().orEmpty(),
             grantsText = map["grants_text"]?.toString().orEmpty(),
+            tool = map["tool"]?.toString().orEmpty(),
+            actionTitle = map["action_title"]?.toString().orEmpty(),
+            resource = map["resource"]?.toString().orEmpty(),
+            resourceId = map["resource_id"]?.toString().orEmpty(),
+            capability = map["capability"]?.toString().orEmpty(),
+            memoryScope = map["memory_scope"]?.toString().orEmpty(),
+            memoryDestination = map["memory_destination"]?.toString().orEmpty(),
+            projectId = map["project_id"]?.toString().orEmpty(),
+            purpose = map["purpose"]?.toString().orEmpty(),
+            durationText = map["duration"]?.toString().orEmpty(),
+            hasMapping = map["has_mapping"]?.toString().equals("true", ignoreCase = true),
+            sessionAllowed = map["session_allowed"]?.toString().equals("true", ignoreCase = true),
+        groupCount = map["group_count"]?.toString()?.toIntOrNull() ?: 0,
+        routineRead = map["routine_read"]?.toString().equals("true", ignoreCase = true),
+            completedLocally = map["completed_locally"]?.toString().equals("true", ignoreCase = true),
+            sharedExternally = map["shared_externally"]?.toString().orEmpty(),
+            activityText = map["activity_text"]?.toString().orEmpty(),
+            token = map["token"]?.toString().orEmpty(),
         )
 
         private fun permissionFailure(reason: String) =

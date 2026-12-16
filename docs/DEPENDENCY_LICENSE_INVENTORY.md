@@ -3316,6 +3316,42 @@ forward and proactive notifications remain omitted-unbacked, and no
 Wabi knowledge entered the Jumi^2 slot (`loaded=False` unchanged).
 
 
+**Slice 68 record (2026-12-16):** TRUST-FIRST UI PASS - on top of
+slice 67 `7765d50b85afaa15226ec61e6d2af94356df6db4` (main
+`5b5c83bf4427126755d8756a6f1edcd2cde2b079` untouched). Baseline
+exact-CI-list before this slice: 790 passed / 72 files. No new
+bundled dependencies: first-party Kotlin/Python-template/resources/
+tests/docs only, so THIRD_PARTY_NOTICES.md is byte-identical
+(324932 bytes, sha256
+`b917f9cbcc076a0ac2d5e545c404cafcc8cb44df96d0dfe02aaf1e4b54522106`,
+root == bundled asset). Semantic Midnight Ownership tokens locked
+(background `#FF050507`, purple `#8B5CF6` brand/network, cyan
+`#22D3EE` local processing, green `#34D399` safe/completed, amber
+`#FBBF24` attention, red `#FB7185` denied/revoked). Home: greeting
+plus "Your Jumi is ready." / "Private. Local. Yours.", first row
+Today / Privacy / Network, Memory second row. Permission card:
+exact action/resource/read-write scope/purpose/duration via
+non-consuming peek, "Save result to" as its own section, scoped
+buttons Allow once / Allow for session / Deny. Session reuse is
+reads-only: a routine read inside its exact granted scope proceeds
+without a fresh prompt (receipt/audit still recorded), while
+consequential scopes are refused a session allow with
+`consequential_prompt_required` and prompt exactly once; pending
+items with an identical exact scope show one grouped count and
+confirming one never widens to the others. Privacy Pulse shows real
+gateway state only (no invented KB/counts); Permission Receipt
+renders only from the live receipt; details gain Privacy &
+ownership and Jumi Network sections; Shared Projects Access Ring
+lists live grants with Revoke. Specialist multi-agent roster stays
+honestly unbacked in this slice (label-only routing over the one
+gated executor; no roster store or selection UI faked). Residuals:
+English ASR gated at 635693775 bytes; Cloud relay NOT built
+(LAN+QR+manual only); real Jumi^2 slot `loaded=False`; Zozo main-
+Jumi companion only. Not a device claim: wiring proven in tests
+and CI only. Guarded by `test_beast_slice68.py` (inserted after
+slice67 in the exact-CI list).
+
+
 ## 5. Notice obligations for a shipped APK
 
 1. **PSF-2.0** — CPython bundled by Chaquopy. Full license text required.

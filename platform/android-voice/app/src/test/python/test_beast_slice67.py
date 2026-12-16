@@ -269,7 +269,7 @@ def test_details_surface_slice67():
         assert f'name="{name}"' in strings, name
     # Honest theme: current pure-black only, no fake colour options.
     # Search is real (addition 5): session-only, covered below.
-    assert "Current theme: Pure Black" in strings
+    assert "Current theme: Midnight Ownership" in strings  # slice68 supersedes slice67 Pure Black label
     assert "chat_details_search_hint" in strings
     assert "R.string.chat_details_search_hint" in main
 
@@ -318,7 +318,7 @@ def test_guards_residuals_slice67():
         # Reference pics are patterns only, never embedded assets.
         assert "A1648304" not in text and "A1648305" not in text, label
     colors = (_res() / "values/colors.xml").read_text()
-    assert '<color name="jumi_background">#FF000000</color>' in colors
+    assert '<color name="jumi_background">#FF050507</color>' in colors  # slice68 token supersedes slice66 black
     feel = (_voice() / "TouchFeel.kt").read_text()
     assert "MIN_TARGET_DP = 48" in feel
     assert "TouchFeel.configureTree(menu)" in main

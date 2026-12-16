@@ -11227,3 +11227,87 @@ the visible Wabi functional patterns:
   as if unsent, and any proactive notification engine. Jumi's
   local/permission strengths from slices 62-66 remain the
   product identity.
+
+## Slice 68
+
+On top of slice 67 (`7765d50b85afaa15226ec61e6d2af94356df6db4`; main `5b5c83bf4427126755d8756a6f1edcd2cde2b079` untouched). Baseline before this slice: 790 passed / 72 files.
+No new bundled dependency: `THIRD_PARTY_NOTICES.md` is byte-identical
+(324932 bytes, sha256 `b917f9cbcc076a0ac2d5e545c404cafcc8cb44df96d0dfe02aaf1e4b54522106`, root == bundled asset).
+This slice is first-party Kotlin/Python-template/resources/tests/docs only.
+
+Trust-first UI pass (Rizvi review directive; current direction not
+redesigned from scratch): semantic Midnight Ownership tokens are
+locked - background `#FF050507`, surface `#FF111116`, raised
+`#FF19191F`, border `#FF2A2A34`, purple `#8B5CF6` (brand/network),
+cyan `#22D3EE` (active/local), green `#34D399` (safe/completed),
+amber `#FBBF24` (needs attention), red `#FB7185` (denied/revoked),
+white `#FFFFFFFF` primary only, text `#FFF8FAFC` / `#FFA7A7B3` /
+`#737380`. Home is denser: the greeting is the time-of-day form plus
+"Your Jumi is ready." with "Private. Local. Yours.", the first
+shortcut row is Today / Privacy / Network and Memory sits in the
+second row, over the same real panels and quick actions.
+
+Signature moments, real values only: the header Privacy Pulse
+(`● Local`) opens the live gateway status/grants text - no invented
+counts and no network KB figure is shown. Permission prompts now
+carry the exact action, resource, read/write scope, purpose (only
+when the proposal supplies one) and duration, fetched through a
+non-consuming peek; memory destination is its own "Save result to"
+section reporting the proposal's own destination or "Not specified
+by this action" (no fake selector). Buttons are scoped - Allow once,
+Allow for session, Deny - and the session button appears only for a
+genuinely mapped scope, creating a real owner-local session allow in
+the gateway that `end_session()` expires and `revoke()` blocks;
+DENY is never widened and unmapped tools never match. After a
+verified success, a Permission Receipt card renders only from the
+live invocation's own receipt (`Completed locally`, Used scope,
+`Shared externally: Nothing` unless a share/sync tool ran), and
+"View receipt" opens the metadata-only activity log.
+
+Details hierarchy: Your Jumi (Identity & voice, Goals,
+Personalization), Privacy & ownership (Permissions, Memory, Activity
+log, Export my data, Delete my data behind an explicit confirmation
+dialog), Jumi Network (Connected people, Shared projects, Active
+access, Revoked access), Appearance (Theme, Widgets), then Chats and
+Local activity - every row acts on an existing surface, nothing is a
+fake settings page. Shared Projects gains the Jumi Network Access Ring list: live gateway grants, each with its own Revoke, and an
+honest empty state.
+
+Multi-agent correction recorded honestly: the owner ordered a
+simple non-Zozo mascot family per specialist agent, user-selectable
+mascot/name/tasks, in the architecture not UI-only. Audit blocker:
+shipped specialist routing is label-only (`micro_agents.route` plus
+the router labels over the one gated executor, observed through
+shadow counters) - there is no roster store, no persisted per-agent
+config and no per-agent execution path to assign tasks to, and
+persistence is host-configured, so a genuine roster needs new
+configure plumbing in both Kotlin hosts plus routing consultation
+plus Kotlin selection UI. No selectable UI is faked in this slice;
+the gated single-executor path is unchanged and no specialist
+bypasses the permission gate.
+
+Honest residuals, unchanged and not claimed: English ASR gated
+(sherpa small.en fp32 tarball 635693775 bytes compressed); Cloud relay NOT built (LAN+QR+manual only); real Jumi^2 slot stays empty
+with loaded=False; Zozo remains the main-Jumi companion only (header
+small, big only for empty/onboarding, first-of-group in chat) and is
+not used as a specialist-agent mark. All slice-62-67 guards are
+unchanged: default-deny gateway always-on in shipped config, peer
+personal-memory always denied, explicit confirmation for
+destructive/external-sharing actions, immediate revocation,
+metadata-only audit/timeline, exactly one bridge send seam in
+MainActivity, TouchFeel >=48dp with reduced-motion respect. Not a device claim: this slice proves wiring in tests and CI only.
+`test_beast_slice68.py` is inserted after slice67 in the exact-CI list.
+
+Owner refinement folded in same slice (Wabi-like split, in Jumi
+terms, no Wabi branding or cloud): session reuse now covers a
+routine read already inside its exact granted scope only - the
+gateway refuses any non-read session allow with
+`consequential_prompt_required`, and write/share/delete/credential/
+network-shaped scopes always prompt exactly once. Pending tokens
+with an identical exact scope (resource, capability, resource_id,
+memory_scope, project_id) are reported as one grouped count on the
+single approval card (`group_count`, honest copy that approving one
+does not approve the others); confirming a token still confirms
+only that token, DENY is never widened, and expired/revoked/session-
+ended scope prompts again. The session button in the card is shown
+only for read capability. Neighbour guards slice 62-67 unchanged.

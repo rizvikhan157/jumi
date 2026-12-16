@@ -47,7 +47,8 @@ PARENT65 = "9e3e9b604c9dc2b3c48dd20468f4daaec801e3c4"
 MAIN_HEAD = "5b5c83bf4427126755d8756a6f1edcd2cde2b079"
 NOTICES_SHA256 = "b917f9cbcc076a0ac2d5e545c404cafcc8cb44df96d0dfe02aaf1e4b54522106"
 NOTICES_BYTES = 324932
-OLD_BLUES = ("#FF0B1020", "#FF161B2E", "#FF0A84FF", "#FF38BDF8", "#FFF8FAFC", "#FF94A3B8")
+# Slice 68: #FFF8FAFC left this list - it is now the locked text-primary token.
+OLD_BLUES = ("#FF0B1020", "#FF161B2E", "#FF0A84FF", "#FF38BDF8", "#FF94A3B8")
 
 
 def _root():
@@ -72,19 +73,19 @@ def _norm(t):
 def test_pure_black_tokens_slice66():
     colors = (_res() / "values/colors.xml").read_text()
     for token in (
-        '<color name="jumi_background">#FF000000</color>',
-        '<color name="jumi_surface">#FF111111</color>',
-        '<color name="jumi_surface_raised">#FF1A1A1A</color>',
-        '<color name="jumi_border">#33FFFFFF</color>',
-        '<color name="jumi_bubble_user">#FF262626</color>',
+        '<color name="jumi_background">#FF050507</color>',
+        '<color name="jumi_surface">#FF111116</color>',
+        '<color name="jumi_surface_raised">#FF19191F</color>',
+        '<color name="jumi_border">#FF2A2A34</color>',
+        '<color name="jumi_bubble_user">#FF26262E</color>',
         '<color name="jumi_primary">#FFFFFFFF</color>',
-        '<color name="jumi_accent">#FFD4D4D4</color>',
-        '<color name="jumi_success">#FF22C55E</color>',
-        '<color name="jumi_warning">#FFF59E0B</color>',
-        '<color name="jumi_danger">#FFEF4444</color>',
-        '<color name="jumi_text">#FFFFFFFF</color>',
-        '<color name="jumi_muted">#FFA3A3A3</color>',
-        "pure-black platform tokens",
+        '<color name="jumi_accent">#FF8B5CF6</color>',
+        '<color name="jumi_success">#FF34D399</color>',
+        '<color name="jumi_warning">#FFFBBF24</color>',
+        '<color name="jumi_danger">#FFFB7185</color>',
+        '<color name="jumi_text">#FFF8FAFC</color>',
+        '<color name="jumi_muted">#FFA7A7B3</color>',
+        "semantic Midnight Ownership tokens",
         "no blue wash",
     ):
         assert token in colors, token

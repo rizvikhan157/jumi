@@ -1,23 +1,30 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Slice 66: pure-black platform tokens - the single source for
-         every screen. Rizvi rejected the blue-heavy combination:
-         near-black background, very dark neutral surfaces, white
-         text, muted grey secondary, subtle white-alpha borders.
-         Success/warning/danger keep their restrained semantics;
-         no blue wash, no rainbow. -->
-    <color name="jumi_background">#FF000000</color>
-    <color name="jumi_surface">#FF111111</color>
-    <color name="jumi_surface_raised">#FF1A1A1A</color>
-    <color name="jumi_border">#33FFFFFF</color>
-    <color name="jumi_bubble_user">#FF262626</color>
+    <!-- Slice 68: semantic Midnight Ownership tokens (owner review, locked).
+         Near-black platform tokens with semantic meaning, no blue wash:
+         purple = brand/network, cyan = active/local processing,
+         green = safe/completed/on-device, amber = needs attention,
+         red = denied/revoked/destructive, white = primary action only. -->
+    <color name="jumi_background">#FF050507</color>
+    <color name="jumi_surface">#FF111116</color>
+    <color name="jumi_surface_raised">#FF19191F</color>
+    <color name="jumi_border">#FF2A2A34</color>
+    <color name="jumi_bubble_user">#FF26262E</color>
     <color name="jumi_primary">#FFFFFFFF</color>
-    <color name="jumi_accent">#FFD4D4D4</color>
-    <color name="jumi_success">#FF22C55E</color>
-    <color name="jumi_warning">#FFF59E0B</color>
-    <color name="jumi_danger">#FFEF4444</color>
-    <color name="jumi_text">#FFFFFFFF</color>
-    <color name="jumi_muted">#FFA3A3A3</color>
-    <color name="white">#FFFFFFFF</color>
-    <color name="black">#FF000000</color>
+    <color name="jumi_brand_purple">#FF8B5CF6</color>
+    <color name="jumi_network_cyan">#FF22D3EE</color>
+    <color name="jumi_local_green">#FF34D399</color>
+    <color name="jumi_warning_amber">#FFFBBF24</color>
+    <color name="jumi_danger_red">#FFFB7185</color>
+    <color name="jumi_accent">#FF8B5CF6</color>
+    <color name="jumi_local_cyan">#FF22D3EE</color>
+    <color name="jumi_success">#FF34D399</color>
+    <color name="jumi_warning">#FFFBBF24</color>
+    <color name="jumi_danger">#FFFB7185</color>
+    <color name="jumi_text">#FFF8FAFC</color>
+    <color name="jumi_text_secondary">#FFA7A7B3</color>
+    <color name="jumi_text_muted">#FF737380</color>
+    <color name="jumi_muted">#FFA7A7B3</color>
+    <color name="white">#FFF8FAFC</color>
+    <color name="black">#FF050507</color>
 </resources>

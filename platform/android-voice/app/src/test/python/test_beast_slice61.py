@@ -119,21 +119,21 @@ def _home_probe():
 
 def test_theme_tokens_single_source_slice61():
     colors = (_res() / "values/colors.xml").read_text()
-    # Slice 66 test-only allowance: Rizvi rejected the blue-heavy
-    # Midnight combination and ordered a pure-black platform, so the
-    # token expectations below are the slice-66 black set (semantic
-    # success/warning/danger unchanged, no blue wash).
+    # Slice 68 supersedes the slice-66 pure-black set: Rizvi locked
+    # semantic Midnight Ownership tokens (purple brand/network,
+    # cyan local, green safe, amber attention, red danger). The old
+    # near-black surfaces stay, with a slight elevation step.
     for token in (
-        '<color name="jumi_background">#FF000000</color>',
-        '<color name="jumi_surface">#FF111111</color>',
+        '<color name="jumi_background">#FF050507</color>',
+        '<color name="jumi_surface">#FF111116</color>',
         '<color name="jumi_primary">#FFFFFFFF</color>',
-        '<color name="jumi_accent">#FFD4D4D4</color>',
-        '<color name="jumi_success">#FF22C55E</color>',
-        '<color name="jumi_warning">#FFF59E0B</color>',
-        '<color name="jumi_danger">#FFEF4444</color>',
-        '<color name="jumi_text">#FFFFFFFF</color>',
-        '<color name="jumi_muted">#FFA3A3A3</color>',
-        "pure-black platform tokens",
+        '<color name="jumi_accent">#FF8B5CF6</color>',
+        '<color name="jumi_success">#FF34D399</color>',
+        '<color name="jumi_warning">#FFFBBF24</color>',
+        '<color name="jumi_danger">#FFFB7185</color>',
+        '<color name="jumi_text">#FFF8FAFC</color>',
+        '<color name="jumi_muted">#FFA7A7B3</color>',
+        "semantic Midnight Ownership tokens",
     ):
         assert token in colors, token
     themes = (_res() / "values/themes.xml").read_text()

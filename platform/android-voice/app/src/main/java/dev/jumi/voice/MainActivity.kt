@@ -1,6 +1,7 @@
 package dev.jumi.voice
 
 import android.Manifest
+import android.app.AlertDialog
 import android.app.role.RoleManager
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -104,7 +105,7 @@ class MainActivity : AppCompatActivity() {
     private var todayCardButtonRef: Button? = null
     private var homeCollapsed = false
     // Slice 67: details surface over the same chat (no new activity).
-    private lateinit var detailsPanel: LinearLayout
+    private lateinit var detailsPanel: ScrollView
     private lateinit var detailsStatusText: TextView
     private lateinit var detailsSegmentText: TextView
     private lateinit var detailsThemeStatusText: TextView
@@ -495,6 +496,23 @@ class MainActivity : AppCompatActivity() {
         headerTexts.addView(headerSub)
         header.addView(mark)
         header.addView(headerTexts)
+        // Slice 68: Privacy Pulse - trust signal, real values only.
+        val privacyPulse = Button(this).apply {
+            text = getString(R.string.privacy_pulse_local)
+            contentDescription = getString(R.string.privacy_pulse_detail_header)
+            setTextColor(ContextCompat.getColor(context, R.color.jumi_local_cyan))
+            background = pillBackground(
+                R.color.jumi_surface_raised, R.color.jumi_border, 16
+            )
+            val lp = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+            lp.marginStart = dp(8)
+            layoutParams = lp
+            setOnClickListener { showPrivacyPulse() }
+        }
+        header.addView(privacyPulse)
         // Slice 67: tap the header/logo for the details surface.
         header.setOnClickListener { showDetails() }
         mark.setOnClickListener { showDetails() }
@@ -548,6 +566,16 @@ class MainActivity : AppCompatActivity() {
             val pad = dp(12)
             setPadding(pad, dp(10), pad, dp(14))
             setBackgroundColor(ContextCompat.getColor(context, R.color.jumi_background))
+            // Slice 68: keep the composer clear of the Android
+            // navigation bar (systemWindowInsetBottom is the
+            // API-26-safe inset source for this minSdk-26 app).
+            setOnApplyWindowInsetsListener { v, insets ->
+                v.setPadding(
+                    pad, dp(10), pad,
+                    dp(14) + insets.systemWindowInsetBottom
+                )
+                insets
+            }
         }
         val plusButton = Button(this).apply {
             text = "+"
@@ -897,6 +925,25 @@ class MainActivity : AppCompatActivity() {
         JumiRuntime.install(applicationContext)
             as? JumiCoreBridge.PermissionGatewayTransport
 
+    // Slice 68: Privacy Pulse detail. Fetches the gateway status
+    // fresh, renders the same real panel text, then shows it with
+    // the on-device processing line. No invented counts.
+    private fun showPrivacyPulse() {
+        Thread {
+            val transport = permissionTransport()
+            val status = transport?.permissionGatewayStatus()
+            val grants = transport?.permissionGatewayGrants()
+            runOnUiThread {
+                renderPermissionPanel(status, grants)
+                val body = permissionsHomeText.text.toString()
+                addChatBubble(
+                    getString(R.string.privacy_pulse_processing) +
+                        if (body.isBlank()) "" else "\n" + body
+                )
+            }
+        }.start()
+    }
+
     private fun memoryTransport(): JumiCoreBridge.MemoryPanelTransport? =
         JumiRuntime.install(applicationContext)
             as? JumiCoreBridge.MemoryPanelTransport
@@ -1072,6 +1119,26 @@ class MainActivity : AppCompatActivity() {
         }.start()
     }
 
+    // Slice 68: delete ALL of the owner's own memory entries over
+    // the existing owner-only surface (count only shown).
+    private fun onMemoryDeleteAll() {
+        Thread {
+            val reply = memoryTransport()?.memoryDeleteAll()
+                ?: JumiCoreBridge.MemoryPanelReply(
+                    ok = false, reason = "runtime_unavailable"
+                )
+            runOnUiThread {
+                memoryEntriesText.text = if (reply.ok) {
+                    getString(R.string.memory_deleted_all, reply.count)
+                } else {
+                    getString(R.string.memory_delete_failed, reply.reason)
+                }
+                addChatBubble(memoryEntriesText.text.toString())
+                loadHomeStatus()
+            }
+        }.start()
+    }
+
     // -- Slice 66: chat shell -----------------------------------------
     // Text typed in the composer reaches the SAME bridge seam the
     // voice session uses (JumiCoreBridge.handle -> VoiceTransport ->
@@ -1153,6 +1220,7 @@ class MainActivity : AppCompatActivity() {
             is JumiCoreBridge.Result.Ok -> {
                 val replyId = addChatBubble(result.spoken)
                 if (replyId > 0) setAutoReaction(replyId, "👍")
+                showOutcomeReceiptIfAny()
             }
             is JumiCoreBridge.Result.Refused -> addChatBubble(result.spoken)
             is JumiCoreBridge.Result.Unavailable -> addChatBubble(result.spoken)
@@ -1179,6 +1247,37 @@ class MainActivity : AppCompatActivity() {
             setTextColor(ContextCompat.getColor(context, R.color.jumi_text))
             setTextIsSelectable(true)
         }
+        // Slice 68: exact action/resource/scope/purpose/duration
+        // detail, fetched non-consuming for this token. Fields the
+        // proposal did not supply stay absent - nothing invented.
+        val detailText = TextView(this).apply {
+            text = getString(R.string.perm_detail_loading)
+            textSize = 13f
+            setTextColor(ContextCompat.getColor(context, R.color.jumi_muted))
+            setTextIsSelectable(true)
+            val lp = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+            lp.topMargin = dp(10)
+            layoutParams = lp
+        }
+        // Memory destination is its own section, separate from
+        // permission scope above. It reports the destination the
+        // proposal itself carries; there is no fake selector here.
+        val saveToText = TextView(this).apply {
+            text = getString(R.string.save_result_to) + ": " +
+                getString(R.string.save_result_to_none)
+            textSize = 13f
+            setTextColor(ContextCompat.getColor(context, R.color.jumi_muted))
+            setTextIsSelectable(true)
+            val lp = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+            lp.topMargin = dp(8)
+            layoutParams = lp
+        }
         val actions = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             val lp = LinearLayout.LayoutParams(
@@ -1188,9 +1287,39 @@ class MainActivity : AppCompatActivity() {
             lp.topMargin = dp(12)
             layoutParams = lp
         }
+        // Slice 68: scoped button labels (never a lone generic
+        // "Allow"). Deny sits beside Allow once at equal size.
         val confirmButton = Button(this).apply {
-            text = getString(R.string.chat_confirm)
+            text = getString(R.string.perm_allow_once_real)
             setOnClickListener { runChatContinuation(true, token) }
+        }
+        val sessionButton = Button(this).apply {
+            text = getString(R.string.perm_allow_session_real)
+            visibility = View.GONE
+            val lp = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+            lp.marginStart = dp(10)
+            layoutParams = lp
+            setOnClickListener {
+                Thread {
+                    val reply = permissionTransport()
+                        ?.grantSessionAllowForToken(token)
+                    runOnUiThread {
+                        if (reply?.ok == true) {
+                            runChatContinuation(true, token)
+                        } else {
+                            addChatBubble(
+                                getString(
+                                    R.string.perm_grant_failed,
+                                    reply?.reason ?: "runtime_unavailable"
+                                )
+                            )
+                        }
+                    }
+                }.start()
+            }
         }
         val declineButton = Button(this).apply {
             text = getString(R.string.chat_decline)
@@ -1203,16 +1332,153 @@ class MainActivity : AppCompatActivity() {
             setOnClickListener { runChatContinuation(false, token) }
         }
         actions.addView(confirmButton)
+        actions.addView(sessionButton)
         actions.addView(declineButton)
         card.addView(body)
+        card.addView(detailText)
+        card.addView(saveToText)
         card.addView(actions)
         TouchFeel.configureTree(card)
         chatColumn.addView(card)
         scrollChatToBottom()
+        Thread {
+            val detail = permissionTransport()?.approvalDetail(token)
+            runOnUiThread {
+                if (detail == null || !detail.ok) {
+                    detailText.text = getString(R.string.perm_detail_unavailable)
+                    return@runOnUiThread
+                }
+                val lines = mutableListOf<String>()
+                val titleLine = detail.actionTitle.ifBlank { detail.tool }
+                if (titleLine.isNotBlank()) lines.add(titleLine)
+                if (detail.purpose.isNotBlank()) {
+                    lines.add(
+                        getString(R.string.perm_detail_purpose) +
+                            ": " + detail.purpose
+                    )
+                }
+                lines.add(getString(R.string.perm_detail_access) + ":")
+                val resLine = listOf(detail.resource, detail.resourceId)
+                    .filter { it.isNotBlank() }
+                    .joinToString(" ")
+                if (resLine.isNotBlank()) lines.add("- " + resLine)
+                when (detail.capability) {
+                    "read" -> lines.add("- Read only")
+                    "write" -> lines.add("- Write")
+                    "" -> Unit
+                    else -> lines.add("- " + detail.capability)
+                }
+                lines.add(
+                    getString(R.string.perm_detail_duration) + ": " +
+                        detail.durationText.ifBlank { "Once" }
+                )
+                if (detail.sessionAllowed) {
+                    lines.add(getString(R.string.perm_detail_session_active))
+                }
+                if (detail.groupCount > 1) {
+                    lines.add(
+                        getString(R.string.perm_group_same_scope, detail.groupCount)
+                    )
+                }
+                detailText.text = lines.joinToString("\n")
+                saveToText.text = getString(R.string.save_result_to) + ": " +
+                    detail.memoryDestination.ifBlank {
+                        getString(R.string.save_result_to_none)
+                    }
+                if (
+                    detail.hasMapping && !detail.sessionAllowed &&
+                    detail.capability == "read"
+                ) {
+                    sessionButton.visibility = View.VISIBLE
+                }
+            }
+        }.start()
     }
 
     private fun formatChatTime(atMillis: Long): String =
         SimpleDateFormat("HH:mm", Locale.US).format(Date(atMillis))
+
+    // Slice 68: Permission Receipt card after a verified success.
+    // Shows only the live invocation's own receipt (metadata:
+    // tool/resource/capability scope); nothing renders when there
+    // is no receipt, and "View receipt" opens the metadata-only
+    // activity log - never message content.
+    private fun showOutcomeReceiptIfAny() {
+        Thread {
+            val receipt = permissionTransport()?.outcomeReceipt()
+            runOnUiThread {
+                if (receipt == null || !receipt.ok || !receipt.completedLocally) {
+                    return@runOnUiThread
+                }
+                val used = listOf(
+                    receipt.resource, receipt.resourceId, receipt.capability
+                ).filter { it.isNotBlank() }.joinToString(" ")
+                val lines = mutableListOf(getString(R.string.receipt_completed_locally))
+                if (used.isNotBlank()) {
+                    lines.add(getString(R.string.receipt_used) + ": " + used)
+                }
+                lines.add(
+                    if (
+                        receipt.sharedExternally.isBlank() ||
+                        receipt.sharedExternally == "Nothing"
+                    ) {
+                        getString(R.string.receipt_shared_nothing)
+                    } else {
+                        "Shared externally: " + receipt.sharedExternally
+                    }
+                )
+                val card = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    background = pillBackground(
+                        R.color.jumi_surface_raised, R.color.jumi_border, 16
+                    )
+                    val pad = dp(14)
+                    setPadding(pad, pad, pad, pad)
+                    val lp = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT
+                    )
+                    lp.topMargin = dp(8)
+                    layoutParams = lp
+                }
+                val body = TextView(this).apply {
+                    text = lines.joinToString("\n")
+                    textSize = 13f
+                    setTextColor(
+                        ContextCompat.getColor(context, R.color.jumi_text)
+                    )
+                    setTextIsSelectable(true)
+                }
+                val viewButton = Button(this).apply {
+                    text = getString(R.string.receipt_view)
+                    val lp = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.WRAP_CONTENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT
+                    )
+                    lp.topMargin = dp(8)
+                    layoutParams = lp
+                    setOnClickListener {
+                        Thread {
+                            val log = permissionTransport()?.activityLog()
+                            runOnUiThread {
+                                val text = log?.activityText.orEmpty()
+                                addChatBubble(
+                                    text.ifBlank {
+                                        getString(R.string.activity_log_empty)
+                                    }
+                                )
+                            }
+                        }.start()
+                    }
+                }
+                card.addView(body)
+                card.addView(viewButton)
+                TouchFeel.configureTree(card)
+                chatColumn.addView(card)
+                scrollChatToBottom()
+            }
+        }.start()
+    }
 
     private fun scrollChatToBottom() {
         if (!::chatScroll.isInitialized) return
@@ -1561,11 +1827,19 @@ class MainActivity : AppCompatActivity() {
             layoutParams = lp
         }
         homeGreetingText = TextView(this).apply {
-            text = greetingForHour()
-            textSize = 20f
+            text = greetingForHour() + " " + getString(R.string.home_ready_suffix)
+            // Slice 68: greeting height cut ~25% (20sp -> 16sp,
+            // tighter padding) so Home density drops.
+            textSize = 16f
             paint.isFakeBoldText = true
             setTextColor(ContextCompat.getColor(context, R.color.jumi_text))
-            setPadding(0, 0, 0, 4)
+            setPadding(0, 0, 0, dp(2))
+        }
+        val homeReadySubtitle = TextView(this).apply {
+            text = getString(R.string.home_ready_subtitle)
+            textSize = 13f
+            setTextColor(ContextCompat.getColor(context, R.color.jumi_muted))
+            setPadding(0, 0, 0, dp(4))
         }
         homeToggleButton = Button(this).apply {
             text = getString(R.string.chat_home_hide)
@@ -1633,17 +1907,44 @@ class MainActivity : AppCompatActivity() {
         quickRow.addView(revokeQuick)
         quickRow.addView(inspectQuick)
         quickRow.addView(exportQuick)
+        // Slice 68: shortcut rows replace the stacked full-width
+        // cards. First row: Today / Privacy (permissions_header,
+        // relabelled) / Network. Memory is second row, and its
+        // panel text mirrors the same real values above.
+        val shortcutRow1 = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+        }
+        val shortcutRow2 = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+        }
+        fun shortcutLp(): LinearLayout.LayoutParams =
+            LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
+            ).apply {
+                marginStart = dp(4)
+                marginEnd = dp(4)
+                topMargin = dp(8)
+            }
+        todayCardButtonRef?.let {
+            it.layoutParams = shortcutLp()
+            shortcutRow1.addView(it)
+        }
+        permissionsCard.layoutParams = shortcutLp()
+        shortcutRow1.addView(permissionsCard)
+        networkCard.layoutParams = shortcutLp()
+        shortcutRow1.addView(networkCard)
+        memoryCard.layoutParams = shortcutLp()
+        shortcutRow2.addView(memoryCard)
+        homeSectionBody.addView(shortcutRow1)
+        homeSectionBody.addView(shortcutRow2)
         homeSectionBody.addView(homeTodayPanelText)
         homeSectionBody.addView(homePermissionsPanelText)
         homeSectionBody.addView(homeMemoryPanelText)
         homeSectionBody.addView(homeNetworkPanelText)
-        todayCardButtonRef?.let { homeSectionBody.addView(it) }
-        homeSectionBody.addView(permissionsCard)
-        homeSectionBody.addView(memoryCard)
-        homeSectionBody.addView(networkCard)
         homeSectionBody.addView(quickLabel)
         homeSectionBody.addView(quickRow)
         container.addView(homeGreetingText)
+        container.addView(homeReadySubtitle)
         container.addView(homeToggleButton)
         container.addView(homeSectionBody)
         return container
@@ -1748,7 +2049,7 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun buildDetailsPanel(): LinearLayout {
+    private fun buildDetailsPanel(): ScrollView {
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             visibility = View.GONE
@@ -1766,9 +2067,9 @@ class MainActivity : AppCompatActivity() {
             setImageResource(R.drawable.jumi_logo)
             contentDescription = getString(R.string.app_name)
             scaleType = ImageView.ScaleType.FIT_CENTER
-            val lp = LinearLayout.LayoutParams(dp(96), dp(96))
+            val lp = LinearLayout.LayoutParams(dp(56), dp(56))
             lp.gravity = Gravity.CENTER_HORIZONTAL
-            lp.topMargin = dp(12)
+            lp.topMargin = dp(8)
             layoutParams = lp
         }
         val titleText = TextView(this).apply {
@@ -1887,11 +2188,206 @@ class MainActivity : AppCompatActivity() {
             text = getString(R.string.chat_details_chats)
             setOnClickListener { showDetailsChats() }
         }
+
+        // Slice 68 hierarchy: Your Jumi / Privacy & ownership /
+        // Jumi Network / Appearance. Every row acts on a real
+        // existing surface (gateway grants/status, memory
+        // export/delete-all, activity log, shared projects) -
+        // no fake settings pages.
+        fun sectionHeader(labelRes: Int): TextView = TextView(this).apply {
+            text = getString(labelRes)
+            textSize = 14f
+            paint.isFakeBoldText = true
+            setTextColor(ContextCompat.getColor(context, R.color.jumi_accent))
+            setPadding(0, dp(10), 0, dp(4))
+        }
+        val identityButton = Button(this).apply {
+            text = getString(R.string.chat_details_identity_voice)
+            setOnClickListener {
+                if (::detailsStatusText.isInitialized) {
+                    detailsStatusText.text =
+                        getString(R.string.chat_details_identity_detail)
+                }
+            }
+        }
+        val personalizationButton = Button(this).apply {
+            text = getString(R.string.chat_details_personalization)
+            setOnClickListener {
+                detailsThemeStatusText.visibility = View.VISIBLE
+            }
+        }
+        val detailsPermissionsButton = Button(this).apply {
+            text = getString(R.string.chat_details_permissions)
+            setOnClickListener {
+                hideDetails()
+                loadPermissionPanel()
+                addChatBubble(permissionsHomeText.text.toString())
+            }
+        }
+        val detailsMemoryButton = Button(this).apply {
+            text = getString(R.string.chat_details_memory)
+            setOnClickListener {
+                hideDetails()
+                loadHomeStatus()
+                addChatBubble(
+                    (memoryHomeText.text.toString() + "\n" +
+                        yourDataText.text.toString()).trim()
+                )
+            }
+        }
+        val activityLogButton = Button(this).apply {
+            text = getString(R.string.chat_details_activity_log)
+            setOnClickListener {
+                Thread {
+                    val reply = permissionTransport()?.activityLog()
+                    runOnUiThread {
+                        if (::detailsStatusText.isInitialized) {
+                            detailsStatusText.text = when {
+                                reply == null -> getString(R.string.ui_unavailable)
+                                reply.activityText.isNotBlank() ->
+                                    reply.activityText
+                                else -> getString(R.string.activity_log_empty)
+                            }
+                        }
+                    }
+                }.start()
+            }
+        }
+        val exportDataButton = Button(this).apply {
+            text = getString(R.string.chat_details_export_data)
+            setOnClickListener {
+                Thread {
+                    val reply = memoryTransport()?.memoryExport()
+                    runOnUiThread {
+                        if (::detailsStatusText.isInitialized) {
+                            detailsStatusText.text = when {
+                                reply == null || !reply.ok ->
+                                    getString(R.string.ui_unavailable)
+                                reply.exportText.isBlank() ->
+                                    getString(R.string.memory_entries_empty)
+                                else -> reply.exportText
+                            }
+                        }
+                    }
+                }.start()
+            }
+        }
+        val deleteDataButton = Button(this).apply {
+            text = getString(R.string.chat_details_delete_data)
+            setOnClickListener {
+                // Slice 68: destructive delete-all needs an explicit
+                // confirmation first; Cancel changes nothing.
+                AlertDialog.Builder(this@MainActivity)
+                    .setTitle(R.string.chat_details_delete_data)
+                    .setMessage(R.string.chat_details_delete_confirm)
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .setPositiveButton(R.string.chat_details_delete_data) { _, _ ->
+                Thread {
+                    val reply = memoryTransport()?.memoryDeleteAll()
+                    runOnUiThread {
+                        if (::detailsStatusText.isInitialized) {
+                            detailsStatusText.text = when {
+                                reply == null -> getString(R.string.ui_unavailable)
+                                reply.ok -> getString(
+                                    R.string.memory_deleted_all, reply.count
+                                )
+                                else -> getString(
+                                    R.string.memory_delete_failed, reply.reason
+                                )
+                            }
+                        }
+                        loadHomeStatus()
+                    }
+                }.start()
+                    }
+                    .show()
+            }
+        }
+        val connectedPeopleButton = Button(this).apply {
+            text = getString(R.string.chat_details_connected_people)
+            setOnClickListener { onOpenSharedProjects() }
+        }
+        val detailsSharedButton = Button(this).apply {
+            text = getString(R.string.chat_details_shared_projects)
+            setOnClickListener { onOpenSharedProjects() }
+        }
+        val activeAccessButton = Button(this).apply {
+            text = getString(R.string.chat_details_active_access)
+            setOnClickListener {
+                Thread {
+                    val grants = permissionTransport()
+                        ?.permissionGatewayGrants()
+                    runOnUiThread {
+                        if (::detailsStatusText.isInitialized) {
+                            val body = grants?.grantsText.orEmpty()
+                            detailsStatusText.text = body.ifBlank {
+                                getString(R.string.perm_no_grants)
+                            }
+                        }
+                    }
+                }.start()
+            }
+        }
+        val revokedAccessButton = Button(this).apply {
+            text = getString(R.string.chat_details_revoked_access)
+            setOnClickListener {
+                Thread {
+                    val transport = permissionTransport()
+                    val status = transport?.permissionGatewayStatus()
+                    val grants = transport?.permissionGatewayGrants()
+                    runOnUiThread {
+                        if (::detailsStatusText.isInitialized) {
+                            detailsStatusText.text = when {
+                                status == null ->
+                                    getString(R.string.ui_unavailable)
+                                status.optOut ->
+                                    getString(R.string.perm_gateway_opt_out)
+                                !status.installed ->
+                                    getString(R.string.perm_gateway_not_installed)
+                                else -> getString(
+                                    R.string.perm_gateway_status_line,
+                                    status.grants,
+                                    status.active,
+                                    status.revoked,
+                                    getString(
+                                        if (status.snapshotEncrypted) {
+                                            R.string.perm_snapshot_yes
+                                        } else {
+                                            R.string.perm_snapshot_no
+                                        }
+                                    )
+                                ) + "\n" + grants?.grantsText.orEmpty()
+                            }
+                        }
+                    }
+                }.start()
+            }
+        }
+        val localActivityButton = Button(this).apply {
+            text = getString(R.string.chat_details_local_activity)
+            setOnClickListener { showDetailsChats() }
+        }
+        rows.addView(sectionHeader(R.string.chat_details_your_jumi))
+        rows.addView(identityButton)
         rows.addView(goalsButton)
-        rows.addView(widgetsButton)
+        rows.addView(personalizationButton)
+        rows.addView(sectionHeader(R.string.chat_details_privacy_ownership))
+        rows.addView(detailsPermissionsButton)
+        rows.addView(detailsMemoryButton)
+        rows.addView(activityLogButton)
+        rows.addView(exportDataButton)
+        rows.addView(deleteDataButton)
+        rows.addView(sectionHeader(R.string.chat_details_network))
+        rows.addView(connectedPeopleButton)
+        rows.addView(detailsSharedButton)
+        rows.addView(activeAccessButton)
+        rows.addView(revokedAccessButton)
+        rows.addView(sectionHeader(R.string.chat_details_appearance))
         rows.addView(themeButton)
+        rows.addView(widgetsButton)
         rows.addView(detailsThemeStatusText)
         rows.addView(chatsButton)
+        rows.addView(localActivityButton)
         val hintText = TextView(this).apply {
             text = getString(R.string.chat_details_hint)
             textSize = 13f
@@ -1910,7 +2406,12 @@ class MainActivity : AppCompatActivity() {
         panel.addView(detailsSegmentText)
         panel.addView(rows)
         panel.addView(hintText)
-        return panel
+        // Slice 68: the details content scrolls as one column so
+        // the full hierarchy is reachable on small screens.
+        return ScrollView(this).apply {
+            addView(panel)
+            TouchFeel.configureScroll(this)
+        }
     }
 
     private fun addChatBubble(text: String, mine: Boolean = false): Int {
@@ -1987,7 +2488,7 @@ class MainActivity : AppCompatActivity() {
         }
         val timeView = TextView(this).apply {
             this.text = timeText
-            textSize = 11f
+            textSize = 12f
             setTextColor(ContextCompat.getColor(context, R.color.jumi_muted))
         }
         val reactionChip = TextView(this).apply {
