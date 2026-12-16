@@ -40,11 +40,10 @@ Honest bounds, stated in code rather than implied:
     Persistence is export_state/import_state carried by the host's
     shared-books SQLite snapshot (optional agent_roster section,
     slice 79) and restored at configure_storage; the service itself
-    still writes no disk and no network. The bridge installs no
-    specialist executor (executor=None): a gateway-allowed check
-    honestly returns executor_unavailable, and chat turns remain
-    main Jumi's gated path with the routed specialist as a label.
-    Per-agent independent execution is still NOT backed.
+    still writes no disk and no network. Chat turns remain main
+    Jumi's gated path with the routed specialist as a label.
+    Per-agent independent execution is still NOT backed: specialists
+    have no principal of their own and never bypass the one gate.
 
   * Slice 92 hardens the executor contract only (no new tool, no
     execution claim): ``executed=True`` is returned ONLY on a
@@ -63,6 +62,20 @@ Honest bounds, stated in code rather than implied:
     agent_status_line string - installing even an honest stub
     would flip ``executor_wired`` to true on every shipped
     surface and falsely claim a wired specialist executor.
+
+  * Slice 94 (owner decision "Explicit wiring Slice 94 banao")
+    supersedes the slice-92 stub-vs-None shipped choice with
+    EXPLICIT host wiring only: android_bridge constructs this
+    service with specialist_executor.SpecialistExecutor, whose
+    allowlisted voice/memory/chat text tasks run through main
+    Jumi's Orchestrator.execute_verified under the unchanged
+    slice-92 contract above. The constructor default stays
+    executor=None = nothing runs (no auto-wire inversion), so
+    executor_wired is honest only where a host truly wired an
+    executor; file/photo/browser tasks remain unavailable
+    (tool_unmapped). Per-agent independent execution is still NOT
+    backed - one gate, one executor path, specialists are labels
+    with gated allowlisted tasks, never their own principal.
 
 Pattern sources (Slice 75 audit, see docs/OPEN_SOURCE_REUSE_AUDIT.md):
 open-bot candidates audited upstream, NONE integrated (server/TS

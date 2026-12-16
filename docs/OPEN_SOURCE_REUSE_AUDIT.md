@@ -13637,3 +13637,107 @@ SDK and a Gradle cache are present, so CI remains the APK proof
 gate. THIRD_PARTY_NOTICES.md unchanged, exactly one .handle(
 in MainActivity, MotionFeel. count 7, session_time only.
 Not a device claim.
+
+## Slice 94 - Explicit specialist-executor wiring over the one gated path (2026-12-17)
+
+Base: slice 93 fix HEAD
+7d7f2d69b0089bfb3b6357d8cca0ccbedfbd6710 (CI run 49865566461
+attempt 1, 4/4; 1069 passed / 98 files), feat branch only; main
+5b5c83bf4427126755d8756a6f1edcd2cde2b079 untouched. Owner decision
+verbatim (17 Dec 2026): "Explicit wiring Slice 94 banao". Owner
+process preserved verbatim: "banaba bolte age code dekhe then ki
+change kora lage kore then add korbe numi te" - code inspected
+first, the required changes made for slice-92 semantics/license/
+phone-fit, then added to Jumi.
+
+External proposal review (read-only, rejected as-is): Teamily
+patch slice90_proposal_ff4f664.patch, 39911 bytes, sha256
+cb5463a78339212c1945cc4a06651dd7cea40177e6c5e3180450f5d20189406,
+stale base ff4f6648245a7c3e5f7d5fe03f0b67c9b517bdf2, net 8 files
++458/-7. Verdict: core idea sound (existing
+Orchestrator.execute_verified path, preflight untouched) but the
+bytes regress slice 92 (partial mapped to executed=true, outcome
+reason echoed verbatim, books-installed guard omitted, missing
+executed key defaulting true), flip executor_wired globally via a
+constructor auto-wire default, collide with accepted slice 90
+network numbering (ae8940a), and conflict on current HEAD at the
+workflow, agent_roster.py, and test_beast_slice90.py. No external
+commit was pushed or applied; the external agent sandbox commits
+stay outside this repo.
+
+Adapted slice 94 (original Jumi-native code; upstream NONE
+integrated; no new dependency; THIRD_PARTY_NOTICES.md unchanged):
+
+- New specialist_executor.py: TASK_TOOL/ROLE_TOOLS allowlists
+  (voice -> word_count; memory/chat -> word_count or send_note per
+  task; file/photo/browser -> unmapped). Routing only through
+  Orchestrator.execute_verified (manifest -> default-deny gateway
+  -> allowlisted handler -> verifier). Fixes vs the proposal:
+  PARTIAL maps to executor_partial with executed=false (never
+  success); BLOCKED -> executor_blocked; NEEDS_CONFIRMATION ->
+  executor_needs_confirmation; all reasons are fixed tokens with
+  no verbatim outcome-reason echo; default_orchestrator carries the
+  books-installed None-guard mirroring
+  android_bridge._shared_lifecycle_orchestrator, so absent books
+  fail closed instead of constructing a RAM-default Orchestrator.
+  send_note CONFIRM stays needs_confirmation, never auto-confirmed.
+  No shell/socket/filesystem/network surface.
+- agent_roster.py: slice-92 _executor_verified_success semantics
+  preserved in full (executed=true only on verified success;
+  missing-key/legacy/None/non-dict/contradictory/failure results
+  and executor exceptions all executed=false with fixed reasons;
+  no executed-trust passthrough, no default-true). Fail-closed
+  preflight untouched (disabled/unassigned/no-gateway/
+  gateway-deny/mic-contacts no-grant never call the executor).
+  Docstring gains the slice-94 explicit-wiring paragraph;
+  per-agent independent execution (own principal) is still NOT
+  backed.
+- Explicit bridge wiring (the approved design, NOT auto-wire):
+  android_bridge._new_roster_service supplies
+  SpecialistExecutor(orchestrator_getter=_roster_orchestrator);
+  _roster_orchestrator mirrors the shared-lifecycle books guard +
+  ledger mirroring and builds via default_orchestrator with
+  bridge-matching kwargs. AgentRosterService constructor default
+  stays executor=None = nothing runs, so executor_wired is true
+  only because this host wiring is real, and the full status chain
+  (agent_roster status_dict -> bridge flat copy ->
+  ChaquopyVoiceTransport/JumiRuntime executorWired -> MainActivity
+  status line) stays honest: wired for the allowlisted gated
+  tasks, while file/photo/browser tasks remain unavailable per
+  task (tool_unmapped) and book-absent installs return unavailable.
+  Auto-wire default inversion (None means runs, wired/Yes on every
+  surface regardless of role) was explicitly NOT chosen.
+- Renumbering: test_beast_slice94.py + workflow slice94 line after
+  slice93 (accepted slice 90 network test untouched). Disclosed
+  expectation updates where explicit wiring genuinely backs new
+  values: slice79 bridge executor_wired/execute + bridge-source
+  assertions, slice89 and slice92 bridge-source assertions. Slice
+  92 spy/semantics tests and slice75/80 direct-service tests are
+  unchanged in substance; constructor executor=None ->
+  executor_unavailable/executor_wired=false is still proven.
+
+Tests: test_beast_slice94.py (14 tests) proves verified-success-
+only execution (fake + real Orchestrator), partial/blocked/
+needs_confirmation/failure fixed tokens with no reason echo,
+send_note CONFIRM, exception/missing-key fail-closed, preflight
+spy==0 at the orchestrator, constructor-None default vs explicit
+wiring, books-absent guard, bridge end-to-end over installed
+books (voice executes; file role tool_unmapped), metadata-only
+audit, and standing guards (notices byte-identical, one
+.handle(, MotionFeel count 7). Neighbours slice75/77/79/80/89/90/
+92/93 and the full exact-CI list were re-run for this slice; see
+the slice report for exact counts.
+
+Hard invariants unchanged: default-deny gateway sole authority;
+metadata-only audit (no name/instruction/task text); DENY never
+widened; Personal never widened to Project/Shared; Shared never
+silent; learning session_time only; plain sync never labelled
+encrypted; no new tool handler beyond allowlisted
+word_count/send_note via execute_verified; no
+instruction-to-model wiring, visual picker, or grant redesign.
+No device/Pixel proof, no independent per-agent execution beyond
+allowlisted gated tasks backed by these tests, no Grok-beat or
+multi-agent-working claim. Remaining gated (owner decisions
+unchanged): Keystore custody design, cloud relay + link pairing,
+first real tool surface beyond the shipped allowlist, L2
+producers, real device(s), licensed EN ASR + disk, Jumi^2 later.

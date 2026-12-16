@@ -1,0 +1,214 @@
+"""Slice 94: explicit specialist executor over main Jumi's gated path.
+
+Owner decision (17 Dec 2026, verbatim tap on the bounded choice):
+"Explicit wiring Slice 94 banao". The android_bridge host EXPLICITLY
+supplies this executor when it constructs the roster service;
+AgentRosterService's constructor default stays executor=None =
+nothing runs. There is deliberately NO auto-wire default inversion:
+None must never silently mean "runs". ``executor_wired`` is true
+only because the host truly wired this executor, and it is honest
+for the allowlisted gated tasks below - file/photo/browser roles
+remain unavailable per task (tool_unmapped, executed=False).
+
+Adapted-original provenance: this module is original Jumi-native
+code written for slice 94 after a read-only review of an external
+proposal patch (sha256 cb5463a78339212c1945cc4a06651dd7cea40177e6c5e3180450f5d20189406,
+stale base ff4f664, rejected as-is). No upstream code is integrated
+and no new dependency is added; THIRD_PARTY_NOTICES.md is unchanged.
+Process preserved verbatim: "banaba bolte age code dekhe then ki
+change kora lage kore then add korbe numi te" - the code was
+inspected first, the slice-92 divergences were fixed, then this was
+added to Jumi.
+
+Execution bounds, enforced here and in the roster:
+
+  * Routing goes ONLY through Orchestrator.execute_verified
+    (skill-manifest gate, then the default-deny permission gateway,
+    then the allowlisted handler, then the independent verifier).
+    This module adds no tool handler, no shell, no socket, no
+    filesystem and no network surface.
+  * Allowlist: voice tasks -> word_count; memory/chat tasks ->
+    word_count or send_note (per-task map below); file/photo/
+    browser tasks -> nothing (honest tool_unmapped).
+  * The mapped tool's ``text`` argument is the owner-chosen agent
+    instruction carried in the roster descriptor after the gateway
+    allowed the request. No instruction text -> no mapped input ->
+    tool_unmapped, nothing runs.
+  * send_note is CONFIRM in policy: execute_verified returns
+    NEEDS_CONFIRMATION without an owner session allow, and this
+    executor never auto-confirms.
+  * Result mapping follows the slice-92 roster contract exactly:
+    status succeeded -> verified success only; PARTIAL maps to
+    partial/executed=False (never success); BLOCKED and
+    NEEDS_CONFIRMATION map to their fixed honest tokens. Outcome
+    reason text is NEVER echoed verbatim - every return reason is a
+    fixed token from the small map below, so internal detail cannot
+    leak into the roster result or audit.
+  * default_orchestrator mirrors the bridge's
+    _shared_lifecycle_orchestrator guard: when the installed books
+    (scoped memory / network ledger / shared flow) are absent it
+    returns None fail-closed instead of constructing a RAM-default
+    Orchestrator. The roster then honestly reports unavailable.
+"""
+
+from __future__ import annotations
+
+from typing import Any, Callable
+
+from .orchestrator import Orchestrator
+
+# Task -> the ONE existing gated tool a specialist task may reach.
+# Tasks absent here (every file/photo/browser task) have no mapping
+# and can never execute through this executor.
+TASK_TOOL: dict[str, str] = {
+    "listen": "word_count",
+    "speak": "word_count",
+    "remember": "send_note",
+    "recall": "word_count",
+    "forget": "word_count",
+    "draft-message": "send_note",
+    "summarize-chat": "word_count",
+}
+
+# Role -> tools that role may reach at all. A task whose mapped tool
+# is not in its role set is refused even if the descriptor was
+# hand-built inconsistently.
+ROLE_TOOLS: dict[str, frozenset[str]] = {
+    "voice": frozenset({"word_count"}),
+    "memory": frozenset({"word_count", "send_note"}),
+    "chat": frozenset({"word_count", "send_note"}),
+    "file": frozenset(),
+    "photo": frozenset(),
+    "browser": frozenset(),
+}
+
+# Outcome status -> (returned status, verified, ok, fixed reason).
+# PARTIAL is deliberately not success (slice-92 semantics).
+_STATUS_MAP: dict[str, tuple[str, bool, bool, str]] = {
+    "succeeded": ("succeeded", True, True, "ok"),
+    "success": ("succeeded", True, True, "ok"),
+    "ok": ("succeeded", True, True, "ok"),
+    "partial": ("partial", False, False, "executor_partial"),
+    "blocked": ("blocked", False, False, "executor_blocked"),
+    "needs_confirmation": (
+        "needs_confirmation", False, False, "executor_needs_confirmation"),
+    "failed": ("failed", False, False, "executor_failed"),
+    "refused": ("refused", False, False, "executor_refused"),
+}
+
+
+def _unmapped(tool: str = "") -> dict[str, Any]:
+    return {"status": "tool_unmapped", "verified": False, "ok": False,
+            "reason": "tool_unmapped", "tool": tool}
+
+
+def _unavailable(tool: str) -> dict[str, Any]:
+    # Books absent at the host: executor-level reason is
+    # executor_unavailable; the roster translates the returned
+    # status to its fixed tool_unmapped token, executed=False.
+    return {"status": "tool_unmapped", "verified": False, "ok": False,
+            "reason": "executor_unavailable", "tool": tool}
+
+
+def _outcome_status(outcome: Any) -> str:
+    if isinstance(outcome, dict):
+        raw = outcome.get("status")
+    else:
+        raw = getattr(outcome, "status", None)
+    return str(getattr(raw, "value", raw) or "").strip().lower()
+
+
+def default_orchestrator(
+    *,
+    provider: Any = None,
+    memory: Any = None,
+    vault: Any = None,
+    shadow: Any = None,
+    owner: str = "local",
+    clock: Any = None,
+    scoped_memory: Any = None,
+    network_ledger: Any = None,
+    shared_project_flow: Any = None,
+    pairing_book: Any = None,
+    peer_e2e_book: Any = None,
+    permission_gateway: Any = None,
+) -> Orchestrator | None:
+    """Fresh Orchestrator over installed books, or None fail-closed.
+
+    Mirrors android_bridge._shared_lifecycle_orchestrator: with no
+    host-installed books there is no execution at all - never a
+    RAM-default Orchestrator pretending the books exist.
+    """
+    if (
+        scoped_memory is None
+        or network_ledger is None
+        or shared_project_flow is None
+    ):
+        return None
+    return Orchestrator(
+        provider=provider,
+        memory=memory,
+        vault=vault,
+        shadow=shadow,
+        owner=owner,
+        clock=clock,
+        scoped_memory=scoped_memory,
+        network_ledger=network_ledger,
+        shared_project_flow=shared_project_flow,
+        pairing_book=pairing_book,
+        peer_e2e_book=peer_e2e_book,
+        permission_gateway=permission_gateway,
+    )
+
+
+class SpecialistExecutor:
+    """Roster executor callable: descriptor in, fixed-shape dict out.
+
+    The host supplies exactly one of ``orchestrator`` (a fixed
+    instance, used by tests) or ``orchestrator_getter`` (called per
+    execution so each specialist execution runs on a fresh
+    Orchestrator over the live books, exactly like a bridge turn).
+    """
+
+    def __init__(
+        self,
+        orchestrator_getter: Callable[[], Any] | None = None,
+        orchestrator: Any | None = None,
+    ) -> None:
+        self._orchestrator_getter = orchestrator_getter
+        self._orchestrator = orchestrator
+
+    def _get_orchestrator(self) -> Any:
+        if self._orchestrator is not None:
+            return self._orchestrator
+        if self._orchestrator_getter is None:
+            return None
+        return self._orchestrator_getter()
+
+    def __call__(self, descriptor: Any) -> dict[str, Any]:
+        tool = ""
+        try:
+            if not isinstance(descriptor, dict):
+                return _unmapped()
+            role = str(descriptor.get("role") or "").strip().lower()
+            task = str(descriptor.get("task") or "").strip().lower()
+            tool = TASK_TOOL.get(task, "")
+            if not tool or tool not in ROLE_TOOLS.get(role, frozenset()):
+                return _unmapped(tool)
+            text = descriptor.get("instruction")
+            text = text.strip() if isinstance(text, str) else ""
+            if not text:
+                return _unmapped(tool)
+            orchestrator = self._get_orchestrator()
+            if orchestrator is None:
+                return _unavailable(tool)
+            outcome = orchestrator.execute_verified(tool, {"text": text})
+        except Exception:  # noqa: BLE001 - fault fails closed, no leak
+            return {"status": "failed", "verified": False, "ok": False,
+                    "reason": "executor_error", "tool": tool}
+        mapped = _STATUS_MAP.get(
+            _outcome_status(outcome),
+            ("unknown", False, False, "executor_unverified"),
+        )
+        return {"status": mapped[0], "verified": mapped[1], "ok": mapped[2],
+                "reason": mapped[3], "tool": tool}

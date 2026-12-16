@@ -286,7 +286,11 @@ def test_no_executor_still_unavailable_and_unwired_slice92():
     assert svc.status_dict()["executor_wired"] is False
     # Shipped surfaces that would flip if a stub were installed:
     bridge = (_runtime() / "android_bridge.py").read_text()
-    assert "executor=None" in bridge
+    # Slice 94 supersedes the slice-92 shipped executor=None choice
+    # with EXPLICIT host wiring (owner decision); the constructor
+    # default semantics proven above (executor=None -> unavailable)
+    # are unchanged.
+    assert "executor=SpecialistExecutor(orchestrator_getter=_roster_orchestrator)" in bridge
     assert '"executor_wired": bool(status.get("executor_wired"))' in bridge
     strings = (_root() /
                "platform/android-voice/app/src/main/res/values/strings.xml").read_text()

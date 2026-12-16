@@ -18,9 +18,12 @@ Proves, with no device claim:
     confirmation; new agents start disabled; disable needs none;
   * the sole default-deny gateway still decides: disabled,
     unassigned, microphone/no-grant and no-gateway requests never
-    execute. The bridge wires no specialist executor, so an allowed
-    check honestly returns executor_unavailable (executed=False);
-    the execution descriptor/instruction never crosses to Kotlin;
+    execute. Slice 94 explicit host wiring installs the specialist
+    executor in the bridge service, so executor_wired is true and
+    allowlisted tasks run only through main Jumi's execute_verified
+    path; with no installed books they honestly return unavailable
+    (executed=False); the descriptor/instruction never crosses to
+    Kotlin;
   * chat turns stay on main Jumi's gated path; a succeeded turn
     routed to an enabled specialist is labelled with that
     specialist, disabled rosters label nothing, and the frozen
@@ -118,7 +121,8 @@ def test_bridge_roster_crud_and_counts_slice79():
         empty = android_bridge.agent_roster_list()
         assert empty["ok"] is True and empty["count"] == 0
         assert empty["agents_json"] == "[]" and empty["touch_target_dp"] == 48
-        assert empty["executor_wired"] is False
+        # Slice 94: host explicitly wires the specialist executor.
+        assert empty["executor_wired"] is True
         assert empty["gate_required"] is True
 
         aid = _add_voice()
@@ -227,9 +231,12 @@ def test_bridge_execute_gate_and_executor_unavailable_slice79():
         allowed = android_bridge.agent_roster_execute(
             aid, "listen", "file", "read")
         assert allowed["allowed"] is True, allowed
+        # Slice 94: executor is host-wired (wired=True), but this
+        # RAM-mode bridge has no installed books, so the books guard
+        # honestly refuses execution (tool_unmapped, never executed).
         assert allowed["executed"] is False
-        assert allowed["reason"] == "executor_unavailable"
-        assert allowed["executor_wired"] is False
+        assert allowed["reason"] == "tool_unmapped"
+        assert allowed["executor_wired"] is True
         assert allowed["gate_required"] is True
         assert "descriptor" not in allowed
         # Instruction sentinel stays out of the audit trail.
@@ -455,7 +462,8 @@ def test_no_network_and_upstream_none_guards_slice79():
     for needle in ("import socket", "urllib", "http.client", "urlopen",
                    "requests", "httpx"):
         assert needle not in seg, needle
-    assert "executor=None" in bridge
+    assert "executor=SpecialistExecutor(orchestrator_getter=_roster_orchestrator)" in bridge
+    assert "def _roster_orchestrator" in bridge
     assert "agent_roster_list" in bridge
     assert "agent_roster_execute" in bridge
 

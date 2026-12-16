@@ -106,7 +106,9 @@ def test_per_agent_execution_stays_honest():
     assert "Per-agent independent execution is still NOT backed" in roster
     assert '"reason": "executor_unavailable"' in roster
     bridge = _read(PY + "/android_bridge.py")
-    assert "executor=None" in bridge
+    # Slice 94 explicit host wiring; independent per-agent execution
+    # (own principal) still NOT backed, constructor default unchanged.
+    assert "executor=SpecialistExecutor(orchestrator_getter=_roster_orchestrator)" in bridge
 
 
 def test_durable_custody_still_refused():

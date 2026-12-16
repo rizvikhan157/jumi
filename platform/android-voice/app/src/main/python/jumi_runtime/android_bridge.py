@@ -98,6 +98,7 @@ from .pairing import PairingBook
 from .peer_e2e import PeerE2EBook
 from .secure_input import SecureInputBox
 from .agent_roster import AgentRosterService
+from .specialist_executor import SpecialistExecutor, default_orchestrator
 from .manual_import import ManualImportService
 from .daily_learning import DailyLearningService
 from .security import Status
@@ -208,13 +209,19 @@ _MANUAL_IMPORT_SERVICE = ManualImportService(
 # Slice 79: bounded multi-agent setup over the slice-75/77 roster
 # core. One live service per bridge install; gateway/owner are read
 # dynamically through getters so configure/reset/reconfigure always
-# apply to the live books. The service executes nothing itself: no
-# specialist executor is installed here (executor=None), so a
-# gateway-allowed request_execution honestly returns
-# executor_unavailable and chat turns stay on main Jumi's gated path
-# with the routed specialist shown only as a label. Persistence
-# rides the host snapshot's optional agent_roster section
-# (shared_books.py); this service still writes no disk/network.
+# apply to the live books. Persistence rides the host snapshot's
+# optional agent_roster section (shared_books.py); this service
+# still writes no disk/network.
+#
+# Slice 94 (owner decision: "Explicit wiring Slice 94 banao"): the
+# host EXPLICITLY supplies the specialist executor here. The roster
+# constructor default stays executor=None = nothing runs (no
+# auto-wire inversion); executor_wired is true only because this
+# host wiring is real, for the allowlisted gated tasks in
+# specialist_executor (voice/memory/chat text tools over
+# Orchestrator.execute_verified). File/photo/browser roles remain
+# unavailable per task, and with no installed books the executor
+# honestly returns unavailable - never a RAM-default Orchestrator.
 def _roster_gateway() -> Any:
     return _PERMISSION_GATEWAY
 
@@ -223,11 +230,39 @@ def _roster_owner() -> str:
     return _OWNER or "local"
 
 
+def _roster_orchestrator() -> Orchestrator | None:
+    """Fresh gated Orchestrator for one specialist execution.
+
+    Books-installed guard mirrors _shared_lifecycle_orchestrator:
+    absent books -> None fail-closed, never a RAM default.
+    """
+    if (
+        _SCOPED_MEMORY is None
+        or _NETWORK_LEDGER is None
+        or _SHARED_FLOW is None
+    ):
+        return None
+    _mirror_ledger_grants()
+    return default_orchestrator(
+        provider=_MODEL,
+        memory=_MEMORY,
+        vault=_VAULT,
+        shadow=_shared_shadow(),
+        owner=_OWNER,
+        scoped_memory=_SCOPED_MEMORY,
+        network_ledger=_NETWORK_LEDGER,
+        shared_project_flow=_SHARED_FLOW,
+        pairing_book=_PAIRING_BOOK,
+        peer_e2e_book=_PEER_E2E_BOOK,
+        permission_gateway=(False if _GATEWAY_OPT_OUT else _PERMISSION_GATEWAY),
+    )
+
+
 def _new_roster_service() -> AgentRosterService:
     return AgentRosterService(
         gateway_getter=_roster_gateway,
         owner_getter=_roster_owner,
-        executor=None,
+        executor=SpecialistExecutor(orchestrator_getter=_roster_orchestrator),
     )
 
 
@@ -3404,9 +3439,12 @@ def agent_roster_execute(
 ) -> dict[str, Any]:
     """Gate-check one specialist request; never confirms ownership.
 
-    Always confirmed=False. With the bridge executor=None an allowed
-    check honestly returns executor_unavailable and executed=False;
-    the descriptor/instruction never leaves the service.
+    Always confirmed=False. Slice 94: the host explicitly wires the
+    specialist executor, so a gateway-allowed allowlisted task runs
+    only through main Jumi's execute_verified path and executed=True
+    only on verified success; unmapped tasks (file/photo/browser)
+    and book-absent installs honestly return executed=False. The
+    descriptor/instruction never crosses to Kotlin.
     """
     try:
         result = _AGENT_ROSTER.request_execution(
