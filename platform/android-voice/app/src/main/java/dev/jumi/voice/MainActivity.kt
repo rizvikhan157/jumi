@@ -1991,7 +1991,7 @@ class MainActivity : AppCompatActivity() {
             setTextColor(ContextCompat.getColor(context, R.color.jumi_muted))
         }
         val reactionChip = TextView(this).apply {
-            text = ""
+            this.text = ""
             textSize = 14f
             visibility = View.GONE
             val lp = LinearLayout.LayoutParams(
@@ -2002,7 +2002,7 @@ class MainActivity : AppCompatActivity() {
             layoutParams = lp
         }
         val overflowButton = Button(this).apply {
-            text = "⋮"
+            this.text = "⋮"
             contentDescription = getString(R.string.chat_bubble_actions_desc)
             setTextColor(ContextCompat.getColor(context, R.color.jumi_text))
             background = pillBackground(
