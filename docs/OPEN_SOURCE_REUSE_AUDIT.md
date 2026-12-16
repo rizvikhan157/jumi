@@ -12710,3 +12710,83 @@ pending owner decision; EN ASR gated 635693775 bytes; Jumi^2
 loaded=False. Next queued (one bounded slice at a time):
 muted-contrast decision + genuine device proof - no completion
 time promised.
+
+## Slice 86 - Muted-contrast decision preparation + device-proof availability audit (2026-12-16)
+
+Audit first (age code dekhe), from clean slice 85 HEAD
+7cdb548addc4ed95f2999242e4f0fd3e2c687bd3. Decision preparation
+ONLY: no shipped token change in this slice; the owner decision
+is still pending and Main presents the candidate below after
+this checkpoint. Recomputed from the shipped hexes: locked
+Text Muted #737380 on Background #050507 / Surface #111116 /
+Raised Surface #19191F gives 4.36 / 4.03 / 3.74 - FAILS WCAG AA
+for normal text on all three (passes the large-text 3.0 level),
+exactly as recorded in slice 78.
+
+CORRECTION to the slice 78 proof-report wording: shipped Kotlin
+has ZERO R.color.jumi_text_muted references. All 32 live
+muted-style references (28 setTextColor + 4 hints; MainActivity
+29, SharedProjectsActivity 2, QrScanActivity 1; 31 with a nearby
+textSize, every one 12-16sp = normal text, so the 4.5 bar is the
+right one) use R.color.jumi_muted, whose shipped value #A7A7B3
+equals Text Secondary. Live timestamps/hints/meta lines
+therefore already render at 8.55 / 7.91 / 7.35 (AA-passing).
+The real live defect is semantic collapse - muted and
+secondary are the same rendered color, so the third hierarchy
+level is lost - plus an unused locked token definition that
+would fail AA if anything ever used it. No hardcoded muted hex
+exists in Kotlin sources.
+
+Candidates (computed, original channel offsets preserved;
+Secondary #A7A7B3 luminance 0.3911, ratios 8.55/7.91/7.35):
+minimal #81818E (+14 per channel from #737380) = 5.30 / 4.90 /
+4.55 on the locked surfaces - passes, but the Raised margin is
+0.05 and it fails on the user bubble surface #26262E (3.91).
+RECOMMENDED #8D8D9A (+26 per channel) = 6.22 / 5.74 / 5.34 on
+the locked surfaces and 4.58 on the user bubble, luminance
+0.2705 - passes AA normal text on every actual surface with
+margin while staying clearly subordinate to and distinct from
+Secondary (lower luminance, lower ratio on every surface).
+Owner options for the next slice: (A) RECOMMENDED hierarchy
+restore - set jumi_text_muted to #8D8D9A and repoint the 32
+jumi_muted usages to the true muted value; (B) minimal
+definition-only fix to #81818E (live hierarchy stays collapsed,
+thin Raised margin); (C) keep the alias as-is (live AA already
+passes via the secondary value, but the muted token stays
+unused and misleading - not recommended). Neither candidate
+is shipped in slice 86: colors.xml is untouched.
+
+Device-proof availability audit (Computer): an android-sdk
+tree exists (build-tools 34.0.0, platforms android-34,
+platform-tools with an adb binary), but there is NO emulator
+package and NO system-images directory, `adb devices` lists no
+attached device, and disk is 389 MB free of 23.9 GB (99% used)
+- a system image cannot be fetched or run in scope, and no
+large install was attempted. The blocker is recorded plainly:
+no genuine screenshot/Pixel/device proof exists or is claimed;
+slice 78 concept renders stay labelled concepts, never
+screenshots. Proof here is computed ratios + usage inventory
+in test_beast_slice86.py plus CI only.
+
+INTEGRATION VERDICT Slice 86: NONE integrated. No upstream
+code used; notices unchanged; token changes NONE shipped.
+Carried limits unchanged: per-agent independent execution NOT
+backed (executor_unavailable); peer E2E configured+pinned
+only, plain never encrypted-labelled, local chat NOT E2E,
+cloud relay NOT built, no two-phone/Pixel proof (simulated
+only, labelled); durable custody refused no_secure_custody
+(sheet not in normal flow); learning session_time only, its
+Project/Shared picker still absent separate from the import
+picker; EN ASR gated 635693775 bytes; Jumi^2 loaded=False.
+Owner words verbatim preserved incl "kaj ki baki ase akhono
+kno hoi nai", "hermes open claw theke niso", "banaba bolte age
+code dekhe then ki change kora lage kore then add korbe numi
+te", "open bot theke nio", "valo motion graphics usr korio
+gpt level er", "motion design thakbe gpy 6.3astra er moto"
+("gpy 6.3astra" kept unexpanded, never guessed), "harmes open
+claw theke oder jinish dulo dekhe rakho then amder moto kore
+inspiration niye architecture banao", "taholei to hoi jodi
+copy ba phoen e support na hoi". Next queued after owner
+decision on the muted candidate: apply the chosen option in
+one bounded slice, then genuine screenshot/Pixel/device proof
+when a device or emulator image is actually available.
