@@ -403,7 +403,7 @@ def test_kotlin_secure_sheet_surface_and_no_bubble_path():
     # 48dp targets, screen-reader label from the active step, and a
     # cancel button reusing the existing Cancel string.
     assert "TYPE_TEXT_VARIATION_PASSWORD" in main
-    assert "TYPE_TEXT_VARIATION_NUMBER_PASSWORD" in main
+    assert "TYPE_NUMBER_VARIATION_PASSWORD" in main
     assert "minimumHeight = dp(48)" in main
     assert "secure_entry_desc" in main
     assert "R.string.chat_cancel" in main

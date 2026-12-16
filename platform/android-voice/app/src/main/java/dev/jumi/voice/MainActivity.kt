@@ -1068,7 +1068,7 @@ class MainActivity : AppCompatActivity() {
         secureInputField.inputType =
             if (reply.kind == "one_time_code") {
                 android.text.InputType.TYPE_CLASS_NUMBER or
-                    android.text.InputType.TYPE_TEXT_VARIATION_NUMBER_PASSWORD
+                    android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD
             } else {
                 android.text.InputType.TYPE_CLASS_TEXT or
                     android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
