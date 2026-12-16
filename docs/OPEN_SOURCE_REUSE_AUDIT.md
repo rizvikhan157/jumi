@@ -11186,3 +11186,44 @@ exactly one bridge send seam in MainActivity, TouchFeel >=48dp
 with reduced-motion respect on the new menus/cards. Not a device claim:
 this slice proves wiring in tests and CI only.
 `test_beast_slice67.py` is inserted after slice66 in the exact-CI list.
+
+Addition 5 (owner order: pour Wabi's good *patterns* onto its
+student Jumi) - bounded audit sweep inside this same slice.
+Honest boundary: nothing here copies Wabi code, assets, names or
+text, and no Wabi/cloud knowledge is transferred into Jumi^2 -
+the model slot stays empty with loaded=False and MODEL_SLOT /
+the frozen three-key wire are unchanged. Item-by-item audit of
+the visible Wabi functional patterns:
+- Already in Slice 67 scope (additions 1-4): single chat-first
+  thread; in-chat Home section with action cards and panels;
+  in-chat feature cards; details surface with Goals / Chat theme
+  (Pure Black only) / Widgets rows; Media | Files | Links over
+  real session entries; minimal header (logo + name);
+  reactions including bounded assistant-initiated ones; reply /
+  quote; copy; two-step local delete; HH:mm timestamps; working
+  indicator; TouchFeel >=48dp with reduced-motion respect; pill
+  composer with round + voice entry.
+- Newly implemented now: local chat search in the details surface
+  over this session's bubbles only (chatSessionEntries) - real
+  case-insensitive filtering with HH:mm results, an honest
+  type-to-search prompt and an honest no-matches state, targets
+  covered by the whole-screen TouchFeel tree, and no effect on
+  the approval/gateway path. The complete long-press menu
+  (React / Reply / Copy / Delete) was verified already present
+  from addition 1/3 and needed no change.
+- Evaluated and omitted: a composer attach entry (MainActivity
+  has no device picker or chat-media store wired to bubbles -
+  only permission contracts there and QR scanning in Shared
+  Projects - so a working attach would be a new subsystem, not
+  faked here) and bubble pinning (no existing local pin store
+  backs it; the reply/quote chip already references a bubble
+  in-session, so no duplicate pin state was added).
+- Omitted-unbacked (depend on Wabi cloud/account infrastructure
+  rather than Jumi's local code): cloud/multi-device sync,
+  shared multiplayer chats and calls, account connectors
+  (mail/calendar/drive), payments/wallet, image/video
+  generation, web research/browser/computer use, a multi-topic
+  thread store, editing or forwarding an already-handled message
+  as if unsent, and any proactive notification engine. Jumi's
+  local/permission strengths from slices 62-66 remain the
+  product identity.

@@ -108,6 +108,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var detailsStatusText: TextView
     private lateinit var detailsSegmentText: TextView
     private lateinit var detailsThemeStatusText: TextView
+    private lateinit var detailsSearchText: TextView
     private lateinit var composerBar: LinearLayout
     private var detailsVisible = false
 
@@ -1724,6 +1725,29 @@ class MainActivity : AppCompatActivity() {
     // current pure-black theme, Chats lists only this app's real
     // surfaces. Media/Files/Links scan only real session entries
     // and show an honest empty state when there are none.
+    // Slice 67 addition 5: local search over this session's bubbles
+    // only (chatSessionEntries). No store, sync or network is
+    // involved; results are the same HH:mm + text already shown.
+    private fun showDetailsSearch(queryRaw: String) {
+        if (!::detailsSearchText.isInitialized) return
+        val query = queryRaw.trim()
+        detailsSearchText.visibility = View.VISIBLE
+        if (query.isEmpty()) {
+            detailsSearchText.text = getString(R.string.chat_details_search_prompt)
+            return
+        }
+        val matches = chatSessionEntries.filter { entry ->
+            entry.third.contains(query, ignoreCase = true)
+        }
+        detailsSearchText.text = if (matches.isEmpty()) {
+            getString(R.string.chat_details_search_none)
+        } else {
+            matches.takeLast(30).joinToString("\n") { entry ->
+                "${formatChatTime(entry.second)}  ${entry.third.take(120)}"
+            }
+        }
+    }
+
     private fun buildDetailsPanel(): LinearLayout {
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -1766,6 +1790,26 @@ class MainActivity : AppCompatActivity() {
             setTextColor(ContextCompat.getColor(context, R.color.jumi_text))
             setTextIsSelectable(true)
             setPadding(0, dp(12), 0, dp(8))
+        }
+        val searchInput = EditText(this).apply {
+            hint = getString(R.string.chat_details_search_hint)
+            setSingleLine(true)
+            textSize = 14f
+            setTextColor(ContextCompat.getColor(context, R.color.jumi_text))
+            setHintTextColor(ContextCompat.getColor(context, R.color.jumi_muted))
+        }
+        val searchButton = Button(this).apply {
+            text = getString(R.string.chat_details_search_button)
+            setOnClickListener {
+                showDetailsSearch(searchInput.text.toString())
+            }
+        }
+        detailsSearchText = TextView(this).apply {
+            textSize = 13f
+            setTextColor(ContextCompat.getColor(context, R.color.jumi_text))
+            setTextIsSelectable(true)
+            visibility = View.GONE
+            setPadding(0, dp(4), 0, dp(10))
         }
         val segmentRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -1859,6 +1903,9 @@ class MainActivity : AppCompatActivity() {
         panel.addView(titleText)
         panel.addView(monthText)
         panel.addView(detailsStatusText)
+        panel.addView(searchInput)
+        panel.addView(searchButton)
+        panel.addView(detailsSearchText)
         panel.addView(segmentRow)
         panel.addView(detailsSegmentText)
         panel.addView(rows)

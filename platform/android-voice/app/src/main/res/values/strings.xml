@@ -185,4 +185,8 @@
     <string name="chat_details_hint">Details uses only this chat on this phone. Nothing here syncs to another device.</string>
     <string name="chat_details_theme_current">Current theme: Pure Black. No other theme is offered in this build.</string>
     <string name="chat_details_segment_count">%1$d item(s)</string>
+    <string name="chat_details_search_hint">Search this chat (this session only)</string>
+    <string name="chat_details_search_button">Search</string>
+    <string name="chat_details_search_prompt">Type a word, then tap Search. It searches only the messages shown in this chat session.</string>
+    <string name="chat_details_search_none">No matches in this chat session.</string>
 </resources>

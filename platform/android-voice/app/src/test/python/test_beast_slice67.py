@@ -267,10 +267,39 @@ def test_details_surface_slice67():
         "chat_details_segment_count",
     ):
         assert f'name="{name}"' in strings, name
-    # Honest theme: current pure-black only, no fake options/search.
+    # Honest theme: current pure-black only, no fake colour options.
+    # Search is real (addition 5): session-only, covered below.
     assert "Current theme: Pure Black" in strings
-    assert "chat_details_search" not in strings
-    assert "R.string.chat_details_search" not in main
+    assert "chat_details_search_hint" in strings
+    assert "R.string.chat_details_search_hint" in main
+
+
+def test_local_search_and_audit_slice67():
+    main = _main()
+    search = _segment(main, "private fun showDetailsSearch", "private fun buildDetailsPanel")
+    for needle in (
+        "chatSessionEntries.filter",
+        "contains(query, ignoreCase = true)",
+        "takeLast(30)",
+        "formatChatTime(entry.second)",
+        "R.string.chat_details_search_prompt",
+        "R.string.chat_details_search_none",
+        "queryRaw.trim()",
+    ):
+        assert needle in search, needle
+    # Handle seam and approval path untouched by search.
+    assert main.count(".handle(") == 1
+    # Whole-screen TouchFeel tree gives search controls >=48dp.
+    assert "TouchFeel.configureTree(screenRoot)" in main
+    # Attach was evaluated and honestly omitted: no fake picker.
+    assert "ACTION_GET_CONTENT" not in main
+    assert "chat_details_attach" not in main
+    strings = (_res() / "values/strings.xml").read_text()
+    for name in (
+        "chat_details_search_hint", "chat_details_search_button",
+        "chat_details_search_prompt", "chat_details_search_none",
+    ):
+        assert f'name="{name}"' in strings, name
 
 
 def test_guards_residuals_slice67():
@@ -308,6 +337,7 @@ def test_audit_inventory_slice67_records():
         "Zozo deferred", "Not a device claim", "jumi_logo.png",
         "hark.com/using-hark", "A1648195", "A1648304", "A1648305",
         "tone.py", "Home section", "details surface",
+        "Addition 5", "local chat search", "loaded=False",
     ):
         assert token in sec, token
     inv = (_root() / "docs/DEPENDENCY_LICENSE_INVENTORY.md").read_text()
@@ -317,6 +347,7 @@ def test_audit_inventory_slice67_records():
     assert "780 passed / 71 files" in rec
     for token in (
         "PURE-BLACK CHAT-FIRST", "loaded=False", "635693775",
+        "Addition 5", "local chat search",
         "Cloud relay NOT built", "Zozo deferred",
         "test_beast_slice67.py", "jumi_logo.png", "hark.com/using-hark",
     ):

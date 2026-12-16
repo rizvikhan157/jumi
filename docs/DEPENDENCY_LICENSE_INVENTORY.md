@@ -3304,6 +3304,18 @@ Logo recrop: just inside the brand-sheet box border (176x194,
 invented body or lookalike.
 
 
+Addition 5 (same slice, Wabi-pattern audit sweep): local chat search
+over this session's bubbles only is now real in the details surface
+(`showDetailsSearch` over `chatSessionEntries`, honest empty/no-match
+states); the complete React/Reply/Copy/Delete long-press menu was
+verified already present. Composer attach and bubble pinning were
+evaluated and omitted (no backed picker/media store or pin store
+exists; nothing was faked). Cloud sync, connectors, payments,
+generation, browser/computer use, multi-topic stores, unsend-edit/
+forward and proactive notifications remain omitted-unbacked, and no
+Wabi knowledge entered the Jumi^2 slot (`loaded=False` unchanged).
+
+
 ## 5. Notice obligations for a shipped APK
 
 1. **PSF-2.0** — CPython bundled by Chaquopy. Full license text required.
