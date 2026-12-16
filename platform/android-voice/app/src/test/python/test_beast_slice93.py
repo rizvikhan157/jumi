@@ -487,6 +487,12 @@ def test_kotlin_panel_and_transports_source_contracts_slice93():
                    "R.string.learning_delete_confirm",
                    "loadLearningStatus()\n        loadLearnedItems()"):
         assert needle in main, needle
+    # EditText.setText is called on the view, never on .text
+    # (Editable): the .text.setText form was the CI compile defect
+    # at MainActivity 1663/1673 in run 49835110411.
+    assert "learningEditInput.setText(reply.text)" in main
+    assert "learningEntryIdInput.setText(" in main
+    assert ".text.setText(" not in main
     # Python function names live only in the transports, never in
     # the activity (which talks to the typed transport seam).
     assert "daily_learned_edit" not in main

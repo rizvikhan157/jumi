@@ -1660,7 +1660,7 @@ class MainActivity : AppCompatActivity() {
         learningStatusText.text = when (op) {
             "inspect" -> {
                 if (::learningEditInput.isInitialized) {
-                    learningEditInput.text.setText(reply.text)
+                    learningEditInput.setText(reply.text)
                 }
                 getString(
                     R.string.learning_manage_status_inspected,
@@ -1670,7 +1670,7 @@ class MainActivity : AppCompatActivity() {
             }
             "edit" -> {
                 if (::learningEntryIdInput.isInitialized) {
-                    learningEntryIdInput.text.setText(
+                    learningEntryIdInput.setText(
                         reply.entryId.toString()
                     )
                 }

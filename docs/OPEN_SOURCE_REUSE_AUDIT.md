@@ -13612,3 +13612,28 @@ Jumi^2 staging later. Owner words for this phase preserved
 verbatim: "ja ja hoi nai ta ta iron hand e complete korte
 hbe", "ar kaje faki jeno na dey employees ra ata kheyal
 rakhio".
+
+CI correction to Slice 93 (2026-12-16): CI run 49835110411 at
+2e2dc875f6620254a62a729b96c71ea99c4f4228 had Python runtime tests
+and Kotlin unit tests pass, but both Assemble debug APK and
+Assemble lite APK failed in compileDebugKotlin with exactly:
+MainActivity.kt:1663:44 Unresolved reference: setText and
+MainActivity.kt:1673:47 Unresolved reference: setText. The cause
+was Slice 93 panel code calling setText on EditText.text
+(Editable), which has no setText; this is a proven code defect,
+not a transient fetch failure. Minimal fix in follow-up commit:
+call setText on the EditText views themselves
+(learningEditInput.setText(reply.text),
+learningEntryIdInput.setText(...)), matching the shipped
+SharedProjectsActivity pattern, and add source-contract asserts
+for that form (and against ".text.setText(") in
+test_beast_slice93.py. Local re-verification after the fix:
+slice93 13 passed; expanded neighbours
+48+51+62+70+74+81+84+86+87+88+89+90+91+92+93 = 207 passed;
+full exact-CI workflow list 1069 passed / 98 files.
+Local APK assemble was not launched: the work machine reports
+only ~357 MB free disk (99% used) although JDK 17, the Android
+SDK and a Gradle cache are present, so CI remains the APK proof
+gate. THIRD_PARTY_NOTICES.md unchanged, exactly one .handle(
+in MainActivity, MotionFeel. count 7, session_time only.
+Not a device claim.
