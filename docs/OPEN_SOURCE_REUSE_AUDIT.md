@@ -11371,3 +11371,202 @@ loaded=False; peer E2E transport-only with local chat NOT E2E;
 durable secrets refused no_secure_custody; Project/Shared import UI
 omitted. Not a device claim: this slice proves wiring in tests and
 CI only.
+
+## Slice 73 — repo-grounded reuse inventory + OpenClaw/Hermes per-component audit (2026-12-16)
+
+Base `a6845ad744806266dbc3233d5d6d106aaf7681b0` (Slice 72, parent
+`62aff318d0025c7e6fafe31477a9d3a5e32ae567`), feat branch only; main
+`5b5c83bf4427126755d8756a6f1edcd2cde2b079` untouched, 852 passed / 77 files
+baseline. Owner orders answered here verbatim: "tumi nai na open source
+theke amr ey jaygay kosto lagse", "but kno nao nai open claw Hermes ar
+baki open source theke ata to kotha chilo neyear", "jumi hermes er moto
+regular shikhbe daily shikhte thakbe hermes theke aro valo jinish nao
+open ckaw thekeo valo jinsih nao jar jonnh famoous aro open source cide
+theke nao", "ar onk gulo open source project ase oder theke nibe na?".
+Scope of THIS slice is audit + inventory only: no Hermes learning loop,
+no open-bot, no multi-agent roster ships here (queued next, in that
+order). Nothing new is integrated; THIRD_PARTY_NOTICES.md stays
+byte-identical (324932 bytes, sha256
+`b917f9cbcc076a0ac2d5e545c404cafcc8cb44df96d0dfe02aaf1e4b54522106`).
+
+### 1. What is ACTUALLY in the repo at a6845ad (repo files only)
+
+Installed/used code actually present:
+- smolagents 1.23.0 (Apache-2.0): pinned `install("smolagents==1.23.0")`
+  in app/build.gradle.kts (29-entry hand-listed --no-deps closure);
+  used via jumi_runtime/smolagents_model.py, ToolCallingAgent ONLY
+  (CodeAgent never constructed - hard rule in that file).
+- Chaquopy Gradle plugin 16.1.0, CPython 3.11: gradle plugin pin +
+  chaquopy defaultConfig version "3.11" in the same file.
+- cryptography: Chaquopy Android wheel 42.0.8 by exact direct URL
+  (+ cffi/chaquopy-libffi/pycparser closure, slice 64 comments with
+  wheel sha256s in build.gradle.kts); CI CPython keeps 44.0.3
+  (workflow pip line). Peer E2E (slice 69) uses this closure only.
+- sherpa-onnx 2.0.4 (Apache-2.0): scripts/fetch_deps.sh pins
+  SHERPA_VERSION="2.0.4" + exact SHERPA_SHA256, downloads the release
+  AAR into app/libs (not tracked); gradle consumes
+  implementation(files("libs/sherpa-onnx.aar")). Consumed ONNX Runtime
+  1.28.2 (MIT upstream) is recorded in THIRD_PARTY_NOTICES.md.
+- Android closure: androidx.core:core-ktx 1.13.1, appcompat 1.7.0,
+  material 1.12.0, lifecycle-service 2.8.4, kotlinx-coroutines-android
+  1.8.1, com.google.zxing:core 3.5.3 (QR pairing, slice 64) - all
+  exact pins in build.gradle.kts dependencies.
+
+Copied/adapted code with attribution:
+- llama.cpp vendored subtree: 403 tracked files under
+  app/src/main/cpp/third_party/llama.cpp at exact pin
+  `261cd49cda06bcecb74380acc9c6565a22fd0a79` (MIT, Copyright (c)
+  2023-2026 The ggml authors; vendored CMakeLists reports version
+  base 1.1.1). Built arm64-v8a only via add_subdirectory in
+  app/src/main/cpp/CMakeLists.txt (Route A, slice 44); the JNI bridge
+  (jumi_llama_core/jumi_llama_jni) is Jumi-authored. Full MIT text in
+  THIRD_PARTY_NOTICES.md Appendix 2 + LICENSE inside the subtree.
+  The model slot stays loaded=False - vendored engine, no weights.
+- License texts for the pip/platform closure are bundled in
+  THIRD_PARTY_NOTICES.md + the APK asset copy (attribution without
+  copying those projects' source into jumi_runtime).
+
+Pattern-only reimplementations (no upstream code copied):
+- Hermes procedural-skill record -> jumi_runtime/skills.py
+  (declarative, already-allowlisted tools only, no dynamic load).
+- OpenClaw session/event/plugin shape -> skill_manifest.py vocabulary;
+  Jumi's own session/receipt machinery is independent code.
+- LangGraph typed-state/checkpoint idea -> workflow.py +
+  network_flow.py (headers state this explicitly).
+- Goose tool/MCP shape: docs vocabulary only (ARCHITECTURE.md sec.5).
+
+Still-owed / not found as code claims:
+- Dec 14 stack claims reconciled against repo files: smolagents
+  1.23.0 PROVEN (gradle pin + adapter); llama.cpp 261cd49c PROVEN
+  (vendored pin in notices + subtree); sherpa-onnx 2.0.4 PROVEN
+  (fetch_deps.sh pin); Chaquopy 16.1.0 PROVEN (gradle plugin).
+- "hermes-2.5" in on_device_llm.py is a model-catalogue entry
+  (params/footprint/quant) only - NOT Hermes Agent code; kept
+  distinct from every Hermes verdict below.
+- Open-bot (owner's GitHub pointer): still not identified/audited;
+  grep finds no open-bot code in this repo. Queued exact audit.
+
+### 2. Why earlier slices ended pattern-only (honest history)
+
+The Dec 14 owner-pasted stack said in terms: do not copy OpenClaw,
+Hermes or LangGraph code; take the concepts (smolagents brain +
+Hermes memory + LangGraph flow + OpenClaw skills + llama.cpp/sherpa
+runtimes). Slice 10 then audited exact commits and found the three
+framework wholesales incompatible/pattern-only for recorded reasons
+(gateway/daemon/terminal execution vs propose-only gate). Slices
+12-14 did file-level Hermes approval/ and skills/ audits and again
+rejected vendoring. After that, slices prioritised the privacy
+control plane (default-deny gateway, isolated memory, revocation,
+one shared-project proof) - importing a gateway/daemon agent loop
+would have broken the very gates being proven. The admitted gap,
+owned plainly: several later slices reimplemented patterns quickly
+and kept deferring a component-wise integration attempt for the
+small separable pieces (Hermes learning-mutation UX, OpenClaw
+background-review flow). Slice 73 closes that audit gap below;
+Slice 74 (next) implements the learning loop from these verdicts.
+"Did not fit" was never a licence claim - licenses below are MIT/
+Apache-2.0 throughout; the blockers are host/runtime/gate fit.
+
+### 3. OpenClaw per-component audit (fresh upstream, 2026-12-16)
+
+Canonical https://github.com/openclaw/openclaw @ main
+`7a1a2a51b81401f59a5c612e04e4eca19551eec4` (2026-12-16T07:33:42Z),
+MIT (LICENSE at pin: Copyright (c) 2026 OpenClaw Foundation).
+Shape at pin: TypeScript-dominant (487MB language bytes), repo size
+23,457,438 KB, tree truncated by API at 64,714 paths. README: "One
+Gateway runs it", 20+ external channels, native apps per OS.
+- Gateway + channels: REJECTED as code, pattern-only vocabulary.
+  A long-lived gateway speaking to external messaging channels is
+  a silent-network surface Jumi forbids; no channel code taken.
+- Skills / skill-workshop + self-learning: PATTERN-ONLY (strong
+  design input for Slice 74). Upstream docs/tools/self-learning.md
+  at pin: background review saves lessons as learned skills, on by
+  default, changes apply immediately, 30-day unused cleanup, skill
+  diet. Verdict: the review-after-work loop is worth adapting as a
+  pattern under Jumi approval rules; the TypeScript plugin code and
+  auto-apply behaviour are rejected (Jumi Shared writes need exact
+  approval; DENY must learn nothing).
+- Active memory deep recall: PATTERN-ONLY. Upstream
+  docs/concepts/active-memory/how-it-works.md at pin: a bounded
+  sub-agent with only configured recall tools returns NONE when
+  weak. Bounded-recall shape is a useful pattern; gateway-session
+  coupled TS code is not separable into Chaquopy closure.
+- Cron/automation: PATTERN-ONLY trigger vocabulary. Gateway cron
+  assumes an always-on host process; Jumi must label its trigger
+  honestly (session/idle), never fake a 24h background daemon.
+- Security model: REJECTED. Upstream SECURITY.md at pin states a
+  trusted-operator model where session ownership is not a security
+  boundary. That conflicts directly with Jumi's per-resource
+  default-deny grants and revocation; nothing taken.
+- Wholesale: REJECTED (size + Node/TS core + daemon assumption),
+  reaffirming slice 10 at a fresh pin.
+
+### 4. Hermes Agent per-component audit (fresh upstream, 2026-12-16)
+
+Canonical https://github.com/NousResearch/hermes-agent @ main
+`b692dd169daf51821ea42d57d12e4f5aa5402f41` (2026-12-16T06:54:01Z),
+MIT license-file text (Copyright (c) 2025 Nous Research) WITH the
+Third-Party Credentials and Fork Notice appended - GitHub SPDX
+reports NOASSERTION; any future vendoring must bundle the full file
+and never reuse Nous OAuth client IDs. Shape at pin: Python 157MB /
+TypeScript 66MB language bytes, repo size 1,804,116 KB.
+- MemoryManager/providers (agent/memory_manager.py at pin fans
+  hooks to providers, one external provider max): PATTERN-ONLY.
+  Provider-interface idea noted; code is coupled to Hermes session
+  rules/redaction/agent loop - not separable without its loop.
+- Learning graph + mutations (agent/learning_mutations.py at pin:
+  user-initiated edit/delete of learned skills + memories;
+  MEMORY.md/USER.md cards with fingerprint node ids; deleting a
+  skill archives it): STRONGEST PATTERN for Slice 74 - inspect/
+  edit/delete learned items is exactly the UX Jumi needs. Code
+  itself pattern-only: flat MEMORY.md/USER.md files conflict with
+  Jumi's isolated Personal/Project/Shared/Temporary categories.
+- Skills creation/refinement: PATTERN-ONLY, already adapted
+  (slices 13-14: declarative record, no code load). Reaffirmed.
+- Cron scheduler (cron/scheduler.py at pin: gateway tick every
+  60s from a background thread, file lock under ~/.hermes/cron):
+  REJECTED as code. It presumes an always-on gateway process;
+  Jumi's Android closure has no such daemon claim. Design input
+  only: honest end-of-session/idle consolidation labelling.
+- Agent core / tool executor / gateway / terminal backends:
+  REJECTED incompatible (reaffirms slice 10 at fresh pin): execution
+  inside the model-driven loop breaks propose-only + allowlist.
+
+### 5. Bounded wider OSS comparison (this slice only)
+
+- langchain-ai/langgraph @ `e9711e6a0177877dde3ba2dfa08dbba69f678a7e`
+  (2026-12-15), MIT, Python: PATTERN-ONLY already shipped
+  (workflow.py). Integration REJECTED now: dependency tree vs
+  Jumi's hand-listed --no-deps closure, and the typed-state need is
+  already covered by Jumi code with tests.
+- mem0ai/mem0 @ `0cb85aede67ed1f814ec3e243f6c02622c902208`
+  (2026-12-16), Apache-2.0: REJECTED now. Production memory infra
+  presumes external vector/store services; duplicates Jumi's
+  isolated scopes; server-shaped fit on a phone closure.
+- asg017/sqlite-vec @ `04d28bd21773981e2d266bbf6aa4efbd011eb4f6`,
+  Apache-2.0, repo size 1,306 KB: ADAPTABLE-LATER, not integrated.
+  A single-file SQLite vector extension is genuinely separable in
+  shape, but Android loadable-extension proof inside the Chaquopy
+  closure is owed and no retrieval feature needs it in this audit
+  slice. Named blocker, revisit when memory search is scoped.
+- ggml-org/llama.cpp + k2-fsa/sherpa-onnx + huggingface/smolagents:
+  already in the closure (section 1) - not re-audited as candidates.
+
+### 6. Integration verdict for Slice 73
+
+NONE integrated. No component passed ALL gates simultaneously in
+this slice (separable + licence-clean + tested in Jumi closure +
+necessary now) without weakening the permission gate, the single
+.handle( boundary, isolated memory, or local-first rules - so per
+the strict rule this slice ships audit + provenance tests only,
+with notices byte-identical. Slice 74 design inputs carried
+forward: Hermes learning-mutation inspect/edit/delete pattern +
+OpenClaw background-review loop pattern, reimplemented under
+Jumi rules (isolated categories, separate Save-result-to, DENY
+learns nothing, Shared needs grouped exact approval, metadata-only
+audit, honest trigger). Residuals unchanged: EN ASR gated
+635693775 bytes; cloud relay NOT built (LAN+QR+manual only);
+Jumi^2 loaded=False; peer E2E transport-only, local chat NOT E2E;
+durable secrets refused no_secure_custody; Project/Shared import
+UI omitted; screenshots/rendered 320dp/device proof still owed.
+Not a device claim.
