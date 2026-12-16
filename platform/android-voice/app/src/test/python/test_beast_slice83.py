@@ -19,10 +19,12 @@ device claim), the bounded Slice 69 residual advance:
     installing nothing - previous books untouched;
   * the private key never enters the snapshot, status dicts or
     audit: only public pins/fingerprints leave the book;
-  * the Kotlin hosts deliberately do NOT pass the key path yet
-    (that must land with the peer-pin surface, or a configured
-    book with no pinned peer would fail every sync closed);
-    exactly one `.handle(` and the notices file are unchanged.
+  * the Kotlin hosts deliberately did NOT pass the key path in
+    slice 83 (that had to land with the peer-pin surface, or a
+    configured book with no pinned peer would fail every sync
+    closed); slice 84 supersedes that assert test-only (see
+    test_beast_slice84.py); exactly one `.handle(` and the
+    notices file are unchanged.
 
 No Pixel/two-phone/screenshot claim is made or implied. Cloud
 relay remains NOT built (LAN/QR/manual only); local user-Jumi
@@ -454,7 +456,7 @@ def test_configure_storage_key_file_0600_reused_across_restart():
 # -- honest wiring limits + repo guards ---------------------------------------
 
 
-def test_kotlin_key_path_not_wired_yet_and_repo_guards():
+def test_kotlin_key_path_wired_in_slice84_and_repo_guards():
     root = _root()
     chaquopy = (
         root / "platform/android-voice/app/src/main/java/dev/jumi/voice/ChaquopyVoiceTransport.kt"
@@ -462,12 +464,14 @@ def test_kotlin_key_path_not_wired_yet_and_repo_guards():
     runtime = (
         root / "platform/android-voice/app/src/main/java/dev/jumi/voice/JumiRuntime.kt"
     ).read_text()
-    # Deliberate slice-83 limit: no Kotlin host passes the E2E key
-    # path until the peer-pin surface lands with it (a configured
-    # book with no pinned peer fails syncs closed by design).
-    assert "jumi-peer-e2e.key" not in chaquopy
-    assert "jumi-peer-e2e.key" not in runtime
-    # The bridge seam the future Kotlin wiring will use exists.
+    # Slice 84 supersedes the slice-83 deliberate limit: both
+    # Kotlin hosts now pass the E2E key path together with the
+    # peer-pin panel surface (a configured book with no pinned
+    # peer fails syncs closed by design, and the panel shows
+    # pin-first status instead of plaintext-labelled-encrypted).
+    assert "jumi-peer-e2e.key" in chaquopy
+    assert "jumi-peer-e2e.key" in runtime
+    # The bridge seam the Kotlin wiring uses still exists.
     bridge = (
         root / "platform/android-voice/app/src/main/python/jumi_runtime/android_bridge.py"
     ).read_text()

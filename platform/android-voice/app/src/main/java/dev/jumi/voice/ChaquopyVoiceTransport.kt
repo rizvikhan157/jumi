@@ -47,7 +47,8 @@ class ChaquopyVoiceTransport : JumiCoreBridge.VoiceTransport,
     JumiCoreBridge.PermissionGatewayTransport, JumiCoreBridge.MemoryPanelTransport,
     JumiCoreBridge.SecureInputTransport, JumiCoreBridge.ManualImportTransport,
     JumiCoreBridge.AgentRosterTransport,
-    JumiCoreBridge.DailyLearningTransport {
+    JumiCoreBridge.DailyLearningTransport,
+    JumiCoreBridge.PeerE2ePanelTransport {
 
     private val module: PyObject? = try {
         Python.getInstance().getModule(PY_ENTRY)
@@ -93,6 +94,13 @@ class ChaquopyVoiceTransport : JumiCoreBridge.VoiceTransport,
                 // plain (snapshot_encrypted=False) if the wheel
                 // cannot load on a device. Gateway stays always-on.
                 "$base/jumi-shared-books.key",
+                // Slice 84: host-held peer-E2E identity key file
+                // (app-private, 0600, created by the bridge). Lands
+                // together with the details-panel pin surface: a
+                // configured book with no pinned peer fails syncs
+                // closed (peer_key_missing), never plaintext-labelled
+                // encrypted, and the panel shows pin-first status.
+                "$base/jumi-peer-e2e.key",
             ) ?: return false
             // PyObject has no asBoolean() in Chaquopy 16; the Python bool
             // stringifies to "True"/"False".
@@ -701,6 +709,62 @@ class ChaquopyVoiceTransport : JumiCoreBridge.VoiceTransport,
     private fun dailyLearningFailure(reason: String) =
         JumiCoreBridge.DailyLearningReply(ok = false, reason = reason).also {
             Log.w(TAG, "daily-learning failure: $reason")
+        }
+
+
+    // Slice 84: Network peer-E2E panel (direct host). Host-
+    // invoked only from details-panel owner taps; flat scalars,
+    // own PUBLIC key only in the panel reply.
+    override fun peerE2ePanelStatus(): JumiCoreBridge.PeerE2ePanelReply =
+        peerE2eCall("peer_e2e_panel_status")
+
+    override fun peerE2ePinKey(
+        peerJumi: String,
+        publicKeyB64: String,
+    ): JumiCoreBridge.PeerE2ePanelReply =
+        peerE2eCall("peer_e2e_pin_key", peerJumi, publicKeyB64)
+
+    override fun peerE2eRevokePeerKey(
+        peerJumi: String,
+    ): JumiCoreBridge.PeerE2ePanelReply =
+        peerE2eCall("peer_e2e_revoke_peer_key", peerJumi)
+
+    private fun peerE2eCall(
+        fn: String,
+        vararg args: Any?,
+    ): JumiCoreBridge.PeerE2ePanelReply {
+        val mod = module ?: return peerE2eFailure("runtime_not_loaded")
+        return try {
+            val result = mod.callAttr(fn, *args)
+                ?: return peerE2eFailure("null_result")
+            val raw = result.asMap() ?: return peerE2eFailure("not_a_dict")
+            val map = raw.entries.associate { it.key.toString() to it.value }
+            peerE2eReply(map)
+        } catch (t: Throwable) {
+            Log.e(TAG, "python peer-e2e panel call '$fn' failed", t)
+            peerE2eFailure("python_error")
+        }
+    }
+
+    private fun peerE2eReply(
+        map: Map<String, Any?>,
+    ): JumiCoreBridge.PeerE2ePanelReply =
+        JumiCoreBridge.PeerE2ePanelReply(
+            ok = map["ok"]?.toString().equals("true", ignoreCase = true),
+            reason = map["reason"]?.toString().orEmpty(),
+            configured = map["configured"]?.toString().equals("true", ignoreCase = true),
+            available = map["available"]?.toString().equals("true", ignoreCase = true),
+            localJumi = map["local_jumi"]?.toString().orEmpty(),
+            localFingerprint = map["local_fingerprint"]?.toString().orEmpty(),
+            publicKeyB64 = map["public_key_b64"]?.toString().orEmpty(),
+            peerCount = map["peer_count"]?.toString()?.toIntOrNull() ?: 0,
+            peersText = map["peers_text"]?.toString().orEmpty(),
+            touchTargetDp = map["touch_target_dp"]?.toString()?.toIntOrNull() ?: 48,
+        )
+
+    private fun peerE2eFailure(reason: String) =
+        JumiCoreBridge.PeerE2ePanelReply(ok = false, reason = reason).also {
+            Log.w(TAG, "peer-e2e panel failure: $reason")
         }
 
     override fun memoryInspect(): JumiCoreBridge.MemoryPanelReply =

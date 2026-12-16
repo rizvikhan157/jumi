@@ -802,10 +802,11 @@ def configure_storage(
             # enter the snapshot (public pins ride there instead),
             # chat, audit or error text. Requires the SQLite shared
             # books path - ignored (no file created) without it.
-            # NOTE: the Kotlin hosts do not pass this path yet; it
-            # must land together with the peer-pin surface, because a
-            # configured book with no pinned peer fails syncs closed
-            # (peer_key_missing) rather than downgrading to plaintext.
+            # Slice 84: both Kotlin hosts now pass this path together
+            # with the peer-pin panel surface, per the slice-83
+            # warning. A configured book with no pinned peer fails
+            # syncs closed (peer_key_missing) rather than downgrading
+            # to plaintext; the panel shows pin-first status.
             peer_e2e_private_key_bytes = _load_or_create_key_file(
                 str(shared_peer_e2e_key_path)
             )
@@ -2124,6 +2125,91 @@ def revoke_peer_e2e_key(peer_jumi: Any) -> dict[str, Any]:
         # Slice 83: revocation must be durable too (see register).
         persist_shared_books()
     return result
+
+
+def _peer_e2e_panel_flat() -> dict[str, Any]:
+    """Slice 84: flat scalar panel shape for the Kotlin hosts.
+
+    Carries only shareable PUBLIC material: this Jumi's own public
+    key (the one thing that may leave the phone for pinning), its
+    fingerprint, and pinned peer id+fingerprint lines. Never a
+    private key, never a peer public key, never packet/content.
+    """
+    if _PEER_E2E_BOOK is None:
+        return {
+            "ok": False,
+            "reason": "no_peer_e2e_book",
+            "configured": False,
+            "available": False,
+            "local_jumi": "",
+            "local_fingerprint": "",
+            "public_key_b64": "",
+            "peer_count": 0,
+            "peers_text": "",
+            "touch_target_dp": 48,
+        }
+    try:
+        status = _PEER_E2E_BOOK.status_dict()
+        peers = status.get("peers") or []
+        peers_text = "\n".join(
+            "%s %s" % (entry.get("peer_jumi", ""), entry.get("fingerprint", ""))
+            for entry in peers
+            if isinstance(entry, dict)
+        )
+        return {
+            "ok": True,
+            "reason": "ok",
+            "configured": True,
+            "available": bool(status.get("available")),
+            "local_jumi": str(getattr(_PEER_E2E_BOOK, "local_jumi", "") or ""),
+            "local_fingerprint": str(status.get("local_fingerprint") or ""),
+            "public_key_b64": str(_PEER_E2E_BOOK.public_key_b64() or ""),
+            "peer_count": len(peers),
+            "peers_text": peers_text,
+            "touch_target_dp": 48,
+        }
+    except Exception:  # noqa: BLE001 - boundary never raises into Kotlin
+        return {
+            "ok": False,
+            "reason": "no_peer_e2e_book",
+            "configured": False,
+            "available": False,
+            "local_jumi": "",
+            "local_fingerprint": "",
+            "public_key_b64": "",
+            "peer_count": 0,
+            "peers_text": "",
+            "touch_target_dp": 48,
+        }
+
+
+def peer_e2e_panel_status() -> dict[str, Any]:
+    """Slice 84: Network panel status (flat, host-invoked only)."""
+    return _peer_e2e_panel_flat()
+
+
+def peer_e2e_pin_key(peer_jumi: Any, public_key_b64: Any) -> dict[str, Any]:
+    """Slice 84: pin a peer PUBLIC key from the panel, flat reply.
+
+    Delegates to the slice-69/83 register path (changed keys are
+    rejected until revoked; a successful pin flushes durable).
+    The peer public key is never echoed back.
+    """
+    result = register_peer_e2e_key(peer_jumi, public_key_b64)
+    flat = _peer_e2e_panel_flat()
+    flat["ok"] = bool(result.get("ok"))
+    flat["reason"] = str(result.get("reason") or "failed")
+    return flat
+
+
+def peer_e2e_revoke_peer_key(peer_jumi: Any) -> dict[str, Any]:
+    """Slice 84: revoke a pinned peer from the panel, flat reply."""
+    result = revoke_peer_e2e_key(peer_jumi)
+    flat = _peer_e2e_panel_flat()
+    flat["ok"] = bool(result.get("ok"))
+    flat["reason"] = str(result.get("reason") or "failed")
+    return flat
+
 
 
 def create_pairing_invite(

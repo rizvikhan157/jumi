@@ -295,4 +295,18 @@
     <string name="agent_list_empty">No specialists yet. Add one above; new agents start disabled.</string>
     <string name="agent_yes">yes</string>
     <string name="agent_no">no</string>
+    <string name="peere2e_intro">Encrypted Network: pin the other Jumi by its public key below. With no peer pinned, sync stays fail-closed and nothing is sent as encrypted. Local chat on this phone is not E2E.</string>
+    <string name="peere2e_public_label">This Jumi public key (share this to pin)</string>
+    <string name="peere2e_public_none">No public key available yet.</string>
+    <string name="peere2e_peers_label">Pinned peers</string>
+    <string name="peere2e_peers_none">No peers pinned yet. Nothing is shared with Network until you pin.</string>
+    <string name="peere2e_peer_hint">Peer Jumi id, e.g. rafi-jumi</string>
+    <string name="peere2e_key_hint">Peer Jumi public key</string>
+    <string name="peere2e_pin_button">Pin peer</string>
+    <string name="peere2e_revoke_button">Revoke peer</string>
+    <string name="peere2e_refresh_button">Refresh encrypted status</string>
+    <string name="peere2e_status_no_book">Encrypted channel not configured on this phone yet. Network sync is not encrypted-labelled.</string>
+    <string name="peere2e_status_line">Encrypted channel ready: %1$s. This Jumi: %2$s (%3$s). Pinned peers: %4$d.</string>
+    <string name="peere2e_status_pin_first">Pin a peer public key first; until then sync fails closed instead of sending plaintext as encrypted.</string>
+    <string name="peere2e_status_failed">Encrypted status failed (%1$s). Nothing was pinned or revoked.</string>
 </resources>

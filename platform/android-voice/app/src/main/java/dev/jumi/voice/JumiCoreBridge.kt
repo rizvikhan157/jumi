@@ -597,6 +597,47 @@ class JumiCoreBridge(private val context: Context) {
             DailyLearningReply(ok = false, reason = "unavailable")
     }
 
+    /**
+     * Slice 84: Jumi Network peer-E2E panel reply. Flat scalars.
+     * [publicKeyB64] is this Jumi's OWN shareable PUBLIC key only
+     * (explicitly safe to show/share for pinning); [peersText]
+     * carries peer id + fingerprint lines only. A private key is
+     * never carried in either direction.
+     */
+    data class PeerE2ePanelReply(
+        val ok: Boolean,
+        val reason: String = "",
+        val configured: Boolean = false,
+        val available: Boolean = false,
+        val localJumi: String = "",
+        val localFingerprint: String = "",
+        val publicKeyB64: String = "",
+        val peerCount: Int = 0,
+        val peersText: String = "",
+        val touchTargetDp: Int = 48,
+    )
+
+    /**
+     * Slice 84: the Network pinning seam, implemented by both
+     * hosts. Host-invoked only from owner taps in the details
+     * panel; never reachable from transcript text.
+     */
+    interface PeerE2ePanelTransport {
+        fun peerE2ePanelStatus(): PeerE2ePanelReply =
+            PeerE2ePanelReply(ok = false, reason = "unavailable")
+
+        fun peerE2ePinKey(
+            peerJumi: String,
+            publicKeyB64: String,
+        ): PeerE2ePanelReply =
+            PeerE2ePanelReply(ok = false, reason = "unavailable")
+
+        fun peerE2eRevokePeerKey(
+            peerJumi: String,
+        ): PeerE2ePanelReply =
+            PeerE2ePanelReply(ok = false, reason = "unavailable")
+    }
+
     private var transport: VoiceTransport? = null
 
     /** Installs the runtime transport. Called once during app start-up. */

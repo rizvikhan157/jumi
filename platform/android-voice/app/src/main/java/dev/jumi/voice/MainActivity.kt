@@ -144,6 +144,15 @@ class MainActivity : AppCompatActivity() {
     // dedicated non-selectable details view, never a chat bubble.
     private lateinit var learningItemsText: TextView
     private lateinit var learningStatusText: TextView
+    // Slice 84: Jumi Network peer-E2E panel controls (details
+    // panel, Jumi Network section). Shows this Jumi's own PUBLIC
+    // key for sharing/pinning and pinned peer fingerprints;
+    // pin/revoke act only on explicit owner taps with typed ids.
+    private lateinit var peerE2ePublicText: TextView
+    private lateinit var peerE2ePeersText: TextView
+    private lateinit var peerE2eStatusText: TextView
+    private lateinit var peerE2ePeerInput: EditText
+    private lateinit var peerE2eKeyInput: EditText
     private var learningPreviewId: String = ""
     private var learningDestination: String = ""
     private lateinit var composerBar: LinearLayout
@@ -1459,6 +1468,90 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    // Slice 84: Network peer-E2E panel handlers. Every call
+    // runs off the UI thread; pinning happens only from these
+    // owner taps (typed peer id + that peer's PUBLIC key). Own
+    // public key is shareable by design; a private key is never
+    // requested, shown, or sent to Python from here.
+    private fun peerE2eTransport(): JumiCoreBridge.PeerE2ePanelTransport? =
+        JumiRuntime.install(applicationContext)
+            as? JumiCoreBridge.PeerE2ePanelTransport
+
+    private fun loadPeerE2eStatus() {
+        Thread {
+            val reply = peerE2eTransport()?.peerE2ePanelStatus()
+            runOnUiThread { renderPeerE2e(reply) }
+        }.start()
+    }
+
+    private fun pinPeerE2eFromInputs() {
+        val peerJumi = if (::peerE2ePeerInput.isInitialized) {
+            peerE2ePeerInput.text.toString().trim()
+        } else {
+            ""
+        }
+        val publicKey = if (::peerE2eKeyInput.isInitialized) {
+            peerE2eKeyInput.text.toString()
+                .filter { ch -> !ch.isWhitespace() }
+        } else {
+            ""
+        }
+        Thread {
+            val reply = peerE2eTransport()?.peerE2ePinKey(peerJumi, publicKey)
+            runOnUiThread { renderPeerE2e(reply) }
+        }.start()
+    }
+
+    private fun revokePeerE2eFromInputs() {
+        val peerJumi = if (::peerE2ePeerInput.isInitialized) {
+            peerE2ePeerInput.text.toString().trim()
+        } else {
+            ""
+        }
+        Thread {
+            val reply = peerE2eTransport()?.peerE2eRevokePeerKey(peerJumi)
+            runOnUiThread { renderPeerE2e(reply) }
+        }.start()
+    }
+
+    private fun renderPeerE2e(reply: JumiCoreBridge.PeerE2ePanelReply?) {
+        if (!::peerE2eStatusText.isInitialized) return
+        if (reply == null) {
+            peerE2eStatusText.text =
+                getString(R.string.peere2e_status_failed, "unavailable")
+            return
+        }
+        if (::peerE2ePublicText.isInitialized) {
+            peerE2ePublicText.text = reply.publicKeyB64.ifBlank {
+                getString(R.string.peere2e_public_none)
+            }
+        }
+        if (::peerE2ePeersText.isInitialized) {
+            peerE2ePeersText.text = reply.peersText.ifBlank {
+                getString(R.string.peere2e_peers_none)
+            }
+        }
+        peerE2eStatusText.text = when {
+            !reply.configured -> getString(R.string.peere2e_status_no_book)
+            !reply.ok -> getString(
+                R.string.peere2e_status_failed,
+                reply.reason.ifBlank { "failed" }
+            )
+            else -> getString(
+                R.string.peere2e_status_line,
+                if (reply.available) getString(R.string.agent_yes)
+                else getString(R.string.agent_no),
+                reply.localJumi.ifBlank { "-" },
+                reply.localFingerprint.ifBlank { "-" },
+                reply.peerCount
+            ) + if (reply.peerCount == 0) {
+                "\n" + getString(R.string.peere2e_status_pin_first)
+            } else {
+                ""
+            }
+        }
+    }
+
     // Slice 79: multi-agent setup handlers. Every call runs off
     // the UI thread; Enable reaches Python with confirmed=true
     // only from the owner's confirm dialog on each agent row.
@@ -2720,6 +2813,7 @@ class MainActivity : AppCompatActivity() {
         if (::quoteBar.isInitialized) quoteBar.visibility = View.GONE
         loadAgentRoster()
         loadLearningStatus()
+        loadPeerE2eStatus()
     }
 
     private fun hideDetails() {
@@ -3310,6 +3404,76 @@ class MainActivity : AppCompatActivity() {
                     .show()
             }
         }
+        // Slice 84: bounded Network peer-E2E pinning, inside
+        // Jumi Network. Own PUBLIC key is shown for sharing so
+        // the other Jumi can pin it; the owner pins the other
+        // Jumi's PUBLIC key by typing its id + key here. With
+        // zero pinned peers syncs fail closed and the status
+        // below says pin first - plain sync is never labelled
+        // encrypted, and local chat is not E2E. No motion here.
+        val peerE2eIntroText = TextView(this).apply {
+            text = getString(R.string.peere2e_intro)
+            textSize = 13f
+            setTextColor(ContextCompat.getColor(context, R.color.jumi_muted))
+            setPadding(0, dp(8), 0, dp(4))
+        }
+        val peerE2ePublicLabel = TextView(this).apply {
+            text = getString(R.string.peere2e_public_label)
+            textSize = 13f
+            paint.isFakeBoldText = true
+            setTextColor(ContextCompat.getColor(context, R.color.jumi_text))
+            setPadding(0, dp(8), 0, dp(4))
+        }
+        peerE2ePublicText = TextView(this).apply {
+            text = getString(R.string.peere2e_public_none)
+            textSize = 13f
+            setTextColor(ContextCompat.getColor(context, R.color.jumi_text))
+            // Own PUBLIC key only: selectable so the owner can
+            // copy it to the other phone for pinning. No private
+            // material is ever shown in this panel.
+            setTextIsSelectable(true)
+            setPadding(0, dp(4), 0, dp(8))
+        }
+        val peerE2ePeersLabel = TextView(this).apply {
+            text = getString(R.string.peere2e_peers_label)
+            textSize = 13f
+            paint.isFakeBoldText = true
+            setTextColor(ContextCompat.getColor(context, R.color.jumi_text))
+            setPadding(0, dp(8), 0, dp(4))
+        }
+        peerE2ePeersText = TextView(this).apply {
+            text = getString(R.string.peere2e_peers_none)
+            textSize = 13f
+            setTextColor(ContextCompat.getColor(context, R.color.jumi_text))
+            setTextIsSelectable(false)
+            setPadding(0, dp(4), 0, dp(8))
+        }
+        peerE2ePeerInput = agentInput(R.string.peere2e_peer_hint)
+        peerE2eKeyInput = agentInput(R.string.peere2e_key_hint)
+        val peerE2ePinButton = Button(this).apply {
+            text = getString(R.string.peere2e_pin_button)
+            contentDescription = getString(R.string.peere2e_pin_button)
+            minimumHeight = dp(48)
+            setOnClickListener { pinPeerE2eFromInputs() }
+        }
+        val peerE2eRevokeButton = Button(this).apply {
+            text = getString(R.string.peere2e_revoke_button)
+            contentDescription = getString(R.string.peere2e_revoke_button)
+            minimumHeight = dp(48)
+            setOnClickListener { revokePeerE2eFromInputs() }
+        }
+        val peerE2eRefreshButton = Button(this).apply {
+            text = getString(R.string.peere2e_refresh_button)
+            contentDescription = getString(R.string.peere2e_refresh_button)
+            minimumHeight = dp(48)
+            setOnClickListener { loadPeerE2eStatus() }
+        }
+        peerE2eStatusText = TextView(this).apply {
+            text = getString(R.string.peere2e_status_no_book)
+            textSize = 13f
+            setTextColor(ContextCompat.getColor(context, R.color.jumi_muted))
+            setPadding(0, dp(8), 0, dp(8))
+        }
         val connectedPeopleButton = Button(this).apply {
             text = getString(R.string.chat_details_connected_people)
             setOnClickListener { onOpenSharedProjects() }
@@ -3426,6 +3590,17 @@ class MainActivity : AppCompatActivity() {
         rows.addView(detailsSharedButton)
         rows.addView(activeAccessButton)
         rows.addView(revokedAccessButton)
+        rows.addView(peerE2eIntroText)
+        rows.addView(peerE2ePublicLabel)
+        rows.addView(peerE2ePublicText)
+        rows.addView(peerE2ePeersLabel)
+        rows.addView(peerE2ePeersText)
+        rows.addView(peerE2ePeerInput)
+        rows.addView(peerE2eKeyInput)
+        rows.addView(peerE2ePinButton)
+        rows.addView(peerE2eRevokeButton)
+        rows.addView(peerE2eRefreshButton)
+        rows.addView(peerE2eStatusText)
         rows.addView(sectionHeader(R.string.chat_details_appearance))
         rows.addView(themeButton)
         rows.addView(widgetsButton)

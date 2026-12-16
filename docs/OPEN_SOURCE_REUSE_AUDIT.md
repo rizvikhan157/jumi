@@ -12493,3 +12493,109 @@ E2E. Next queued (one bounded slice at a time): Kotlin key-path +
 peer-pin/key-exchange surface together, then Slice 71
 Project/Shared UI/native shapes, then muted-contrast decision +
 genuine device proof - no completion time promised.
+
+## Slice 84 - Slice 83 queued (1): Kotlin key-path + peer-pin/key-exchange surface together (2026-12-16)
+
+Base: parent 109781fcfe1b3b9799c63eaa1f4a6e5738ecd951 (Slice 83
+durable public pins + host-held E2E identity) on
+`feat/jumi-beast-architecture`; remote main
+5b5c83bf4427126755d8756a6f1edcd2cde2b079 untouched. Baseline at
+Slice 83: full exact-CI 948 passed / 88 files.
+
+Shipped (original Jumi code, NONE upstream integrated):
+
+- android_bridge.py: `_peer_e2e_panel_flat()` plus host-invoked
+  `peer_e2e_panel_status()` / `peer_e2e_pin_key()` /
+  `peer_e2e_revoke_peer_key()`. The flat panel shape carries only
+  PUBLIC material: this Jumi's own public key (the one thing that
+  may leave the phone for pinning), its fingerprint, and pinned
+  peer id + fingerprint lines. Pin delegates to the slice-69/83
+  register path (changed keys rejected until revoked; successful
+  pins/revokes flush durable); the peer public key is never
+  echoed back. With no book installed the panel honestly reports
+  `no_peer_e2e_book`. The boundary never raises into Kotlin.
+- JumiCoreBridge.kt: `PeerE2ePanelReply` (flat scalars, own
+  PUBLIC key only, touchTargetDp 48) and `PeerE2ePanelTransport`.
+- Both Kotlin hosts (direct Chaquopy + reflective JumiRuntime):
+  implement the panel transport AND pass the 7th
+  `jumi-peer-e2e.key` arg to `configure_storage` in the same
+  slice - the slice-83 warning honoured: the key path lands
+  together with the pin surface, never before it. Previously
+  shipped arg order (memory/vault/owner/cap/books path/books
+  key) is unchanged; the E2E key path is appended 7th.
+- MainActivity.kt details panel, Jumi Network section (inside
+  Jumi, not a standalone feature): own PUBLIC key shown
+  selectable so the owner can share it for pinning, pinned-peer
+  fingerprint lines (non-selectable), typed peer id + peer
+  PUBLIC key inputs, Pin peer / Revoke peer / Refresh encrypted
+  status buttons (48dp, content descriptions), and a word
+  status line (pin-first when zero peers pinned; no-book and
+  failure states honest). `loadPeerE2eStatus()` runs when the
+  details panel shows. Zero new MotionFeelPanel / MotionFeel
+  calls; no motion on permission or secure surfaces.
+- strings.xml: 14 `peere2e_*` strings. The intro states plainly
+  that with no peer pinned sync stays fail-closed and nothing
+  is sent as encrypted, and that local chat on this phone is
+  not E2E.
+- test_beast_slice83.py: test-only supersede (rename + docstring
+  + flipped asserts) recording that the key-path wiring landed
+  in slice 84; no shipped guard weakened. Workflow gains the
+  slice-84 test line.
+
+Honest limits, unchanged in kind:
+
+- A configured book with zero pinned peers fails syncs closed
+  (`peer_key_missing`) by design rather than downgrading to
+  plaintext; the panel says pin first. Plain sync is never
+  labelled encrypted, and local user-Jumi chat is NOT E2E.
+- Private key bytes never enter the snapshot, chat, audit,
+  error text or the panel reply; public pins/fingerprints ride
+  the snapshot instead (slice 83). A peer PUBLIC key is accepted
+  for pinning but never echoed back by the panel functions.
+- Cloud relay remains NOT built (LAN/QR/manual only). No
+  two-phone, Pixel, device or screenshot proof: every loop in
+  the tests is simulated and labelled simulated.
+- Custody distinction, plain: the 0600 `jumi-peer-e2e.key` file
+  stores only the bridge-generated X25519 identity key for peer
+  sync. It is NOT the slice-70 secure box and NOT general
+  secret custody: durable user passwords remain refused
+  `no_secure_custody` exactly as slice 82 left them (sheet
+  still not in normal flow, no fake consumer invented).
+
+INTEGRATION VERDICT Slice 84: NONE integrated. No upstream code
+copied (Hermes/OpenClaw/open-bot/OpenMausBot remain pattern-only
+per slices 73/75/77/80/82; installed code present remains the
+already-noticed closure incl. smolagents), notices byte-identical
+(324932 bytes, sha256
+b917f9cbcc076a0ac2d5e545c404cafcc8cb44df96d0dfe02aaf1e4b54522106),
+token changes NONE (colors.xml hexes asserted unchanged in
+tests), exactly one `.handle(` unchanged, sole default-deny
+gateway unchanged.
+
+Owner words preserved verbatim incl. "kaj ki baki ase akhono kno
+hoi nai", "hermes open claw theke niso", "banaba bolte age code
+dekhe then ki change kora lage kore then add korbe numi te",
+"open bot theke nio", "valo motion graphics usr korio gpt level
+er", "motion design thakbe gpy 6.3astra er moto" ("gpy 6.3astra"
+kept unexpanded, never guessed), "harmes open claw theke oder
+jinish dulo dekhe rakho then amder moto kore inspiration niye
+architecture banao", "taholei to hoi jodi copy ba phoen e support
+na hoi".
+
+Proof scope honest: test_beast_slice84.py 10 tests (simulated
+books/peers only; targeted slice84+83+69: 32 passed), neighbours
+slices 58-84: 304 passed, full exact-CI list: 958 passed /
+89 files, plus CI at the final HEAD (run recorded in G14). No device
+claim: no Pixel/two-phone run, no screenshot, no screen-reader
+run; Kotlin proof is source-contract tests plus CI APK compile
+only, never a works-on-phone claim. Carried limits unchanged:
+per-agent independent execution NOT backed (executor_unavailable);
+manual import Project/Shared UI + native ChatGPT/Claude shapes
+omitted; learning trigger session_time only; muted-text contrast
+AA failure (4.36/4.03/3.74) token unchanged pending owner
+decision; EN ASR gated 635693775 bytes; Jumi^2 loaded=False;
+cloud relay NOT built; plain sync never encrypted-labelled;
+local chat NOT E2E. Next queued (one bounded slice at a time):
+Slice 71 Project/Shared import UI + native ChatGPT/Claude
+shapes, then muted-contrast decision + genuine device proof -
+no completion time promised.
