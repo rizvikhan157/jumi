@@ -44,7 +44,8 @@ import com.chaquo.python.Python
  */
 class ChaquopyVoiceTransport : JumiCoreBridge.VoiceTransport,
     JumiCoreBridge.SharedProjectTransport, JumiCoreBridge.HomeStatusTransport,
-    JumiCoreBridge.PermissionGatewayTransport, JumiCoreBridge.MemoryPanelTransport {
+    JumiCoreBridge.PermissionGatewayTransport, JumiCoreBridge.MemoryPanelTransport,
+    JumiCoreBridge.SecureInputTransport {
 
     private val module: PyObject? = try {
         Python.getInstance().getModule(PY_ENTRY)
@@ -412,6 +413,57 @@ class ChaquopyVoiceTransport : JumiCoreBridge.VoiceTransport,
 
     override fun activityLog(): JumiCoreBridge.PermissionGatewayReply =
         permissionCall("activity_log")
+
+    // Slice 70: bounded secure send box. Host-invoked only; the
+    // entered value goes one way (here -> Python) and the reply is
+    // metadata only, so it can never land in a bubble or an audit.
+    override fun secureInputStatus(): JumiCoreBridge.SecureInputReply =
+        secureCall("secure_input_status")
+
+    override fun submitSecureInput(
+        requestId: String,
+        value: String,
+    ): JumiCoreBridge.SecureInputReply =
+        secureCall("submit_secure_input", requestId, value)
+
+    override fun cancelSecureInput(requestId: String): JumiCoreBridge.SecureInputReply =
+        secureCall("cancel_secure_input", requestId)
+
+    private fun secureCall(
+        fn: String,
+        vararg args: Any?,
+    ): JumiCoreBridge.SecureInputReply {
+        val mod = module ?: return secureFailure("runtime_not_loaded")
+        return try {
+            val result = mod.callAttr(fn, *args) ?: return secureFailure("null_result")
+            val raw = result.asMap() ?: return secureFailure("not_a_dict")
+            val map = raw.entries.associate { it.key.toString() to it.value }
+            secureReply(map)
+        } catch (t: Throwable) {
+            Log.e(TAG, "python secure-input call '$fn' failed", t)
+            secureFailure("python_error")
+        }
+    }
+
+    private fun secureReply(
+        map: Map<String, Any?>,
+    ): JumiCoreBridge.SecureInputReply = JumiCoreBridge.SecureInputReply(
+        ok = map["ok"]?.toString().equals("true", ignoreCase = true),
+        reason = map["reason"]?.toString().orEmpty(),
+        hasPending = map["has_pending"]?.toString().equals("true", ignoreCase = true),
+        requestId = map["request_id"]?.toString().orEmpty(),
+        kind = map["kind"]?.toString().orEmpty(),
+        fieldLabel = map["field_label"]?.toString().orEmpty(),
+        destination = map["destination"]?.toString().orEmpty(),
+        purpose = map["purpose"]?.toString().orEmpty(),
+        submitLabel = map["submit_label"]?.toString().orEmpty(),
+        touchTargetDp = map["touch_target_dp"]?.toString()?.toIntOrNull() ?: 48,
+    )
+
+    private fun secureFailure(reason: String) =
+        JumiCoreBridge.SecureInputReply(ok = false, reason = reason).also {
+            Log.w(TAG, "secure-input failure: $reason")
+        }
 
     override fun memoryInspect(): JumiCoreBridge.MemoryPanelReply =
         memoryCall("memory_inspect")

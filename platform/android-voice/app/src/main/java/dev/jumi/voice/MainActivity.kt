@@ -95,6 +95,16 @@ class MainActivity : AppCompatActivity() {
     private var openMenuForId: Int? = null
     private lateinit var quoteBar: LinearLayout
     private lateinit var quoteTextView: TextView
+    // Slice 70: bounded secure send box sheet. Visible only while
+    // the Python box reports a pending request from a real active
+    // step; the entered value is never stored in a bubble, map,
+    // search text, or transcript surface on this side either.
+    private lateinit var secureInputBar: LinearLayout
+    private lateinit var secureInputTitle: TextView
+    private lateinit var secureInputField: EditText
+    private lateinit var secureInputSubmit: Button
+    private var secureInputRequestId: String = ""
+    private var secureInputShown: Boolean = false
     // Slice 67: in-chat Home section (session view only, no persistence).
     private lateinit var homeSectionBody: LinearLayout
     private lateinit var homeToggleButton: Button
@@ -560,6 +570,83 @@ class MainActivity : AppCompatActivity() {
                 setOnClickListener { clearQuote() }
             })
         }
+        // Slice 70: secure-entry sheet above the composer. Hidden
+        // by default; refreshSecureInputSheet() shows it only when
+        // the bridge reports a pending request. The round "+"
+        // button below stays voice-only and never opens this.
+        secureInputTitle = TextView(this).apply {
+            textSize = 15f
+            setTextColor(ContextCompat.getColor(context, R.color.jumi_text))
+        }
+        secureInputField = EditText(this).apply {
+            textSize = 16f
+            setTextColor(ContextCompat.getColor(context, R.color.jumi_text))
+            setHintTextColor(ContextCompat.getColor(context, R.color.jumi_muted))
+            background = pillBackground(
+                R.color.jumi_surface, R.color.jumi_border, 16
+            )
+            minimumHeight = dp(48)
+            val padH = dp(16)
+            setPadding(padH, dp(12), padH, dp(12))
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+        }
+        secureInputSubmit = Button(this).apply {
+            minimumHeight = dp(48)
+            setTextColor(ContextCompat.getColor(context, R.color.jumi_text))
+            background = pillBackground(
+                R.color.jumi_surface_raised, R.color.jumi_border, 16
+            )
+            layoutParams = LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
+            )
+            setOnClickListener { submitSecureInputFromSheet() }
+        }
+        val secureCancelButton = Button(this).apply {
+            text = getString(R.string.chat_cancel)
+            minimumHeight = dp(48)
+            setTextColor(ContextCompat.getColor(context, R.color.jumi_text))
+            background = pillBackground(
+                R.color.jumi_surface_raised, R.color.jumi_border, 16
+            )
+            val lp = LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
+            )
+            lp.marginStart = dp(10)
+            layoutParams = lp
+            setOnClickListener { cancelSecureInputFromSheet() }
+        }
+        secureInputBar = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = View.GONE
+            background = pillBackground(
+                R.color.jumi_surface_raised, R.color.jumi_border, 16
+            )
+            val pad = dp(16)
+            setPadding(pad, pad, pad, pad)
+            val lp = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+            lp.topMargin = dp(8)
+            lp.bottomMargin = dp(4)
+            layoutParams = lp
+            addView(secureInputTitle)
+            addView(TextView(this@MainActivity).apply {
+                text = getString(R.string.secure_entry_note)
+                textSize = 13f
+                setTextColor(ContextCompat.getColor(context, R.color.jumi_muted))
+            })
+            addView(secureInputField)
+            val row = LinearLayout(this@MainActivity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                addView(secureInputSubmit)
+                addView(secureCancelButton)
+            }
+            addView(row)
+        }
         val composer = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -618,6 +705,7 @@ class MainActivity : AppCompatActivity() {
         composer.addView(chatInput)
         composer.addView(sendButton)
         screenRoot.addView(quoteBar)
+        screenRoot.addView(secureInputBar)
         screenRoot.addView(composer)
 
         TouchFeel.configureTree(screenRoot)
@@ -630,6 +718,7 @@ class MainActivity : AppCompatActivity() {
         refresh()
         loadHomeStatus()
         loadPermissionPanel()
+        refreshSecureInputSheet()
 
         maybeRequestNotificationPermission()
 
@@ -944,6 +1033,95 @@ class MainActivity : AppCompatActivity() {
         }.start()
     }
 
+    // Slice 70: secure-box seam (both hosts implement it).
+    private fun secureInputTransport(): JumiCoreBridge.SecureInputTransport? =
+        JumiRuntime.install(applicationContext)
+            as? JumiCoreBridge.SecureInputTransport
+
+    private fun refreshSecureInputSheet() {
+        Thread {
+            val reply = secureInputTransport()?.secureInputStatus()
+            runOnUiThread { renderSecureInputSheet(reply) }
+        }.start()
+    }
+
+    private fun renderSecureInputSheet(reply: JumiCoreBridge.SecureInputReply?) {
+        if (!::secureInputBar.isInitialized) return
+        if (reply == null || !reply.hasPending || reply.requestId.isBlank()) {
+            hideSecureInputSheet()
+            return
+        }
+        val sameRequest =
+            secureInputShown && secureInputRequestId == reply.requestId
+        secureInputRequestId = reply.requestId
+        if (sameRequest) return
+        val heading = listOf(reply.fieldLabel, reply.destination)
+            .filter { it.isNotBlank() }
+            .joinToString(" \u00b7 ")
+        secureInputTitle.text = listOf(
+            heading.ifBlank { getString(R.string.secure_entry_title) },
+            reply.purpose,
+        ).filter { it.isNotBlank() }.joinToString("\n")
+        secureInputField.hint = reply.fieldLabel.ifBlank {
+            getString(R.string.secure_entry_title)
+        }
+        secureInputField.inputType =
+            if (reply.kind == "one_time_code") {
+                android.text.InputType.TYPE_CLASS_NUMBER or
+                    android.text.InputType.TYPE_TEXT_VARIATION_NUMBER_PASSWORD
+            } else {
+                android.text.InputType.TYPE_CLASS_TEXT or
+                    android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+            }
+        secureInputField.contentDescription = getString(
+            R.string.secure_entry_desc,
+            reply.fieldLabel,
+            reply.destination,
+            reply.purpose,
+        )
+        secureInputSubmit.text = reply.submitLabel.ifBlank {
+            getString(R.string.secure_submit_default)
+        }
+        secureInputBar.visibility = View.VISIBLE
+        secureInputShown = true
+    }
+
+    private fun hideSecureInputSheet() {
+        if (!::secureInputBar.isInitialized) return
+        secureInputField.text.clear()
+        secureInputBar.visibility = View.GONE
+        secureInputShown = false
+        secureInputRequestId = ""
+    }
+
+    private fun submitSecureInputFromSheet() {
+        val requestId = secureInputRequestId
+        if (requestId.isBlank()) {
+            hideSecureInputSheet()
+            return
+        }
+        val value = secureInputField.text.toString()
+        secureInputField.text.clear()
+        if (value.isBlank()) return
+        Thread {
+            val reply = secureInputTransport()?.submitSecureInput(requestId, value)
+            runOnUiThread {
+                hideSecureInputSheet()
+                if (reply?.ok != true) refreshSecureInputSheet()
+            }
+        }.start()
+    }
+
+    private fun cancelSecureInputFromSheet() {
+        val requestId = secureInputRequestId
+        secureInputField.text.clear()
+        hideSecureInputSheet()
+        if (requestId.isBlank()) return
+        Thread {
+            secureInputTransport()?.cancelSecureInput(requestId)
+        }.start()
+    }
+
     private fun memoryTransport(): JumiCoreBridge.MemoryPanelTransport? =
         JumiRuntime.install(applicationContext)
             as? JumiCoreBridge.MemoryPanelTransport
@@ -1208,6 +1386,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun renderChatResult(result: JumiCoreBridge.Result) {
         hideWorkingIndicator()
+        refreshSecureInputSheet()
         when (result) {
             is JumiCoreBridge.Result.NeedsApproval -> {
                 pendingChatToken = result.token

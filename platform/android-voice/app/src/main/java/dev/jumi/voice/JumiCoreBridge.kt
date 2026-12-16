@@ -373,6 +373,36 @@ class JumiCoreBridge(private val context: Context) {
             MemoryPanelReply(ok = false, reason = "unavailable")
     }
 
+    /**
+     * Slice 70: bounded secure send box reply. Metadata only -
+     * request id, label/site/purpose and the active step's own
+     * submit-button text. There is deliberately no value field:
+     * an entered code goes Kotlin -> Python exactly once and is
+     * never carried back in a reply, bubble, or audit surface.
+     */
+    data class SecureInputReply(
+        val ok: Boolean,
+        val reason: String = "",
+        val hasPending: Boolean = false,
+        val requestId: String = "",
+        val kind: String = "",
+        val fieldLabel: String = "",
+        val destination: String = "",
+        val purpose: String = "",
+        val submitLabel: String = "",
+        val touchTargetDp: Int = 48,
+    )
+
+    /** Slice 70: the secure-box caller seam, implemented by both hosts. */
+    interface SecureInputTransport {
+        fun secureInputStatus(): SecureInputReply =
+            SecureInputReply(ok = false, reason = "unavailable")
+        fun submitSecureInput(requestId: String, value: String): SecureInputReply =
+            SecureInputReply(ok = false, reason = "unavailable")
+        fun cancelSecureInput(requestId: String): SecureInputReply =
+            SecureInputReply(ok = false, reason = "unavailable")
+    }
+
     private var transport: VoiceTransport? = null
 
     /** Installs the runtime transport. Called once during app start-up. */

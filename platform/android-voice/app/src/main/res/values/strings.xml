@@ -189,6 +189,10 @@
     <string name="chat_details_search_button">Search</string>
     <string name="chat_details_search_prompt">Type a word, then tap Search. It searches only the messages shown in this chat session.</string>
     <string name="chat_details_search_none">No matches in this chat session.</string>
+    <string name="secure_entry_title">Secure entry</string>
+    <string name="secure_entry_desc">Secure entry: %1$s for %2$s. %3$s</string>
+    <string name="secure_submit_default">Submit</string>
+    <string name="secure_entry_note">Used once for this step only. It is not added to chat, search, copied text, or history.</string>
     <string name="home_ready_suffix">Your Jumi is ready.</string>
     <string name="home_ready_subtitle">Private. Local. Yours.</string>
     <string name="privacy_pulse_local">\u25CF Local</string>

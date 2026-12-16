@@ -106,7 +106,8 @@ object JumiRuntime {
      */
     class EmbeddedPythonTransport : JumiCoreBridge.VoiceTransport,
         JumiCoreBridge.SharedProjectTransport, JumiCoreBridge.HomeStatusTransport,
-        JumiCoreBridge.PermissionGatewayTransport, JumiCoreBridge.MemoryPanelTransport {
+        JumiCoreBridge.PermissionGatewayTransport, JumiCoreBridge.MemoryPanelTransport,
+        JumiCoreBridge.SecureInputTransport {
 
         @Volatile private var ready = false
         private var module: Any? = null
@@ -444,6 +445,60 @@ object JumiRuntime {
 
         override fun activityLog(): JumiCoreBridge.PermissionGatewayReply =
             permissionCall("activity_log")
+
+        // Slice 70: bounded secure send box (reflective host).
+        // Same one-way rule as the direct host: the value goes in,
+        // only metadata comes back.
+        override fun secureInputStatus(): JumiCoreBridge.SecureInputReply =
+            secureCall("secure_input_status")
+
+        override fun submitSecureInput(
+            requestId: String,
+            value: String,
+        ): JumiCoreBridge.SecureInputReply =
+            secureCall("submit_secure_input", requestId, value)
+
+        override fun cancelSecureInput(requestId: String): JumiCoreBridge.SecureInputReply =
+            secureCall("cancel_secure_input", requestId)
+
+        private fun secureCall(
+            fn: String,
+            vararg args: Any?,
+        ): JumiCoreBridge.SecureInputReply {
+            val m = callAttr ?: return secureFailure("runtime_not_ready")
+            val mod = module ?: return secureFailure("runtime_not_ready")
+            return try {
+                val result = m.invoke(mod, fn, args)
+                    ?: return secureFailure("null_result")
+                @Suppress("UNCHECKED_CAST")
+                val map = (asMap?.invoke(result) as? Map<String, Any?>)
+                    ?: return secureFailure("not_a_dict")
+                secureReply(map)
+            } catch (t: Throwable) {
+                Log.e(TAG, "reflective secure-input call '$fn' failed", t)
+                secureFailure("python_error")
+            }
+        }
+
+        private fun secureReply(
+            map: Map<String, Any?>,
+        ): JumiCoreBridge.SecureInputReply = JumiCoreBridge.SecureInputReply(
+            ok = map["ok"]?.toString().equals("true", ignoreCase = true),
+            reason = map["reason"]?.toString().orEmpty(),
+            hasPending = map["has_pending"]?.toString().equals("true", ignoreCase = true),
+            requestId = map["request_id"]?.toString().orEmpty(),
+            kind = map["kind"]?.toString().orEmpty(),
+            fieldLabel = map["field_label"]?.toString().orEmpty(),
+            destination = map["destination"]?.toString().orEmpty(),
+            purpose = map["purpose"]?.toString().orEmpty(),
+            submitLabel = map["submit_label"]?.toString().orEmpty(),
+            touchTargetDp = map["touch_target_dp"]?.toString()?.toIntOrNull() ?: 48,
+        )
+
+        private fun secureFailure(reason: String) =
+            JumiCoreBridge.SecureInputReply(ok = false, reason = reason).also {
+                Log.w(TAG, "secure-input failure: $reason")
+            }
 
         override fun memoryInspect(): JumiCoreBridge.MemoryPanelReply =
             memoryCall("memory_inspect")

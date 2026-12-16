@@ -94,6 +94,7 @@ from .orchestrator import Orchestrator, Turn
 from .permission_gateway import PermissionGateway
 from .pairing import PairingBook
 from .peer_e2e import PeerE2EBook
+from .secure_input import SecureInputBox
 from .security import Status
 from .shadow_mode import ShadowMode
 from .shared_books import SqliteSharedBookStore, make_shared_books
@@ -167,6 +168,15 @@ _SHARED_BOOKS_DB: Any | None = None
 # handler delegates straight to accept_pairing_invite /
 # import_shared_envelope so every shipped gate still runs.
 _LAN_SERVER: Any | None = None
+# Slice 70: bounded secure send box. One in-memory pending request,
+# created only by a Python-side active step registering a one-shot
+# consumer (SecureInputBox.begin); the bridge exposes status /
+# submit / cancel only, never a begin surface and never a value.
+# Durable secrets are refused there (no Jumi custody exists), so
+# this box never stores a password and peer sync never carries
+# an entered value. Resetting the session drops any pending
+# request without calling its consumer.
+_SECURE_INPUT_BOX = SecureInputBox()
 
 # The last Turn, kept for observability and tests. Deliberately NOT part of the
 # wire dict: Kotlin's contract is three keys, and widening it would be a
@@ -2315,6 +2325,7 @@ def reset() -> None:
     global _CURRENT, _LAST
     _CURRENT = None
     _LAST = None
+    _SECURE_INPUT_BOX.reset()
 
 
 # -- slice 62/63: host-invoked permission-gateway surfaces -----------------
@@ -2701,3 +2712,54 @@ def memory_delete_all() -> dict[str, Any]:
             pass
     persist_shared_books()
     return {"ok": True, "reason": "ok", "count": deleted}
+
+
+# -- slice 70: bounded secure send box (host-invoked only) ----------------
+# Flat metadata dicts, never reachable from transcript text, and the
+# frozen three-key wire dict is unchanged. There is deliberately NO
+# bridge begin surface: only a Python-side active step can create a
+# request (by registering a one-shot consumer on the box), so the UI
+# shows a secure sheet only while `secure_input_status` reports a
+# pending request. Submit hands the value to that consumer exactly
+# once inside the box; nothing here stores, echoes, audits with
+# content, or puts the value into `_LAST`, a Turn, memory, or any
+# peer envelope. Cancel drops the request and calls nothing.
+
+
+def secure_input_status() -> dict[str, Any]:
+    """Content-free secure-box descriptor (slice 70).
+
+    `has_pending` is False unless a real active step registered a
+    request; the host must show no secure entry affordance then.
+    """
+    try:
+        status = _SECURE_INPUT_BOX.status_dict()
+    except Exception:  # noqa: BLE001 - boundary never raises into Kotlin
+        return {"ok": False, "reason": "failed", "has_pending": False}
+    return {"ok": True, "reason": "ok", **status}
+
+
+def submit_secure_input(request_id: Any, value: Any) -> dict[str, Any]:
+    """Apply an entered one-time code to its active step, once.
+
+    Returns ok/reason/request_id only. The value is passed straight
+    to the box (which hands it to the registered consumer and drops
+    it); it is never stored in this module, in `_LAST`, or in any
+    reply dict this function builds.
+    """
+    try:
+        ok, reason, rid = _SECURE_INPUT_BOX.submit(request_id, value)
+    except Exception:  # noqa: BLE001 - boundary never raises into Kotlin
+        ok, reason, rid = False, "failed", ""
+    finally:
+        value = None
+    return {"ok": bool(ok), "reason": reason, "request_id": rid}
+
+
+def cancel_secure_input(request_id: Any) -> dict[str, Any]:
+    """Cancel a pending secure request; its consumer never runs."""
+    try:
+        ok, reason, rid = _SECURE_INPUT_BOX.cancel(request_id)
+    except Exception:  # noqa: BLE001 - boundary never raises into Kotlin
+        ok, reason, rid = False, "failed", ""
+    return {"ok": bool(ok), "reason": reason, "request_id": rid}
