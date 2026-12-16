@@ -108,7 +108,8 @@ object JumiRuntime {
         JumiCoreBridge.SharedProjectTransport, JumiCoreBridge.HomeStatusTransport,
         JumiCoreBridge.PermissionGatewayTransport, JumiCoreBridge.MemoryPanelTransport,
         JumiCoreBridge.SecureInputTransport, JumiCoreBridge.ManualImportTransport,
-        JumiCoreBridge.AgentRosterTransport {
+        JumiCoreBridge.AgentRosterTransport,
+        JumiCoreBridge.DailyLearningTransport {
 
         @Volatile private var ready = false
         private var module: Any? = null
@@ -661,6 +662,83 @@ object JumiRuntime {
         private fun agentRosterFailure(reason: String) =
             JumiCoreBridge.AgentRosterReply(ok = false, reason = reason).also {
                 Log.w(TAG, "agent-roster failure: $reason")
+            }
+
+        // Slice 81: session-time learning (reflective host). Same
+        // host-invoked-only rule as the direct host.
+        override fun dailyLearningStatus(): JumiCoreBridge.DailyLearningReply =
+            dailyLearningCall("daily_learning_status")
+
+        override fun dailyLearningPreviewLast(
+            destination: String, projectId: String, sharedWithText: String,
+            participantsText: String, ttlText: String,
+        ): JumiCoreBridge.DailyLearningReply = dailyLearningCall(
+            "daily_learning_preview_last", destination, projectId,
+            sharedWithText, participantsText, ttlText
+        )
+
+        override fun dailyLearningConfirm(
+            previewId: String, choice: String,
+        ): JumiCoreBridge.DailyLearningReply =
+            dailyLearningCall("daily_learning_confirm", previewId, choice)
+
+        override fun dailyLearningConsolidateLast(
+            destination: String, projectId: String, sharedWithText: String,
+            participantsText: String, ttlText: String,
+        ): JumiCoreBridge.DailyLearningReply = dailyLearningCall(
+            "daily_learning_consolidate_last", destination, projectId,
+            sharedWithText, participantsText, ttlText
+        )
+
+        override fun dailyLearningRevokeSession(): JumiCoreBridge.DailyLearningReply =
+            dailyLearningCall("daily_learning_revoke_session")
+
+        private fun dailyLearningCall(
+            fn: String,
+            vararg args: Any?,
+        ): JumiCoreBridge.DailyLearningReply {
+            val m = callAttr ?: return dailyLearningFailure("runtime_not_ready")
+            val mod = module ?: return dailyLearningFailure("runtime_not_ready")
+            return try {
+                val result = m.invoke(mod, fn, args)
+                    ?: return dailyLearningFailure("null_result")
+                @Suppress("UNCHECKED_CAST")
+                val map = (asMap?.invoke(result) as? Map<String, Any?>)
+                    ?: return dailyLearningFailure("not_a_dict")
+                dailyLearningReply(map)
+            } catch (t: Throwable) {
+                Log.e(TAG, "reflective daily-learning call '$fn' failed", t)
+                dailyLearningFailure("python_error")
+            }
+        }
+
+        private fun dailyLearningReply(
+            map: Map<String, Any?>,
+        ): JumiCoreBridge.DailyLearningReply =
+            JumiCoreBridge.DailyLearningReply(
+                ok = map["ok"]?.toString().equals("true", ignoreCase = true),
+                reason = map["reason"]?.toString().orEmpty(),
+                previewId = map["preview_id"]?.toString().orEmpty(),
+                destination = map["destination"]?.toString().orEmpty(),
+                count = map["count"]?.toString()?.toIntOrNull() ?: 0,
+                eligibleCount = map["eligible_count"]?.toString()?.toIntOrNull() ?: 0,
+                storedCount = map["stored_count"]?.toString()?.toIntOrNull() ?: 0,
+                duplicateCount = map["duplicate_count"]?.toString()?.toIntOrNull() ?: 0,
+                skippedCount = map["skipped_count"]?.toString()?.toIntOrNull() ?: 0,
+                learnedCount = map["learned_count"]?.toString()?.toIntOrNull() ?: 0,
+                hasPending = map["has_pending"]?.toString().equals("true", ignoreCase = true),
+                hasSessionConsent = map["has_session_consent"]?.toString().equals("true", ignoreCase = true),
+                trigger = map["trigger"]?.toString().orEmpty().ifBlank { "session_time" },
+                gateRequired = map["gate_required"]?.toString()?.toBooleanStrictOrNull() ?: true,
+                itemsText = map["items_text"]?.toString().orEmpty(),
+                receiptText = map["receipt_text"]?.toString().orEmpty(),
+                retainedCount = map["retained_count"]?.toString()?.toIntOrNull() ?: 0,
+                touchTargetDp = map["touch_target_dp"]?.toString()?.toIntOrNull() ?: 48,
+            )
+
+        private fun dailyLearningFailure(reason: String) =
+            JumiCoreBridge.DailyLearningReply(ok = false, reason = reason).also {
+                Log.w(TAG, "daily-learning failure: $reason")
             }
 
         override fun memoryInspect(): JumiCoreBridge.MemoryPanelReply =

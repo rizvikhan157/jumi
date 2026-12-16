@@ -531,6 +531,72 @@ class JumiCoreBridge(private val context: Context) {
             AgentRosterReply(ok = false, reason = "unavailable")
     }
 
+    /**
+     * Slice 81: session-time learning reply (phone wiring for the
+     * slice-74 DailyLearningService). Flat scalars plus
+     * [itemsText], the owner's own preview lines, returned only
+     * while a preview is pending. Trigger is honestly
+     * session_time; there is no background/daily claim.
+     */
+    data class DailyLearningReply(
+        val ok: Boolean,
+        val reason: String = "",
+        val previewId: String = "",
+        val destination: String = "",
+        val count: Int = 0,
+        val eligibleCount: Int = 0,
+        val storedCount: Int = 0,
+        val duplicateCount: Int = 0,
+        val skippedCount: Int = 0,
+        val learnedCount: Int = 0,
+        val hasPending: Boolean = false,
+        val hasSessionConsent: Boolean = false,
+        val trigger: String = "session_time",
+        val gateRequired: Boolean = true,
+        val itemsText: String = "",
+        val receiptText: String = "",
+        val retainedCount: Int = 0,
+        val touchTargetDp: Int = 48,
+    )
+
+    /**
+     * Slice 81: the learning seam, implemented by both hosts.
+     * Host-invoked only from owner taps in the details panel;
+     * never reachable from transcript text. Confirm reaches
+     * Python with owner confirmation only from those taps.
+     */
+    interface DailyLearningTransport {
+        fun dailyLearningStatus(): DailyLearningReply =
+            DailyLearningReply(ok = false, reason = "unavailable")
+
+        fun dailyLearningPreviewLast(
+            destination: String,
+            projectId: String,
+            sharedWithText: String,
+            participantsText: String,
+            ttlText: String,
+        ): DailyLearningReply =
+            DailyLearningReply(ok = false, reason = "unavailable")
+
+        fun dailyLearningConfirm(
+            previewId: String,
+            choice: String,
+        ): DailyLearningReply =
+            DailyLearningReply(ok = false, reason = "unavailable")
+
+        fun dailyLearningConsolidateLast(
+            destination: String,
+            projectId: String,
+            sharedWithText: String,
+            participantsText: String,
+            ttlText: String,
+        ): DailyLearningReply =
+            DailyLearningReply(ok = false, reason = "unavailable")
+
+        fun dailyLearningRevokeSession(): DailyLearningReply =
+            DailyLearningReply(ok = false, reason = "unavailable")
+    }
+
     private var transport: VoiceTransport? = null
 
     /** Installs the runtime transport. Called once during app start-up. */

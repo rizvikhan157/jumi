@@ -139,6 +139,13 @@ class MainActivity : AppCompatActivity() {
     private lateinit var agentStatusText: TextView
     private var importPreviewId: String = ""
     private var importDestination: String = ""
+    // Slice 81: session-time learning controls (details panel,
+    // Privacy & ownership). Preview lines render only into the
+    // dedicated non-selectable details view, never a chat bubble.
+    private lateinit var learningItemsText: TextView
+    private lateinit var learningStatusText: TextView
+    private var learningPreviewId: String = ""
+    private var learningDestination: String = ""
     private lateinit var composerBar: LinearLayout
     private var detailsVisible = false
 
@@ -1305,6 +1312,151 @@ class MainActivity : AppCompatActivity() {
         Thread {
             manualImportTransport()?.manualImportDeny(previewId)
         }.start()
+    }
+
+    // Slice 81: session-time learning handlers. Every call runs
+    // off the UI thread; confirm reaches Python only from these
+    // owner taps. The shipped UI offers Personal and Temporary
+    // destinations only; Project/Shared stay host-validated in
+    // the service with no picker here (no mock).
+    private fun dailyLearningTransport(): JumiCoreBridge.DailyLearningTransport? =
+        JumiRuntime.install(applicationContext)
+            as? JumiCoreBridge.DailyLearningTransport
+
+    private fun learningDestinationLabel(destination: String): String =
+        when (destination) {
+            "temporary" -> getString(R.string.import_dest_temporary)
+            "shared" -> getString(R.string.learning_dest_shared)
+            "project" -> getString(R.string.learning_dest_project)
+            else -> getString(R.string.import_dest_personal)
+        }
+
+    private fun learningTtlText(): String =
+        if (learningDestination == "temporary") "86400" else ""
+
+    private fun loadLearningStatus() {
+        Thread {
+            val reply = dailyLearningTransport()?.dailyLearningStatus()
+            runOnUiThread { renderLearning(reply) }
+        }.start()
+    }
+
+    private fun previewLearningLast() {
+        val destination = learningDestination
+        if (destination.isBlank()) {
+            if (::learningStatusText.isInitialized) {
+                learningStatusText.text =
+                    getString(R.string.learning_status_choose_destination)
+            }
+            return
+        }
+        Thread {
+            val reply = dailyLearningTransport()?.dailyLearningPreviewLast(
+                destination, "", "", "", learningTtlText()
+            )
+            runOnUiThread { renderLearning(reply) }
+        }.start()
+    }
+
+    private fun confirmLearning(choice: String) {
+        val previewId = learningPreviewId
+        if (previewId.isBlank()) {
+            if (::learningStatusText.isInitialized) {
+                learningStatusText.text =
+                    getString(R.string.learning_status_none)
+            }
+            return
+        }
+        Thread {
+            val reply = dailyLearningTransport()
+                ?.dailyLearningConfirm(previewId, choice)
+            runOnUiThread { renderLearning(reply) }
+        }.start()
+    }
+
+    private fun consolidateLearningLast() {
+        val destination = learningDestination
+        if (destination.isBlank()) {
+            if (::learningStatusText.isInitialized) {
+                learningStatusText.text =
+                    getString(R.string.learning_status_choose_destination)
+            }
+            return
+        }
+        Thread {
+            val reply = dailyLearningTransport()
+                ?.dailyLearningConsolidateLast(
+                    destination, "", "", "", learningTtlText()
+                )
+            runOnUiThread { renderLearning(reply) }
+        }.start()
+    }
+
+    private fun revokeLearningSession() {
+        Thread {
+            val reply = dailyLearningTransport()
+                ?.dailyLearningRevokeSession()
+            runOnUiThread { renderLearning(reply) }
+        }.start()
+    }
+
+    private fun renderLearning(reply: JumiCoreBridge.DailyLearningReply?) {
+        if (!::learningStatusText.isInitialized) return
+        if (reply == null) {
+            learningPreviewId = ""
+            learningStatusText.text =
+                getString(R.string.learning_status_failed, "unavailable")
+            return
+        }
+        val pending = reply.hasPending || reply.previewId.isNotBlank()
+        if (pending && (reply.reason == "preview_ready" ||
+                reply.reason == "approval_required")) {
+            learningPreviewId = reply.previewId
+            if (::learningItemsText.isInitialized) {
+                learningItemsText.text = reply.itemsText
+            }
+        }
+        val stored = reply.ok && reply.storedCount > 0
+        val denied = reply.ok && reply.reason == "denied"
+        if (stored || denied) {
+            learningPreviewId = ""
+            if (::learningItemsText.isInitialized) {
+                learningItemsText.text = ""
+            }
+        }
+        learningStatusText.text = when {
+            stored -> getString(
+                R.string.learning_status_stored,
+                reply.storedCount,
+                learningDestinationLabel(
+                    reply.destination.ifBlank { learningDestination }
+                )
+            ) + if (reply.receiptText.isNotBlank()) {
+                "\n" + reply.receiptText
+            } else {
+                ""
+            }
+            denied -> getString(R.string.learning_status_denied)
+            reply.ok -> getString(
+                R.string.learning_status_counts,
+                reply.learnedCount,
+                getString(
+                    if (reply.hasPending) R.string.learning_pending_yes
+                    else R.string.learning_pending_no
+                )
+            )
+            reply.reason == "approval_required" -> getString(
+                R.string.learning_status_preview,
+                reply.eligibleCount,
+                learningDestinationLabel(
+                    reply.destination.ifBlank { learningDestination }
+                )
+            )
+            else -> getString(
+                R.string.learning_status_failed,
+                reply.reason.ifBlank { "failed" }
+            )
+        }
     }
 
     // Slice 79: multi-agent setup handlers. Every call runs off
@@ -2567,6 +2719,7 @@ class MainActivity : AppCompatActivity() {
         if (::composerBar.isInitialized) composerBar.visibility = View.GONE
         if (::quoteBar.isInitialized) quoteBar.visibility = View.GONE
         loadAgentRoster()
+        loadLearningStatus()
     }
 
     private fun hideDetails() {
@@ -3008,6 +3161,87 @@ class MainActivity : AppCompatActivity() {
             setTextColor(ContextCompat.getColor(context, R.color.jumi_muted))
             setPadding(0, dp(8), 0, dp(8))
         }
+        // Slice 81: bounded session-time learning, inside Privacy
+        // & ownership. Preview shows the retained verified
+        // completion first and stores nothing; only the explicit
+        // Allow once / Allow this session taps below save it, into
+        // the chosen Save result to destination. No motion here.
+        val learningIntroText = TextView(this).apply {
+            text = getString(R.string.learning_intro)
+            textSize = 13f
+            setTextColor(ContextCompat.getColor(context, R.color.jumi_muted))
+            setPadding(0, dp(8), 0, dp(4))
+        }
+        val learningPreviewButton = Button(this).apply {
+            text = getString(R.string.learning_preview_button)
+            contentDescription = getString(R.string.learning_preview_button)
+            minimumHeight = dp(48)
+            setOnClickListener { previewLearningLast() }
+        }
+        learningItemsText = TextView(this).apply {
+            textSize = 13f
+            setTextColor(ContextCompat.getColor(context, R.color.jumi_text))
+            setTextIsSelectable(false)
+            setPadding(0, dp(4), 0, dp(8))
+        }
+        val learningSaveLabel = TextView(this).apply {
+            text = getString(R.string.save_result_to)
+            textSize = 13f
+            paint.isFakeBoldText = true
+            setTextColor(ContextCompat.getColor(context, R.color.jumi_text))
+            setPadding(0, dp(8), 0, dp(4))
+        }
+        val learningPersonalButton = Button(this).apply {
+            text = getString(R.string.import_dest_personal)
+            contentDescription = getString(R.string.import_dest_personal)
+            minimumHeight = dp(48)
+            minimumWidth = dp(48)
+            setOnClickListener { learningDestination = "personal" }
+        }
+        val learningTemporaryButton = Button(this).apply {
+            text = getString(R.string.import_dest_temporary)
+            contentDescription = getString(R.string.import_dest_temporary)
+            minimumHeight = dp(48)
+            minimumWidth = dp(48)
+            setOnClickListener { learningDestination = "temporary" }
+        }
+        val learningAllowOnceButton = Button(this).apply {
+            text = getString(R.string.learning_allow_once)
+            contentDescription = getString(R.string.learning_allow_once)
+            minimumHeight = dp(48)
+            minimumWidth = dp(48)
+            setOnClickListener { confirmLearning("allow_once") }
+        }
+        val learningAllowSessionButton = Button(this).apply {
+            text = getString(R.string.learning_allow_session)
+            contentDescription = getString(R.string.learning_allow_session)
+            minimumHeight = dp(48)
+            setOnClickListener { confirmLearning("allow_session") }
+        }
+        val learningDenyButton = Button(this).apply {
+            text = getString(R.string.learning_deny)
+            contentDescription = getString(R.string.learning_deny)
+            minimumHeight = dp(48)
+            setOnClickListener { confirmLearning("deny") }
+        }
+        val learningConsolidateButton = Button(this).apply {
+            text = getString(R.string.learning_consolidate_button)
+            contentDescription = getString(R.string.learning_consolidate_button)
+            minimumHeight = dp(48)
+            setOnClickListener { consolidateLearningLast() }
+        }
+        val learningRevokeButton = Button(this).apply {
+            text = getString(R.string.learning_revoke_button)
+            contentDescription = getString(R.string.learning_revoke_button)
+            minimumHeight = dp(48)
+            setOnClickListener { revokeLearningSession() }
+        }
+        learningStatusText = TextView(this).apply {
+            text = getString(R.string.learning_status_none)
+            textSize = 13f
+            setTextColor(ContextCompat.getColor(context, R.color.jumi_muted))
+            setPadding(0, dp(8), 0, dp(8))
+        }
         val activityLogButton = Button(this).apply {
             text = getString(R.string.chat_details_activity_log)
             setOnClickListener {
@@ -3172,6 +3406,18 @@ class MainActivity : AppCompatActivity() {
         rows.addView(importAllowOnceButton)
         rows.addView(importDenyButton)
         rows.addView(importStatusText)
+        rows.addView(learningIntroText)
+        rows.addView(learningPreviewButton)
+        rows.addView(learningItemsText)
+        rows.addView(learningSaveLabel)
+        rows.addView(learningPersonalButton)
+        rows.addView(learningTemporaryButton)
+        rows.addView(learningAllowOnceButton)
+        rows.addView(learningAllowSessionButton)
+        rows.addView(learningDenyButton)
+        rows.addView(learningConsolidateButton)
+        rows.addView(learningRevokeButton)
+        rows.addView(learningStatusText)
         rows.addView(activityLogButton)
         rows.addView(exportDataButton)
         rows.addView(deleteDataButton)

@@ -83,6 +83,7 @@ the model.
 from __future__ import annotations
 
 import base64
+import hashlib
 import json
 import os
 from typing import Any
@@ -98,6 +99,7 @@ from .peer_e2e import PeerE2EBook
 from .secure_input import SecureInputBox
 from .agent_roster import AgentRosterService
 from .manual_import import ManualImportService
+from .daily_learning import DailyLearningService
 from .security import Status
 from .shadow_mode import ShadowMode
 from .shared_books import SqliteSharedBookStore, make_shared_books
@@ -230,6 +232,63 @@ def _new_roster_service() -> AgentRosterService:
 
 _AGENT_ROSTER: AgentRosterService = _new_roster_service()
 
+# Slice 81: phone/chat wiring for the slice-74 session-time
+# learning core. One live service per bridge install; store,
+# gateway and owner are read dynamically through getters so
+# configure/reset/reconfigure always apply to the live books.
+# Trigger stays session_time only (no WorkManager/AlarmManager,
+# no background/daily claim). handle() retains ONE verified
+# record per succeeded/partial turn in RAM; previewing it stores
+# nothing, and only an explicit owner tap in the details panel
+# (daily_learning_confirm / daily_learning_consolidate_last)
+# reaches the service execute path, which still gateway-checks
+# every write. Project/Shared destinations stay host-validated
+# in the service; the shipped Kotlin UI offers Personal and
+# Temporary only.
+def _learning_store() -> Any:
+    return _SCOPED_MEMORY
+
+
+def _learning_gateway() -> Any:
+    return _PERMISSION_GATEWAY
+
+
+def _learning_owner() -> str:
+    return _OWNER or "local"
+
+
+def _new_daily_learning_service() -> DailyLearningService:
+    return DailyLearningService(
+        _learning_store, _learning_gateway, _learning_owner
+    )
+
+
+_DAILY_LEARNING: DailyLearningService = _new_daily_learning_service()
+_LEARNING_LAST_RECORDS: list[dict[str, Any]] = []
+
+
+def _record_completed_turn_for_learning(command: Any, spoken: Any) -> None:
+    """Retain one verified task_outcome record for a succeeded turn.
+
+    RAM only, capped at the last 20 turns. The record is never
+    stored: it becomes learnable only after the owner previews it
+    in the details panel and taps Allow once / Allow this session.
+    """
+    task = " ".join(str(command or "").split())[:180]
+    if not task:
+        return
+    activity_id = "chat-" + hashlib.sha256(
+        (task + "\x00" + str(spoken or "")).encode("utf-8")
+    ).hexdigest()[:24]
+    _LEARNING_LAST_RECORDS.append({
+        "activity_id": activity_id,
+        "kind": "task_outcome",
+        "text": "Completed task: " + task,
+        "verified": True,
+    })
+    if len(_LEARNING_LAST_RECORDS) > 20:
+        del _LEARNING_LAST_RECORDS[: len(_LEARNING_LAST_RECORDS) - 20]
+
 # The last Turn, kept for observability and tests. Deliberately NOT part of the
 # wire dict: Kotlin's contract is three keys, and widening it would be a
 # transport change. This is read-only introspection for the Python side.
@@ -295,10 +354,12 @@ def _drop_shared_books() -> None:
     global _PAIRING_BOOK, _PERMISSION_GATEWAY, _GATEWAY_OPT_OUT
     global _PEER_E2E_BOOK
     global _SNAPSHOT_ENCRYPTED, _GATEWAY_SOURCE
-    global _AGENT_ROSTER
+    global _AGENT_ROSTER, _DAILY_LEARNING
     _MIRRORED_GRANTS.clear()
     _MANUAL_IMPORT_SERVICE.reset()
     _AGENT_ROSTER = _new_roster_service()
+    _DAILY_LEARNING = _new_daily_learning_service()
+    _LEARNING_LAST_RECORDS.clear()
     db = _SHARED_BOOKS_DB
     _SCOPED_MEMORY = None
     _NETWORK_LEDGER = None
@@ -2368,6 +2429,18 @@ def handle(command: Any, locked: Any = False) -> dict[str, Any]:
                         )
         except Exception:  # noqa: BLE001 - a label fault never fails a turn
             pass
+        # Slice 81: a succeeded/partial turn retains one verified
+        # completion record in RAM for the owner's learning
+        # preview. Nothing is previewed or stored automatically;
+        # pending/blocked/refused/failed turns teach nothing.
+        try:
+            if reply.get("status") in (
+                Status.SUCCEEDED.value, Status.PARTIAL.value,
+            ) and str(reply.get("spoken") or "").strip():
+                _record_completed_turn_for_learning(
+                    command, reply.get("spoken", ""))
+        except Exception:  # noqa: BLE001 - learning retention never fails a turn
+            pass
         # Best-effort snapshot flush: a persistence fault degrades to
         # process-local sharing, never to a failed turn.
         persist_shared_books()
@@ -2418,11 +2491,13 @@ def reset() -> None:
     NOT cleared: like the model, they are startup configuration, not
     per-invocation state. `set_model(None)` / `close_storage()` clear them.
     """
-    global _CURRENT, _LAST
+    global _CURRENT, _LAST, _DAILY_LEARNING
     _CURRENT = None
     _LAST = None
     _SECURE_INPUT_BOX.reset()
     _MANUAL_IMPORT_SERVICE.reset()
+    _DAILY_LEARNING = _new_daily_learning_service()
+    _LEARNING_LAST_RECORDS.clear()
 
 
 # -- slice 62/63: host-invoked permission-gateway surfaces -----------------
@@ -3157,3 +3232,180 @@ def agent_roster_route(text: Any, task: Any = "") -> dict[str, Any]:
         return _agent_roster_flat(False, "failed")
     return _agent_roster_flat(
         bool(routed.get("routed")), routed.get("reason", ""), routed=routed)
+
+
+# -- slice 81: session-time learning phone wiring (host-invoked only) -------
+# Flat scalar dicts, never reachable from transcript text: handle()
+# only retains the verified record above. Confirm/consolidate are
+# called solely from Kotlin owner taps, which is what makes
+# confirmed_by_owner True at the service. The gateway check_memory
+# fail-closed preflight, atomic writes/rollback, metadata-only
+# audit and Permission Receipt all stay inside DailyLearningService
+# (Slice 74); this section only maps its results to flat scalars
+# and flushes the host snapshot after a successful store.
+
+
+def _daily_learning_fail(reason: str) -> dict[str, Any]:
+    return {"ok": False, "reason": reason, "preview_id": "",
+            "destination": "", "count": len(_LEARNING_LAST_RECORDS),
+            "eligible_count": 0, "stored_count": 0, "duplicate_count": 0,
+            "skipped_count": 0, "learned_count": 0, "has_pending": False,
+            "has_session_consent": False, "trigger": "session_time",
+            "items_text": "", "receipt_text": "",
+            "retained_count": len(_LEARNING_LAST_RECORDS),
+            "gate_required": True, "touch_target_dp": 48}
+
+
+def _daily_learning_reply(result: dict[str, Any]) -> dict[str, Any]:
+    try:
+        status = _DAILY_LEARNING.status_dict()
+    except Exception:  # noqa: BLE001
+        status = {}
+    candidates = list(result.get("candidates") or [])
+    nested = result.get("preview") if isinstance(
+        result.get("preview"), dict) else {}
+    if not candidates:
+        candidates = list(nested.get("candidates") or [])
+    has_pending = bool(result.get("has_pending", nested.get("has_pending")))
+    items_text = ""
+    if has_pending and candidates:
+        items_text = "\n".join(
+            "%d. %s" % (i + 1, str(c.get("text", "")))
+            for i, c in enumerate(candidates))
+    skipped_raw = result.get("skipped_count")
+    if skipped_raw is None:
+        skipped_raw = sum(int(v) for v in (result.get("skipped") or {}).values())
+    receipt = result.get("receipt") if isinstance(
+        result.get("receipt"), dict) else {}
+    receipt_text = ""
+    if receipt:
+        receipt_text = "Completed locally. Shared externally: %s." % (
+            receipt.get("shared_externally", "Nothing"))
+    return {"ok": bool(result.get("ok")),
+            "reason": result.get("reason", ""),
+            "preview_id": result.get("preview_id", nested.get("preview_id", "")),
+            "destination": result.get("destination", ""),
+            "count": len(_LEARNING_LAST_RECORDS),
+            "eligible_count": int(result.get(
+                "eligible_count", len(candidates)) or 0),
+            "stored_count": int(result.get("stored_count", 0) or 0),
+            "duplicate_count": int(result.get("duplicate_count", 0) or 0),
+            "skipped_count": int(skipped_raw or 0),
+            "learned_count": int(status.get("learned_count", 0) or 0),
+            "has_pending": has_pending,
+            "has_session_consent": int(status.get("session_consents", 0) or 0) > 0,
+            "trigger": "session_time",
+            "items_text": items_text, "receipt_text": receipt_text,
+            "retained_count": len(_LEARNING_LAST_RECORDS),
+            "gate_required": True, "touch_target_dp": 48}
+
+
+def _split_people(raw: Any) -> list[str]:
+    parts = str(raw or "").replace(";", ",").split(",")
+    return [part.strip() for part in parts if part.strip()]
+
+
+def _learning_ttl(destination: str, ttl_text: Any):
+    """(ttl, error). Temporary defaults to 24h in the phone UI."""
+    if destination != "temporary":
+        return None, ""
+    text = str(ttl_text or "").strip()
+    if not text:
+        return 86400, ""
+    try:
+        ttl = int(text)
+    except Exception:  # noqa: BLE001
+        return None, "bad_temporary_destination"
+    if ttl > 0:
+        return ttl, ""
+    return None, "bad_temporary_destination"
+
+
+def daily_learning_status() -> dict[str, Any]:
+    """Content-free learning status: session counts + trigger."""
+    try:
+        return _daily_learning_reply({"ok": True, "reason": "ok"})
+    except Exception:  # noqa: BLE001 - boundary never raises into Kotlin
+        return _daily_learning_fail("failed")
+
+
+def daily_learning_preview_last(
+    destination: Any = "", project_id: Any = "",
+    shared_with_text: Any = "", participants_text: Any = "",
+    ttl_text: Any = "",
+) -> dict[str, Any]:
+    """Preview retained verified completions; stores nothing."""
+    dest = str(destination or "").strip().lower()
+    if not _LEARNING_LAST_RECORDS:
+        return _daily_learning_fail("no_completed_activity")
+    ttl, ttl_error = _learning_ttl(dest, ttl_text)
+    if ttl_error:
+        return _daily_learning_fail(ttl_error)
+    try:
+        result = _DAILY_LEARNING.preview(
+            list(_LEARNING_LAST_RECORDS), dest,
+            project_id=str(project_id or ""),
+            shared_with=_split_people(shared_with_text),
+            participants=_split_people(participants_text),
+            ttl_seconds=ttl,
+        )
+    except Exception:  # noqa: BLE001 - boundary never raises into Kotlin
+        return _daily_learning_fail("failed")
+    return _daily_learning_reply(result)
+
+
+def daily_learning_consolidate_last(
+    destination: Any = "", project_id: Any = "",
+    shared_with_text: Any = "", participants_text: Any = "",
+    ttl_text: Any = "",
+) -> dict[str, Any]:
+    """Session-consent path: exact destination only, else preview."""
+    dest = str(destination or "").strip().lower()
+    if not _LEARNING_LAST_RECORDS:
+        return _daily_learning_fail("no_completed_activity")
+    ttl, ttl_error = _learning_ttl(dest, ttl_text)
+    if ttl_error:
+        return _daily_learning_fail(ttl_error)
+    try:
+        result = _DAILY_LEARNING.consolidate(
+            list(_LEARNING_LAST_RECORDS), dest,
+            project_id=str(project_id or ""),
+            shared_with=_split_people(shared_with_text),
+            participants=_split_people(participants_text),
+            ttl_seconds=ttl, confirmed_by_owner=False,
+        )
+    except Exception:  # noqa: BLE001 - boundary never raises into Kotlin
+        return _daily_learning_fail("failed")
+    reply = _daily_learning_reply(result)
+    if reply["ok"] and reply["stored_count"] > 0:
+        persist_shared_books()
+    return reply
+
+
+def daily_learning_confirm(preview_id: Any, choice: Any) -> dict[str, Any]:
+    """Owner-tap confirm: allow_once / allow_session / deny.
+
+    Host-invoked only from the Kotlin details-panel tap, which is
+    what makes confirmed_by_owner True. Deny stores nothing and
+    is never widened; the service still gateway-checks writes.
+    """
+    try:
+        result = _DAILY_LEARNING.confirm(
+            str(preview_id or ""), str(choice or ""),
+            confirmed_by_owner=True,
+        )
+    except Exception:  # noqa: BLE001 - boundary never raises into Kotlin
+        return _daily_learning_fail("failed")
+    reply = _daily_learning_reply(result)
+    if reply["ok"] and reply["stored_count"] > 0:
+        persist_shared_books()
+    return reply
+
+
+def daily_learning_revoke_session() -> dict[str, Any]:
+    """End the learning session: pending preview + consents drop."""
+    try:
+        _DAILY_LEARNING.end_session()
+        return _daily_learning_reply({"ok": True, "reason": "ok"})
+    except Exception:  # noqa: BLE001 - boundary never raises into Kotlin
+        return _daily_learning_fail("failed")
