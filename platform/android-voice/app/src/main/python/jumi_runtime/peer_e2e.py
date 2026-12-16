@@ -38,6 +38,13 @@ logged, audited, exported, returned by a public dict, or put in
 a packet. `export_state` carries public pins + content-free audit
 only; restoring the SAME identity requires the host to supply the
 same device-held private bytes again at construction.
+
+Slice 83: the PUBLIC pins alone (`export_pins`, no audit, never any
+private material) may ride the host snapshot alongside the other
+books, so a pin survives process restart on the same device. The
+snapshot section binds the local fingerprint: restoring it under a
+different identity fails closed instead of silently re-pinning
+somebody else's key.
 """
 
 from __future__ import annotations
@@ -72,6 +79,54 @@ def _canonical(payload: dict[str, Any]) -> bytes:
 
 def _fingerprint(public_raw: bytes) -> str:
     return hashlib.sha256(public_raw).hexdigest()[:16]
+
+
+def validate_peer_pins_state(state: Any) -> dict[str, Any]:
+    """Validate a slice-83 public-pins snapshot section, fail closed.
+
+    Structural checks always run (version, ids, 32-byte base64 public
+    keys); when the cryptography closure loads, every key must also
+    parse as a real X25519 public key. Returns a clean copy carrying
+    only public material - never a private key, never an audit.
+    Raises ValueError("bad_peer_e2e_pins") on anything malformed.
+    """
+    if not isinstance(state, dict) or state.get("version") != 1:
+        raise ValueError("bad_peer_e2e_pins")
+    local = _clean_id(state.get("local_jumi"))
+    fingerprint = state.get("local_fingerprint")
+    if not local or not isinstance(fingerprint, str):
+        raise ValueError("bad_peer_e2e_pins")
+    peers = state.get("peers")
+    if not isinstance(peers, dict):
+        raise ValueError("bad_peer_e2e_pins")
+    clean_peers: dict[str, str] = {}
+    for peer, encoded in peers.items():
+        peer_id = _clean_id(peer)
+        if not peer_id or peer_id == local or not isinstance(encoded, str):
+            raise ValueError("bad_peer_e2e_pins")
+        try:
+            raw = base64.b64decode(encoded.strip(), validate=True)
+        except Exception as exc:  # noqa: BLE001 - malformed pin
+            raise ValueError("bad_peer_e2e_pins") from exc
+        if len(raw) != 32:
+            raise ValueError("bad_peer_e2e_pins")
+        clean_peers[peer_id] = base64.b64encode(raw).decode("ascii")
+    try:
+        _xp, x_public, _aes, _hkdf, _hashes, _enc, _fmt = _load_crypto()
+    except Exception:  # noqa: BLE001 - structural validation still ran
+        x_public = None
+    if x_public is not None:
+        for raw_b64 in clean_peers.values():
+            try:
+                x_public.from_public_bytes(base64.b64decode(raw_b64))
+            except Exception as exc:  # noqa: BLE001
+                raise ValueError("bad_peer_e2e_pins") from exc
+    return {
+        "version": 1,
+        "local_jumi": local,
+        "local_fingerprint": fingerprint.strip(),
+        "peers": clean_peers,
+    }
 
 
 def _load_crypto():
@@ -458,6 +513,46 @@ class PeerE2EBook:
             return _fail("e2e_decrypt_failed")
 
     # -- host snapshot (public pins + audit only, NEVER the private key) --------
+
+    def export_pins(self) -> dict[str, Any]:
+        """Slice 83: public-pins-only snapshot section for the host.
+
+        Carries the local fingerprint (identity binding) + pinned
+        peer PUBLIC keys. Never the private key, never packet or
+        entry content; audit stays in memory/export_state only.
+        """
+        return {
+            "version": 1,
+            "local_jumi": self.local_jumi,
+            "local_fingerprint": self.local_fingerprint(),
+            "peers": dict(self._peers),
+        }
+
+    def restore_pins(self, state: Any) -> bool:
+        """Slice 83: restore validated public pins, validate-then-swap.
+
+        Fails closed (False, current pins untouched) when the section
+        is malformed, names another local identity, binds a different
+        local fingerprint, or would silently change an already-pinned
+        peer key. A changed pin still needs revoke + re-register.
+        """
+        try:
+            clean = validate_peer_pins_state(state)
+        except Exception:  # noqa: BLE001 - malformed section
+            return False
+        if clean["local_jumi"] != self.local_jumi:
+            return False
+        mine = self.local_fingerprint()
+        bound = clean["local_fingerprint"]
+        if mine and bound and mine != bound:
+            return False
+        for peer, encoded in clean["peers"].items():
+            pinned = self._peers.get(peer, "")
+            if pinned and pinned != encoded:
+                return False
+        self._peers.update(clean["peers"])
+        self._record_audit("peer_pins_restored", reason=str(len(clean["peers"])))
+        return True
 
     def export_state(self) -> dict[str, Any]:
         return {

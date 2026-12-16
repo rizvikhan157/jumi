@@ -12385,3 +12385,111 @@ owner decision); genuine screenshot/Pixel/device proof. Carried
 gated limits unchanged: per-agent independent execution NOT
 backed (executor_unavailable); EN ASR gated 635693775 bytes;
 Jumi^2 model slot later (loaded=False); cloud relay NOT built.
+
+## Slice 83 - Slice 69 residual advance: durable public pins + host-held E2E identity (2026-12-16)
+
+Audit first (age code dekhe): the shipped slice-69 transport was
+re-read in peer_e2e.py, shared_books.py, android_bridge.py,
+lan_pairing.py and orchestrator.py. Gaps found, plain:
+
+- Durable SQLite mode REFUSED a PeerE2EBook outright (slice-69
+  guard): identity and pins were RAM-only, so no pinned peer or
+  identity survived a process restart, and the encrypted sync
+  path could never run from the persisted books.
+- No shipped host supplied a book at all: both Kotlin transports
+  pass only file paths to configure_storage, so on a phone the
+  bridge status is honestly `no_peer_e2e_book` and syncs stay on
+  the legacy plaintext body (never labelled encrypted).
+- Replay handling stayed as shipped and is unchanged: the signed
+  envelope layer consumes msg_id/seq before decrypt is asked, a
+  decrypt failure after consumption needs a fresh envelope, and
+  LAN transport is still plain HTTP on a trusted LAN (the slice-69
+  ciphertext packet inside the envelope is what protects text;
+  pairing/invite bodies remain signed-but-visible on that LAN).
+- Cloud relay remains NOT built (LAN/QR/manual only); no
+  two-phone/Pixel proof exists (all loops below are simulated).
+  Local user-Jumi chat remains NOT E2E.
+
+Shipped bounded advance (original Jumi-native code; NONE upstream
+integrated; no new dependency - existing cryptography closure):
+
+- peer_e2e.py: `export_pins()` carries the local fingerprint +
+  pinned peer PUBLIC keys only (never the private key, never
+  audit/content). `validate_peer_pins_state()` fails closed on
+  malformed sections (structure always; X25519 parse when the
+  closure loads). `restore_pins()` is validate-then-swap: wrong
+  local identity, a different bound fingerprint, or a silently
+  changed already-pinned key all refuse with pins untouched.
+- shared_books.py: optional `peer_e2e_pins` snapshot section,
+  written ONLY when a book is supplied (pre-83 snapshots stay
+  byte-identical and load with pins=None; v1/v2 unchanged). The
+  shipped import forms keep their exact tuple shapes; a new
+  `import_shared_books_with_peer_pins` / store `load_with_peer_pins`
+  returns the validated section as a 7th item. Any malformed
+  section fails the whole import closed under
+  `bad_shared_books_snapshot`, like every other sub-book.
+- android_bridge.py: durable mode now takes host-held private
+  BYTES (`peer_e2e_private_key_bytes`, 32 bytes): the book is
+  built over the restored/fresh ledger and the snapshot pins are
+  restored into it. Fail-closed shapes install nothing and leave
+  previous books untouched: a live book object in SQLite mode
+  (slice-69 guard kept), bytes in object mode, bad byte shapes,
+  wrong-identity bytes (fingerprint-bound pins), and pins present
+  with no identity bytes (installing book-less would let the next
+  persist silently drop the section). `persist_shared_books`
+  passes the live book; register/revoke of a pin flush
+  best-effort so pin changes are durable. `configure_storage`
+  gains `shared_peer_e2e_key_path`: an app-private 0600 key file
+  loaded/created by the bridge (shared loader with the slice-63
+  snapshot key), used only together with the SQLite books path.
+  The private bytes never enter the snapshot, chat, audit or
+  error text - public pins ride the snapshot instead.
+
+Deliberately NOT wired yet, honestly: neither Kotlin host passes
+the key path. It must land together with the peer-pin/key-exchange
+surface - a configured book with zero pinned peers fails every
+sync closed (`peer_key_missing`) by design rather than downgrading
+to plaintext, so flipping the key path on before a pin surface
+exists would break working LAN sync for no benefit. Phone
+behaviour is therefore unchanged this slice (no book -> legacy
+plaintext sync, never described as encrypted). No UI mock shipped.
+
+Custody distinction, plain: the 0600 E2E key file stores only the
+bridge-generated X25519 identity key for peer sync. It is NOT the
+slice-70 secure box and NOT general secret custody: durable
+user passwords remain refused `no_secure_custody` exactly as
+slice 82 left them (sheet still not in normal flow, no fake
+consumer invented).
+
+INTEGRATION VERDICT Slice 83: NONE integrated. No upstream code
+copied (Hermes/OpenClaw/open-bot/OpenMausBot remain pattern-only
+per slices 73/75/77/80/82; installed code present remains the
+already-noticed closure incl. smolagents), notices byte-identical
+(324932 bytes, sha256
+b917f9cbcc076a0ac2d5e545c404cafcc8cb44df96d0dfe02aaf1e4b54522106),
+token changes none, exactly one `.handle(` unchanged, sole
+default-deny gateway unchanged.
+
+Owner words preserved verbatim incl. "kaj ki baki ase akhono kno
+hoi nai", "hermes open claw theke niso", "banaba bolte age code
+dekhe then ki change kora lage kore then add korbe numi te",
+"open bot theke nio", "valo motion graphics usr korio gpt level
+er", "motion design thakbe gpy 6.3astra er moto" ("gpy 6.3astra"
+kept unexpanded, never guessed).
+
+Proof scope honest: test_beast_slice83.py 9 tests (simulated
+two-book decrypt round-trip after a simulated restart included),
+neighbours slices 58-83: 294 passed, full exact-CI list: 948
+passed / 88 files, plus CI at the checkpoint commit. No device
+claim: no Pixel/two-phone run, no screenshot; simulated loops are
+labelled simulated. Carried limits unchanged: per-agent
+independent execution NOT backed (executor_unavailable); manual
+import Project/Shared UI + native ChatGPT/Claude shapes omitted;
+learning trigger session_time only; muted-text contrast AA
+failure (4.36/4.03/3.74) token unchanged pending owner decision;
+EN ASR gated 635693775 bytes; Jumi^2 loaded=False; cloud relay
+NOT built; plain sync never encrypted-labelled; local chat NOT
+E2E. Next queued (one bounded slice at a time): Kotlin key-path +
+peer-pin/key-exchange surface together, then Slice 71
+Project/Shared UI/native shapes, then muted-contrast decision +
+genuine device proof - no completion time promised.

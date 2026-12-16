@@ -51,6 +51,7 @@ from .network_flow import SharedProjectFlow
 from .agent_roster import AgentRosterService
 from .pairing import PairingBook
 from .permission_gateway import PermissionGateway
+from .peer_e2e import validate_peer_pins_state
 
 # Slice 58: snapshot v2 adds the pairing book. The loader still
 # reads v1 snapshots (empty pairing book); malformed v2 fails
@@ -164,6 +165,7 @@ def export_shared_books(
     scoped: Any, ledger: Any, flow: Any, pairing_book: Any = None,
     permission_gateway: Any = None,
     agent_roster: Any = None,
+    peer_e2e_book: Any = None,
 ) -> dict[str, Any]:
     """Snapshot the triple (+ pairing book when supplied, v2).
 
@@ -195,12 +197,20 @@ def export_shared_books(
     # persist; a malformed section fails the whole import closed.
     if agent_roster is not None:
         state["agent_roster"] = agent_roster.export_state()
+    # Slice 83: the optional public-pins section rides along ONLY
+    # when a peer E2E book is supplied (same rule as above), so
+    # pre-83 snapshots stay byte-identical and readable. It carries
+    # peer PUBLIC keys + the local fingerprint only - never a
+    # private key (identity bytes stay host-held, see bridge).
+    if peer_e2e_book is not None:
+        state["peer_e2e_pins"] = peer_e2e_book.export_pins()
     return state
 
 
 def _import_books(
-    state: Any, clock: Callable[[], float] | None = None
-) -> tuple[ScopedMemoryStore, NetworkPermissionLedger, SharedProjectFlow, PairingBook, Any, Any]:
+    state: Any, clock: Callable[[], float] | None = None,
+    _with_pins: bool = False,
+) -> tuple:
     if not isinstance(state, dict) or state.get("version") not in _SUPPORTED_SNAPSHOT_VERSIONS:
         raise ValueError("bad_shared_books_snapshot")
     try:
@@ -235,6 +245,16 @@ def _import_books(
             agent_roster_state = state["agent_roster"]
             if not AgentRosterService().import_state(agent_roster_state):
                 raise ValueError("bad_shared_books_snapshot")
+        # Slice 83: optional public-pins section (validated when
+        # present; absent in every pre-83 snapshot -> None, and the
+        # bridge starts with no restored pins). Validation is
+        # structural + X25519-parse when cryptography loads; a
+        # malformed section fails the whole import closed below.
+        # The clean dict itself is returned only by the _with_pins
+        # form; the shipped 6-tuple forms stay exactly as they were.
+        peer_pins_state = None
+        if "peer_e2e_pins" in state:
+            peer_pins_state = validate_peer_pins_state(state["peer_e2e_pins"])
     except KeyError as exc:
         raise ValueError("bad_shared_books_snapshot") from exc
     except ValueError as exc:
@@ -243,6 +263,11 @@ def _import_books(
         if str(exc) == "bad_shared_books_snapshot":
             raise
         raise ValueError("bad_shared_books_snapshot") from exc
+    if _with_pins:
+        return (
+            scoped, ledger, flow, pairing_book, permission_gateway,
+            agent_roster_state, peer_pins_state,
+        )
     return scoped, ledger, flow, pairing_book, permission_gateway, agent_roster_state
 
 
@@ -285,6 +310,20 @@ def import_shared_books_with_roster(
     like the other import forms on any malformed section.
     """
     return _import_books(state, clock=clock)
+
+
+def import_shared_books_with_peer_pins(
+    state: Any, clock: Callable[[], float] | None = None
+) -> tuple:
+    """Rebuild all books incl. gateway + roster + slice-83 pins state.
+
+    The 7th item is the validated public-pins section (or None when
+    the snapshot predates slice 83); the bridge restores it into the
+    host-identity E2E book it builds from host-held private bytes.
+    Fails closed (ValueError) exactly like the other import forms on
+    any malformed section, pins section included.
+    """
+    return _import_books(state, clock=clock, _with_pins=True)
 
 
 class SqliteSharedBookStore:
@@ -369,10 +408,22 @@ class SqliteSharedBookStore:
             return None
         return import_shared_books_with_roster(parsed, clock=self._clock)
 
+    def load_with_peer_pins(self) -> tuple | None:
+        """All stored books incl. gateway + roster + pins state.
+
+        The 7th item may be None (pre-slice-83 snapshot). Malformed
+        sections fail closed via ValueError like every other loader.
+        """
+        parsed = self._load_parsed()
+        if parsed is None:
+            return None
+        return import_shared_books_with_peer_pins(parsed, clock=self._clock)
+
     def save(
         self, scoped: Any, ledger: Any, flow: Any, pairing_book: Any = None,
         permission_gateway: Any = None,
         agent_roster: Any = None,
+        peer_e2e_book: Any = None,
     ) -> bool:
         """Persist the current snapshot. Returns True on commit."""
         if self._closed:
@@ -382,6 +433,7 @@ class SqliteSharedBookStore:
                 scoped, ledger, flow, pairing_book,
                 permission_gateway=permission_gateway,
                 agent_roster=agent_roster,
+                peer_e2e_book=peer_e2e_book,
             ),
             sort_keys=True,
         )

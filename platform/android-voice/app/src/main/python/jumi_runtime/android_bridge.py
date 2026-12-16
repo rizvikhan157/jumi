@@ -400,6 +400,7 @@ def persist_shared_books() -> bool:
                 _SCOPED_MEMORY, _NETWORK_LEDGER, _SHARED_FLOW, _PAIRING_BOOK,
                 permission_gateway=_PERMISSION_GATEWAY,
                 agent_roster=_AGENT_ROSTER,
+                peer_e2e_book=_PEER_E2E_BOOK,
             )
         )
     except Exception:  # noqa: BLE001 - persistence fault never fails a turn
@@ -423,7 +424,7 @@ def _aes_gcm_available() -> bool:
         return False
 
 
-def _load_or_create_encryption_key(path: str) -> bytes:
+def _load_or_create_key_file(path: str) -> bytes:
     """Host-held snapshot key: app-private key file, created 0600.
 
     Accepts a raw 32-byte file, base64 text of 32 bytes, or 64 hex
@@ -460,6 +461,12 @@ def _load_or_create_encryption_key(path: str) -> bytes:
     return decoded
 
 
+def _load_or_create_encryption_key(path: str) -> bytes:
+    # Slice 83: shared with the peer-E2E identity key file below;
+    # the slice-63 snapshot key keeps its original name/semantics.
+    return _load_or_create_key_file(path)
+
+
 def configure_shared_books(
     scoped_memory: Any = None,
     network_ledger: Any = None,
@@ -471,6 +478,7 @@ def configure_shared_books(
     permission_gateway: Any = None,
     encryption_key: Any = None,
     peer_e2e_book: Any = None,
+    peer_e2e_private_key_bytes: Any = None,
 ) -> bool:
     """Install shared slice-48/49 books for every future invocation.
 
@@ -508,15 +516,24 @@ def configure_shared_books(
                 or peer_e2e_book is not None
                 or (permission_gateway is not None and not candidate_opt_out)
             ):
-                # Slice 69: the E2E book is object-mode only - its
-                # identity/pins are not part of the snapshot schema,
-                # so SQLite mode refuses it instead of silently
-                # running without the encryption the host asked for.
+                # Slice 69/83: a live E2E book OBJECT is still refused
+                # in SQLite mode (its identity is RAM-only state);
+                # durable mode instead takes host-held private BYTES
+                # (peer_e2e_private_key_bytes) and restores the public
+                # pins from the snapshot, so the identity the host
+                # asked for is never silently dropped.
+                return False
+            if peer_e2e_private_key_bytes is not None and (
+                not isinstance(peer_e2e_private_key_bytes, (bytes, bytearray))
+                or len(peer_e2e_private_key_bytes) != 32
+            ):
                 return False
             db = SqliteSharedBookStore(
                 str(sqlite_path), clock=clock, encryption_key=encryption_key
             )
-            loader = getattr(db, "load_with_roster", None)
+            loader = getattr(db, "load_with_peer_pins", None)
+            if not callable(loader):
+                loader = getattr(db, "load_with_roster", None)
             if not callable(loader):
                 loader = getattr(db, "load_with_gateway", None)
             if callable(loader):
@@ -526,6 +543,7 @@ def configure_shared_books(
                 loaded = pairing_loader() if callable(pairing_loader) else db.load()
             candidate_peer_e2e = None
             candidate_roster_state = None
+            candidate_peer_pins = None
             if loaded is None:
                 candidate = make_shared_books(clock=clock)
                 candidate_pairing = PairingBook(clock=clock)
@@ -540,6 +558,13 @@ def configure_shared_books(
                     permission_gateway=candidate_gateway,
                     agent_roster=_new_roster_service(),
                 )
+            elif len(loaded) == 7:
+                candidate = loaded[:3]
+                candidate_pairing = loaded[3]
+                candidate_gateway = loaded[4]
+                candidate_roster_state = loaded[5]
+                candidate_peer_pins = loaded[6]
+                candidate_source = "restored"
             elif len(loaded) == 6:
                 candidate = loaded[:3]
                 candidate_pairing = loaded[3]
@@ -559,6 +584,40 @@ def configure_shared_books(
                 candidate = loaded
                 candidate_pairing = PairingBook(clock=clock)
                 candidate_gateway = None
+            # Slice 83: durable-mode E2E identity from host-held bytes.
+            # The book is built over the restored/fresh ledger, then
+            # the snapshot public pins are restored into it. A pins
+            # section bound to a different identity (or malformed -
+            # already rejected at load) fails the WHOLE configure
+            # closed: install nothing, keep previous books. The
+            # private bytes never enter the snapshot, chat or audit.
+            if candidate_peer_pins is not None and (
+                peer_e2e_private_key_bytes is None
+            ):
+                # Slice 83: pins exist in the snapshot but no identity
+                # bytes were supplied to restore them under. Installing
+                # book-less books would let the next persist silently
+                # DROP the pins section, so durable mode fails closed
+                # instead (previous books stay untouched).
+                try:
+                    db.close()
+                except Exception:  # noqa: BLE001
+                    pass
+                return False
+            if peer_e2e_private_key_bytes is not None:
+                candidate_peer_e2e = PeerE2EBook(
+                    _OWNER,
+                    private_key_bytes=bytes(peer_e2e_private_key_bytes),
+                    ledger=candidate[1],
+                    clock=clock,
+                )
+                if candidate_peer_pins is not None:
+                    if not candidate_peer_e2e.restore_pins(candidate_peer_pins):
+                        try:
+                            db.close()
+                        except Exception:  # noqa: BLE001
+                            pass
+                        return False
         else:
             if (
                 scoped_memory is None
@@ -589,6 +648,11 @@ def configure_shared_books(
                     network_ledger, scoped_memory, clock=clock
                 )
             candidate = (scoped_memory, network_ledger, shared_project_flow)
+            if peer_e2e_private_key_bytes is not None:
+                # Slice 83: private bytes are the durable (SQLite)
+                # shape only; object mode supplies the book itself.
+                # Mixing shapes installs nothing (previous books stay).
+                return False
             candidate_peer_e2e = peer_e2e_book
             candidate_roster_state = None
             if candidate_peer_e2e is not None and (
@@ -700,6 +764,7 @@ def configure_storage(
     cap: Any = 500,
     shared_books_path: Any = None,
     shared_encryption_key_path: Any = None,
+    shared_peer_e2e_key_path: Any = None,
     *,
     shared_scoped_memory: Any = None,
     shared_network_ledger: Any = None,
@@ -728,6 +793,22 @@ def configure_storage(
             _VAULT = LocalKnowledgeVault(str(vault_path), owner=resolved_owner)
         _OWNER = resolved_owner
         encryption_key = None
+        peer_e2e_private_key_bytes = None
+        if shared_peer_e2e_key_path and shared_books_path is not None:
+            # Slice 83: host-held E2E identity key file (app-private,
+            # 0600, created by the bridge exactly like the snapshot
+            # encryption key above). The bytes are handed to
+            # configure_shared_books' durable mode only; they never
+            # enter the snapshot (public pins ride there instead),
+            # chat, audit or error text. Requires the SQLite shared
+            # books path - ignored (no file created) without it.
+            # NOTE: the Kotlin hosts do not pass this path yet; it
+            # must land together with the peer-pin surface, because a
+            # configured book with no pinned peer fails syncs closed
+            # (peer_key_missing) rather than downgrading to plaintext.
+            peer_e2e_private_key_bytes = _load_or_create_key_file(
+                str(shared_peer_e2e_key_path)
+            )
         if shared_encryption_key_path and _aes_gcm_available():
             # Slice 64: probe first - if the cryptography wheel cannot
             # load on this device/build, degrade to plain honestly
@@ -751,6 +832,7 @@ def configure_storage(
         or shared_permission_gateway is not None
         or shared_peer_e2e_book is not None
         or shared_encryption_key_path is not None
+        or (shared_peer_e2e_key_path is not None and shared_books_path is not None)
     ):
         if not configure_shared_books(
             scoped_memory=shared_scoped_memory,
@@ -761,6 +843,7 @@ def configure_storage(
             permission_gateway=shared_permission_gateway,
             encryption_key=encryption_key,
             peer_e2e_book=shared_peer_e2e_book,
+            peer_e2e_private_key_bytes=peer_e2e_private_key_bytes,
         ):
             close_storage()
             return False
@@ -2018,6 +2101,11 @@ def register_peer_e2e_key(peer_jumi: Any, public_key_b64: Any) -> dict[str, Any]
     result = peer_e2e_status()
     result["ok"] = bool(ok)
     result["reason"] = reason
+    if ok:
+        # Slice 83: a newly pinned PUBLIC key is durable state -
+        # flush best-effort so the pin survives process restart
+        # (no-op without a snapshot store; never fails the call).
+        persist_shared_books()
     return result
 
 
@@ -2032,6 +2120,9 @@ def revoke_peer_e2e_key(peer_jumi: Any) -> dict[str, Any]:
     result = peer_e2e_status()
     result["ok"] = removed
     result["reason"] = "ok" if removed else "peer_key_not_found"
+    if removed:
+        # Slice 83: revocation must be durable too (see register).
+        persist_shared_books()
     return result
 
 
