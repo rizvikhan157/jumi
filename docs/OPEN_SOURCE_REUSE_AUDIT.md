@@ -11083,3 +11083,106 @@ as the small UI logo/avatar in the MainActivity header (44dp,
 "Jumi" text beside it) and at the top of SharedProjectsActivity
 (56dp). Zozo deferred otherwise: no other Zozo asset, hero or
 lookalike was added.
+
+## Slice 67
+
+On top of slice 66 (`e6f4b0210aef4596d23f79429218a203d62dc1ad`; main `5b5c83bf4427126755d8756a6f1edcd2cde2b079` untouched). Baseline before this slice: 780 passed / 71 files.
+No new bundled dependency: `THIRD_PARTY_NOTICES.md` is byte-identical
+(324932 bytes, sha256 `b917f9cbcc076a0ac2d5e545c404cafcc8cb44df96d0dfe02aaf1e4b54522106`, root == bundled asset).
+This slice is first-party Kotlin/Python-template/resources/tests/docs only.
+
+Working chat feel (Rizvi order, implemented not look-only): every
+bubble carries its real local send time (HH:mm), an optional
+reaction chip, a 48dp overflow button and long-press on the bubble;
+the menu toggles/changes/removes reactions (same emoji removes),
+sets a reply/quote chip above the composer, copies the bubble text
+to the clipboard with brief feedback, and offers a two-step local
+delete. A working bubble shows while typed chat or a
+confirm/decline continuation is in flight on the real bridge and
+is removed when the reply or approval card renders; auto-scroll
+respects reduced motion. Jumi-initiated reactions are bounded and
+deterministic: an Ok reply reacts on its own bubble and an approval
+arrival reacts on the handled user bubble only; Refused,
+Unavailable and the approval card body get none, and a user-chosen
+reaction is never overwritten. Delete removes only the local chat
+view on this phone (bubble, reaction, quote target and session
+entry); it does not unsend a handled message, erase the audit log
+or remove a peer copy, and it is blocked for the handled user
+bubble while a permission decision is pending so an approval can
+never be silently consumed, confirmed or denied. Pure black and
+chat-first stay: witness tokens background `#FF000000` family from
+slice 66 are unchanged and the composer, feature surfaces and
+unchanged panel wiring below remain. Reference interfaces were
+inspiration only - no copied logos, assets, code or proprietary
+text; the supplied reference pics (A1648304, A1648305) were used as
+behaviour patterns only and are not embedded in the repo.
+
+Tone: a bounded casual layer (`tone.py`) now supplies short
+declined / no-model / partial template lines in the existing
+orchestrator/bridge reply templates, with light situational roast
+in those casual lines only. Permission prompts, confirm/decline
+cards and safety/error-first lines (locked, blocked, failure,
+needs-confirmation, expired) stay plain, clear and unroasted.
+This is template wording only and claims no personality for the
+empty Jumi^2 slot.
+
+Home section: an in-chat Home section sits at the top of the one
+chat scroll (below the header, above the bubbles - no tab bar, no
+separate Home screen, no Projects shell). It shows a local
+time-of-day greeting, four real one-tap action cards over the
+existing slice-61/63/66 surfaces (Today, Permissions, Memory,
+Jumi Network), compact panels mirroring only values the existing
+loaders supply, quick actions bound to the existing
+allow/revoke/inspect/export functions (explicit permission
+confirmation unchanged), and a hide/show toggle. Hide state is
+session-view only; no persistence, sync or proactive suggestion
+engine is faked.
+
+Details surface: tapping the header/logo opens a details surface
+over the same chat (back button / system back returns). It shows
+the logo, the Jumi name, the real current month, grouped rows
+(Goals and Widgets scroll to the same real Home panels/cards,
+Chat theme reports the current Pure Black theme only, Chats lists
+only this app's real surfaces), and Media | Files | Links segments
+scanning only real bubbles in this session with honest empty
+states. Not implemented, deliberately: chat search (no real
+store backs it), a multi-chat list/store, fake media thumbnails,
+fake colour themes, cross-device sync, forwarding to a peer Jumi,
+editing or unsending handled messages, and pin-to-home. Pattern
+sources for the functional behaviour only: hark.com/using-hark
+(single chat core, working action cards, short-burst replies,
+paced Today) with its cloud Handoff/computer, payments, account
+connections, ambient live atmosphere, Projects tab and proactive
+notification engine all omitted, plus the owner-supplied pics
+A1648304/A1648305 patterns cited above. No Hark code, assets or
+text entered the repo.
+
+Logo fidelity: against the owner resend A1648195 (byte-identical
+to A1633023) the slice-66 crop carried the neon box border/glow,
+making Zozo look thin and hiding the hoodie dress. The slice-67
+recrop sits just inside that border (176x194, 56902 bytes, sha256
+`eb749efa26b22bd18e0de1d4951d791fd98a8b5795233e11d8378191d0e9cfcd`,
+`jumi_logo.png`): both antenna balls unclipped, ears as drawn in
+the sheet interior, wink/smile intact, and the dress visible in
+this boxed crop - black hoodie shoulders with headphone rings -
+now readable. No full body was invented beyond the box, no
+lookalike was generated, and both hosts already render it
+FIT_CENTER (44dp header, 56dp Shared Projects), so no scaling
+change was needed. Zozo deferred beyond this logo crop.
+
+Honest residuals, unchanged and not claimed: English ASR gated
+(sherpa small.en fp32 tarball 635693775 bytes compressed; int8
+source license-unverified); Cloud relay NOT built (LAN+QR+manual
+only; distant invite code remains a pairing request only); real
+Jumi^2 slot stays empty with loaded=False (no weights, training or
+download); Zozo deferred beyond the logo crop (no rigged model or
+lookalike). All slice-62-66 guards are unchanged: default-deny
+gateway always-on in shipped config, peer personal-memory always
+denied, explicit confirmation for destructive/external-sharing
+actions, immediate revocation, metadata-only audit/timeline,
+HMAC LAN integrity, QR via ZXing, frozen three-key wire,
+MODEL_SLOT `on_device_llm:jumi-1`, snapshot v2 still reads v1,
+exactly one bridge send seam in MainActivity, TouchFeel >=48dp
+with reduced-motion respect on the new menus/cards. Not a device claim:
+this slice proves wiring in tests and CI only.
+`test_beast_slice67.py` is inserted after slice66 in the exact-CI list.

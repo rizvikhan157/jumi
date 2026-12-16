@@ -244,7 +244,8 @@ def test_no_copied_brand_assets_slice66():
         assert "A1632553" not in text and "A1632554" not in text, label
         assert "wabi" not in text.lower(), label
     # Slice 66 logo refinement: owner-selected right-box winking
-    # Zozo crop ships as the small UI logo only (204x221 PNG), in
+    # Zozo crop ships as the small UI logo only (176x194 PNG since
+    # the slice-67 interior recrop; the slice-66 border crop is gone), in
     # both hosts' headers; the ellipse J text mark is replaced.
     assert "R.drawable.jumi_logo" in main
     assert "R.drawable.jumi_logo" in shared
@@ -252,7 +253,7 @@ def test_no_copied_brand_assets_slice66():
     logo = _res() / "drawable-nodpi/jumi_logo.png"
     data = logo.read_bytes()
     assert data[:8] == b"\x89PNG\r\n\x1a\n"
-    assert struct.unpack(">II", data[16:24]) == (204, 221)
+    assert struct.unpack(">II", data[16:24]) == (176, 194)
     assert len(data) > 10000
 
 

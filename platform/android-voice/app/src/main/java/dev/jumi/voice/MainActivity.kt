@@ -2,6 +2,9 @@ package dev.jumi.voice
 
 import android.Manifest
 import android.app.role.RoleManager
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
@@ -21,6 +24,9 @@ import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 /**
  * Settings and status screen for Always-Ready Voice.
@@ -72,6 +78,38 @@ class MainActivity : AppCompatActivity() {
     private lateinit var chatInput: EditText
     private var chatBridge: JumiCoreBridge? = null
     private var pendingChatToken: String? = null
+    // Slice 67: per-message session state (local view only; no sync).
+    private var nextChatMessageId = 1
+    private val chatMessageViews = mutableMapOf<Int, View>()
+    private val chatMessageTexts = mutableMapOf<Int, String>()
+    private val chatMessageTimes = mutableMapOf<Int, String>()
+    private val chatReactions = mutableMapOf<Int, String>()
+    private val chatReactionChips = mutableMapOf<Int, TextView>()
+    private val chatSessionEntries = mutableListOf<Triple<Int, Long, String>>()
+    private var lastUserChatMessageId: Int? = null
+    private var workingIndicatorView: View? = null
+    private var pendingQuoteText: String? = null
+    private var pendingQuoteMessageId: Int? = null
+    private var openMenuView: View? = null
+    private var openMenuForId: Int? = null
+    private lateinit var quoteBar: LinearLayout
+    private lateinit var quoteTextView: TextView
+    // Slice 67: in-chat Home section (session view only, no persistence).
+    private lateinit var homeSectionBody: LinearLayout
+    private lateinit var homeToggleButton: Button
+    private lateinit var homeGreetingText: TextView
+    private lateinit var homeTodayPanelText: TextView
+    private lateinit var homePermissionsPanelText: TextView
+    private lateinit var homeMemoryPanelText: TextView
+    private var todayCardButtonRef: Button? = null
+    private var homeCollapsed = false
+    // Slice 67: details surface over the same chat (no new activity).
+    private lateinit var detailsPanel: LinearLayout
+    private lateinit var detailsStatusText: TextView
+    private lateinit var detailsSegmentText: TextView
+    private lateinit var detailsThemeStatusText: TextView
+    private lateinit var composerBar: LinearLayout
+    private var detailsVisible = false
 
     private val transcriptListener: (List<JumiTranscriptLog.Entry>) -> Unit = { renderLog(it) }
     private val stateListener: (JumiState) -> Unit = { refresh() }
@@ -404,26 +442,8 @@ class MainActivity : AppCompatActivity() {
             orientation = LinearLayout.VERTICAL
             val pad = dp(20)
             setPadding(pad, dp(8), pad, dp(24))
+            addView(buildHomeSection())
             addView(chatColumn)
-            addView(chatCardButton(R.string.home_today_header) {
-                addChatBubble(
-                    todayText.text.toString().ifBlank { getString(R.string.home_empty) }
-                )
-            })
-            addView(chatCardButton(R.string.permissions_header) {
-                loadPermissionPanel()
-                addChatBubble(permissionsHomeText.text.toString())
-            })
-            addView(chatCardButton(R.string.memory_header) {
-                loadHomeStatus()
-                addChatBubble(
-                    (memoryHomeText.text.toString() + "\n" +
-                        yourDataText.text.toString()).trim()
-                )
-            })
-            addView(chatCardButton(R.string.home_network_button) {
-                onOpenSharedProjects()
-            })
             addView(root)
         }
         val contentScroll = ScrollView(this).apply { addView(scrollColumn) }
@@ -474,7 +494,17 @@ class MainActivity : AppCompatActivity() {
         headerTexts.addView(headerSub)
         header.addView(mark)
         header.addView(headerTexts)
+        // Slice 67: tap the header/logo for the details surface.
+        header.setOnClickListener { showDetails() }
+        mark.setOnClickListener { showDetails() }
+        detailsPanel = buildDetailsPanel()
         screenRoot.addView(header)
+        screenRoot.addView(
+            detailsPanel,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
+            )
+        )
         screenRoot.addView(
             contentScroll,
             LinearLayout.LayoutParams(
@@ -487,6 +517,30 @@ class MainActivity : AppCompatActivity() {
         // Send / IME-send runs the text through the real bridge
         // handle path - confirmations use confirm/decline, never a
         // faked execution.
+        // Slice 67: reply/quote chip above the composer.
+        // Local session state only; clears on send, cancel, or when
+        // the quoted bubble is deleted from this view.
+        quoteTextView = TextView(this).apply {
+            textSize = 13f
+            setTextColor(ContextCompat.getColor(context, R.color.jumi_muted))
+            layoutParams = LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
+            )
+        }
+        quoteBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            visibility = View.GONE
+            background = pillBackground(R.color.jumi_surface_raised, R.color.jumi_border, 14)
+            val padH = dp(14)
+            val padV = dp(6)
+            setPadding(padH, padV, padH, padV)
+            addView(quoteTextView)
+            addView(Button(this@MainActivity).apply {
+                text = getString(R.string.chat_cancel)
+                setOnClickListener { clearQuote() }
+            })
+        }
         val composer = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -530,9 +584,11 @@ class MainActivity : AppCompatActivity() {
             background = pillBackground(R.color.jumi_primary, null, 28)
             setOnClickListener { sendChat() }
         }
+        composerBar = composer
         composer.addView(plusButton)
         composer.addView(chatInput)
         composer.addView(sendButton)
+        screenRoot.addView(quoteBar)
         screenRoot.addView(composer)
 
         TouchFeel.configureTree(screenRoot)
@@ -802,12 +858,31 @@ class MainActivity : AppCompatActivity() {
             yourDataText.text = getString(R.string.ui_unavailable)
             permissionsHomeText.text = getString(R.string.ui_unavailable)
             memoryHomeText.text = getString(R.string.ui_unavailable)
+            if (::homeTodayPanelText.isInitialized) {
+                homeTodayPanelText.text = getString(R.string.ui_unavailable)
+            }
+            if (::homePermissionsPanelText.isInitialized) {
+                homePermissionsPanelText.text = getString(R.string.ui_unavailable)
+            }
+            if (::homeMemoryPanelText.isInitialized) {
+                homeMemoryPanelText.text = getString(R.string.ui_unavailable)
+            }
             return
         }
         todayText.text = reply.todayText.ifBlank { getString(R.string.home_empty) }
         yourDataText.text = reply.yourDataText
         permissionsHomeText.text = reply.permissionsText
         memoryHomeText.text = reply.memoryText
+        // Slice 67: mirror the same real values into the Home panels.
+        if (::homeTodayPanelText.isInitialized) {
+            homeTodayPanelText.text = todayText.text
+        }
+        if (::homePermissionsPanelText.isInitialized) {
+            homePermissionsPanelText.text = permissionsHomeText.text
+        }
+        if (::homeMemoryPanelText.isInitialized) {
+            homeMemoryPanelText.text = memoryHomeText.text
+        }
     }
 
     // -- Slice 63: permission + memory panel wiring ---------------------
@@ -840,6 +915,9 @@ class MainActivity : AppCompatActivity() {
     ) {
         if (status == null) {
             permissionsHomeText.text = getString(R.string.ui_unavailable)
+            if (::homePermissionsPanelText.isInitialized) {
+                homePermissionsPanelText.text = permissionsHomeText.text
+            }
             return
         }
         val head = when {
@@ -862,6 +940,9 @@ class MainActivity : AppCompatActivity() {
         permissionsHomeText.text =
             if (lines.isEmpty()) head + "\n" + getString(R.string.perm_no_grants)
             else head + "\n" + lines.joinToString("\n")
+        if (::homePermissionsPanelText.isInitialized) {
+            homePermissionsPanelText.text = permissionsHomeText.text
+        }
     }
 
     private fun onAllowTemplate(duration: String, ttlSeconds: Int?) {
@@ -885,6 +966,7 @@ class MainActivity : AppCompatActivity() {
                 } else {
                     getString(R.string.perm_grant_failed, reply.reason)
                 }
+                addChatBubble(permissionActionText.text.toString())
                 loadPermissionPanel()
             }
         }.start()
@@ -893,6 +975,7 @@ class MainActivity : AppCompatActivity() {
     private fun onDenyTemplate() {
         // Default-deny is already the state: Deny creates no grant.
         permissionActionText.text = getString(R.string.perm_denied_template)
+        addChatBubble(permissionActionText.text.toString())
     }
 
     private fun onRevokeTemplate() {
@@ -920,6 +1003,7 @@ class MainActivity : AppCompatActivity() {
                         getString(R.string.perm_no_active_grant)
                     else -> getString(R.string.perm_revoke_failed, reply.reason)
                 }
+                addChatBubble(permissionActionText.text.toString())
                 loadPermissionPanel()
             }
         }.start()
@@ -929,7 +1013,10 @@ class MainActivity : AppCompatActivity() {
         Thread {
             val reply = memoryTransport()?.memoryInspect()
                 ?: JumiCoreBridge.MemoryPanelReply(ok = false, reason = "runtime_unavailable")
-            runOnUiThread { renderMemoryPanel(reply, reply.entriesText) }
+            runOnUiThread {
+                renderMemoryPanel(reply, reply.entriesText)
+                addChatBubble(memoryEntriesText.text.toString())
+            }
         }.start()
     }
 
@@ -937,7 +1024,10 @@ class MainActivity : AppCompatActivity() {
         Thread {
             val reply = memoryTransport()?.memoryExport()
                 ?: JumiCoreBridge.MemoryPanelReply(ok = false, reason = "runtime_unavailable")
-            runOnUiThread { renderMemoryPanel(reply, reply.exportText) }
+            runOnUiThread {
+                renderMemoryPanel(reply, reply.exportText)
+                addChatBubble(memoryEntriesText.text.toString())
+            }
         }.start()
     }
 
@@ -1022,7 +1112,10 @@ class MainActivity : AppCompatActivity() {
         val text = chatInput.text.toString().trim()
         if (text.isEmpty()) return
         chatInput.text.clear()
-        addChatBubble(text, mine = true)
+        val userMessageId = addChatBubble(text, mine = true)
+        if (userMessageId > 0) lastUserChatMessageId = userMessageId
+        clearQuote()
+        showWorkingIndicator()
         Thread {
             // Foreground UI typing: the device is unlocked here; the
             // runtime still owns every permission/execution gate.
@@ -1032,6 +1125,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun runChatContinuation(confirmed: Boolean, token: String) {
+        showWorkingIndicator()
         Thread {
             val bridge = chatBridgeOrNull()
             val result = if (confirmed) bridge.confirm(token, false) else bridge.decline(token)
@@ -1045,12 +1139,20 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun renderChatResult(result: JumiCoreBridge.Result) {
+        hideWorkingIndicator()
         when (result) {
             is JumiCoreBridge.Result.NeedsApproval -> {
                 pendingChatToken = result.token
                 addApprovalBubble(result.spoken, result.token)
+                // Slice 67: Jumi-initiated reaction on the handled user
+                // bubble only. The approval card text itself stays
+                // plain - no reaction fires on a permission line.
+                lastUserChatMessageId?.let { setAutoReaction(it, "👍") }
             }
-            is JumiCoreBridge.Result.Ok -> addChatBubble(result.spoken)
+            is JumiCoreBridge.Result.Ok -> {
+                val replyId = addChatBubble(result.spoken)
+                if (replyId > 0) setAutoReaction(replyId, "👍")
+            }
             is JumiCoreBridge.Result.Refused -> addChatBubble(result.spoken)
             is JumiCoreBridge.Result.Unavailable -> addChatBubble(result.spoken)
         }
@@ -1105,13 +1207,681 @@ class MainActivity : AppCompatActivity() {
         card.addView(actions)
         TouchFeel.configureTree(card)
         chatColumn.addView(card)
-        chatScroll.post { chatScroll.fullScroll(View.FOCUS_DOWN) }
+        scrollChatToBottom()
     }
 
-    private fun addChatBubble(text: String, mine: Boolean = false) {
+    private fun formatChatTime(atMillis: Long): String =
+        SimpleDateFormat("HH:mm", Locale.US).format(Date(atMillis))
+
+    private fun scrollChatToBottom() {
+        if (!::chatScroll.isInitialized) return
+        chatScroll.post {
+            if (TouchFeel.reducedMotion(this)) {
+                chatScroll.fullScroll(View.FOCUS_DOWN)
+            } else {
+                val child = chatScroll.getChildAt(0)
+                if (child != null && child.height > 0) {
+                    chatScroll.smoothScrollTo(0, child.height)
+                } else {
+                    chatScroll.fullScroll(View.FOCUS_DOWN)
+                }
+            }
+        }
+    }
+
+    private fun scrollChatToView(target: View) {
+        if (!::chatScroll.isInitialized) return
+        chatScroll.post {
+            var y = 0
+            var current: View? = target
+            while (true) {
+                val node = current ?: break
+                if (node === chatScroll) break
+                y += node.top
+                current = node.parent as? View
+            }
+            if (TouchFeel.reducedMotion(this)) {
+                chatScroll.scrollTo(0, y)
+            } else {
+                chatScroll.smoothScrollTo(0, y)
+            }
+        }
+    }
+
+    private fun showWorkingIndicator() {
+        if (workingIndicatorView != null) return
+        if (!::chatColumn.isInitialized) return
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.START
+            val lp = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+            lp.topMargin = dp(4)
+            lp.bottomMargin = dp(4)
+            layoutParams = lp
+        }
+        val bubble = TextView(this).apply {
+            text = getString(R.string.chat_working)
+            textSize = 15f
+            setTextColor(ContextCompat.getColor(context, R.color.jumi_muted))
+            background = pillBackground(
+                R.color.jumi_surface_raised, R.color.jumi_border, 20
+            )
+            val padH = dp(16)
+            val padV = dp(11)
+            setPadding(padH, padV, padH, padV)
+        }
+        row.addView(bubble)
+        chatColumn.addView(row)
+        workingIndicatorView = row
+        scrollChatToBottom()
+    }
+
+    private fun hideWorkingIndicator() {
+        val view = workingIndicatorView ?: return
+        if (::chatColumn.isInitialized) chatColumn.removeView(view)
+        workingIndicatorView = null
+    }
+
+    private fun updateReactionChip(messageId: Int) {
+        val chip = chatReactionChips[messageId] ?: return
+        val emoji = chatReactions[messageId].orEmpty()
+        chip.text = emoji
+        chip.visibility = if (emoji.isEmpty()) View.GONE else View.VISIBLE
+    }
+
+    private fun setReaction(messageId: Int, emoji: String) {
+        chatReactions[messageId] = emoji
+        updateReactionChip(messageId)
+    }
+
+    // Jumi-initiated reaction: bounded, local session view only,
+    // fires only for handled replies / approval arrivals (see
+    // renderChatResult) and never overwrites a user-chosen reaction.
+    private fun setAutoReaction(messageId: Int, emoji: String) {
+        if (!chatMessageViews.containsKey(messageId)) return
+        if (chatReactions[messageId].isNullOrEmpty()) {
+            setReaction(messageId, emoji)
+        }
+    }
+
+    private fun toggleReaction(messageId: Int, emoji: String) {
+        if (chatReactions[messageId] == emoji) {
+            chatReactions.remove(messageId)
+        } else {
+            chatReactions[messageId] = emoji
+        }
+        updateReactionChip(messageId)
+    }
+
+    private fun closeMessageMenu() {
+        val menu = openMenuView ?: return
+        if (::chatColumn.isInitialized) chatColumn.removeView(menu)
+        openMenuView = null
+        openMenuForId = null
+    }
+
+    private fun insertMenuView(menu: View, messageId: Int) {
+        val row = chatMessageViews[messageId] ?: return
+        val index = chatColumn.indexOfChild(row)
+        if (index >= 0) {
+            chatColumn.addView(menu, index + 1)
+        } else {
+            chatColumn.addView(menu)
+        }
+        openMenuView = menu
+        openMenuForId = messageId
+        TouchFeel.configureTree(menu)
+        scrollChatToView(menu)
+    }
+
+    private fun toggleMessageMenu(messageId: Int) {
+        if (openMenuForId == messageId) {
+            closeMessageMenu()
+            return
+        }
+        closeMessageMenu()
+        val menu = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = pillBackground(
+                R.color.jumi_surface_raised, R.color.jumi_border, 16
+            )
+            val pad = dp(10)
+            setPadding(pad, pad, pad, pad)
+            val lp = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+            lp.topMargin = dp(6)
+            lp.bottomMargin = dp(6)
+            lp.marginStart = dp(12)
+            lp.marginEnd = dp(12)
+            layoutParams = lp
+        }
+        val emojiRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+        }
+        for (emojiValue in listOf("❤️", "👍", "😂", "👀")) {
+            val emojiButton = Button(this).apply {
+                text = emojiValue
+                contentDescription = emojiValue
+                setOnClickListener {
+                    toggleReaction(messageId, emojiValue)
+                    closeMessageMenu()
+                }
+            }
+            emojiRow.addView(emojiButton)
+        }
+        val replyButton = Button(this).apply {
+            text = getString(R.string.chat_reply)
+            setOnClickListener {
+                setQuote(messageId)
+                closeMessageMenu()
+            }
+        }
+        val copyButton = Button(this).apply {
+            text = getString(R.string.chat_copy)
+            setOnClickListener {
+                copyChatText(messageId)
+                closeMessageMenu()
+            }
+        }
+        val deleteButton = Button(this).apply {
+            text = getString(R.string.chat_delete)
+            setOnClickListener { showDeleteConfirm(messageId) }
+        }
+        menu.addView(emojiRow)
+        menu.addView(replyButton)
+        menu.addView(copyButton)
+        menu.addView(deleteButton)
+        insertMenuView(menu, messageId)
+    }
+
+    private fun showDeleteConfirm(messageId: Int) {
+        closeMessageMenu()
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = pillBackground(
+                R.color.jumi_surface_raised, R.color.jumi_border, 16
+            )
+            val pad = dp(14)
+            setPadding(pad, pad, pad, pad)
+            val lp = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+            lp.topMargin = dp(6)
+            lp.bottomMargin = dp(6)
+            lp.marginStart = dp(12)
+            lp.marginEnd = dp(12)
+            layoutParams = lp
+        }
+        val body = TextView(this).apply {
+            text = getString(R.string.chat_delete_confirm_text)
+            textSize = 14f
+            setTextColor(ContextCompat.getColor(context, R.color.jumi_text))
+        }
+        val actions = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            val lp = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+            lp.topMargin = dp(10)
+            layoutParams = lp
+        }
+        val confirmButton = Button(this).apply {
+            text = getString(R.string.chat_delete_confirm)
+            setOnClickListener {
+                if (deleteChatMessage(messageId)) closeMessageMenu()
+            }
+        }
+        val cancelButton = Button(this).apply {
+            text = getString(R.string.chat_cancel)
+            val lp = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+            lp.marginStart = dp(10)
+            layoutParams = lp
+            setOnClickListener { closeMessageMenu() }
+        }
+        actions.addView(confirmButton)
+        actions.addView(cancelButton)
+        card.addView(body)
+        card.addView(actions)
+        insertMenuView(card, messageId)
+    }
+
+    // Local-view delete only: removes the bubble (with its reaction)
+    // from this chat view on this phone. It does NOT unsend a handled
+    // message, erase the audit log, or remove any peer copy. While a
+    // permission decision is pending, the handled user bubble cannot
+    // be deleted, so the approval can never be silently consumed,
+    // confirmed or denied by a delete.
+    private fun deleteChatMessage(messageId: Int): Boolean {
+        if (pendingChatToken != null && messageId == lastUserChatMessageId) {
+            Toast.makeText(
+                this, R.string.chat_delete_blocked_pending, Toast.LENGTH_LONG
+            ).show()
+            return false
+        }
+        val view = chatMessageViews.remove(messageId) ?: return false
+        chatColumn.removeView(view)
+        chatReactions.remove(messageId)
+        chatReactionChips.remove(messageId)
+        chatMessageTexts.remove(messageId)
+        chatMessageTimes.remove(messageId)
+        chatSessionEntries.removeAll { it.first == messageId }
+        if (pendingQuoteMessageId == messageId) clearQuote()
+        if (lastUserChatMessageId == messageId) lastUserChatMessageId = null
+        if (openMenuForId == messageId) closeMessageMenu()
+        return true
+    }
+
+    private fun copyChatText(messageId: Int) {
+        val text = chatMessageTexts[messageId] ?: return
+        val clipboard =
+            getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                ?: return
+        clipboard.setPrimaryClip(ClipData.newPlainText("Jumi message", text))
+        Toast.makeText(this, R.string.chat_copied, Toast.LENGTH_SHORT).show()
+    }
+
+    private fun setQuote(messageId: Int) {
+        val text = chatMessageTexts[messageId] ?: return
+        pendingQuoteText = text
+        pendingQuoteMessageId = messageId
+        if (::quoteBar.isInitialized && ::quoteTextView.isInitialized) {
+            quoteTextView.text =
+                getString(R.string.chat_reply) + ": " + text.take(90)
+            quoteBar.visibility = View.VISIBLE
+        }
+    }
+
+    private fun clearQuote() {
+        pendingQuoteText = null
+        pendingQuoteMessageId = null
+        if (::quoteBar.isInitialized) quoteBar.visibility = View.GONE
+        if (::quoteTextView.isInitialized) quoteTextView.text = ""
+    }
+
+    private fun homePanelText(initial: String): TextView = TextView(this).apply {
+        text = initial
+        textSize = 13f
+        setTextColor(ContextCompat.getColor(context, R.color.jumi_text))
+        setTextIsSelectable(true)
+        background = pillBackground(
+            R.color.jumi_surface_raised, R.color.jumi_border, 16
+        )
+        val padH = dp(14)
+        val padV = dp(10)
+        setPadding(padH, padV, padH, padV)
+        val lp = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        )
+        lp.topMargin = dp(8)
+        layoutParams = lp
+    }
+
+    private fun toggleHome() {
+        if (!::homeSectionBody.isInitialized) return
+        homeCollapsed = !homeCollapsed
+        homeSectionBody.visibility =
+            if (homeCollapsed) View.GONE else View.VISIBLE
+        if (::homeToggleButton.isInitialized) {
+            homeToggleButton.text = getString(
+                if (homeCollapsed) R.string.chat_home_show
+                else R.string.chat_home_hide
+            )
+        }
+    }
+
+    private fun showHomeSection() {
+        if (homeCollapsed) toggleHome()
+    }
+
+    // Slice 67: in-chat Home section at the top of the one scroll.
+    // Greeting is the local time-of-day bucket only. Every action
+    // card / quick action calls an existing slice-61/63/66 surface;
+    // panels mirror only real values already loaded by renderHome /
+    // renderPermissionPanel. Hide/show is session-view state only.
+    private fun buildHomeSection(): LinearLayout {
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            val lp = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+            lp.bottomMargin = dp(12)
+            layoutParams = lp
+        }
+        homeGreetingText = TextView(this).apply {
+            text = greetingForHour()
+            textSize = 20f
+            paint.isFakeBoldText = true
+            setTextColor(ContextCompat.getColor(context, R.color.jumi_text))
+            setPadding(0, 0, 0, 4)
+        }
+        homeToggleButton = Button(this).apply {
+            text = getString(R.string.chat_home_hide)
+            setTextColor(ContextCompat.getColor(context, R.color.jumi_text))
+            background = pillBackground(
+                R.color.jumi_surface_raised, R.color.jumi_border, 16
+            )
+            setOnClickListener { toggleHome() }
+        }
+        homeSectionBody = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        homeTodayPanelText = homePanelText(getString(R.string.home_empty))
+        homePermissionsPanelText =
+            homePanelText(getString(R.string.chat_home_loading))
+        homeMemoryPanelText =
+            homePanelText(getString(R.string.chat_home_loading))
+        val homeNetworkPanelText =
+            homePanelText(getString(R.string.chat_home_network_panel))
+        todayCardButtonRef = chatCardButton(R.string.home_today_header) {
+            addChatBubble(
+                todayText.text.toString().ifBlank { getString(R.string.home_empty) }
+            )
+        }
+        val permissionsCard = chatCardButton(R.string.permissions_header) {
+            loadPermissionPanel()
+            addChatBubble(permissionsHomeText.text.toString())
+        }
+        val memoryCard = chatCardButton(R.string.memory_header) {
+            loadHomeStatus()
+            addChatBubble(
+                (memoryHomeText.text.toString() + "\n" +
+                    yourDataText.text.toString()).trim()
+            )
+        }
+        val networkCard = chatCardButton(R.string.home_network_button) {
+            onOpenSharedProjects()
+        }
+        val quickLabel = TextView(this).apply {
+            text = getString(R.string.chat_quick_actions)
+            textSize = 14f
+            setTextColor(ContextCompat.getColor(context, R.color.jumi_accent))
+            setPadding(0, dp(12), 0, 4)
+        }
+        val quickRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+        }
+        val allowQuick = Button(this).apply {
+            text = getString(R.string.perm_allow_once)
+            setOnClickListener { onAllowTemplate("once", null) }
+        }
+        val revokeQuick = Button(this).apply {
+            text = getString(R.string.perm_revoke)
+            setOnClickListener { onRevokeTemplate() }
+        }
+        val inspectQuick = Button(this).apply {
+            text = getString(R.string.memory_inspect_button)
+            setOnClickListener { onMemoryInspect() }
+        }
+        val exportQuick = Button(this).apply {
+            text = getString(R.string.memory_export_button)
+            setOnClickListener { onMemoryExport() }
+        }
+        quickRow.addView(allowQuick)
+        quickRow.addView(revokeQuick)
+        quickRow.addView(inspectQuick)
+        quickRow.addView(exportQuick)
+        homeSectionBody.addView(homeTodayPanelText)
+        homeSectionBody.addView(homePermissionsPanelText)
+        homeSectionBody.addView(homeMemoryPanelText)
+        homeSectionBody.addView(homeNetworkPanelText)
+        todayCardButtonRef?.let { homeSectionBody.addView(it) }
+        homeSectionBody.addView(permissionsCard)
+        homeSectionBody.addView(memoryCard)
+        homeSectionBody.addView(networkCard)
+        homeSectionBody.addView(quickLabel)
+        homeSectionBody.addView(quickRow)
+        container.addView(homeGreetingText)
+        container.addView(homeToggleButton)
+        container.addView(homeSectionBody)
+        return container
+    }
+
+    private fun showDetails() {
+        if (!::detailsPanel.isInitialized) return
+        detailsVisible = true
+        detailsPanel.visibility = View.VISIBLE
+        if (::chatScroll.isInitialized) chatScroll.visibility = View.GONE
+        if (::composerBar.isInitialized) composerBar.visibility = View.GONE
+        if (::quoteBar.isInitialized) quoteBar.visibility = View.GONE
+    }
+
+    private fun hideDetails() {
+        detailsVisible = false
+        if (::detailsPanel.isInitialized) detailsPanel.visibility = View.GONE
+        if (::chatScroll.isInitialized) chatScroll.visibility = View.VISIBLE
+        if (::composerBar.isInitialized) composerBar.visibility = View.VISIBLE
+        if (::quoteBar.isInitialized) {
+            quoteBar.visibility =
+                if (pendingQuoteText != null) View.VISIBLE else View.GONE
+        }
+    }
+
+    private fun showDetailsSegment(kind: String) {
+        val mediaExt = listOf(".jpg", ".jpeg", ".png", ".gif", ".webp", ".mp4", ".mov")
+        val fileExt = listOf(
+            ".pdf", ".txt", ".md", ".csv", ".json", ".zip",
+            ".doc", ".docx", ".xls", ".xlsx", ".ppt", ".pptx"
+        )
+        val linkPattern = Regex("https?://\\S+")
+        val matches = chatSessionEntries.filter { entry ->
+            val lower = entry.third.lowercase()
+            when (kind) {
+                "media" -> mediaExt.any { lower.contains(it) }
+                "files" -> fileExt.any { lower.contains(it) }
+                else -> linkPattern.containsMatchIn(entry.third)
+            }
+        }
+        val body = if (matches.isEmpty()) {
+            getString(
+                when (kind) {
+                    "media" -> R.string.chat_details_no_media
+                    "files" -> R.string.chat_details_no_files
+                    else -> R.string.chat_details_no_links
+                }
+            )
+        } else {
+            matches.joinToString("\n") { entry ->
+                formatChatTime(entry.second) + "  " + entry.third.take(90)
+            }
+        }
+        val labelled =
+            getString(R.string.chat_details_segment_count, matches.size) +
+                "\n" + body
+        if (::detailsSegmentText.isInitialized) {
+            detailsSegmentText.text = labelled
+        }
+        if (::detailsStatusText.isInitialized) {
+            detailsStatusText.text = labelled
+        }
+    }
+
+    private fun showDetailsChats() {
+        val last = chatSessionEntries.lastOrNull()
+        val lastLine = if (last == null) {
+            getString(R.string.chat_details_no_activity)
+        } else {
+            "Jumi chat - last " + formatChatTime(last.second)
+        }
+        val text = lastLine + "\n" + getString(R.string.chat_home_network_panel)
+        if (::detailsStatusText.isInitialized) detailsStatusText.text = text
+    }
+
+    // Slice 67: details surface over the same chat (header tap).
+    // Grouped rows act on real surfaces only: Goals/Widgets scroll
+    // to the existing Home panels/cards, Chat theme reports the
+    // current pure-black theme, Chats lists only this app's real
+    // surfaces. Media/Files/Links scan only real session entries
+    // and show an honest empty state when there are none.
+    private fun buildDetailsPanel(): LinearLayout {
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = View.GONE
+            setBackgroundColor(
+                ContextCompat.getColor(context, R.color.jumi_background)
+            )
+            val pad = dp(20)
+            setPadding(pad, pad, pad, pad)
+        }
+        val backButton = Button(this).apply {
+            text = getString(R.string.chat_details_back)
+            setOnClickListener { hideDetails() }
+        }
+        val logo = ImageView(this).apply {
+            setImageResource(R.drawable.jumi_logo)
+            contentDescription = getString(R.string.app_name)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            val lp = LinearLayout.LayoutParams(dp(96), dp(96))
+            lp.gravity = Gravity.CENTER_HORIZONTAL
+            lp.topMargin = dp(12)
+            layoutParams = lp
+        }
+        val titleText = TextView(this).apply {
+            text = getString(R.string.app_name)
+            textSize = 22f
+            gravity = Gravity.CENTER
+            setTextColor(ContextCompat.getColor(context, R.color.jumi_text))
+            setPadding(0, dp(8), 0, dp(4))
+        }
+        val monthText = TextView(this).apply {
+            text = SimpleDateFormat("MMMM yyyy", Locale.getDefault())
+                .format(Date())
+            textSize = 13f
+            gravity = Gravity.CENTER
+            setTextColor(ContextCompat.getColor(context, R.color.jumi_muted))
+        }
+        detailsStatusText = TextView(this).apply {
+            textSize = 13f
+            setTextColor(ContextCompat.getColor(context, R.color.jumi_text))
+            setTextIsSelectable(true)
+            setPadding(0, dp(12), 0, dp(8))
+        }
+        val segmentRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+        }
+        val mediaButton = Button(this).apply {
+            text = getString(R.string.chat_details_media)
+            layoutParams = LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
+            )
+            setOnClickListener { showDetailsSegment("media") }
+        }
+        val filesButton = Button(this).apply {
+            text = getString(R.string.chat_details_files)
+            layoutParams = LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
+            )
+            setOnClickListener { showDetailsSegment("files") }
+        }
+        val linksButton = Button(this).apply {
+            text = getString(R.string.chat_details_links)
+            layoutParams = LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
+            )
+            setOnClickListener { showDetailsSegment("links") }
+        }
+        segmentRow.addView(mediaButton)
+        segmentRow.addView(filesButton)
+        segmentRow.addView(linksButton)
+        detailsSegmentText = TextView(this).apply {
+            textSize = 13f
+            setTextColor(ContextCompat.getColor(context, R.color.jumi_text))
+            setTextIsSelectable(true)
+            setPadding(0, dp(8), 0, dp(12))
+        }
+        detailsThemeStatusText = TextView(this).apply {
+            text = getString(R.string.chat_details_theme_current)
+            textSize = 13f
+            setTextColor(ContextCompat.getColor(context, R.color.jumi_muted))
+            visibility = View.GONE
+            setPadding(0, dp(6), 0, dp(6))
+        }
+        val rows = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = pillBackground(
+                R.color.jumi_surface_raised, R.color.jumi_border, 16
+            )
+            val pad = dp(10)
+            setPadding(pad, pad, pad, pad)
+        }
+        val goalsButton = Button(this).apply {
+            text = getString(R.string.chat_details_goals)
+            setOnClickListener {
+                hideDetails()
+                showHomeSection()
+                if (::homeTodayPanelText.isInitialized) {
+                    scrollChatToView(homeTodayPanelText)
+                }
+            }
+        }
+        val widgetsButton = Button(this).apply {
+            text = getString(R.string.chat_details_widgets)
+            setOnClickListener {
+                hideDetails()
+                showHomeSection()
+                todayCardButtonRef?.let { scrollChatToView(it) }
+            }
+        }
+        val themeButton = Button(this).apply {
+            text = getString(R.string.chat_details_theme)
+            setOnClickListener {
+                detailsThemeStatusText.visibility = View.VISIBLE
+            }
+        }
+        val chatsButton = Button(this).apply {
+            text = getString(R.string.chat_details_chats)
+            setOnClickListener { showDetailsChats() }
+        }
+        rows.addView(goalsButton)
+        rows.addView(widgetsButton)
+        rows.addView(themeButton)
+        rows.addView(detailsThemeStatusText)
+        rows.addView(chatsButton)
+        val hintText = TextView(this).apply {
+            text = getString(R.string.chat_details_hint)
+            textSize = 13f
+            setTextColor(ContextCompat.getColor(context, R.color.jumi_muted))
+            setPadding(0, dp(10), 0, 0)
+        }
+        panel.addView(backButton)
+        panel.addView(logo)
+        panel.addView(titleText)
+        panel.addView(monthText)
+        panel.addView(detailsStatusText)
+        panel.addView(segmentRow)
+        panel.addView(detailsSegmentText)
+        panel.addView(rows)
+        panel.addView(hintText)
+        return panel
+    }
+
+    private fun addChatBubble(text: String, mine: Boolean = false): Int {
         // Skip a truly empty bubble; spoken replies are never empty
         // in practice, and an empty card would only be chrome.
-        if (text.isBlank()) return
+        // Slice 67: each bubble carries its real send time (HH:mm),
+        // an optional reaction chip, and a 48dp actions overflow.
+        // Long-press on the bubble opens the same menu. Session /
+        // local-view state only - nothing here syncs anywhere.
+        if (text.isBlank()) return -1
+        val messageId = nextChatMessageId++
+        val sentAt = System.currentTimeMillis()
+        val timeText = formatChatTime(sentAt)
+        chatMessageTexts[messageId] = text
+        chatMessageTimes[messageId] = timeText
+        chatSessionEntries.add(Triple(messageId, sentAt, text))
+        if (mine) lastUserChatMessageId = messageId
+        val quotedText = if (mine) pendingQuoteText else null
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = if (mine) Gravity.END else Gravity.START
@@ -1123,12 +1893,34 @@ class MainActivity : AppCompatActivity() {
             lp.bottomMargin = dp(4)
             layoutParams = lp
         }
+        val bubbleColumn = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        if (!quotedText.isNullOrBlank()) {
+            val quoteStrip = TextView(this).apply {
+                this.text = quotedText.take(90)
+                textSize = 12f
+                setTextColor(ContextCompat.getColor(context, R.color.jumi_muted))
+                background = pillBackground(
+                    R.color.jumi_surface, R.color.jumi_border, 12
+                )
+                val padH2 = dp(10)
+                val padV2 = dp(6)
+                setPadding(padH2, padV2, padH2, padV2)
+                val lp2 = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                )
+                lp2.bottomMargin = dp(6)
+                layoutParams = lp2
+            }
+            bubbleColumn.addView(quoteStrip)
+        }
         val bubble = TextView(this).apply {
             this.text = text
             textSize = 15f
             setLineSpacing(0f, 1.15f)
             setTextColor(ContextCompat.getColor(context, R.color.jumi_text))
-            setTextIsSelectable(true)
             background = pillBackground(
                 if (mine) R.color.jumi_bubble_user else R.color.jumi_surface_raised,
                 if (mine) null else R.color.jumi_border,
@@ -1137,12 +1929,57 @@ class MainActivity : AppCompatActivity() {
             val padH = dp(16)
             val padV = dp(11)
             setPadding(padH, padV, padH, padV)
+            setOnLongClickListener {
+                toggleMessageMenu(messageId)
+                true
+            }
         }
-        row.addView(bubble)
+        val metaRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val timeView = TextView(this).apply {
+            this.text = timeText
+            textSize = 11f
+            setTextColor(ContextCompat.getColor(context, R.color.jumi_muted))
+        }
+        val reactionChip = TextView(this).apply {
+            text = ""
+            textSize = 14f
+            visibility = View.GONE
+            val lp = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+            lp.marginStart = dp(8)
+            layoutParams = lp
+        }
+        val overflowButton = Button(this).apply {
+            text = "⋮"
+            contentDescription = getString(R.string.chat_bubble_actions_desc)
+            setTextColor(ContextCompat.getColor(context, R.color.jumi_text))
+            background = pillBackground(
+                R.color.jumi_surface_raised, R.color.jumi_border, 16
+            )
+            layoutParams = LinearLayout.LayoutParams(dp(48), dp(48))
+            setOnClickListener { toggleMessageMenu(messageId) }
+        }
+        metaRow.addView(timeView)
+        metaRow.addView(reactionChip)
+        metaRow.addView(overflowButton)
+        bubbleColumn.addView(bubble)
+        bubbleColumn.addView(metaRow)
+        row.addView(bubbleColumn)
+        row.setOnLongClickListener {
+            toggleMessageMenu(messageId)
+            true
+        }
+        chatMessageViews[messageId] = row
+        chatReactionChips[messageId] = reactionChip
         chatColumn.addView(row)
-        if (::chatScroll.isInitialized) {
-            chatScroll.post { chatScroll.fullScroll(View.FOCUS_DOWN) }
-        }
+        TouchFeel.configureTree(row)
+        scrollChatToBottom()
+        return messageId
     }
 
     /** One full-width card row inside the chat (SS features as cards). */
@@ -1182,6 +2019,16 @@ class MainActivity : AppCompatActivity() {
             val t = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US)
                 .format(java.util.Date(e.atMillis))
             "$t  [${e.stage}] ${e.detail}"
+        }
+    }
+
+    override fun onBackPressed() {
+        if (::detailsPanel.isInitialized &&
+            detailsPanel.visibility == View.VISIBLE
+        ) {
+            hideDetails()
+        } else {
+            super.onBackPressed()
         }
     }
 

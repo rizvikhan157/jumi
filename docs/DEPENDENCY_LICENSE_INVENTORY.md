@@ -3271,6 +3271,39 @@ Logo refinement: the owner-selected right-box winking Zozo crop
 Zozo deferred otherwise, no lookalike or other asset added.
 
 
+**Slice 67 record (2026-12-16):** PURE-BLACK CHAT-FIRST INTERFACE
+slice - on top of slice 66 `e6f4b0210aef4596d23f79429218a203d62dc1ad` (main `5b5c83bf4427126755d8756a6f1edcd2cde2b079`
+untouched). Baseline exact-CI-list before this slice: 780 passed / 71 files. No new bundled dependencies: the slice adds only first-party Kotlin/Python-template/resources/tests/docs, so THIRD_PARTY_NOTICES.md
+is byte-identical (324932 bytes,
+b917f9cbcc076a0ac2d5e545c404cafcc8cb44df96d0dfe02aaf1e4b54522106,
+root == bundled asset). Working chat: HH:mm bubble times, toggleable
+reactions plus bounded Jumi-initiated reactions, working indicator
+tied to the real bridge handle, reply/quote, copy, two-step
+local-view delete that cannot consume a pending approval,
+reduced-motion auto-scroll, an in-chat Home section over existing
+surfaces, and a details surface (Goals/Widgets/Chat theme/Chats,
+Media|Files|Links over real session entries only) patterned on
+hark.com/using-hark functional behaviour and the owner pics
+A1648304/A1648305 as inspiration only - no copied code, assets or
+text, and no fake search, themes, chats, sync or proactive engine.
+Casual tone lives only in `tone.py` template lines; safety and
+permission lines stay plain. Residuals rechecked and unchanged:
+English ASR gated at 635693775 bytes compressed; Cloud relay NOT built
+(LAN+QR+manual only, no live relay claimed); real Jumi^2 slot
+stays empty `loaded=False` with MODEL_SLOT and the frozen
+three-key wire unchanged; Zozo deferred beyond the logo crop.
+Carried truths unchanged: gateway always-on by default,
+personal memory blocked for peers, immediate revoke,
+metadata-only audit and timeline, snapshot v2 reads v1,
+TouchFeel >=48dp with instant pressed feedback. Guarded by
+`test_beast_slice67.py` (inserted after slice66 in the exact-CI list).
+Logo recrop: just inside the brand-sheet box border (176x194,
+56902 bytes, sha256
+`eb749efa26b22bd18e0de1d4951d791fd98a8b5795233e11d8378191d0e9cfcd`,
+`jumi_logo.png`); hoodie/headphone dress visible in the crop, no
+invented body or lookalike.
+
+
 ## 5. Notice obligations for a shipped APK
 
 1. **PSF-2.0** — CPython bundled by Chaquopy. Full license text required.

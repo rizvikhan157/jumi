@@ -97,6 +97,7 @@ from .security import Status
 from .shadow_mode import ShadowMode
 from .shared_books import SqliteSharedBookStore, make_shared_books
 from .lan_pairing import LanPairingServer, lan_status as _lan_status, send_pairing_invite as _lan_send_invite, send_shared_envelope as _lan_send_envelope
+from .tone import casual_line
 
 # Model seam. Left as None => UnconfiguredProvider, which proposes nothing and
 # makes the runtime answer "I don't have a model configured yet". Nothing here
@@ -2198,7 +2199,7 @@ def decline(token: Any) -> dict[str, Any]:
     try:
         if _CURRENT is None:
             return {
-                "spoken": "Okay, I won't do that.",
+                "spoken": casual_line("declined"),
                 "status": Status.SUCCEEDED.value,
                 "pending_token": None,
             }

@@ -94,6 +94,7 @@ from .security import (
 )
 from .skills import SkillRegistry, default_skills
 from .tool_registry import NoteStore, build_typed_registry
+from .tone import casual_line
 from .voice import detect_language, normalize, reply_language
 
 MAX_STEPS = 4
@@ -373,7 +374,7 @@ class Orchestrator:
 
     def decline(self, token: str) -> Turn:
         self._approvals.discard(token)
-        return Turn("Okay, I won't do that.", Status.SUCCEEDED.value)
+        return Turn(casual_line("declined"), Status.SUCCEEDED.value)
 
     # -- the loop ----------------------------------------------------------
     def _run(self, text: str, lang: str) -> Turn:
@@ -450,7 +451,7 @@ class Orchestrator:
                 answer = redact(getattr(proposal, "answer", "") or "")
                 if not answer.strip():
                     return Turn(
-                        "I don't have a model configured yet, so I can't answer that.",
+                        casual_line("no_model"),
                         Status.UNKNOWN.value,
                         language=lang,
                     )
@@ -511,7 +512,7 @@ class Orchestrator:
                 "Give the user a short spoken answer."
             )
 
-        return Turn("I couldn't finish that in time.", Status.PARTIAL.value, language=lang)
+        return Turn(casual_line("partial"), Status.PARTIAL.value, language=lang)
 
     # -- execution ---------------------------------------------------------
     @property
