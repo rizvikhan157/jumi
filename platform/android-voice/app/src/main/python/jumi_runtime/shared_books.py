@@ -48,6 +48,7 @@ from typing import Any, Callable
 from .memory import ScopedMemoryStore
 from .network import NetworkPermissionLedger
 from .network_flow import SharedProjectFlow
+from .agent_roster import AgentRosterService
 from .pairing import PairingBook
 from .permission_gateway import PermissionGateway
 
@@ -162,6 +163,7 @@ def _check_wrapping(scoped: Any, ledger: Any, flow: Any) -> None:
 def export_shared_books(
     scoped: Any, ledger: Any, flow: Any, pairing_book: Any = None,
     permission_gateway: Any = None,
+    agent_roster: Any = None,
 ) -> dict[str, Any]:
     """Snapshot the triple (+ pairing book when supplied, v2).
 
@@ -186,12 +188,19 @@ def export_shared_books(
     # JSON payload slice 52 shipped - stated honestly either way.
     if permission_gateway is not None:
         state["permission_gateway"] = permission_gateway.export_state()
+    # Slice 79: the optional agent-roster section rides along ONLY
+    # when a roster service is supplied (same rule as the gateway
+    # section above), so pre-79 snapshots stay byte-identical and
+    # remain readable. The bridge supplies its live roster on every
+    # persist; a malformed section fails the whole import closed.
+    if agent_roster is not None:
+        state["agent_roster"] = agent_roster.export_state()
     return state
 
 
 def _import_books(
     state: Any, clock: Callable[[], float] | None = None
-) -> tuple[ScopedMemoryStore, NetworkPermissionLedger, SharedProjectFlow, PairingBook, Any]:
+) -> tuple[ScopedMemoryStore, NetworkPermissionLedger, SharedProjectFlow, PairingBook, Any, Any]:
     if not isinstance(state, dict) or state.get("version") not in _SUPPORTED_SNAPSHOT_VERSIONS:
         raise ValueError("bad_shared_books_snapshot")
     try:
@@ -216,6 +225,16 @@ def _import_books(
             permission_gateway = PermissionGateway.import_state(
                 state["permission_gateway"], ledger=ledger, clock=clock
             )
+        # Slice 79: optional agent-roster section (validated when
+        # present; absent in every pre-79 snapshot -> None, and the
+        # bridge starts an empty roster). The validated state dict
+        # itself is returned so the bridge can install it into its
+        # live service (which owns the gateway/owner getters).
+        agent_roster_state = None
+        if "agent_roster" in state:
+            agent_roster_state = state["agent_roster"]
+            if not AgentRosterService().import_state(agent_roster_state):
+                raise ValueError("bad_shared_books_snapshot")
     except KeyError as exc:
         raise ValueError("bad_shared_books_snapshot") from exc
     except ValueError as exc:
@@ -224,7 +243,7 @@ def _import_books(
         if str(exc) == "bad_shared_books_snapshot":
             raise
         raise ValueError("bad_shared_books_snapshot") from exc
-    return scoped, ledger, flow, pairing_book, permission_gateway
+    return scoped, ledger, flow, pairing_book, permission_gateway, agent_roster_state
 
 
 def import_shared_books(
@@ -237,7 +256,7 @@ def import_shared_books(
     only the triple - use `import_shared_books_with_pairing` to get
     the pairing book itself.
     """
-    scoped, ledger, flow, _pairing, _gateway = _import_books(state, clock=clock)
+    scoped, ledger, flow, _pairing, _gateway, _roster = _import_books(state, clock=clock)
     return scoped, ledger, flow
 
 
@@ -252,6 +271,19 @@ def import_shared_books_with_gateway(
     state: Any, clock: Callable[[], float] | None = None
 ) -> tuple[ScopedMemoryStore, NetworkPermissionLedger, SharedProjectFlow, PairingBook, Any]:
     """Rebuild all books incl. the slice-62 gateway (None when absent)."""
+    return _import_books(state, clock=clock)[:5]
+
+
+def import_shared_books_with_roster(
+    state: Any, clock: Callable[[], float] | None = None
+) -> tuple[ScopedMemoryStore, NetworkPermissionLedger, SharedProjectFlow, PairingBook, Any, Any]:
+    """Rebuild all books incl. gateway + slice-79 roster state.
+
+    The 6th item is the validated roster state dict (or None when
+    the snapshot predates slice 79); the bridge installs it into
+    its live AgentRosterService. Fails closed (ValueError) exactly
+    like the other import forms on any malformed section.
+    """
     return _import_books(state, clock=clock)
 
 
@@ -328,9 +360,19 @@ class SqliteSharedBookStore:
             return None
         return import_shared_books_with_gateway(parsed, clock=self._clock)
 
+    def load_with_roster(self) -> tuple[
+        ScopedMemoryStore, NetworkPermissionLedger, SharedProjectFlow, PairingBook, Any, Any
+    ] | None:
+        """All stored books incl. gateway + roster state (may be None)."""
+        parsed = self._load_parsed()
+        if parsed is None:
+            return None
+        return import_shared_books_with_roster(parsed, clock=self._clock)
+
     def save(
         self, scoped: Any, ledger: Any, flow: Any, pairing_book: Any = None,
         permission_gateway: Any = None,
+        agent_roster: Any = None,
     ) -> bool:
         """Persist the current snapshot. Returns True on commit."""
         if self._closed:
@@ -339,6 +381,7 @@ class SqliteSharedBookStore:
             export_shared_books(
                 scoped, ledger, flow, pairing_book,
                 permission_gateway=permission_gateway,
+                agent_roster=agent_roster,
             ),
             sort_keys=True,
         )

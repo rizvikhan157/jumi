@@ -125,6 +125,18 @@ class MainActivity : AppCompatActivity() {
     private lateinit var importItemsText: TextView
     private lateinit var importSelectionInput: EditText
     private lateinit var importStatusText: TextView
+    // Slice 79: multi-agent setup controls (details panel, Your
+    // Jumi section). Jumi's own agent list/settings, not a
+    // standalone feature: owner-chosen name/sparklet variant/
+    // role/tasks/instruction/on-off, persisted via the bridge.
+    private lateinit var agentNameInput: EditText
+    private lateinit var agentRoleInput: EditText
+    private lateinit var agentMascotInput: EditText
+    private lateinit var agentTasksInput: EditText
+    private lateinit var agentInstructionInput: EditText
+    private lateinit var agentIdInput: EditText
+    private lateinit var agentListContainer: LinearLayout
+    private lateinit var agentStatusText: TextView
     private var importPreviewId: String = ""
     private var importDestination: String = ""
     private lateinit var composerBar: LinearLayout
@@ -1295,6 +1307,243 @@ class MainActivity : AppCompatActivity() {
         }.start()
     }
 
+    // Slice 79: multi-agent setup handlers. Every call runs off
+    // the UI thread; Enable reaches Python with confirmed=true
+    // only from the owner's confirm dialog on each agent row.
+    // Rendering is text-first (word status, never colour-only),
+    // stacked full-width 48dp buttons for small screens.
+    private fun agentRosterTransport(): JumiCoreBridge.AgentRosterTransport? =
+        JumiRuntime.install(applicationContext)
+            as? JumiCoreBridge.AgentRosterTransport
+
+    private fun agentInputText(field: EditText): String =
+        if (::agentNameInput.isInitialized) field.text.toString().trim() else ""
+
+    private fun loadAgentRoster() {
+        Thread {
+            val reply = agentRosterTransport()?.agentRosterList()
+            runOnUiThread { renderAgentRoster(reply, false) }
+        }.start()
+    }
+
+    private fun addAgentFromInputs() {
+        val name = agentInputText(agentNameInput)
+        val role = agentInputText(agentRoleInput)
+        val variant = agentInputText(agentMascotInput)
+        val tasks = agentInputText(agentTasksInput)
+        val instruction = agentInputText(agentInstructionInput)
+        Thread {
+            val reply = agentRosterTransport()?.agentRosterAdd(
+                name, role, variant, tasks, instruction
+            )
+            runOnUiThread { renderAgentRoster(reply, false) }
+        }.start()
+    }
+
+    private fun updateAgentFromInputs() {
+        val agentId = agentInputText(agentIdInput)
+        val name = agentInputText(agentNameInput)
+        val role = agentInputText(agentRoleInput)
+        val variant = agentInputText(agentMascotInput)
+        val tasks = agentInputText(agentTasksInput)
+        val instruction = agentInputText(agentInstructionInput)
+        Thread {
+            val reply = agentRosterTransport()?.agentRosterUpdate(
+                agentId, name, role, variant, tasks, instruction
+            )
+            runOnUiThread { renderAgentRoster(reply, false) }
+        }.start()
+    }
+
+    private fun setAgentEnabled(agentId: String, enabled: Boolean, confirmed: Boolean) {
+        Thread {
+            val reply = agentRosterTransport()?.agentRosterSetEnabled(
+                agentId, enabled.toString(), confirmed.toString()
+            )
+            runOnUiThread { renderAgentRoster(reply, false) }
+        }.start()
+    }
+
+    private fun removeAgent(agentId: String) {
+        Thread {
+            val reply = agentRosterTransport()?.agentRosterRemove(agentId)
+            runOnUiThread { renderAgentRoster(reply, false) }
+        }.start()
+    }
+
+    private fun checkAgentExecution(agentId: String, task: String) {
+        Thread {
+            val reply = agentRosterTransport()?.agentRosterExecute(
+                agentId, task, "file", "read", ""
+            )
+            runOnUiThread { renderAgentRoster(reply, true) }
+        }.start()
+    }
+
+    private fun renderAgentRoster(
+        reply: JumiCoreBridge.AgentRosterReply?,
+        isCheck: Boolean,
+    ) {
+        if (!::agentStatusText.isInitialized) return
+        if (reply == null) {
+            agentStatusText.text =
+                getString(R.string.agent_status_failed, "unavailable")
+            return
+        }
+        agentStatusText.text = when {
+            isCheck -> getString(
+                R.string.agent_status_check,
+                reply.agentId.ifBlank { "-" },
+                reply.task.ifBlank { "-" },
+                if (reply.allowed) getString(R.string.agent_yes)
+                else getString(R.string.agent_no),
+                if (reply.executed) getString(R.string.agent_yes)
+                else getString(R.string.agent_no),
+                reply.reason.ifBlank { "failed" }
+            )
+            reply.ok -> getString(
+                R.string.agent_status_line,
+                reply.count,
+                reply.enabledCount,
+                if (reply.executorWired) getString(R.string.agent_yes)
+                else getString(R.string.agent_no)
+            )
+            else -> getString(
+                R.string.agent_status_failed,
+                reply.reason.ifBlank { "failed" }
+            )
+        }
+        if (!::agentListContainer.isInitialized) return
+        agentListContainer.removeAllViews()
+        val agents = try {
+            org.json.JSONArray(reply.agentsJson.ifBlank { "[]" })
+        } catch (t: Throwable) {
+            null
+        }
+        if (agents == null || agents.length() == 0) {
+            val empty = TextView(this).apply {
+                text = reply.agentsText.ifBlank {
+                    getString(R.string.agent_list_empty)
+                }
+                textSize = 13f
+                setTextColor(
+                    ContextCompat.getColor(context, R.color.jumi_muted)
+                )
+                setPadding(0, dp(8), 0, dp(8))
+            }
+            agentListContainer.addView(empty)
+            return
+        }
+        for (index in 0 until agents.length()) {
+            val obj = agents.optJSONObject(index) ?: continue
+            val agentId = obj.optString("agent_id")
+            val name = obj.optString("name").ifBlank { agentId }
+            val role = obj.optString("role")
+            val variant = obj.optString("mascot_variant")
+            val statusWord = obj.optString("status_label")
+            val enabled = obj.optBoolean("enabled", false)
+            val instruction = obj.optString("instruction")
+            val tasks = mutableListOf<String>()
+            val taskArray = obj.optJSONArray("tasks")
+            if (taskArray != null) {
+                for (t in 0 until taskArray.length()) {
+                    tasks.add(taskArray.optString(t))
+                }
+            }
+            val accessible = obj.optString("accessible_label")
+            val summary = buildString {
+                append(name)
+                append(" — ")
+                append(role)
+                append(", ")
+                append(statusWord)
+                append(", ")
+                append(variant)
+                append("\nTasks: ")
+                append(tasks.joinToString(", "))
+                append("\nID: ")
+                append(agentId)
+                if (instruction.isNotBlank()) {
+                    append("\nInstruction: ")
+                    append(instruction)
+                }
+            }
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                background = pillBackground(
+                    R.color.jumi_surface, R.color.jumi_border, 12
+                )
+                val pad = dp(8)
+                setPadding(pad, pad, pad, pad)
+                val lp = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                )
+                lp.topMargin = dp(8)
+                layoutParams = lp
+            }
+            val summaryView = TextView(this).apply {
+                text = summary
+                textSize = 13f
+                setTextColor(ContextCompat.getColor(context, R.color.jumi_text))
+                contentDescription = accessible.ifBlank { summary }
+                setPadding(0, 0, 0, dp(4))
+            }
+            card.addView(summaryView)
+            fun agentButton(label: String, desc: String, action: () -> Unit): Button =
+                Button(this@MainActivity).apply {
+                    text = label
+                    contentDescription = desc
+                    minimumHeight = dp(48)
+                    val lp = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT
+                    )
+                    lp.topMargin = dp(4)
+                    layoutParams = lp
+                    setOnClickListener { action() }
+                }
+            if (enabled) {
+                card.addView(agentButton(
+                    getString(R.string.agent_disable_button),
+                    getString(R.string.agent_disable_button) + " " + name
+                ) { setAgentEnabled(agentId, false, false) })
+            } else {
+                card.addView(agentButton(
+                    getString(R.string.agent_enable_button),
+                    getString(R.string.agent_enable_button) + " " + name
+                ) {
+                    AlertDialog.Builder(this@MainActivity)
+                        .setTitle(R.string.agent_enable_button)
+                        .setMessage(R.string.agent_enable_confirm)
+                        .setNegativeButton(android.R.string.cancel, null)
+                        .setPositiveButton(R.string.agent_enable_button) { _, _ ->
+                            setAgentEnabled(agentId, true, true)
+                        }
+                        .show()
+                })
+            }
+            card.addView(agentButton(
+                getString(R.string.agent_remove_button),
+                getString(R.string.agent_remove_button) + " " + name
+            ) {
+                AlertDialog.Builder(this@MainActivity)
+                    .setTitle(R.string.agent_remove_button)
+                    .setMessage(R.string.agent_remove_confirm)
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .setPositiveButton(R.string.agent_remove_button) { _, _ ->
+                        removeAgent(agentId)
+                    }
+                    .show()
+            })
+            card.addView(agentButton(
+                getString(R.string.agent_check_button),
+                getString(R.string.agent_check_button) + " " + name
+            ) { checkAgentExecution(agentId, tasks.firstOrNull().orEmpty()) })
+            agentListContainer.addView(card)
+        }
+    }
+
     private fun memoryTransport(): JumiCoreBridge.MemoryPanelTransport? =
         JumiRuntime.install(applicationContext)
             as? JumiCoreBridge.MemoryPanelTransport
@@ -2317,6 +2566,7 @@ class MainActivity : AppCompatActivity() {
         if (::chatScroll.isInitialized) chatScroll.visibility = View.GONE
         if (::composerBar.isInitialized) composerBar.visibility = View.GONE
         if (::quoteBar.isInitialized) quoteBar.visibility = View.GONE
+        loadAgentRoster()
     }
 
     private fun hideDetails() {
@@ -2575,6 +2825,62 @@ class MainActivity : AppCompatActivity() {
             setOnClickListener {
                 detailsThemeStatusText.visibility = View.VISIBLE
             }
+        }
+        // Slice 79: multi-agent setup inside Your Jumi (Jumi's own
+        // agent list/settings, not a standalone feature). Owner
+        // chooses name/sparklet variant/role/tasks/instruction and
+        // on/off per agent; all of it persists through the bridge
+        // roster and still passes the sole permission gate. New
+        // agents start disabled; Enable needs its confirm dialog.
+        fun agentInput(hintRes: Int): EditText = EditText(this@MainActivity).apply {
+            hint = getString(hintRes)
+            contentDescription = getString(hintRes)
+            setSingleLine(true)
+            textSize = 14f
+            setTextColor(ContextCompat.getColor(context, R.color.jumi_text))
+            setHintTextColor(
+                ContextCompat.getColor(context, R.color.jumi_muted)
+            )
+            minHeight = dp(48)
+        }
+        val agentIntroText = TextView(this).apply {
+            text = getString(R.string.agent_setup_intro)
+            textSize = 13f
+            setTextColor(ContextCompat.getColor(context, R.color.jumi_muted))
+            setPadding(0, dp(4), 0, dp(8))
+        }
+        agentNameInput = agentInput(R.string.agent_name_hint)
+        agentRoleInput = agentInput(R.string.agent_role_hint)
+        agentMascotInput = agentInput(R.string.agent_mascot_hint)
+        agentTasksInput = agentInput(R.string.agent_tasks_hint)
+        agentInstructionInput = agentInput(R.string.agent_instruction_hint)
+        agentIdInput = agentInput(R.string.agent_id_hint)
+        val agentAddButton = Button(this).apply {
+            text = getString(R.string.agent_add_button)
+            contentDescription = getString(R.string.agent_add_button)
+            minimumHeight = dp(48)
+            setOnClickListener { addAgentFromInputs() }
+        }
+        val agentUpdateButton = Button(this).apply {
+            text = getString(R.string.agent_update_button)
+            contentDescription = getString(R.string.agent_update_button)
+            minimumHeight = dp(48)
+            setOnClickListener { updateAgentFromInputs() }
+        }
+        val agentRefreshButton = Button(this).apply {
+            text = getString(R.string.agent_refresh_button)
+            contentDescription = getString(R.string.agent_refresh_button)
+            minimumHeight = dp(48)
+            setOnClickListener { loadAgentRoster() }
+        }
+        agentListContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        agentStatusText = TextView(this).apply {
+            text = getString(R.string.agent_list_empty)
+            textSize = 13f
+            setTextColor(ContextCompat.getColor(context, R.color.jumi_muted))
+            setPadding(0, dp(8), 0, dp(8))
         }
         val detailsPermissionsButton = Button(this).apply {
             text = getString(R.string.chat_details_permissions)
@@ -2838,6 +3144,19 @@ class MainActivity : AppCompatActivity() {
         rows.addView(identityButton)
         rows.addView(goalsButton)
         rows.addView(personalizationButton)
+        rows.addView(sectionHeader(R.string.agent_setup_header))
+        rows.addView(agentIntroText)
+        rows.addView(agentNameInput)
+        rows.addView(agentRoleInput)
+        rows.addView(agentMascotInput)
+        rows.addView(agentTasksInput)
+        rows.addView(agentInstructionInput)
+        rows.addView(agentIdInput)
+        rows.addView(agentAddButton)
+        rows.addView(agentUpdateButton)
+        rows.addView(agentRefreshButton)
+        rows.addView(agentListContainer)
+        rows.addView(agentStatusText)
         rows.addView(sectionHeader(R.string.chat_details_privacy_ownership))
         rows.addView(detailsPermissionsButton)
         rows.addView(detailsMemoryButton)

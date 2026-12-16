@@ -259,7 +259,7 @@ def test_durations_easing_tokens_unchanged_slice76():
     assert "LinearLayout.LayoutParams(dp(48), dp(48))" in main
 
 
-# -- (e) no new dependency, notices byte-identical, no sparklet UI --------
+# -- (e) no new dependency, notices byte-identical ------------------------
 
 
 def test_no_new_dependency_or_notices_change_slice76():
@@ -277,9 +277,13 @@ def test_no_new_dependency_or_notices_change_slice76():
     assert (
         _root() / "platform/android-voice/app/src/main/assets/third_party_notices.md"
     ).read_bytes() == data
-    # Slice 75 sparklet roster gets NO Kotlin UI/motion in this slice.
-    for kt in _voice().glob("*.kt"):
-        assert "sparklet" not in kt.read_text().lower(), kt.name
+    # Slice 76 scope: sparklet roster got NO Kotlin UI/motion then.
+    # Superseded test-only by Slice 79: MainActivity now legitimately
+    # ships the Jumi multi-agent setup UI (sparklet variants as text),
+    # owned by test_beast_slice79.py. Slice 76 intent preserved here:
+    # the motion files themselves still carry no roster UI/motion.
+    for name in ("MotionFeel.kt", "TouchFeel.kt"):
+        assert "sparklet" not in (_voice() / name).read_text().lower(), name
 
 
 # -- (f) neighbours / standing guards unaffected --------------------------

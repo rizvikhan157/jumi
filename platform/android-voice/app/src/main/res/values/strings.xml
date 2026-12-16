@@ -253,4 +253,27 @@
     <string name="shared_active_access_button">Show active access</string>
     <string name="shared_access_empty">No active access yet. Nothing is shared until a grant is approved.</string>
     <string name="shared_access_revoke_failed">Revoke failed (%1$s).</string>
+    <string name="agent_setup_header">Multi-agent setup</string>
+    <string name="agent_setup_intro">Your specialists inside Jumi. Main Jumi stays in charge; every specialist passes the same permission gate.</string>
+    <string name="agent_name_hint">Agent name, e.g. Sona</string>
+    <string name="agent_role_hint">Role: voice, memory, file, photo, browser or chat</string>
+    <string name="agent_mascot_hint">Sparklet: sparklet-dot, sparklet-ring, sparklet-kite or sparklet-wave</string>
+    <string name="agent_tasks_hint">Tasks for this role, comma separated</string>
+    <string name="agent_instruction_hint">Instruction for this agent (optional)</string>
+    <string name="agent_id_hint">Agent id for update, e.g. agent-1</string>
+    <string name="agent_add_button">Add agent</string>
+    <string name="agent_update_button">Update agent</string>
+    <string name="agent_refresh_button">Refresh agents</string>
+    <string name="agent_enable_button">Enable</string>
+    <string name="agent_disable_button">Disable</string>
+    <string name="agent_remove_button">Remove</string>
+    <string name="agent_check_button">Check execution</string>
+    <string name="agent_enable_confirm">Enable this agent? It can only act after the permission gate allows it.</string>
+    <string name="agent_remove_confirm">Remove this agent from Jumi?</string>
+    <string name="agent_status_line">%1$d agent(s), %2$d enabled. Gate required: yes. Specialist executor wired: %3$s.</string>
+    <string name="agent_status_check">%1$s %2$s: allowed %3$s, executed %4$s (%5$s)</string>
+    <string name="agent_status_failed">Multi-agent setup failed (%1$s).</string>
+    <string name="agent_list_empty">No specialists yet. Add one above; new agents start disabled.</string>
+    <string name="agent_yes">yes</string>
+    <string name="agent_no">no</string>
 </resources>

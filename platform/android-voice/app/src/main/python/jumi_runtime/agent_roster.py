@@ -33,10 +33,18 @@ Honest bounds, stated in code rather than implied:
     Jumi executor AFTER the gateway allows, and never widens any
     permission: disabled/denied requests never reach an executor,
     so their instruction never leaves this service either.
-  * No bridge/Kotlin chat wiring ships in this slice (same honest
-    limit as Slice 74 learning): host-invoked Python API only, no UI
-    surface. Persistence is export_state/import_state for the host
-    snapshot store; the service itself writes no disk, no network.
+  * Slice 79 wires this core into the phone: bridge host functions
+    (android_bridge.agent_roster_*) plus the details-panel
+    multi-agent setup surface in MainActivity, where the owner
+    chooses name/sparklet variant/role/tasks/instruction/on-off.
+    Persistence is export_state/import_state carried by the host's
+    shared-books SQLite snapshot (optional agent_roster section,
+    slice 79) and restored at configure_storage; the service itself
+    still writes no disk and no network. The bridge installs no
+    specialist executor (executor=None): a gateway-allowed check
+    honestly returns executor_unavailable, and chat turns remain
+    main Jumi's gated path with the routed specialist as a label.
+    Per-agent independent execution is still NOT backed.
 
 Pattern sources (Slice 75 audit, see docs/OPEN_SOURCE_REUSE_AUDIT.md):
 open-bot candidates audited upstream, NONE integrated (server/TS

@@ -452,6 +452,85 @@ class JumiCoreBridge(private val context: Context) {
             ManualImportReply(ok = false, reason = "unavailable")
     }
 
+    /**
+     * Slice 79: multi-agent setup reply (Jumi's own setup inside
+     * the details panel, not a standalone product). Scalar fields
+     * plus [agentsJson]/[agentsText] for the owner's own list.
+     * [executed] is only ever true when a host executor actually
+     * ran; the bridge wires none today, so an allowed gate check
+     * honestly arrives as executed=false/executor_unavailable.
+     */
+    data class AgentRosterReply(
+        val ok: Boolean,
+        val reason: String = "",
+        val agentId: String = "",
+        val role: String = "",
+        val task: String = "",
+        val routed: Boolean = false,
+        val allowed: Boolean = false,
+        val executed: Boolean = false,
+        val executorWired: Boolean = false,
+        val gateRequired: Boolean = true,
+        val count: Int = 0,
+        val enabledCount: Int = 0,
+        val disabledCount: Int = 0,
+        val agentsText: String = "",
+        val agentsJson: String = "[]",
+        val touchTargetDp: Int = 48,
+    )
+
+    /**
+     * Slice 79: the multi-agent seam, implemented by both hosts.
+     * Host-invoked only from owner taps in the details panel;
+     * never reachable from transcript text. Enable reaches Python
+     * with confirmedText only from the owner's confirm dialog.
+     */
+    interface AgentRosterTransport {
+        fun agentRosterList(): AgentRosterReply =
+            AgentRosterReply(ok = false, reason = "unavailable")
+
+        fun agentRosterAdd(
+            name: String,
+            role: String,
+            mascotVariant: String,
+            tasksText: String,
+            instruction: String,
+        ): AgentRosterReply =
+            AgentRosterReply(ok = false, reason = "unavailable")
+
+        fun agentRosterUpdate(
+            agentId: String,
+            name: String,
+            role: String,
+            mascotVariant: String,
+            tasksText: String,
+            instruction: String,
+        ): AgentRosterReply =
+            AgentRosterReply(ok = false, reason = "unavailable")
+
+        fun agentRosterRemove(agentId: String): AgentRosterReply =
+            AgentRosterReply(ok = false, reason = "unavailable")
+
+        fun agentRosterSetEnabled(
+            agentId: String,
+            enabledText: String,
+            confirmedText: String,
+        ): AgentRosterReply =
+            AgentRosterReply(ok = false, reason = "unavailable")
+
+        fun agentRosterExecute(
+            agentId: String,
+            task: String,
+            resource: String,
+            capability: String,
+            resourceId: String,
+        ): AgentRosterReply =
+            AgentRosterReply(ok = false, reason = "unavailable")
+
+        fun agentRosterRoute(text: String, task: String): AgentRosterReply =
+            AgentRosterReply(ok = false, reason = "unavailable")
+    }
+
     private var transport: VoiceTransport? = null
 
     /** Installs the runtime transport. Called once during app start-up. */

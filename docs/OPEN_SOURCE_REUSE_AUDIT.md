@@ -12039,3 +12039,120 @@ shapes unsupported; Slice 74 learning session_time host-API only,
 no phone wiring; Slice 75/77 per-agent execution NOT backed, no
 phone wiring; muted contrast failure above; genuine
 screenshot/device/Pixel proof still owed and unclaimed.
+
+## Slice 79 - bounded multi-agent setup wired into the phone path (2026-12-16)
+
+Starting point clean HEAD e53964728827a2ff6996bdbddd111385257c76cb
+(Slice 78, parent 988853cbc8be94456938cefc43aaab1b36a4d066), feat
+branch only; main 5b5c83bf4427126755d8756a6f1edcd2cde2b079 untouched,
+901 passed / 83 files baseline.
+
+Owner words preserved verbatim, not guessed or expanded: "mama
+akn tahole ki korbe multi agent er jonnu"; "roster ki??  ata alada
+feature na to"; "tarupor multi agent boshano hoi nai"; "harmes
+open claw theke oder jinish dulo dekhe rakho then amder moto kore
+inspiration niye architecture banao"; "taholei to hoi jodi copy ba
+phoen e support na hoi"; "banaba bolte age code dekhe then ki
+change kora lage kore then add korbe numi te"; "open bot theke
+nio". Earlier unguessed words remain preserved incl. "gpy
+6.3astra" (never identified, not expanded) and "valo motion
+graphics usr korio gpt level er".
+
+Process applied (owner orders above): age code dekhe -- the
+Slice 73 per-component Hermes/OpenClaw audit and the Slice 77
+exact-repo OpenMausBot audit (milind-soni/OpenMausBot head
+544f73148e58779895e8c99e1034a74c5c312fae) were re-read as the
+inspiration/evidence base; no new upstream code was inspected or
+copied in this slice, and no guessing/name-resemblance copying
+was done for any other candidate. Then ki change kora lage kore
+-- the adaptation Jumi needs is phone wiring, not an upstream
+component: bridge host functions, a host-snapshot persistence
+section, both Kotlin transports, and the details-panel setup
+surface, all under the existing default-deny gateway. Then Jumi
+te add korbe only the original Jumi-native wiring below; upstream
+code integration stays NONE (Slice 73/75/77 verdicts stand:
+licenses were not the blocker; no separable license-clean
+phone-fit component passed without weakening the
+gate/one-.handle(/isolated-memory/local-first rules, and the
+OpenMausBot enterprise/ carve-out and trademarks remain excluded).
+A concrete open-bot integration beyond this wiring is queued as
+the next bounded portion after this clean checkpoint, under the
+same license-fit + phone-fit hard gates.
+
+Framing correction honoured: the roster is NOT a standalone
+Roster feature/screen/product. It ships as Jumi's own
+multi-agent setup inside Jumi (details panel, Your Jumi
+section): an agent list/settings surface where the owner chooses
+each specialist's name, sparklet variant (dot/ring/kite/wave,
+text-labelled, explicitly NOT Zozo), role, tasks, instruction
+and on/off. The internal agent_roster.py filename may stay;
+user-facing wording is plain "Multi-agent setup" labels, no
+standalone Roster branding, no Grok/OpenMausBot branding.
+
+Shipped bounded wiring (original stdlib/Kotlin code, pattern-
+inspired only):
+- shared_books.py: optional agent_roster snapshot section
+  (export/import/load_with_roster/save passthrough), validated
+  on import; absent in pre-79 snapshots (legacy loads with None);
+  malformed sections fail the whole import closed. The existing
+  5-tuple import forms are byte-compatible.
+- android_bridge.py: one live AgentRosterService with dynamic
+  gateway/owner getters and executor=None; flat host functions
+  agent_roster_list/add/update/remove/set_enabled/execute/route
+  returning counts, agents_text/agents_json and touch_target_dp
+  48; mutations persist via persist_shared_books() after success;
+  restore at configure_storage (sqlite + fresh-save paths);
+  _drop_shared_books resets to a fresh empty roster. Enable
+  reaches the service with confirmed_by_owner only from the
+  Kotlin confirm dialog. handle() labels a succeeded/partial
+  turn with the routed enabled specialist ("<name> (<role>
+  specialist via main Jumi): ..."); disabled/unassigned and
+  pending/blocked/failed turns are unlabelled; the frozen
+  three-key wire dict is unchanged.
+- Kotlin (JumiCoreBridge/ChaquopyVoiceTransport/JumiRuntime):
+  AgentRosterReply + AgentRosterTransport defaults, implemented
+  in both hosts (direct + reflective), flat scalar replies only.
+- MainActivity details panel: Multi-agent setup under Your Jumi
+  with name/role/sparklet-variant/tasks/instruction/agent-id
+  inputs, Add/Update/Refresh, and dynamic per-agent stacked
+  cards (word status, tasks, id, instruction; Enable via confirm
+  dialog, Disable direct, Remove via confirm dialog, Check
+  execution through the gate). All controls 48dp with
+  contentDescriptions, full-width stacked for 320dp/large text;
+  load wired to opening details. No new motion anywhere new:
+  permission/secure surfaces untouched, MotionFeel count
+  unchanged in MainActivity.
+
+Honest execution limit (unchanged in substance): per-agent
+independent execution is still NOT backed. The bridge installs
+no specialist executor (executor=None), so a gateway-allowed
+check returns allowed=true / executed=false /
+executor_unavailable, microphone/no-grant and revoked/denied
+paths never execute, and specialists remain role labels over the
+ONE gated main-Jumi path. Audit stays metadata-only (never
+names, task text or instructions); the execution descriptor
+never crosses to Kotlin. Token changes NONE; exactly one
+.handle( in MainActivity; notices byte-identical (324932 bytes,
+sha256 b917f9cbcc076a0ac2d5e545c404cafcc8cb44df96d0dfe02aaf1e4b54522106).
+
+INTEGRATION VERDICT Slice 79: NONE integrated (no upstream
+Hermes/OpenClaw/open-bot/OpenMausBot code vendored, copied or
+imported; sparklet base and smolagents brain unchanged).
+
+Proof scope honest: behaviour + source-contract tests in
+test_beast_slice79.py plus targeted/neighbours/full counts and
+CI at the checkpoint commit. No device claim: no Pixel/device
+run, no screenshot, no device screen-reader run. Residuals
+unchanged and queued one slice at a time after this checkpoint:
+concrete open-bot integration only if a separable license-fit
+phone-fit component is proven (else NONE/native); Slice 74
+learning phone wiring (session_time host-API only); Slice 70
+secure-sheet normal-flow consumer/durable custody limits
+(durable refused no_secure_custody); Slice 69 Network two-phone
+proof/cloud-relay absence (LAN/QR/manual only); Slice 71
+Project/Shared import UI and native ChatGPT/Claude shapes
+absence; muted-text contrast AA failure (token unchanged pending
+owner decision); EN ASR gated 635693775 bytes; cloud relay NOT
+built; Jumi^2 loaded=False; peer E2E transport-only with local
+chat NOT E2E and plain sync NOT encrypted-labelled; genuine
+screenshot/device/Pixel proof still owed and unclaimed.

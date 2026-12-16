@@ -83,6 +83,7 @@ the model.
 from __future__ import annotations
 
 import base64
+import json
 import os
 from typing import Any
 
@@ -95,6 +96,7 @@ from .permission_gateway import PermissionGateway
 from .pairing import PairingBook
 from .peer_e2e import PeerE2EBook
 from .secure_input import SecureInputBox
+from .agent_roster import AgentRosterService
 from .manual_import import ManualImportService
 from .security import Status
 from .shadow_mode import ShadowMode
@@ -200,6 +202,34 @@ _MANUAL_IMPORT_SERVICE = ManualImportService(
     _manual_import_store, _manual_import_gateway, _manual_import_owner
 )
 
+# Slice 79: bounded multi-agent setup over the slice-75/77 roster
+# core. One live service per bridge install; gateway/owner are read
+# dynamically through getters so configure/reset/reconfigure always
+# apply to the live books. The service executes nothing itself: no
+# specialist executor is installed here (executor=None), so a
+# gateway-allowed request_execution honestly returns
+# executor_unavailable and chat turns stay on main Jumi's gated path
+# with the routed specialist shown only as a label. Persistence
+# rides the host snapshot's optional agent_roster section
+# (shared_books.py); this service still writes no disk/network.
+def _roster_gateway() -> Any:
+    return _PERMISSION_GATEWAY
+
+
+def _roster_owner() -> str:
+    return _OWNER or "local"
+
+
+def _new_roster_service() -> AgentRosterService:
+    return AgentRosterService(
+        gateway_getter=_roster_gateway,
+        owner_getter=_roster_owner,
+        executor=None,
+    )
+
+
+_AGENT_ROSTER: AgentRosterService = _new_roster_service()
+
 # The last Turn, kept for observability and tests. Deliberately NOT part of the
 # wire dict: Kotlin's contract is three keys, and widening it would be a
 # transport change. This is read-only introspection for the Python side.
@@ -265,8 +295,10 @@ def _drop_shared_books() -> None:
     global _PAIRING_BOOK, _PERMISSION_GATEWAY, _GATEWAY_OPT_OUT
     global _PEER_E2E_BOOK
     global _SNAPSHOT_ENCRYPTED, _GATEWAY_SOURCE
+    global _AGENT_ROSTER
     _MIRRORED_GRANTS.clear()
     _MANUAL_IMPORT_SERVICE.reset()
+    _AGENT_ROSTER = _new_roster_service()
     db = _SHARED_BOOKS_DB
     _SCOPED_MEMORY = None
     _NETWORK_LEDGER = None
@@ -302,6 +334,7 @@ def persist_shared_books() -> bool:
             _SHARED_BOOKS_DB.save(
                 _SCOPED_MEMORY, _NETWORK_LEDGER, _SHARED_FLOW, _PAIRING_BOOK,
                 permission_gateway=_PERMISSION_GATEWAY,
+                agent_roster=_AGENT_ROSTER,
             )
         )
     except Exception:  # noqa: BLE001 - persistence fault never fails a turn
@@ -396,6 +429,7 @@ def configure_shared_books(
     global _PAIRING_BOOK, _PERMISSION_GATEWAY, _GATEWAY_OPT_OUT
     global _PEER_E2E_BOOK
     global _SNAPSHOT_ENCRYPTED, _GATEWAY_SOURCE
+    global _AGENT_ROSTER
     db: Any = None
     candidate_opt_out = permission_gateway is False
     candidate_source = "opt_out" if candidate_opt_out else "auto"
@@ -417,13 +451,16 @@ def configure_shared_books(
             db = SqliteSharedBookStore(
                 str(sqlite_path), clock=clock, encryption_key=encryption_key
             )
-            loader = getattr(db, "load_with_gateway", None)
+            loader = getattr(db, "load_with_roster", None)
+            if not callable(loader):
+                loader = getattr(db, "load_with_gateway", None)
             if callable(loader):
                 loaded = loader()
             else:
                 pairing_loader = getattr(db, "load_with_pairing", None)
                 loaded = pairing_loader() if callable(pairing_loader) else db.load()
             candidate_peer_e2e = None
+            candidate_roster_state = None
             if loaded is None:
                 candidate = make_shared_books(clock=clock)
                 candidate_pairing = PairingBook(clock=clock)
@@ -432,10 +469,18 @@ def configure_shared_books(
                         owner_id=_OWNER, ledger=candidate[1], clock=clock
                     )
                 )
+                candidate_roster_state = _new_roster_service().export_state()
                 db.save(
                     candidate[0], candidate[1], candidate[2], candidate_pairing,
                     permission_gateway=candidate_gateway,
+                    agent_roster=_new_roster_service(),
                 )
+            elif len(loaded) == 6:
+                candidate = loaded[:3]
+                candidate_pairing = loaded[3]
+                candidate_gateway = loaded[4]
+                candidate_roster_state = loaded[5]
+                candidate_source = "restored"
             elif len(loaded) == 5:
                 candidate = loaded[:3]
                 candidate_pairing = loaded[3]
@@ -480,6 +525,7 @@ def configure_shared_books(
                 )
             candidate = (scoped_memory, network_ledger, shared_project_flow)
             candidate_peer_e2e = peer_e2e_book
+            candidate_roster_state = None
             if candidate_peer_e2e is not None and (
                 not isinstance(candidate_peer_e2e, PeerE2EBook)
                 or candidate_peer_e2e.local_jumi != _OWNER
@@ -569,6 +615,12 @@ def configure_shared_books(
     _PERMISSION_GATEWAY = candidate_gateway
     _GATEWAY_OPT_OUT = candidate_opt_out
     _GATEWAY_SOURCE = candidate_source
+    # Slice 79: install the snapshot-restored roster (validated by
+    # the snapshot import) or a fresh empty one in _drop above.
+    # Object-mode and pre-79 snapshots start empty; nothing is
+    # invented. import_state was already validated in shared_books.
+    if candidate_roster_state is not None:
+        _AGENT_ROSTER.import_state(candidate_roster_state)
     _MIRRORED_GRANTS.clear()
     _is_enc = getattr(db, "is_encrypted", None) if db is not None else None
     _SNAPSHOT_ENCRYPTED = bool(callable(_is_enc) and _is_enc())
@@ -2295,10 +2347,31 @@ def handle(command: Any, locked: Any = False) -> dict[str, Any]:
         )
         turn = _CURRENT.handle(command, bool(locked))
         _LAST = turn
+        reply = _reply_dict(turn)
+        # Slice 79: when the live roster routes this chat turn to an
+        # enabled specialist, label the spoken reply with that
+        # specialist. Main Jumi's gated path already produced the
+        # turn; the label adds no execution and no new wire key.
+        # Only succeeded/partial turns are labelled - pending,
+        # blocked, refused and failed turns stay exactly as shipped.
+        try:
+            if reply.get("status") in (
+                Status.SUCCEEDED.value, Status.PARTIAL.value,
+            ) and str(reply.get("spoken") or "").strip():
+                routed = _AGENT_ROSTER.route(command)
+                if routed.get("routed"):
+                    agent = _AGENT_ROSTER.get_agent(routed.get("agent_id", ""))
+                    if agent is not None:
+                        reply["spoken"] = (
+                            f"{agent['name']} ({agent['role']} specialist "
+                            f"via main Jumi): {reply['spoken']}"
+                        )
+        except Exception:  # noqa: BLE001 - a label fault never fails a turn
+            pass
         # Best-effort snapshot flush: a persistence fault degrades to
         # process-local sharing, never to a failed turn.
         persist_shared_books()
-        return _reply_dict(turn)
+        return reply
     except Exception:  # noqa: BLE001 - boundary never raises into Kotlin
         _CURRENT = None
         _LAST = None
@@ -2905,3 +2978,182 @@ def manual_import_deny(preview_id: Any) -> dict[str, Any]:
 def manual_import_cancel(preview_id: Any) -> dict[str, Any]:
     """Cancel alias for deny: drops the pending preview, stores nothing."""
     return manual_import_deny(preview_id)
+
+
+# -- slice 79: multi-agent setup (host-invoked only) ------------------------
+# Flat scalar dicts, never reachable from transcript text except the
+# routed-specialist *label* handle() adds to a succeeded turn; the
+# frozen three-key wire dict is unchanged. Mutations persist via
+# persist_shared_books() after success. The bridge installs no
+# specialist executor (executor=None): a gateway-allowed check
+# returns executor_unavailable honestly. Audit stays metadata-only
+# inside AgentRosterService (never names, tasks or instructions);
+# the execution descriptor (with its instruction) is never returned
+# to Kotlin.
+
+
+def _agent_roster_flat(
+    ok: bool, reason: str, agent: Any = None, routed: Any = None,
+    execution: Any = None,
+) -> dict[str, Any]:
+    try:
+        agents = _AGENT_ROSTER.list_agents()
+        status = _AGENT_ROSTER.status_dict()
+    except Exception:  # noqa: BLE001
+        agents, status = [], {}
+    agent = agent if isinstance(agent, dict) else {}
+    routed = routed if isinstance(routed, dict) else {}
+    execution = execution if isinstance(execution, dict) else {}
+    lines = []
+    for a in agents:
+        lines.append(
+            f"{a.get('agent_id', '')} {a.get('name', '')} "
+            f"({a.get('role', '')}, {a.get('status_label', '')}, "
+            f"{a.get('mascot_variant', '')}); tasks: "
+            f"{', '.join(a.get('tasks') or [])}"
+        )
+    try:
+        agents_json = json.dumps(agents, ensure_ascii=False, sort_keys=True)
+    except Exception:  # noqa: BLE001
+        agents_json = "[]"
+    return {"ok": bool(ok), "reason": str(reason or ""),
+            "agent_id": str(agent.get("agent_id") or routed.get("agent_id")
+                            or execution.get("agent_id") or ""),
+            "role": str(agent.get("role") or routed.get("role")
+                        or execution.get("role") or ""),
+            "task": str(routed.get("task") or execution.get("task") or ""),
+            "routed": bool(routed.get("routed")),
+            "allowed": bool(execution.get("allowed")),
+            "executed": bool(execution.get("executed")),
+            "executor_wired": bool(status.get("executor_wired")),
+            "gate_required": True,
+            "count": len(agents),
+            "enabled_count": int(status.get("enabled", 0) or 0),
+            "disabled_count": int(status.get("disabled", 0) or 0),
+            "agents_text": "\n".join(lines), "agents_json": agents_json,
+            "touch_target_dp": 48}
+
+
+def _split_roster_tasks(raw: Any) -> list[str]:
+    parts = str(raw or "").replace(";", ",").split(",")
+    return [part.strip() for part in parts if part.strip()]
+
+
+def _roster_truthy(raw: Any) -> bool:
+    return str(raw or "").strip().lower() in ("true", "1", "yes", "enabled")
+
+
+def agent_roster_list() -> dict[str, Any]:
+    """List the owner-chosen specialists (slice 79 setup surface)."""
+    try:
+        return _agent_roster_flat(True, "ok")
+    except Exception:  # noqa: BLE001 - boundary never raises into Kotlin
+        return _agent_roster_flat(False, "failed")
+
+
+def agent_roster_add(
+    name: Any, role: Any, mascot_variant: Any, tasks_text: Any,
+    instruction: Any = "",
+) -> dict[str, Any]:
+    """Add a disabled-by-default specialist; enable stays separate."""
+    try:
+        result = _AGENT_ROSTER.add_agent(
+            name, role, mascot_variant, _split_roster_tasks(tasks_text),
+            instruction=instruction,
+        )
+    except Exception:  # noqa: BLE001
+        return _agent_roster_flat(False, "failed")
+    if result.get("ok"):
+        persist_shared_books()
+    return _agent_roster_flat(
+        bool(result.get("ok")), result.get("reason", ""), result.get("agent"))
+
+
+def agent_roster_update(
+    agent_id: Any, name: Any = "", role: Any = "", mascot_variant: Any = "",
+    tasks_text: Any = "", instruction: Any = None,
+) -> dict[str, Any]:
+    """Update chosen fields; blank name/role/variant/tasks keep current."""
+    try:
+        tasks = _split_roster_tasks(tasks_text)
+        result = _AGENT_ROSTER.update_agent(
+            agent_id,
+            name=(name if str(name or "").strip() else None),
+            role=(role if str(role or "").strip() else None),
+            mascot_variant=(
+                mascot_variant if str(mascot_variant or "").strip() else None),
+            tasks=(tasks if tasks else None),
+            instruction=instruction,
+        )
+    except Exception:  # noqa: BLE001
+        return _agent_roster_flat(False, "failed")
+    if result.get("ok"):
+        persist_shared_books()
+    return _agent_roster_flat(
+        bool(result.get("ok")), result.get("reason", ""), result.get("agent"))
+
+
+def agent_roster_remove(agent_id: Any) -> dict[str, Any]:
+    """Remove one specialist; unknown ids fail closed."""
+    try:
+        removed = _AGENT_ROSTER.remove_agent(agent_id)
+    except Exception:  # noqa: BLE001
+        return _agent_roster_flat(False, "failed")
+    if removed:
+        persist_shared_books()
+    return _agent_roster_flat(bool(removed), "ok" if removed else "agent_not_found")
+
+
+def agent_roster_set_enabled(
+    agent_id: Any, enabled_text: Any, confirmed_text: Any = "",
+) -> dict[str, Any]:
+    """Enable only with the Kotlin owner's explicit confirm tap.
+
+    ``confirmed_text`` is set by the Enable confirm dialog in
+    MainActivity; this bridge never forces it. Disable never needs
+    confirmation (service rule, unchanged).
+    """
+    try:
+        result = _AGENT_ROSTER.set_enabled(
+            agent_id, _roster_truthy(enabled_text),
+            confirmed_by_owner=_roster_truthy(confirmed_text),
+        )
+    except Exception:  # noqa: BLE001
+        return _agent_roster_flat(False, "failed")
+    if result.get("ok"):
+        persist_shared_books()
+    return _agent_roster_flat(
+        bool(result.get("ok")), result.get("reason", ""), result.get("agent"))
+
+
+def agent_roster_execute(
+    agent_id: Any, task: Any, resource: Any = "file",
+    capability: Any = "read", resource_id: Any = "",
+) -> dict[str, Any]:
+    """Gate-check one specialist request; never confirms ownership.
+
+    Always confirmed=False. With the bridge executor=None an allowed
+    check honestly returns executor_unavailable and executed=False;
+    the descriptor/instruction never leaves the service.
+    """
+    try:
+        result = _AGENT_ROSTER.request_execution(
+            agent_id, task=task, resource=resource or "file",
+            capability=capability or "read", resource_id=resource_id or "",
+            confirmed=False,
+        )
+    except Exception:  # noqa: BLE001
+        return _agent_roster_flat(False, "failed")
+    return _agent_roster_flat(
+        bool(result.get("allowed")), result.get("reason", ""),
+        execution=result)
+
+
+def agent_roster_route(text: Any, task: Any = "") -> dict[str, Any]:
+    """Route a labelled text/task against the enabled roster only."""
+    try:
+        routed = _AGENT_ROSTER.route(text, task if str(task or "").strip() else None)
+    except Exception:  # noqa: BLE001
+        return _agent_roster_flat(False, "failed")
+    return _agent_roster_flat(
+        bool(routed.get("routed")), routed.get("reason", ""), routed=routed)

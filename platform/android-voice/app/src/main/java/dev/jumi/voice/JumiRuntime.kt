@@ -107,7 +107,8 @@ object JumiRuntime {
     class EmbeddedPythonTransport : JumiCoreBridge.VoiceTransport,
         JumiCoreBridge.SharedProjectTransport, JumiCoreBridge.HomeStatusTransport,
         JumiCoreBridge.PermissionGatewayTransport, JumiCoreBridge.MemoryPanelTransport,
-        JumiCoreBridge.SecureInputTransport, JumiCoreBridge.ManualImportTransport {
+        JumiCoreBridge.SecureInputTransport, JumiCoreBridge.ManualImportTransport,
+        JumiCoreBridge.AgentRosterTransport {
 
         @Volatile private var ready = false
         private var module: Any? = null
@@ -571,6 +572,95 @@ object JumiRuntime {
         private fun manualImportFailure(reason: String) =
             JumiCoreBridge.ManualImportReply(ok = false, reason = reason).also {
                 Log.w(TAG, "manual-import failure: $reason")
+            }
+
+        // Slice 79: multi-agent setup (reflective host). Same
+        // host-invoked-only rule as the direct host.
+        override fun agentRosterList(): JumiCoreBridge.AgentRosterReply =
+            agentRosterCall("agent_roster_list")
+
+        override fun agentRosterAdd(
+            name: String, role: String, mascotVariant: String,
+            tasksText: String, instruction: String,
+        ): JumiCoreBridge.AgentRosterReply = agentRosterCall(
+            "agent_roster_add", name, role, mascotVariant, tasksText, instruction
+        )
+
+        override fun agentRosterUpdate(
+            agentId: String, name: String, role: String, mascotVariant: String,
+            tasksText: String, instruction: String,
+        ): JumiCoreBridge.AgentRosterReply = agentRosterCall(
+            "agent_roster_update", agentId, name, role, mascotVariant,
+            tasksText, instruction
+        )
+
+        override fun agentRosterRemove(
+            agentId: String,
+        ): JumiCoreBridge.AgentRosterReply =
+            agentRosterCall("agent_roster_remove", agentId)
+
+        override fun agentRosterSetEnabled(
+            agentId: String, enabledText: String, confirmedText: String,
+        ): JumiCoreBridge.AgentRosterReply = agentRosterCall(
+            "agent_roster_set_enabled", agentId, enabledText, confirmedText
+        )
+
+        override fun agentRosterExecute(
+            agentId: String, task: String, resource: String,
+            capability: String, resourceId: String,
+        ): JumiCoreBridge.AgentRosterReply = agentRosterCall(
+            "agent_roster_execute", agentId, task, resource, capability, resourceId
+        )
+
+        override fun agentRosterRoute(
+            text: String, task: String,
+        ): JumiCoreBridge.AgentRosterReply =
+            agentRosterCall("agent_roster_route", text, task)
+
+        private fun agentRosterCall(
+            fn: String,
+            vararg args: Any?,
+        ): JumiCoreBridge.AgentRosterReply {
+            val m = callAttr ?: return agentRosterFailure("runtime_not_ready")
+            val mod = module ?: return agentRosterFailure("runtime_not_ready")
+            return try {
+                val result = m.invoke(mod, fn, args)
+                    ?: return agentRosterFailure("null_result")
+                @Suppress("UNCHECKED_CAST")
+                val map = (asMap?.invoke(result) as? Map<String, Any?>)
+                    ?: return agentRosterFailure("not_a_dict")
+                agentRosterReply(map)
+            } catch (t: Throwable) {
+                Log.e(TAG, "reflective agent-roster call '$fn' failed", t)
+                agentRosterFailure("python_error")
+            }
+        }
+
+        private fun agentRosterReply(
+            map: Map<String, Any?>,
+        ): JumiCoreBridge.AgentRosterReply =
+            JumiCoreBridge.AgentRosterReply(
+                ok = map["ok"]?.toString().equals("true", ignoreCase = true),
+                reason = map["reason"]?.toString().orEmpty(),
+                agentId = map["agent_id"]?.toString().orEmpty(),
+                role = map["role"]?.toString().orEmpty(),
+                task = map["task"]?.toString().orEmpty(),
+                routed = map["routed"]?.toString().equals("true", ignoreCase = true),
+                allowed = map["allowed"]?.toString().equals("true", ignoreCase = true),
+                executed = map["executed"]?.toString().equals("true", ignoreCase = true),
+                executorWired = map["executor_wired"]?.toString().equals("true", ignoreCase = true),
+                gateRequired = map["gate_required"]?.toString().toBooleanStrictOrNull() ?: true,
+                count = map["count"]?.toString()?.toIntOrNull() ?: 0,
+                enabledCount = map["enabled_count"]?.toString()?.toIntOrNull() ?: 0,
+                disabledCount = map["disabled_count"]?.toString()?.toIntOrNull() ?: 0,
+                agentsText = map["agents_text"]?.toString().orEmpty(),
+                agentsJson = map["agents_json"]?.toString().orEmpty().ifBlank { "[]" },
+                touchTargetDp = map["touch_target_dp"]?.toString()?.toIntOrNull() ?: 48,
+            )
+
+        private fun agentRosterFailure(reason: String) =
+            JumiCoreBridge.AgentRosterReply(ok = false, reason = reason).also {
+                Log.w(TAG, "agent-roster failure: $reason")
             }
 
         override fun memoryInspect(): JumiCoreBridge.MemoryPanelReply =
