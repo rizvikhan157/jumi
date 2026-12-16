@@ -20,6 +20,14 @@ import android.view.animation.DecelerateInterpolator
  * sheet never call these entrance helpers, so the exact
  * action/resource/scope and Deny stay instantly and fully visible.
  * No looping animation exists in this file.
+ *
+ * Slice 76 hardening (durations/easing unchanged): every entry
+ * point first cancels any animator already running on that view,
+ * so a reused panel, chip or button never fights a stale
+ * animation from its previous role. fadeIn now settles the full
+ * resting state (alpha, translation and scale), not alpha alone,
+ * and pressDown under reduced motion settles instead of leaving
+ * a stale press scale behind.
  */
 object MotionFeel {
 
@@ -39,8 +47,13 @@ object MotionFeel {
         view.scaleY = 1f
     }
 
+    private fun cancelRunning(view: View) {
+        view.animate().cancel()
+    }
+
     /** Fade + tiny settle for newly arrived content (chat rows, receipts). */
     fun animateIn(view: View) {
+        cancelRunning(view)
         if (reducedMotion(view.context)) {
             settle(view)
             return
@@ -59,8 +72,9 @@ object MotionFeel {
 
     /** Alpha-only entrance for panels/menus; never moves layout. */
     fun fadeIn(view: View) {
+        cancelRunning(view)
         if (reducedMotion(view.context)) {
-            view.alpha = 1f
+            settle(view)
             return
         }
         view.alpha = 0f
@@ -68,12 +82,13 @@ object MotionFeel {
             .alpha(1f)
             .setDuration(FADE_MS)
             .setInterpolator(DecelerateInterpolator())
-            .withEndAction { view.alpha = 1f }
+            .withEndAction { settle(view) }
             .start()
     }
 
     /** Small pop for a reaction chip becoming visible. */
     fun popIn(view: View) {
+        cancelRunning(view)
         if (reducedMotion(view.context)) {
             settle(view)
             return
@@ -91,13 +106,18 @@ object MotionFeel {
 
     /** Instant press-down feedback; click delivery is untouched. */
     fun pressDown(view: View) {
-        if (reducedMotion(view.context)) return
+        cancelRunning(view)
+        if (reducedMotion(view.context)) {
+            settle(view)
+            return
+        }
         view.scaleX = PRESS_SCALE
         view.scaleY = PRESS_SCALE
     }
 
     /** Return to exact rest after a press, or settle instantly. */
     fun pressUp(view: View) {
+        cancelRunning(view)
         if (reducedMotion(view.context)) {
             settle(view)
             return

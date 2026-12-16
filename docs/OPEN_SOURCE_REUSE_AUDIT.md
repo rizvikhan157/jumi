@@ -11742,3 +11742,86 @@ session_time host-invoked API only (no bridge/Kotlin wiring,
 RAM-only keys); screenshots/rendered 320dp/device/a11y proof
 still owed. Not a device claim. Queued next: motion-hardening
 carry-forward, then still-owed Slice 68 rendered deliverables.
+
+## Slice 76 - motion-hardening carry-forward, native MotionFeel only (2026-12-16)
+
+Starting point clean HEAD 20925c75a1bdf292f0b7b9b5b97f99f265371e38
+(Slice 75, parent 5aa7602c58704d46a28e0c3c1caa8d225059ac57), feat
+branch only; main 5b5c83bf4427126755d8756a6f1edcd2cde2b079 untouched,
+879 passed / 80 files baseline. Owner words verbatim, not guessed
+or expanded: "valo motion graphics usr korio gpt level er";
+earlier owner words also preserved: "motion design thakbe gpy 6.3astra er moto" and
+"tahole to valo repo lagbe jumir jonnnh" ("gpy 6.3astra" was never
+identified; no repo/product meaning invented). GPT-level means
+smooth premium quality only: NO ChatGPT UI identity, layout,
+assets or copy, NO heavy decorative graphics bloating the phone
+or obscuring trust, no redesign from scratch, no decorative
+screens/tabs/cloud/connector hub, no fake premium-complete claim.
+
+Dependency verdict: NONE integrated. Slice 72 upstream verdicts
+stand without new upstream evidence: lottie-android REJECTED
+(decorative JSON playback plus runtime parse cost vs needed
+view-state transitions); facebook/rebound REJECTED (archived,
+unmaintained, last push 2019); androidx dynamicanimation viable
+and separable but NOT adopted because framework
+ViewPropertyAnimator already covers the shipped motion at zero
+dependency/size cost; material-components Fragment transitions
+REJECTED for this single-Activity classic-View host.
+THIRD_PARTY_NOTICES.md byte-identical (324932 bytes, sha256
+b917f9cbcc076a0ac2d5e545c404cafcc8cb44df96d0dfe02aaf1e4b54522106),
+gradle implementation() set unchanged. Token changes: none -
+locked Midnight Ownership tokens, radius 12/16/24dp and spacing
+4/8/12/16/24/32dp are exactly as shipped in Slices 68/72.
+
+Concrete defects hardened in MotionFeel/TouchFeel only (Slice 72
+durations/easing preserved exactly - ENTER 180ms decelerate
+alpha+6dp translation, FADE 120ms, PRESS 90ms scale 0.98, popIn
+0.85 to 1, all reduced-motion gated via ANIMATOR_DURATION_SCALE):
+(1) entry points never cancelled an animator already running on
+the same view, so a reused panel/chip/button could fight a stale
+animation - every entry point now calls cancelRunning(view)
+first; (2) fadeIn settled alpha alone, leaving any leftover
+translation/scale on reused panels - it now settles the full
+resting state on both the reduced-motion branch and its end
+action; (3) pressDown under reduced motion returned leaving a
+stale press scale - it now settles; (4) TouchFeel captured the
+reduced-motion haptic gate once at configure time - it is now
+read fresh at touch time inside the listener (same expression,
+moved); (5) a pressed button detached mid-touch kept its press
+scale - TouchFeel now settles the view on detach. settle()
+still resets alpha/translationY/scaleX/scaleY to exact rest.
+No looping, physics or overshoot interpolator exists; only
+DecelerateInterpolator is used, in the same 4 animated entry
+points as Slice 72. HARD RULE held: permission card and
+secure-entry sheet contain zero MotionFeel calls (tests assert),
+so exact scope and Deny stay instantly visible, 48dp targets
+preserved; chat smooth-scroll in MainActivity stays fresh-gated.
+Zozo/avatar rules unchanged; the Slice 75 sparklet roster gets
+NO UI or motion in this slice (no Kotlin sparklet reference).
+
+Proof scope honest: source-contract tests in
+test_beast_slice76.py - targeted slice76 8 passed, neighbours
+slice58-76 233 passed, full exact-CI list 887 passed / 81 files
+(local uv pytest==8.3.4 + cryptography==44.0.3; also kotlinc
+compile of MotionFeel+TouchFeel vs android-34 android.jar exit
+0) (gating, exclusions, cancel/settle, exact
+durations/easing/tokens, dependency/notices guards) plus Kotlin
+compile/CI below. No emulator capture is passed off as
+Pixel/device proof, no rendered screenshot, no device
+screen-reader run: still-owed Slice 68 deliverables (before/
+after screenshots or clearly labelled concepts, token-change
+report, rendered accessibility/permission-prototype/320dp proof)
+remain owed and are next queued AFTER this checkpoint, not
+expanded into here. Residuals unchanged: EN ASR gated 635693775
+bytes; cloud relay NOT built (LAN+QR+manual only); Jumi^2
+loaded=False; peer E2E transport-only with local chat NOT E2E
+and plain sync NOT encrypted-labelled; durable secrets refused
+no_secure_custody (Slice 70 sheet is one-time-code plumbing, not
+in normal flow); Project/Shared import UI omitted and native
+ChatGPT/Claude import shapes unsupported; Slice 74 learning is
+session_time host-invoked API only (no bridge/Kotlin wiring,
+RAM-only keys) and Slice 75 specialists are role labels over the
+ONE gated executor (per-agent independent execution NOT backed,
+open-bot integration still needs the owner to name the exact
+owner/org repo). Not a device claim. Queued next: still-owed
+Slice 68 rendered deliverables only.

@@ -50,11 +50,24 @@ object TouchFeel {
         // the ripple/press state lands on touch-down, not a frame
         // later. Click delivery itself is untouched (listener stays).
         button.stateListAnimator = null
-        val quiet = reducedMotion(button.context)
+        // Slice 76: a pressed button detached mid-touch (row
+        // removed, panel closed) must not keep its press scale.
+        button.addOnAttachStateChangeListener(
+            object : View.OnAttachStateChangeListener {
+                override fun onViewAttachedToWindow(v: View) = Unit
+                override fun onViewDetachedFromWindow(v: View) {
+                    MotionFeel.settle(v)
+                }
+            }
+        )
         button.setOnTouchListener { view, event ->
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     view.isPressed = true
+                    // Slice 76: read reduced-motion at touch time,
+                    // not at configure time, so a system toggle is
+                    // honoured without reconfiguring the tree.
+                    val quiet = reducedMotion(button.context)
                     if (!quiet) {
                         view.performHapticFeedback(
                             HapticFeedbackConstants.KEYBOARD_TAP
