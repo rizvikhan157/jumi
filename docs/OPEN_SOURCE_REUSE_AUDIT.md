@@ -13272,3 +13272,98 @@ tap-link pairing format; two real devices for two-phone
 proof. Owner words for this slice preserved verbatim:
 "ja ja hoi nai ta ta iron hand e complete korte hbe", "ar
 kaje faki jeno na dey employees ra ata kheyal rakhio".
+
+## Slice 91 - Learning recall + restart idempotency: proven bugs fixed (2026-12-16)
+
+On top of slice 90 (ae8940af8fb5a210d7e2b1b56432ad00c667daf6,
+tree c6aa7cc2ab7d89f1a2c5be90a28473f1b01251e1); main
+5b5c83bf4427126755d8756a6f1edcd2cde2b079 untouched. Trigger for
+this slice: CEO QA verification at ae8940af proved two learning
+defects with runnable tests (learned Personal stored but never
+recalled into prompt context; consolidation duplicated rows
+after bridge reset / service recreate because candidate keys
+lived only in a RAM set). This slice fixes exactly those two,
+nothing else. Not a device claim: no Pixel/device proof, no
+two-phone proof, Jumi^2 loaded=False, EN ASR still gated.
+
+Fix 1 - Personal recall (orchestrator.py): learned Personal
+items are written only to the scoped store, while prompt
+context recalled Personal from the legacy store and
+_scoped_context_block excluded Personal assuming legacy
+carried it. _scoped_context_block now takes the turn query
+and also admits PERSONAL rows under build_context's own
+guards: gateway personal-read allowed (denied/faulting =
+excluded, fail closed), deduplicated against the legacy
+texts actually rendered this turn (same owner/query/limit=5).
+Turn-mirrored Personal therefore still appears exactly once
+via legacy (slice51 assertion holds), learned Personal
+appears once via the scoped block, and delete/edit of a
+learned Personal item removes it from recall immediately
+(single source of truth, no legacy mirror to leak). The
+mirror-at-consolidate alternative was rejected on inspection:
+delete_learned/edit_learned have no legacy-side removal, so
+mirroring would resurrect deleted text through legacy recall.
+Project/Shared/Temporary recall unchanged; Personal never
+widened (owner-only visibility unchanged).
+
+Fix 2 - restart-safe idempotency (memory.py + daily_learning.py):
+ScopedMemoryStore now carries learning candidate-key custody
+(sha256 candidate key -> owner/scope/project/entry id; hashes
+only, never entry text, bounded at 8192 keys oldest-first),
+exported/imported with the snapshot (absent in pre-91 snapshots
+= empty; strictly validated fail-closed when present).
+DailyLearningService._execute dedups BEFORE writing via, in
+order: the same-service RAM key set (unchanged), store custody
+(survives bridge reset / service recreate over the same store;
+deleted keys stay as detached tombstones, edited keys retarget
+to the replacement row), and an existing-row fingerprint
+backstop (sha256 over owner/scope/destination params/source/
+text, compared as digests) that covers rows restored from a
+pre-91 snapshot without custody. Matched rows are adopted into
+_key_by_entry, so a recreated service can list/inspect its
+existing learned items again. clear(owner) prunes custody with
+the rows, and dropping the books (fresh store) drops custody
+with them - re-storing after a genuine books drop is
+acceptable by design and is tested as such.
+
+Changed files: memory.py (custody + export/import + clear
+prune), daily_learning.py (fingerprint + custody use in
+_execute/delete/edit, honest docstring), orchestrator.py
+(personal scoped-block admission), new
+test_beast_slice91.py, workflow CI line after slice90, this
+audit section. No bridge/Kotlin change (L1 surface still not
+shipped, still owner-gated), no new dependency.
+
+Tests (local, pinned pytest 8.3.4 + cryptography 44.0.3 via
+uv - the same pins as the workflow): slice91 15 passed;
+neighbours slice48+51+52+56+62+71+74+81+84+85+88+89+90 = 196
+passed (incl. CEO minimum 51/74/81/84/88/89/90); full exact-CI
+workflow list 1043 passed / 96 files (baseline pre-edit
+1028/95). git diff --check clean; secret scan
+of the change clean; THIRD_PARTY_NOTICES.md unchanged (no
+dependency changed), byte-identical 324932 bytes sha256
+b917f9cbcc076a0ac2d5e545c404cafcc8cb44df96d0dfe02aaf1e4b54522106
+(root == asset), exactly one .handle( in MainActivity.
+
+INTEGRATION VERDICT Slice 91: NONE integrated. No Hermes or
+OpenClaw code used (pattern-only verdicts from slice 73 stand);
+no upstream code copied; this is original Jumi code fixing two
+proven defects in shipped seams. Carried limits unchanged:
+learning session_time only (no daily/background claim),
+per-agent execution still executor_unavailable behind the main
+gateway, peer E2E configured+pinned only with plain labelled
+e2e 0, cloud relay NOT built, no link pairing, durable secure
+custody still bounded one-time/no Keystore (owner-decision
+gated), EN ASR gated, Jumi^2 loaded=False. Device proof: still
+zero - no Pixel install or screenshot/log evidence, so no
+works-on-phone, Grok-beat or two-phone claim. Grok-level
+remains the target, not a proven result.
+
+Owner decisions still needed before gated items can genuinely
+complete (not faked here): Keystore custody design; cloud
+relay + link-pairing format; per-agent execution scope;
+opening L1/T1/T2 learning/tool candidates; real device(s) for
+proof; licensed EN ASR source + disk; Jumi^2 staging later.
+Owner words for this phase preserved verbatim: "ja ja hoi nai
+ta ta iron hand e complete korte hbe", "ar kaje faki jeno na
+dey employees ra ata kheyal rakhio".

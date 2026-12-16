@@ -424,6 +424,14 @@ class ScopedMemoryStore:
         # rules byte-identical; supplied by the host, every check below
         # also passes the gateway (fail-closed on any gateway fault).
         self._permission_gateway = permission_gateway
+        # Slice 91: learning candidate-key custody lives WITH the
+        # store (not the service), so a bridge reset / service
+        # recreate over this same store cannot resurrect a stored,
+        # edited or deleted learned item as a duplicate. Keys are
+        # sha256 fingerprints only - never entry text. Dropping
+        # the books (a fresh store) drops custody with them, and
+        # re-storing after that genuine drop is acceptable.
+        self._learning_custody: dict[str, dict[str, Any]] = {}
 
     def set_permission_gateway(self, gateway: Any) -> None:
         """Attach the slice-62 gateway (host-supplied, opt-in)."""
@@ -446,6 +454,57 @@ class ScopedMemoryStore:
             return bool(decision.allowed)
         except Exception:  # noqa: BLE001 - gateway fault fails closed
             return False
+
+    # -- slice 91: learning candidate-key custody ---------------------
+    def learning_custody_seen(self, key: str) -> tuple[bool, int | None]:
+        """(seen, live entry id or None) for a candidate key."""
+        rec = self._learning_custody.get(key) if isinstance(key, str) else None
+        if rec is None:
+            return False, None
+        entry_id = rec.get("entry_id")
+        if isinstance(entry_id, bool) or not isinstance(entry_id, int):
+            return True, None
+        return True, entry_id
+
+    def learning_custody_record(self, key: str, owner: str, scope_value: str,
+                                project_id: str, entry_id: int | None) -> None:
+        if not isinstance(key, str) or not key:
+            return
+        self._learning_custody[key] = {
+            "owner": owner,
+            "scope": scope_value,
+            "project_id": project_id or "",
+            "entry_id": entry_id,
+        }
+        # Bounded tombstone custody: oldest keys evict first. The
+        # row-fingerprint backstop in the learning service still
+        # covers live rows if an evicted key is ever re-presented.
+        while len(self._learning_custody) > 8192:
+            self._learning_custody.pop(next(iter(self._learning_custody)))
+
+    def learning_custody_retarget(self, old_entry_id: int, new_entry_id: int) -> None:
+        for rec in self._learning_custody.values():
+            if rec.get("entry_id") == old_entry_id:
+                rec["entry_id"] = new_entry_id
+
+    def learning_custody_detach(self, entry_id: int) -> None:
+        """Keep the key (tombstone) but detach it from a deleted row."""
+        for rec in self._learning_custody.values():
+            if rec.get("entry_id") == entry_id:
+                rec["entry_id"] = None
+
+    def _learning_custody_prune(self, owner: str, scope_value: str | None = None,
+                                project_id: str | None = None) -> None:
+        """Slice 91: clear(owner) drops custody too, so re-learning
+        after an explicit data clear is a genuine fresh store."""
+        doomed = [
+            key for key, rec in self._learning_custody.items()
+            if rec.get("owner") == owner
+            and (scope_value is None or rec.get("scope") == scope_value)
+            and (project_id is None or rec.get("project_id") == project_id)
+        ]
+        for key in doomed:
+            del self._learning_custody[key]
 
     def _now(self, now: float | None) -> float:
         return float(self._clock()) if now is None else float(now)
@@ -758,6 +817,11 @@ class ScopedMemoryStore:
                 and (wanted_project is None or r.project_id == wanted_project)
             )
         ]
+        self._learning_custody_prune(
+            who,
+            parsed_scope.value if parsed_scope is not None else None,
+            wanted_project,
+        )
 
     def count(
         self,
@@ -803,6 +867,10 @@ class ScopedMemoryStore:
             "seq": self._seq,
             "rows": [row.as_dict() for row in self._rows],
             "audit": [dict(event) for event in self._audit],
+            "learning_custody": [
+                {"key": key, **self._learning_custody[key]}
+                for key in sorted(self._learning_custody)
+            ],
         }
 
     @classmethod
@@ -866,7 +934,41 @@ class ScopedMemoryStore:
             if not isinstance(event, dict):
                 raise ValueError("bad_scoped_state")
             audit.append(dict(event))
+        # Slice 91 custody: absent in pre-91 snapshots (empty, the
+        # learning service's row-fingerprint backstop then applies);
+        # strictly validated when present, fail-closed otherwise.
+        raw_custody = state.get("learning_custody", [])
+        if not isinstance(raw_custody, list) or len(raw_custody) > 8192:
+            raise ValueError("bad_scoped_state")
+        custody: dict[str, dict[str, Any]] = {}
+        for raw in raw_custody:
+            if not isinstance(raw, dict):
+                raise ValueError("bad_scoped_state")
+            key = raw.get("key")
+            cust_owner = raw.get("owner")
+            cust_scope = _coerce_scope(raw.get("scope"))
+            cust_project = raw.get("project_id", "")
+            cust_entry = raw.get("entry_id")
+            if (
+                not isinstance(key, str) or len(key) != 64
+                or any(c not in "0123456789abcdef" for c in key)
+                or key in custody
+                or cust_scope is None
+                or not isinstance(cust_owner, str) or not cust_owner
+                or not isinstance(cust_project, str)
+                or (cust_entry is not None and (
+                    isinstance(cust_entry, bool)
+                    or not isinstance(cust_entry, int) or cust_entry < 0))
+            ):
+                raise ValueError("bad_scoped_state")
+            custody[key] = {
+                "owner": cust_owner,
+                "scope": cust_scope.value,
+                "project_id": cust_project,
+                "entry_id": cust_entry,
+            }
         store = cls(cap=cap, clock=clock)
+        store._learning_custody = custody
         store._rows = rows
         store._next_id = next_id
         store._seq = seq

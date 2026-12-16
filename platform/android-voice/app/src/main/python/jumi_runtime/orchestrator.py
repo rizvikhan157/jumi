@@ -432,10 +432,13 @@ class Orchestrator:
         # below sees exactly the same allowlist either way.
         hint = f"Routing: agent={self.last_agent}, emotion={self.last_emotion}"
         context = f"{context}\n\n{hint}" if context else hint
-        # Slice 51: project/shared/temporary scoped entries join the
-        # context by scope (owner-visible only). Personal entries are
-        # already in the legacy context above - mirrored, never doubled.
-        scoped_block = self._scoped_context_block()
+        # Slice 51 + 91: scoped entries join by scope (owner-visible
+        # only). Personal learned entries live ONLY in the scoped
+        # store (never legacy-mirrored), so slice 91 admits personal
+        # rows here deduplicated against the legacy texts actually
+        # rendered above - mirrored personal facts still appear
+        # exactly once via legacy, learned personal facts appear.
+        scoped_block = self._scoped_context_block(text)
         if scoped_block:
             context = f"{context}\n\n{scoped_block}"
         if self.vault is not None:
@@ -977,23 +980,61 @@ class Orchestrator:
             rows = kept
         return rows
 
-    def _scoped_context_block(self) -> str:
-        """Owner-visible project/shared/temporary entries, bounded.
+    def _scoped_context_block(self, query: str = "") -> str:
+        """Owner-visible scoped entries, bounded (slice 91: personal).
 
-        A scoped-store fault degrades to the legacy context alone; it
-        can never fail or widen the turn. Personal entries are excluded
-        here because the legacy context already carries them.
+        Project/shared/temporary rows join by scope as since slice
+        51. Personal rows join too, under the same two guards
+        build_context applies above: they render only when the
+        gateway allows a personal read (denied or faulting gateway
+        = excluded, fail closed), and they are deduplicated
+        against the legacy texts this turn actually rendered
+        (same owner, same query, same limit=5), so a
+        turn-mirrored Personal fact appears exactly once via the
+        legacy context while a learned Personal fact - scoped
+        store only, never mirrored - appears once here. A
+        scoped-store fault degrades to the legacy context alone;
+        it can never fail or widen the turn.
         """
         try:
+            gateway = getattr(self, "permission_gateway", None)
+            personal_allowed = True
+            if gateway is not None:
+                try:
+                    personal_allowed = bool(
+                        gateway.check_memory(
+                            self.owner, "personal", "read"
+                        ).allowed
+                    )
+                except Exception:  # noqa: BLE001 - gateway fault fails closed
+                    personal_allowed = False
+            legacy_texts: set[str] = set()
+            if personal_allowed:
+                try:
+                    legacy_texts = {
+                        row.text
+                        for row in self.memory.recall(self.owner, query, limit=5)
+                    }
+                except Exception:  # noqa: BLE001 - dedup degrades, turn stands
+                    legacy_texts = set()
             rows: list[Any] = []
             for scope in (
+                MemoryScope.PERSONAL,
                 MemoryScope.PROJECT,
                 MemoryScope.SHARED,
                 MemoryScope.TEMPORARY,
             ):
-                rows.extend(
-                    self.scoped_memory.recall(self.owner, "", scope=scope, limit=5)
+                if scope is MemoryScope.PERSONAL and not personal_allowed:
+                    continue
+                scoped_rows = self.scoped_memory.recall(
+                    self.owner, "", scope=scope, limit=5
                 )
+                if scope is MemoryScope.PERSONAL:
+                    scoped_rows = [
+                        row for row in scoped_rows
+                        if row.text not in legacy_texts
+                    ]
+                rows.extend(scoped_rows)
         except Exception:  # noqa: BLE001 - context degrades, turn stands
             return ""
         if not rows:

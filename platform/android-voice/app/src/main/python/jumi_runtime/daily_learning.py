@@ -27,10 +27,16 @@ Locked behavior:
   re-prompting, with a Permission Receipt and metadata-only
   audit. Ungranted, denied, revoked, expired-preview and
   gateway-denied paths learn NOTHING.
-* Idempotent: deterministic key per candidate from source
-  activity id + kind + destination + text. Re-runs store no
-  duplicates; a user-deleted item is not resurrected by a re-run
-  in this service lifetime. Keys are RAM-only, like the store.
+* Idempotent (slice 91): deterministic key per candidate from
+  source activity id + kind + destination + text. Re-runs store
+  no duplicates, and that now holds across bridge reset /
+  service recreate over the same store: the store carries
+  candidate-key custody (hashes only, never text), and an
+  existing-row fingerprint backstop covers rows restored from
+  an older snapshot without custody. A user-deleted item is
+  not resurrected by a re-run; dropping the books (a fresh
+  store) drops custody with them, and re-storing after that
+  genuine drop is acceptable by design.
 * Inspect/edit/delete reuse existing scoped surfaces
   (entry_by_id / forget / clear / export), so learned items are
   removed from recall by the same forget and Export/Delete
@@ -125,6 +131,22 @@ def _dest_key(dest: dict[str, Any]) -> tuple:
 
 def _candidate_key(activity_id: str, kind: str, dest: dict[str, Any], text: str) -> str:
     raw = "\x00".join([activity_id, kind, repr(_dest_key(dest)), text])
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+
+
+def _row_fingerprint(owner: str, scope_value: str, project_id: str,
+                     shared_with, participants, source: str, text: str) -> str:
+    """Slice 91 dedup fingerprint over an existing store row.
+
+    Metadata + text hashed together; the digest itself carries no
+    plaintext and is the only form ever compared or kept.
+    """
+    raw = "\x00".join([
+        str(owner), str(scope_value), str(project_id or ""),
+        ",".join(sorted(shared_with or ())),
+        ",".join(sorted(participants or ())),
+        str(source), str(text),
+    ])
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
 
@@ -300,6 +322,71 @@ class DailyLearningService:
         }
         return self._preview_dict(self._pending)
 
+    # -- slice 91: restart-safe dedup helpers ---------------------------
+    @staticmethod
+    def _custody_seen(store, key):
+        fn = getattr(store, "learning_custody_seen", None)
+        if not callable(fn):
+            return False, None
+        try:
+            seen, entry_id = fn(key)
+        except Exception:  # noqa: BLE001 - foreign store shape only
+            return False, None
+        if isinstance(entry_id, bool) or not isinstance(entry_id, int):
+            entry_id = None
+        return bool(seen), entry_id
+
+    @staticmethod
+    def _custody_call(store, name, *args) -> None:
+        fn = getattr(store, name, None)
+        if callable(fn):
+            try:
+                fn(*args)
+            except Exception:  # noqa: BLE001 - custody is best-effort shape only
+                pass
+
+    def _existing_row_index(self, store, owner, dest_name, dest):
+        """Fingerprint -> entry id for live rows in this destination.
+
+        Backstop for rows restored from a pre-slice-91 snapshot
+        (no custody records): identical (owner, scope, destination
+        params, learning source, text) hashes to the candidate
+        fingerprint, so re-consolidating the identical verified
+        record after a restart still stores no duplicate.
+        """
+        index: dict[str, int] = {}
+        recall = getattr(store, "recall", None)
+        if not callable(recall):
+            return index
+        try:
+            limit = int(getattr(store, "cap", 500) or 500)
+            rows = recall(
+                owner, "", scope=dest_name,
+                project_id=(str(dest.get("project_id", ""))
+                            if dest_name == "project" else None),
+                limit=max(1000, limit), now=float(self._clock()),
+            )
+        except Exception:  # noqa: BLE001 - no index: legacy path stands
+            return index
+        for row in rows or []:
+            try:
+                if getattr(row, "owner", None) != owner:
+                    continue
+                fp = _row_fingerprint(
+                    owner,
+                    getattr(getattr(row, "scope", None), "value",
+                            str(getattr(row, "scope", ""))),
+                    getattr(row, "project_id", ""),
+                    getattr(row, "shared_with", ()),
+                    getattr(row, "participants", ()),
+                    getattr(row, "source", ""),
+                    getattr(row, "text", ""),
+                )
+                index.setdefault(fp, row.id)
+            except Exception:  # noqa: BLE001 - a malformed row never blocks
+                continue
+        return index
+
     # -- execution (only after consent) ---------------------------------
     def _execute(self, pending):
         owner = str(self._owner_getter() or "local")
@@ -326,8 +413,45 @@ class DailyLearningService:
             if not allowed:
                 self._record("refused", "gateway_denied", dest_name, skipped=skipped_total)
                 return {**base, "reason": "gateway_denied"}
-        fresh = [c for c in pending["candidates"] if c["key"] not in self._learned_keys]
-        duplicates = len(pending["candidates"]) - len(fresh)
+        # Slice 91: same-service RAM keys, store-carried custody
+        # (survives service recreate / bridge reset) and the
+        # existing-row fingerprint backstop (survives snapshot
+        # restore without custody) all dedup BEFORE any write.
+        row_index = self._existing_row_index(store, owner, dest_name, dest)
+        fresh = []
+        duplicates = 0
+        for cand in pending["candidates"]:
+            key = cand["key"]
+            if key in self._learned_keys:
+                duplicates += 1
+                continue
+            seen, match_id = self._custody_seen(store, key)
+            if not seen:
+                fp = _row_fingerprint(
+                    owner, dest_name, str(dest.get("project_id", "")),
+                    tuple(dest.get("shared_with", ()) or ()),
+                    tuple(dest.get("participants", ()) or ()),
+                    "learning:" + cand["kind"], cand["text"],
+                )
+                match_id = row_index.get(fp)
+                seen = match_id is not None
+            if seen:
+                duplicates += 1
+                self._learned_keys.add(key)
+                self._custody_call(
+                    store, "learning_custody_record", key, owner,
+                    dest_name, str(dest.get("project_id", "")), match_id)
+                if isinstance(match_id, int) and not isinstance(match_id, bool):
+                    try:
+                        exists = store.entry_by_id(
+                            match_id, now=float(self._clock()),
+                            requester=owner) is not None
+                    except Exception:  # noqa: BLE001
+                        exists = False
+                    if exists:
+                        self._key_by_entry[match_id] = key
+                continue
+            fresh.append(cand)
         created = []
         for cand in fresh:
             kwargs = {"source": "learning:" + cand["kind"], "now": float(self._clock())}
@@ -351,6 +475,9 @@ class DailyLearningService:
         for entry_id, key in created:
             self._learned_keys.add(key)
             self._key_by_entry[entry_id] = key
+            self._custody_call(
+                store, "learning_custody_record", key, owner, dest_name,
+                str(dest.get("project_id", "")), entry_id)
         self._record("stored", "ok", dest_name, stored=len(created),
                      duplicates=duplicates, skipped=skipped_total)
         if dest_name == "shared":
@@ -486,6 +613,9 @@ class DailyLearningService:
         ok = store.forget(owner, entry.id, now=float(self._clock()), confirmed=True)
         if ok:
             self._key_by_entry.pop(entry.id, None)
+            # Slice 91: custody key stays as a tombstone (detached
+            # from the deleted row) so a restart cannot resurrect.
+            self._custody_call(store, "learning_custody_detach", entry.id)
             self._record("deleted", "ok", getattr(entry.scope, "value", str(entry.scope)))
         return bool(ok)
 
@@ -527,6 +657,10 @@ class DailyLearningService:
         key = self._key_by_entry.pop(entry.id, None)
         if key is not None:
             self._key_by_entry[new_id] = key
+        # Slice 91: custody follows the edit to the new row id, so
+        # re-running the original record after a restart is still
+        # a duplicate, never a resurrection of the pre-edit text.
+        self._custody_call(store, "learning_custody_retarget", entry.id, new_id)
         self._record("edited", "ok", dest_name)
         return {"ok": True, "reason": "ok", "destination": dest_name,
                 "entry_id": new_id, "previous_entry_id": entry.id}
