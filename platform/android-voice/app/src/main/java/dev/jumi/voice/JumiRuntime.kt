@@ -527,9 +527,14 @@ object JumiRuntime {
             previewId: String,
             destination: String,
             selectedIdsText: String,
+            projectId: String,
+            sharedWithText: String,
+            participantsText: String,
+            ttlSeconds: String,
         ): JumiCoreBridge.ManualImportReply = manualImportCall(
             "manual_import_approve_once", previewId, destination,
-            selectedIdsText, "", "", "", ""
+            selectedIdsText, projectId, sharedWithText, participantsText,
+            ttlSeconds
         )
 
         override fun manualImportDeny(

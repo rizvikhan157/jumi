@@ -124,6 +124,9 @@ class MainActivity : AppCompatActivity() {
     private lateinit var importPasteInput: EditText
     private lateinit var importItemsText: TextView
     private lateinit var importSelectionInput: EditText
+    private lateinit var importProjectIdInput: EditText
+    private lateinit var importParticipantsInput: EditText
+    private lateinit var importSharedWithInput: EditText
     private lateinit var importStatusText: TextView
     // Slice 79: multi-agent setup controls (details panel, Your
     // Jumi section). Jumi's own agent list/settings, not a
@@ -1178,6 +1181,8 @@ class MainActivity : AppCompatActivity() {
     private fun manualImportDestinationLabel(destination: String): String =
         when (destination) {
             "temporary" -> getString(R.string.import_dest_temporary)
+            "project" -> getString(R.string.import_dest_project)
+            "shared" -> getString(R.string.import_dest_shared)
             else -> getString(R.string.import_dest_personal)
         }
 
@@ -1270,6 +1275,20 @@ class MainActivity : AppCompatActivity() {
         } else {
             ""
         }
+        // Slice 85: only the chosen destination's own params are
+        // sent (Project: id + participants incl. the owner;
+        // Shared: explicit grantees; Temporary: 24h TTL). Personal
+        // sends none of them, so it can never widen.
+        val projectId = if (destination == "project" &&
+            ::importProjectIdInput.isInitialized
+        ) importProjectIdInput.text.toString().trim() else ""
+        val participantsText = if (destination == "project" &&
+            ::importParticipantsInput.isInitialized
+        ) importParticipantsInput.text.toString().trim() else ""
+        val sharedWithText = if (destination == "shared" &&
+            ::importSharedWithInput.isInitialized
+        ) importSharedWithInput.text.toString().trim() else ""
+        val ttlSeconds = if (destination == "temporary") "86400" else ""
         if (previewId.isBlank() || destination.isBlank() || selected.isBlank()) {
             if (::importStatusText.isInitialized) {
                 importStatusText.text = getString(R.string.import_status_none)
@@ -1278,7 +1297,10 @@ class MainActivity : AppCompatActivity() {
         }
         Thread {
             val reply = manualImportTransport()
-                ?.manualImportApproveOnce(previewId, destination, selected)
+                ?.manualImportApproveOnce(
+                    previewId, destination, selected, projectId,
+                    sharedWithText, participantsText, ttlSeconds
+                )
             runOnUiThread {
                 if (::importStatusText.isInitialized) {
                     importStatusText.text = when {
@@ -1304,6 +1326,15 @@ class MainActivity : AppCompatActivity() {
                     }
                     if (::importSelectionInput.isInitialized) {
                         importSelectionInput.text.clear()
+                    }
+                    if (::importProjectIdInput.isInitialized) {
+                        importProjectIdInput.text.clear()
+                    }
+                    if (::importParticipantsInput.isInitialized) {
+                        importParticipantsInput.text.clear()
+                    }
+                    if (::importSharedWithInput.isInitialized) {
+                        importSharedWithInput.text.clear()
                     }
                 }
             }
@@ -3152,9 +3183,10 @@ class MainActivity : AppCompatActivity() {
         // & ownership. Manual only: user-chosen local file or
         // paste, previewed on-device, stored only on the explicit
         // Allow once tap into the chosen destination below.
-        // Project/Shared destinations exist in the Python core
-        // (with their full params + gateway confirm) but have no
-        // picker UI in this build, so they are not offered here.
+        // Slice 85: Project/Shared picker under the same separate
+        // Save result to label, with their own explicit params
+        // (project id + participants incl. yourself, or the
+        // people to share with). No motion here.
         val importMemoryButton = Button(this).apply {
             text = getString(R.string.import_memory_button)
             contentDescription = getString(R.string.import_memory_button)
@@ -3234,6 +3266,56 @@ class MainActivity : AppCompatActivity() {
             minimumHeight = dp(48)
             minimumWidth = dp(48)
             setOnClickListener { importDestination = "temporary" }
+        }
+        val importProjectButton = Button(this).apply {
+            text = getString(R.string.import_dest_project)
+            contentDescription = getString(R.string.import_dest_project)
+            minimumHeight = dp(48)
+            minimumWidth = dp(48)
+            setOnClickListener { importDestination = "project" }
+        }
+        val importSharedButton = Button(this).apply {
+            text = getString(R.string.import_dest_shared)
+            contentDescription = getString(R.string.import_dest_shared)
+            minimumHeight = dp(48)
+            minimumWidth = dp(48)
+            setOnClickListener { importDestination = "shared" }
+        }
+        importProjectIdInput = EditText(this).apply {
+            hint = getString(R.string.import_project_hint)
+            contentDescription = getString(R.string.import_project_hint)
+            setSingleLine(true)
+            inputType = android.text.InputType.TYPE_CLASS_TEXT
+            textSize = 14f
+            setTextColor(ContextCompat.getColor(context, R.color.jumi_text))
+            setHintTextColor(
+                ContextCompat.getColor(context, R.color.jumi_muted)
+            )
+            minHeight = dp(48)
+        }
+        importParticipantsInput = EditText(this).apply {
+            hint = getString(R.string.import_participants_hint)
+            contentDescription = getString(R.string.import_participants_hint)
+            setSingleLine(true)
+            inputType = android.text.InputType.TYPE_CLASS_TEXT
+            textSize = 14f
+            setTextColor(ContextCompat.getColor(context, R.color.jumi_text))
+            setHintTextColor(
+                ContextCompat.getColor(context, R.color.jumi_muted)
+            )
+            minHeight = dp(48)
+        }
+        importSharedWithInput = EditText(this).apply {
+            hint = getString(R.string.import_shared_with_hint)
+            contentDescription = getString(R.string.import_shared_with_hint)
+            setSingleLine(true)
+            inputType = android.text.InputType.TYPE_CLASS_TEXT
+            textSize = 14f
+            setTextColor(ContextCompat.getColor(context, R.color.jumi_text))
+            setHintTextColor(
+                ContextCompat.getColor(context, R.color.jumi_muted)
+            )
+            minHeight = dp(48)
         }
         val importAllowOnceButton = Button(this).apply {
             text = getString(R.string.import_allow_once)
@@ -3567,6 +3649,11 @@ class MainActivity : AppCompatActivity() {
         rows.addView(importSaveLabel)
         rows.addView(importPersonalButton)
         rows.addView(importTemporaryButton)
+        rows.addView(importProjectButton)
+        rows.addView(importSharedButton)
+        rows.addView(importProjectIdInput)
+        rows.addView(importParticipantsInput)
+        rows.addView(importSharedWithInput)
         rows.addView(importAllowOnceButton)
         rows.addView(importDenyButton)
         rows.addView(importStatusText)

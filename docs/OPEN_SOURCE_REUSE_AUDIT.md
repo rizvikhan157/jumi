@@ -12599,3 +12599,114 @@ local chat NOT E2E. Next queued (one bounded slice at a time):
 Slice 71 Project/Shared import UI + native ChatGPT/Claude
 shapes, then muted-contrast decision + genuine device proof -
 no completion time promised.
+
+## Slice 85 - Slice 71 residual: Project/Shared import picker + native ChatGPT/Claude live-branch shapes (2026-12-16)
+
+Audit first (age code dekhe), from clean slice 84 HEAD
+7fe2e4a53f92ff63c58e2756155a4a6063b0d831. Findings: the slice 71
+Python core already validated all four destinations end to end
+(project requires project id + participants incl. owner; shared
+requires explicit non-owner grantees; temporary requires a TTL;
+sole gateway check_memory write with confirmed=True; atomic
+rollback) and the bridge host function already accepted
+project_id / shared_with_text / participants_text / ttl_seconds
+and persisted on success. The gaps were only in Kotlin: both
+hosts passed empty strings for all four trailing params, the
+panel offered Personal/Temporary buttons only, the destination
+label fell through to Personal for any non-Temporary value, and
+Temporary therefore always refused bad_temporary_destination from
+the shipped UI because no TTL was ever sent.
+
+Shipped (original Jumi code, NONE upstream integrated):
+ManualImportTransport.manualImportApproveOnce gains projectId /
+sharedWithText / participantsText / ttlSeconds (defaulted in the
+interface, passed through by both the Chaquopy direct host and
+the reflective JumiRuntime host to the existing bridge params).
+The details-panel import section gains Project and Shared
+buttons under the same separate "Save result to" label plus
+three explicit inputs (project id; participants comma-separated
+incl. yourself; share-with comma-separated), all 48dp with
+content descriptions, stacked full-width in the existing panel
+order for 320dp/large-text safety, zero new MotionFeel and no
+motion on this surface. The Allow once handler sends only the
+chosen destination's own params (Personal sends none, so it can
+never widen to Project/Shared; Temporary now sends the 24h TTL
+86400; Shared stays impossible without typed grantees) and
+clears the param inputs after a successful store. Preview still
+stores nothing, selection precedes storing, credential-like
+items stay masked/ineligible per the slice 71 tested patterns
+(detection limits unchanged and stated there), audit/status
+stay metadata/counts-only, and handle() still cannot reach the
+import path.
+
+Native shapes: parse_manual_import now also recognizes the two
+exported conversations.json shapes, strictly and fail-closed.
+ChatGPT: a top-level list of conversations each with mapping +
+current_node; items are the user-role text messages on the
+parent chain to current_node only (abandoned edit/regenerate
+branches, assistant/system/tool messages, visually hidden
+messages and non-string multimodal parts excluded).
+Claude: a top-level list each with chat_messages +
+current_leaf_message_uuid; items are the human messages on the
+parent chain to the leaf only, text from type=text content
+blocks when present else the flattened text field
+(thinking/tool blocks excluded). A missing/invalid live-branch
+pointer, a malformed mapping/chat_messages, or a mixed list
+refuses the whole file as malformed_json - no guessed shapes.
+The ZIP the services email stays unsupported_format: the user
+extracts conversations.json first and imports that file; the
+path stays manual file/paste only, never labelled Connect,
+with no cloud login/API/scraping/auto-sync/network. Format
+labels chatgpt_json/claude_json flow into the metadata-only
+audit. Shape evidence gathered in-slice: several independent
+public export parsers agree on these field structures
+(elebourcher/memini internal/importer/chatexport.go and
+dspv/caprock internal/chatimport/parse.go read 2026-12-16 for
+both shapes; kenn-io/agentsview parsers; ThierryAbalea
+chatgpt-conversation-export docs/format.md on the mapping tree
+and live branch). Those were read as shape evidence only - no
+upstream code, types or text copied; the implementation here is
+original Jumi code under the existing guards, so
+THIRD_PARTY_NOTICES.md is unchanged (byte-identical, see below).
+
+INTEGRATION VERDICT Slice 85: NONE integrated. No upstream code
+copied (Hermes/OpenClaw/open-bot/OpenMausBot remain pattern-only
+per slices 73/75/77/80/82/83/84; installed code present remains
+the already-noticed closure incl. smolagents), notices
+byte-identical (324932 bytes, sha256
+b917f9cbcc076a0ac2d5e545c404cafcc8cb44df96d0dfe02aaf1e4b54522106),
+token changes NONE (colors.xml hexes asserted unchanged in
+tests), exactly one .handle( unchanged, sole default-deny
+gateway unchanged.
+
+Owner words preserved verbatim incl. "kaj ki baki ase akhono kno
+hoi nai", "hermes open claw theke niso", "banaba bolte age code
+dekhe then ki change kora lage kore then add korbe numi te",
+"open bot theke nio", "valo motion graphics usr korio gpt level
+er", "motion design thakbe gpy 6.3astra er moto" ("gpy 6.3astra"
+kept unexpanded, never guessed), "harmes open claw theke oder
+jinish dulo dekhe rakho then amder moto kore inspiration niye
+architecture banao", "taholei to hoi jodi copy ba phoen e support
+na hoi".
+
+Proof scope honest: test_beast_slice85.py 12 tests (targeted
+slice85+71: 27 passed), neighbours slices 58-85: 316 passed,
+full exact-CI list: 970 passed / 90 files, plus CI at the final
+HEAD (run recorded in G14). No device claim: no Pixel run, no
+screenshot, no screen-reader run; Kotlin proof is source-contract
+tests plus CI APK compile only, never a works-on-phone claim, and
+no real user export file was tested (fixtures follow the public
+shape evidence above; a changed vendor export refuses whole
+instead of guessing). Carried limits unchanged: per-agent
+independent execution NOT backed (executor_unavailable); peer E2E
+configured+pinned only, plain never encrypted-labelled, local
+chat NOT E2E, cloud relay NOT built, no two-phone/Pixel proof
+(simulated only, labelled); durable custody refused
+no_secure_custody (slice 82 TTL hardening only, sheet not in
+normal flow); learning session_time only (its Project/Shared
+picker remains absent - separate from this import picker);
+muted-text contrast AA failure (4.36/4.03/3.74) token unchanged
+pending owner decision; EN ASR gated 635693775 bytes; Jumi^2
+loaded=False. Next queued (one bounded slice at a time):
+muted-contrast decision + genuine device proof - no completion
+time promised.

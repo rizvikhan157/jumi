@@ -11,6 +11,16 @@ Honest limits, by design:
 * Manual only. No cloud login, no other-AI API, no account
   scraping, no auto/silent sync, no network on this path at all.
   The label is "Import memory" - never "Connect ChatGPT/Gemini".
+* Native ChatGPT/Claude shapes: only the exported
+  ``conversations.json`` shapes (extracted from the service ZIP
+  first; the ZIP itself stays unsupported) with a live-branch
+  pointer (``current_node`` / ``current_leaf_message_uuid``).
+  Only the user/human messages on that live branch become
+  items; assistant/system/tool/thinking/abandoned-branch text
+  never does. Anything else stays refused whole - no guessed
+  shapes. The field shapes follow what several public export
+  parsers agree on; this implementation is original Jumi code
+  and copies no upstream code.
 * One RAM-only pending preview (like ``SecureInputBox``): preview
   stores nothing, deny/cancel/expire drops it, and it is never
   exported into any snapshot.
@@ -116,6 +126,139 @@ def _json_items(data: Any) -> list[str] | None:
     return None
 
 
+def _chatgpt_export_items(data: list) -> list[str] | None:
+    """Live-branch user texts from a ChatGPT conversations.json.
+
+    The mapping is a tree; ``current_node`` names the end of the
+    branch the user saw last, so the items are the user messages
+    on the parent chain from there. Abandoned edit/regenerate
+    branches, assistant/system/tool messages and visually hidden
+    messages never become items. A conversation without a valid
+    live branch refuses the whole file (None).
+    """
+    items: list[str] = []
+    for conv in data:
+        mapping = conv.get("mapping")
+        current = conv.get("current_node")
+        if not isinstance(mapping, dict) or not mapping:
+            return None
+        if not isinstance(current, str) or current not in mapping:
+            return None
+        chain: list[Any] = []
+        seen: set[str] = set()
+        node_id: Any = current
+        while isinstance(node_id, str) and node_id in mapping \
+                and node_id not in seen:
+            seen.add(node_id)
+            node = mapping[node_id]
+            if not isinstance(node, dict):
+                return None
+            chain.append(node)
+            node_id = node.get("parent")
+        chain.reverse()
+        for node in chain:
+            message = node.get("message")
+            if not isinstance(message, dict):
+                continue
+            metadata = message.get("metadata")
+            if isinstance(metadata, dict) and \
+                    metadata.get("is_visually_hidden_from_conversation") is True:
+                continue
+            author = message.get("author")
+            if not isinstance(author, dict) or author.get("role") != "user":
+                continue
+            content = message.get("content")
+            if not isinstance(content, dict):
+                continue
+            if content.get("content_type", "text") not in (
+                    "text", "multimodal_text", ""):
+                continue
+            parts = content.get("parts")
+            if parts is None:
+                continue
+            if not isinstance(parts, list):
+                return None
+            texts = [p.strip() for p in parts
+                     if isinstance(p, str) and p.strip()]
+            if texts:
+                items.append("\n\n".join(texts))
+    return items
+
+
+def _claude_export_items(data: list) -> list[str] | None:
+    """Live-branch human texts from a Claude conversations.json.
+
+    ``current_leaf_message_uuid`` names the shown branch end; the
+    items are the human messages on its parent chain. Text comes
+    from ``type == "text"`` content blocks when present, else the
+    flattened ``text`` field. Thinking/tool blocks and assistant
+    messages never become items. A malformed ``chat_messages``
+    refuses the whole file (None).
+    """
+    items: list[str] = []
+    for conv in data:
+        messages = conv.get("chat_messages")
+        if not isinstance(messages, list):
+            return None
+        if any(not isinstance(m, dict) for m in messages):
+            return None
+        branch: list[Any] = list(messages)
+        leaf = conv.get("current_leaf_message_uuid")
+        by_id = {m.get("uuid"): i for i, m in enumerate(messages)
+                 if isinstance(m.get("uuid"), str)}
+        if isinstance(leaf, str) and leaf in by_id:
+            path: list[Any] = []
+            seen: set[str] = set()
+            at: Any = leaf
+            while isinstance(at, str) and at in by_id and at not in seen:
+                seen.add(at)
+                message = messages[by_id[at]]
+                path.append(message)
+                at = message.get("parent_message_uuid")
+            path.reverse()
+            branch = path
+        for message in branch:
+            if message.get("sender") != "human":
+                continue
+            texts: list[str] = []
+            content = message.get("content")
+            if isinstance(content, list):
+                for block in content:
+                    if isinstance(block, dict) and \
+                            block.get("type") == "text":
+                        t = block.get("text")
+                        if isinstance(t, str) and t.strip():
+                            texts.append(t.strip())
+            if not texts:
+                t = message.get("text")
+                if isinstance(t, str) and t.strip():
+                    texts.append(t.strip())
+            if texts:
+                items.append("\n\n".join(texts))
+    return items
+
+
+def _native_export_items(data: Any) -> tuple[str, list[str]] | None:
+    """Recognized native export shapes only; None otherwise.
+
+    A top-level list whose every entry is a ChatGPT conversation
+    (``mapping``) or every entry a Claude conversation
+    (``chat_messages``). Mixed or unknown shapes fall through to
+    the simple shapes and then to refusal - never guessed.
+    """
+    if not isinstance(data, list) or not data:
+        return None
+    if not all(isinstance(c, dict) for c in data):
+        return None
+    if all("mapping" in c for c in data):
+        items = _chatgpt_export_items(data)
+        return ("chatgpt_json", items) if items is not None else None
+    if all("chat_messages" in c for c in data):
+        items = _claude_export_items(data)
+        return ("claude_json", items) if items is not None else None
+    return None
+
+
 def parse_manual_import(
     source_type: Any, text: Any, filename: Any = ""
 ) -> tuple[bool, str, str, list[str]]:
@@ -123,7 +266,8 @@ def parse_manual_import(
 
     Stores nothing and touches no network. Supported: paste lines;
     ``.txt``/``.md`` lines (blank lines skipped); simple ``.json``
-    shapes. Everything else is refused whole.
+    shapes and the native ChatGPT/Claude ``conversations.json``
+    live-branch shapes. Everything else is refused whole.
     """
     kind = str(source_type or "").strip().lower()
     if kind not in ("file", "paste"):
@@ -144,9 +288,13 @@ def parse_manual_import(
             data = json.loads(text)
         except Exception:  # noqa: BLE001
             return False, "malformed_json", fmt, []
-        items = _json_items(data)
-        if items is None:
-            return False, "malformed_json", fmt, []
+        native = _native_export_items(data)
+        if native is not None:
+            fmt, items = native
+        else:
+            items = _json_items(data)
+            if items is None:
+                return False, "malformed_json", fmt, []
     else:
         items = [line.strip() for line in text.splitlines() if line.strip()]
     items = [item for item in items if item.strip()]

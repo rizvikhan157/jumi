@@ -445,6 +445,10 @@ class JumiCoreBridge(private val context: Context) {
             previewId: String,
             destination: String,
             selectedIdsText: String,
+            projectId: String = "",
+            sharedWithText: String = "",
+            participantsText: String = "",
+            ttlSeconds: String = "",
         ): ManualImportReply =
             ManualImportReply(ok = false, reason = "unavailable")
 
