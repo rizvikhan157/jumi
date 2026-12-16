@@ -540,6 +540,9 @@ def test_muted_token_unchanged_inventory_slice88():
     assert parsed["jumi_muted"] == "A7A7B3"
     # Slice 88 disclosed bump: 32 (Slice 87) + 3 new learning hint
     # inputs reusing jumi_text_muted = 35; MainActivity 29 -> 32.
+    # Slice 93 disclosed bump: 35 + 3 new learned-manage panel
+    # text colours reusing jumi_text_muted = 38; MainActivity
+    # 32 -> 35. Token value unchanged (#FF8D8D9A).
     per_file = {}
     total = 0
     for path in sorted(_voice().glob("*.kt")):
@@ -549,8 +552,8 @@ def test_muted_token_unchanged_inventory_slice88():
         if n:
             per_file[path.name] = n
             total += n
-    assert total == 35
-    assert per_file == {"MainActivity.kt": 32,
+    assert total == 38
+    assert per_file == {"MainActivity.kt": 35,
                         "SharedProjectsActivity.kt": 2,
                         "QrScanActivity.kt": 1}
 

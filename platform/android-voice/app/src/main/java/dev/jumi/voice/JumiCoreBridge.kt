@@ -561,6 +561,16 @@ class JumiCoreBridge(private val context: Context) {
         val receiptText: String = "",
         val retainedCount: Int = 0,
         val touchTargetDp: Int = 48,
+        // Slice 93: learned-item panel scalars. entryId is the
+        // row the reply is about (new id after an edit);
+        // learnedItemsCount/itemsText describe the owner's own
+        // learned list on this phone; text/source carry one
+        // inspected item back to the panel only.
+        val entryId: Int = 0,
+        val previousEntryId: Int = 0,
+        val learnedItemsCount: Int = 0,
+        val text: String = "",
+        val source: String = "",
     )
 
     /**
@@ -568,6 +578,7 @@ class JumiCoreBridge(private val context: Context) {
      * Host-invoked only from owner taps in the details panel;
      * never reachable from transcript text. Confirm reaches
      * Python with owner confirmation only from those taps.
+     * Slice 93 adds the learned-item panel to the same seam.
      */
     interface DailyLearningTransport {
         fun dailyLearningStatus(): DailyLearningReply =
@@ -598,6 +609,23 @@ class JumiCoreBridge(private val context: Context) {
             DailyLearningReply(ok = false, reason = "unavailable")
 
         fun dailyLearningRevokeSession(): DailyLearningReply =
+            DailyLearningReply(ok = false, reason = "unavailable")
+
+        // Slice 93: learned-item panel taps. Same host-invoked
+        // only rule; edit/delete never arrive from transcript.
+        fun dailyLearnedList(): DailyLearningReply =
+            DailyLearningReply(ok = false, reason = "unavailable")
+
+        fun dailyLearnedInspect(entryId: Int): DailyLearningReply =
+            DailyLearningReply(ok = false, reason = "unavailable")
+
+        fun dailyLearnedEdit(
+            entryId: Int,
+            newText: String,
+        ): DailyLearningReply =
+            DailyLearningReply(ok = false, reason = "unavailable")
+
+        fun dailyLearnedDelete(entryId: Int): DailyLearningReply =
             DailyLearningReply(ok = false, reason = "unavailable")
     }
 

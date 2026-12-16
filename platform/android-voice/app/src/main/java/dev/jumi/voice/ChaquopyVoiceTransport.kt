@@ -670,6 +670,27 @@ class ChaquopyVoiceTransport : JumiCoreBridge.VoiceTransport,
     override fun dailyLearningRevokeSession(): JumiCoreBridge.DailyLearningReply =
         dailyLearningCall("daily_learning_revoke_session")
 
+    // Slice 93: learned-item panel (same host-invoked-only rule;
+    // python fn names live only here, never in transcript paths).
+    override fun dailyLearnedList(): JumiCoreBridge.DailyLearningReply =
+        dailyLearningCall("daily_learned_list")
+
+    override fun dailyLearnedInspect(
+        entryId: Int,
+    ): JumiCoreBridge.DailyLearningReply =
+        dailyLearningCall("daily_learned_inspect", entryId)
+
+    override fun dailyLearnedEdit(
+        entryId: Int,
+        newText: String,
+    ): JumiCoreBridge.DailyLearningReply =
+        dailyLearningCall("daily_learned_edit", entryId, newText)
+
+    override fun dailyLearnedDelete(
+        entryId: Int,
+    ): JumiCoreBridge.DailyLearningReply =
+        dailyLearningCall("daily_learned_delete", entryId)
+
     private fun dailyLearningCall(
         fn: String,
         vararg args: Any?,
@@ -709,6 +730,11 @@ class ChaquopyVoiceTransport : JumiCoreBridge.VoiceTransport,
             receiptText = map["receipt_text"]?.toString().orEmpty(),
             retainedCount = map["retained_count"]?.toString()?.toIntOrNull() ?: 0,
             touchTargetDp = map["touch_target_dp"]?.toString()?.toIntOrNull() ?: 48,
+            entryId = map["entry_id"]?.toString()?.toIntOrNull() ?: 0,
+            previousEntryId = map["previous_entry_id"]?.toString()?.toIntOrNull() ?: 0,
+            learnedItemsCount = map["learned_items_count"]?.toString()?.toIntOrNull() ?: 0,
+            text = map["text"]?.toString().orEmpty(),
+            source = map["source"]?.toString().orEmpty(),
         )
 
     private fun dailyLearningFailure(reason: String) =

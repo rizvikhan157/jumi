@@ -153,6 +153,12 @@ class MainActivity : AppCompatActivity() {
     private lateinit var learningProjectIdInput: EditText
     private lateinit var learningParticipantsInput: EditText
     private lateinit var learningSharedWithInput: EditText
+    // Slice 93: learned-item panel controls (details panel,
+    // learning section). The list renders only into this
+    // dedicated non-selectable view, never a chat bubble.
+    private lateinit var learningEntryIdInput: EditText
+    private lateinit var learningEditInput: EditText
+    private lateinit var learningManagedText: TextView
     // Slice 84: Jumi Network peer-E2E panel controls (details
     // panel, Jumi Network section). Shows this Jumi's own PUBLIC
     // key for sharing/pinning and pinned peer fingerprints;
@@ -1548,6 +1554,145 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    // Slice 93: learned-item handlers. Every call runs off the
+    // UI thread and only from these owner taps in the learning
+    // section; the chat send path cannot reach edit/delete.
+    // Inspect loads the owner's own learned text into the edit
+    // box; edit/delete act on the typed id only, and the service
+    // preserves the saved scope exactly.
+    private fun learnedEntryIdOrNull(): Int? =
+        if (::learningEntryIdInput.isInitialized) {
+            learningEntryIdInput.text.toString().trim().toIntOrNull()
+        } else {
+            null
+        }
+
+    private fun loadLearnedItems() {
+        Thread {
+            val reply = dailyLearningTransport()?.dailyLearnedList()
+            runOnUiThread { renderLearnedManage(reply, "list") }
+        }.start()
+    }
+
+    private fun inspectLearnedItem() {
+        val entryId = learnedEntryIdOrNull()
+        if (entryId == null) {
+            if (::learningStatusText.isInitialized) {
+                learningStatusText.text =
+                    getString(R.string.learning_manage_bad_id)
+            }
+            return
+        }
+        Thread {
+            val reply = dailyLearningTransport()
+                ?.dailyLearnedInspect(entryId)
+            runOnUiThread { renderLearnedManage(reply, "inspect") }
+        }.start()
+    }
+
+    private fun editLearnedItem() {
+        val entryId = learnedEntryIdOrNull()
+        if (entryId == null) {
+            if (::learningStatusText.isInitialized) {
+                learningStatusText.text =
+                    getString(R.string.learning_manage_bad_id)
+            }
+            return
+        }
+        val newText = if (::learningEditInput.isInitialized) {
+            learningEditInput.text.toString()
+        } else {
+            ""
+        }
+        Thread {
+            val reply = dailyLearningTransport()
+                ?.dailyLearnedEdit(entryId, newText)
+            runOnUiThread { renderLearnedManage(reply, "edit") }
+        }.start()
+    }
+
+    private fun deleteLearnedItem() {
+        val entryId = learnedEntryIdOrNull()
+        if (entryId == null) {
+            if (::learningStatusText.isInitialized) {
+                learningStatusText.text =
+                    getString(R.string.learning_manage_bad_id)
+            }
+            return
+        }
+        AlertDialog.Builder(this@MainActivity)
+            .setTitle(R.string.learning_delete_button)
+            .setMessage(R.string.learning_delete_confirm)
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(R.string.learning_delete_button) { _, _ ->
+                Thread {
+                    val reply = dailyLearningTransport()
+                        ?.dailyLearnedDelete(entryId)
+                    runOnUiThread { renderLearnedManage(reply, "delete") }
+                }.start()
+            }
+            .show()
+    }
+
+    private fun renderLearnedManage(
+        reply: JumiCoreBridge.DailyLearningReply?,
+        op: String,
+    ) {
+        if (!::learningStatusText.isInitialized) return
+        if (reply == null) {
+            learningStatusText.text = getString(
+                R.string.learning_manage_status_failed, "unavailable"
+            )
+            return
+        }
+        if (!reply.ok) {
+            learningStatusText.text = getString(
+                R.string.learning_manage_status_failed,
+                reply.reason.ifBlank { "failed" }
+            )
+            return
+        }
+        if (::learningManagedText.isInitialized) {
+            if (reply.itemsText.isNotBlank() || op == "list") {
+                learningManagedText.text = reply.itemsText
+            }
+        }
+        learningStatusText.text = when (op) {
+            "inspect" -> {
+                if (::learningEditInput.isInitialized) {
+                    learningEditInput.text.setText(reply.text)
+                }
+                getString(
+                    R.string.learning_manage_status_inspected,
+                    reply.entryId,
+                    learningDestinationLabel(reply.destination)
+                )
+            }
+            "edit" -> {
+                if (::learningEntryIdInput.isInitialized) {
+                    learningEntryIdInput.text.setText(
+                        reply.entryId.toString()
+                    )
+                }
+                getString(
+                    R.string.learning_manage_status_edited,
+                    reply.entryId,
+                    learningDestinationLabel(reply.destination)
+                )
+            }
+            "delete" -> {
+                if (::learningEditInput.isInitialized) {
+                    learningEditInput.text.clear()
+                }
+                getString(R.string.learning_manage_status_deleted)
+            }
+            else -> getString(
+                R.string.learning_manage_status_listed,
+                reply.learnedItemsCount
+            )
+        }
+    }
+
     // Slice 84: Network peer-E2E panel handlers. Every call
     // runs off the UI thread; pinning happens only from these
     // owner taps (typed peer id + that peer's PUBLIC key). Own
@@ -2893,6 +3038,7 @@ class MainActivity : AppCompatActivity() {
         if (::quoteBar.isInitialized) quoteBar.visibility = View.GONE
         loadAgentRoster()
         loadLearningStatus()
+        loadLearnedItems()
         loadPeerE2eStatus()
     }
 
@@ -3520,6 +3666,82 @@ class MainActivity : AppCompatActivity() {
             setTextColor(ContextCompat.getColor(context, R.color.jumi_text_muted))
             setPadding(0, dp(8), 0, dp(8))
         }
+        // Slice 93: learned-item management, inside the same
+        // learning section. Only the owner's own learned items
+        // are listed (id, scope, text) here; edit/delete act on
+        // the typed id and never change the saved scope. No
+        // motion here.
+        val learningManageHeader = TextView(this).apply {
+            text = getString(R.string.learning_manage_header)
+            textSize = 13f
+            paint.isFakeBoldText = true
+            setTextColor(ContextCompat.getColor(context, R.color.jumi_text))
+            setPadding(0, dp(8), 0, dp(4))
+        }
+        val learningManageIntroText = TextView(this).apply {
+            text = getString(R.string.learning_manage_intro)
+            textSize = 13f
+            setTextColor(ContextCompat.getColor(context, R.color.jumi_text_muted))
+            setPadding(0, dp(8), 0, dp(4))
+        }
+        val learningListButton = Button(this).apply {
+            text = getString(R.string.learning_list_button)
+            contentDescription = getString(R.string.learning_list_button)
+            minimumHeight = dp(48)
+            minimumWidth = dp(48)
+            setOnClickListener { loadLearnedItems() }
+        }
+        learningManagedText = TextView(this).apply {
+            textSize = 13f
+            setTextColor(ContextCompat.getColor(context, R.color.jumi_text))
+            setTextIsSelectable(false)
+            setPadding(0, dp(4), 0, dp(8))
+        }
+        learningEntryIdInput = EditText(this).apply {
+            hint = getString(R.string.learning_entry_id_hint)
+            contentDescription = getString(R.string.learning_entry_id_hint)
+            setSingleLine(true)
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER
+            textSize = 14f
+            setTextColor(ContextCompat.getColor(context, R.color.jumi_text))
+            setHintTextColor(
+                ContextCompat.getColor(context, R.color.jumi_text_muted)
+            )
+            minHeight = dp(48)
+        }
+        val learningInspectButton = Button(this).apply {
+            text = getString(R.string.learning_inspect_button)
+            contentDescription = getString(R.string.learning_inspect_button)
+            minimumHeight = dp(48)
+            minimumWidth = dp(48)
+            setOnClickListener { inspectLearnedItem() }
+        }
+        learningEditInput = EditText(this).apply {
+            hint = getString(R.string.learning_edit_hint)
+            contentDescription = getString(R.string.learning_edit_hint)
+            setSingleLine(true)
+            inputType = android.text.InputType.TYPE_CLASS_TEXT
+            textSize = 14f
+            setTextColor(ContextCompat.getColor(context, R.color.jumi_text))
+            setHintTextColor(
+                ContextCompat.getColor(context, R.color.jumi_text_muted)
+            )
+            minHeight = dp(48)
+        }
+        val learningEditButton = Button(this).apply {
+            text = getString(R.string.learning_edit_button)
+            contentDescription = getString(R.string.learning_edit_button)
+            minimumHeight = dp(48)
+            minimumWidth = dp(48)
+            setOnClickListener { editLearnedItem() }
+        }
+        val learningDeleteButton = Button(this).apply {
+            text = getString(R.string.learning_delete_button)
+            contentDescription = getString(R.string.learning_delete_button)
+            minimumHeight = dp(48)
+            minimumWidth = dp(48)
+            setOnClickListener { deleteLearnedItem() }
+        }
         val activityLogButton = Button(this).apply {
             text = getString(R.string.chat_details_activity_log)
             setOnClickListener {
@@ -3776,6 +3998,15 @@ class MainActivity : AppCompatActivity() {
         rows.addView(learningConsolidateButton)
         rows.addView(learningRevokeButton)
         rows.addView(learningStatusText)
+        rows.addView(learningManageHeader)
+        rows.addView(learningManageIntroText)
+        rows.addView(learningListButton)
+        rows.addView(learningManagedText)
+        rows.addView(learningEntryIdInput)
+        rows.addView(learningInspectButton)
+        rows.addView(learningEditInput)
+        rows.addView(learningEditButton)
+        rows.addView(learningDeleteButton)
         rows.addView(activityLogButton)
         rows.addView(exportDataButton)
         rows.addView(deleteDataButton)

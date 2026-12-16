@@ -3606,3 +3606,128 @@ def daily_learning_revoke_session() -> dict[str, Any]:
         return _daily_learning_reply({"ok": True, "reason": "ok"})
     except Exception:  # noqa: BLE001 - boundary never raises into Kotlin
         return _daily_learning_fail("failed")
+
+
+# -- Slice 93: learned-item panel (inspect/list/edit/delete) ----------
+# Host-invoked only from owner taps in the details-panel learning
+# section; handle()/transcript text can never reach these (the
+# chat path only retains a verified record, stores nothing).
+# Replies are flat scalars in the slice-81 shape plus entry ids /
+# counts. Learned text travels only back to the owner's own panel
+# (inspect text + list lines) - never into chat, audit, peer sync
+# or any export this section adds (none). Edit/delete act only on
+# the owner's own learned rows inside DailyLearningService, which
+# keeps the credential-like refusal, exact scope preservation and
+# slice-91/93 custody + fingerprint tombstones; audit stays
+# metadata-only there. A successful edit/delete flushes the host
+# snapshot like confirm does.
+
+
+def _learned_entry_id_arg(raw: Any) -> int | None:
+    if isinstance(raw, bool):
+        return None
+    if isinstance(raw, int):
+        return raw if raw >= 0 else None
+    if isinstance(raw, str):
+        text = raw.strip()
+        if text and all(c in "0123456789" for c in text):
+            return int(text)
+    return None
+
+
+def _daily_learned_rows() -> list[dict[str, Any]]:
+    try:
+        return list(_DAILY_LEARNING.list_learned())
+    except Exception:  # noqa: BLE001 - boundary never raises into Kotlin
+        return []
+
+
+def _daily_learned_reply(ok: bool, reason: str, *, entry_id: int = 0,
+                         previous_entry_id: int = 0, destination: str = "",
+                         text: str = "", source: str = "",
+                         rows=None) -> dict[str, Any]:
+    if rows is None:
+        rows = _daily_learned_rows() if ok else []
+    items_text = "\n".join(
+        "%d. [%s] %s" % (int(r.get("id", 0)), str(r.get("scope", "")),
+                         str(r.get("text", "")))
+        for r in rows
+    )
+    reply = _daily_learning_reply(
+        {"ok": bool(ok), "reason": reason, "destination": destination})
+    reply.update({
+        "entry_id": int(entry_id or 0),
+        "previous_entry_id": int(previous_entry_id or 0),
+        "learned_items_count": len(rows),
+        "text": text,
+        "source": source,
+        "items_text": items_text,
+    })
+    return reply
+
+
+def daily_learned_list() -> dict[str, Any]:
+    """List the owner's learned items for the details panel."""
+    try:
+        rows = list(_DAILY_LEARNING.list_learned())
+    except Exception:  # noqa: BLE001 - boundary never raises into Kotlin
+        return _daily_learned_reply(False, "failed")
+    return _daily_learned_reply(True, "ok", rows=rows)
+
+
+def daily_learned_inspect(entry_id: Any) -> dict[str, Any]:
+    """Inspect one owned learned item; text returns to the panel only."""
+    eid = _learned_entry_id_arg(entry_id)
+    if eid is None:
+        return _daily_learned_reply(False, "bad_entry_id")
+    try:
+        entry = _DAILY_LEARNING.inspect_learned(eid)
+    except Exception:  # noqa: BLE001 - boundary never raises into Kotlin
+        return _daily_learned_reply(False, "failed", entry_id=eid)
+    if entry is None:
+        return _daily_learned_reply(False, "not_found", entry_id=eid)
+    return _daily_learned_reply(
+        True, "ok", entry_id=eid,
+        destination=str(entry.get("scope", "")),
+        text=str(entry.get("text", "")), source=str(entry.get("source", "")))
+
+
+def daily_learned_edit(entry_id: Any, new_text: Any) -> dict[str, Any]:
+    """Replace text of one owned learned item; scope never changes.
+
+    No destination argument exists here by design: the service
+    preserves the row's exact scope (Personal never widened,
+    Shared never silent) and refuses credential-like text storing
+    nothing, exactly as consolidation does.
+    """
+    eid = _learned_entry_id_arg(entry_id)
+    if eid is None:
+        return _daily_learned_reply(False, "bad_entry_id")
+    try:
+        result = _DAILY_LEARNING.edit_learned(eid, new_text)
+    except Exception:  # noqa: BLE001 - boundary never raises into Kotlin
+        return _daily_learned_reply(False, "failed", entry_id=eid)
+    if not result.get("ok"):
+        return _daily_learned_reply(
+            False, str(result.get("reason") or "failed"), entry_id=eid,
+            destination=str(result.get("destination") or ""))
+    persist_shared_books()
+    return _daily_learned_reply(
+        True, "ok", entry_id=int(result.get("entry_id", 0) or 0),
+        previous_entry_id=int(result.get("previous_entry_id", eid) or eid),
+        destination=str(result.get("destination") or ""))
+
+
+def daily_learned_delete(entry_id: Any) -> dict[str, Any]:
+    """Delete one owned learned item; custody+tombstone prevent return."""
+    eid = _learned_entry_id_arg(entry_id)
+    if eid is None:
+        return _daily_learned_reply(False, "bad_entry_id")
+    try:
+        deleted = _DAILY_LEARNING.delete_learned(eid)
+    except Exception:  # noqa: BLE001 - boundary never raises into Kotlin
+        return _daily_learned_reply(False, "failed", entry_id=eid)
+    if not deleted:
+        return _daily_learned_reply(False, "not_found", entry_id=eid)
+    persist_shared_books()
+    return _daily_learned_reply(True, "ok", entry_id=eid)

@@ -432,6 +432,13 @@ class ScopedMemoryStore:
         # the books (a fresh store) drops custody with them, and
         # re-storing after that genuine drop is acceptable.
         self._learning_custody: dict[str, dict[str, Any]] = {}
+        # Slice 93: fingerprint tombstones for learned rows deleted
+        # or edited away through the owner panel. A row restored
+        # from a pre-slice-91 snapshot has no custody key to
+        # tombstone, so the row fingerprint (owner/scope/params/
+        # source/text, hashed) is what stops the identical record
+        # resurrecting after a recreate. Hashes only, never text.
+        self._learning_tombstones: dict[str, dict[str, Any]] = {}
 
     def set_permission_gateway(self, gateway: Any) -> None:
         """Attach the slice-62 gateway (host-supplied, opt-in)."""
@@ -493,6 +500,77 @@ class ScopedMemoryStore:
             if rec.get("entry_id") == entry_id:
                 rec["entry_id"] = None
 
+    def learning_custody_entry_ids(self, owner: str) -> set[int]:
+        """Slice 93: live learned entry ids custody links to `owner`.
+
+        Hash keys stay opaque here; only the linked row ids are
+        returned, so the learning service can rediscover its own
+        items after a service recreate / bridge reset without any
+        learned text in custody. Tombstones (entry_id None) and
+        other owners' rows never appear.
+        """
+        if not isinstance(owner, str) or not owner.strip():
+            return set()
+        who = owner.strip()
+        ids: set[int] = set()
+        for rec in self._learning_custody.values():
+            entry_id = rec.get("entry_id")
+            if (
+                rec.get("owner") == who
+                and isinstance(entry_id, int)
+                and not isinstance(entry_id, bool)
+                and entry_id >= 0
+            ):
+                ids.add(entry_id)
+        return ids
+
+    def learning_custody_key_for_entry(self, entry_id: int) -> str:
+        """Slice 93: custody key linked to a live row, or "".
+
+        Lets a recreated learning service adopt its existing row
+        (key back into RAM) so edit retargets and delete
+        tombstones stay keyed exactly as before the restart.
+        """
+        if isinstance(entry_id, bool) or not isinstance(entry_id, int):
+            return ""
+        for key, rec in self._learning_custody.items():
+            if rec.get("entry_id") == entry_id:
+                return key
+        return ""
+
+    def learning_tombstone_record(self, fingerprint: str, owner: str,
+                                  scope_value: str,
+                                  project_id: str) -> None:
+        """Slice 93: remember a deleted/edited-away row fingerprint."""
+        if (
+            not isinstance(fingerprint, str) or len(fingerprint) != 64
+            or any(c not in "0123456789abcdef" for c in fingerprint)
+            or not isinstance(owner, str) or not owner
+            or scope_value not in (s.value for s in MemoryScope)
+        ):
+            return
+        self._learning_tombstones[fingerprint] = {
+            "owner": owner,
+            "scope": scope_value,
+            "project_id": project_id or "",
+        }
+        while len(self._learning_tombstones) > 8192:
+            self._learning_tombstones.pop(next(iter(self._learning_tombstones)))
+
+    def learning_tombstone_seen(self, fingerprint: str, owner: str,
+                                scope_value: str,
+                                project_id: str) -> bool:
+        """True only on an exact owner/scope/project fingerprint hit."""
+        if not isinstance(fingerprint, str) or not isinstance(owner, str):
+            return False
+        rec = self._learning_tombstones.get(fingerprint)
+        return bool(
+            rec is not None
+            and rec.get("owner") == owner
+            and rec.get("scope") == scope_value
+            and rec.get("project_id") == (project_id or "")
+        )
+
     def _learning_custody_prune(self, owner: str, scope_value: str | None = None,
                                 project_id: str | None = None) -> None:
         """Slice 91: clear(owner) drops custody too, so re-learning
@@ -505,6 +583,16 @@ class ScopedMemoryStore:
         ]
         for key in doomed:
             del self._learning_custody[key]
+        # Slice 93: fingerprint tombstones prune with the books too,
+        # so clear(owner) remains the genuine fresh-store drop.
+        doomed_fp = [
+            fp for fp, rec in self._learning_tombstones.items()
+            if rec.get("owner") == owner
+            and (scope_value is None or rec.get("scope") == scope_value)
+            and (project_id is None or rec.get("project_id") == project_id)
+        ]
+        for fp in doomed_fp:
+            del self._learning_tombstones[fp]
 
     def _now(self, now: float | None) -> float:
         return float(self._clock()) if now is None else float(now)
@@ -871,6 +959,10 @@ class ScopedMemoryStore:
                 {"key": key, **self._learning_custody[key]}
                 for key in sorted(self._learning_custody)
             ],
+            "learning_tombstones": [
+                {"key": fp, **self._learning_tombstones[fp]}
+                for fp in sorted(self._learning_tombstones)
+            ],
         }
 
     @classmethod
@@ -967,8 +1059,36 @@ class ScopedMemoryStore:
                 "project_id": cust_project,
                 "entry_id": cust_entry,
             }
+        # Slice 93 tombstones: absent in pre-93 snapshots (empty);
+        # strictly validated when present, fail-closed otherwise.
+        raw_tombstones = state.get("learning_tombstones", [])
+        if not isinstance(raw_tombstones, list) or len(raw_tombstones) > 8192:
+            raise ValueError("bad_scoped_state")
+        tombstones: dict[str, dict[str, Any]] = {}
+        for raw in raw_tombstones:
+            if not isinstance(raw, dict):
+                raise ValueError("bad_scoped_state")
+            fp = raw.get("key")
+            tomb_owner = raw.get("owner")
+            tomb_scope = _coerce_scope(raw.get("scope"))
+            tomb_project = raw.get("project_id", "")
+            if (
+                not isinstance(fp, str) or len(fp) != 64
+                or any(c not in "0123456789abcdef" for c in fp)
+                or fp in tombstones
+                or tomb_scope is None
+                or not isinstance(tomb_owner, str) or not tomb_owner
+                or not isinstance(tomb_project, str)
+            ):
+                raise ValueError("bad_scoped_state")
+            tombstones[fp] = {
+                "owner": tomb_owner,
+                "scope": tomb_scope.value,
+                "project_id": tomb_project,
+            }
         store = cls(cap=cap, clock=clock)
         store._learning_custody = custody
+        store._learning_tombstones = tombstones
         store._rows = rows
         store._next_id = next_id
         store._seq = seq

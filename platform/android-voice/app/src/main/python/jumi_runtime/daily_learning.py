@@ -40,7 +40,12 @@ Locked behavior:
 * Inspect/edit/delete reuse existing scoped surfaces
   (entry_by_id / forget / clear / export), so learned items are
   removed from recall by the same forget and Export/Delete
-  paths as any other memory.
+  paths as any other memory. Slice 93 surfaces them to the
+  owner on-device (host-invoked panel only, never chat):
+  rediscovery after a restart uses store custody and the
+  learning source prefix, only the owner's own learned rows
+  qualify, and deleted/edited-away row fingerprints are
+  tombstoned so no recreate can resurrect them.
 * Audit is metadata only: trigger, destination, outcome, reason,
   counts. Never activity text, never activity ids.
 """
@@ -345,6 +350,40 @@ class DailyLearningService:
             except Exception:  # noqa: BLE001 - custody is best-effort shape only
                 pass
 
+    @staticmethod
+    def _tombstone_seen(store, fingerprint, owner, scope_value,
+                        project_id) -> bool:
+        fn = getattr(store, "learning_tombstone_seen", None)
+        if not callable(fn):
+            return False
+        try:
+            return bool(fn(fingerprint, owner, scope_value, project_id))
+        except Exception:  # noqa: BLE001 - foreign store shape only
+            return False
+
+    @staticmethod
+    def _tombstone_record(store, fingerprint, owner, scope_value,
+                          project_id) -> None:
+        fn = getattr(store, "learning_tombstone_record", None)
+        if callable(fn):
+            try:
+                fn(fingerprint, owner, scope_value, project_id)
+            except Exception:  # noqa: BLE001 - tombstone is best-effort shape only
+                pass
+
+    @staticmethod
+    def _entry_fingerprint(owner, entry) -> str:
+        return _row_fingerprint(
+            owner,
+            getattr(getattr(entry, "scope", None), "value",
+                    str(getattr(entry, "scope", ""))),
+            getattr(entry, "project_id", ""),
+            getattr(entry, "shared_with", ()),
+            getattr(entry, "participants", ()),
+            getattr(entry, "source", ""),
+            getattr(entry, "text", ""),
+        )
+
     def _existing_row_index(self, store, owner, dest_name, dest):
         """Fingerprint -> entry id for live rows in this destination.
 
@@ -433,6 +472,18 @@ class DailyLearningService:
                     tuple(dest.get("participants", ()) or ()),
                     "learning:" + cand["kind"], cand["text"],
                 )
+                # Slice 93: a row the owner deleted or edited away
+                # on the panel stays deleted (fingerprint tombstone,
+                # incl. pre-slice-91 rows that carry no custody key).
+                if self._tombstone_seen(
+                        store, fp, owner, dest_name,
+                        str(dest.get("project_id", ""))):
+                    duplicates += 1
+                    self._learned_keys.add(key)
+                    self._custody_call(
+                        store, "learning_custody_record", key, owner,
+                        dest_name, str(dest.get("project_id", "")), None)
+                    continue
                 match_id = row_index.get(fp)
                 seen = match_id is not None
             if seen:
@@ -570,12 +621,62 @@ class DailyLearningService:
                 "skipped_count": sum(preview.get("skipped", {}).values())}
 
     # -- inspect / edit / delete over existing scoped surfaces ----------
-    def _owner_entry(self, entry_id):
+    # Slice 93: the panel-facing surface qualifies a row only when
+    # it is the owner's OWN learned row - known to this service in
+    # RAM, linked by store custody (survives service recreate /
+    # bridge reset over the same store), or carrying the learning
+    # source it was written with (pre-slice-91 snapshots, which
+    # have no custody key yet). Anything else - another owner's
+    # row (even a visible shared/project one), a manual/chat row,
+    # an unknown id - fails closed as not found / False and stores
+    # nothing. Custody keys found this way are adopted back into
+    # RAM so later edit/delete tombstone + retarget exactly as in
+    # the service that learned the row.
+    def _learned_custody_ids(self, store, owner) -> set:
+        fn = getattr(store, "learning_custody_entry_ids", None)
+        if not callable(fn):
+            return set()
+        try:
+            ids = fn(owner) or set()
+        except Exception:  # noqa: BLE001 - foreign store shape only
+            return set()
+        return {
+            i for i in ids
+            if isinstance(i, int) and not isinstance(i, bool) and i >= 0
+        }
+
+    def _is_learned_row(self, store, owner, entry) -> bool:
+        if entry is None or getattr(entry, "owner", None) != owner:
+            return False
+        if entry.id in self._key_by_entry:
+            return True
+        if entry.id in self._learned_custody_ids(store, owner):
+            return True
+        return str(getattr(entry, "source", "")).startswith("learning:")
+
+    def _adopt_learned_row(self, store, entry) -> None:
+        if entry.id in self._key_by_entry:
+            return
+        fn = getattr(store, "learning_custody_key_for_entry", None)
+        key = ""
+        if callable(fn):
+            try:
+                key = str(fn(entry.id) or "")
+            except Exception:  # noqa: BLE001 - foreign store shape only
+                key = ""
+        if key:
+            self._key_by_entry[entry.id] = key
+            self._learned_keys.add(key)
+
+    def _owner_learned_entry(self, entry_id):
         store = self._store_getter()
         owner = str(self._owner_getter() or "local")
         if store is None or isinstance(entry_id, bool) or not isinstance(entry_id, int):
             return None, None
         entry = store.entry_by_id(entry_id, now=float(self._clock()), requester=owner)
+        if entry is None or not self._is_learned_row(store, owner, entry):
+            return store, None
+        self._adopt_learned_row(store, entry)
         return store, entry
 
     @staticmethod
@@ -591,7 +692,7 @@ class DailyLearningService:
         }
 
     def inspect_learned(self, entry_id):
-        _store, entry = self._owner_entry(entry_id)
+        _store, entry = self._owner_learned_entry(entry_id)
         return self._entry_dict(entry) if entry is not None else None
 
     def list_learned(self, scope=None):
@@ -599,14 +700,26 @@ class DailyLearningService:
         owner = str(self._owner_getter() or "local")
         if store is None:
             return []
-        rows = store.recall(owner, scope=scope, now=float(self._clock()))
-        return [self._entry_dict(e) for e in rows if e.id in self._key_by_entry]
+        try:
+            limit = max(1000, int(getattr(store, "cap", 500) or 500))
+        except Exception:  # noqa: BLE001 - foreign store shape only
+            limit = 1000
+        rows = store.recall(owner, scope=scope, limit=limit,
+                            now=float(self._clock()))
+        out = []
+        for entry in rows or []:
+            if self._is_learned_row(store, owner, entry):
+                self._adopt_learned_row(store, entry)
+                out.append(self._entry_dict(entry))
+        return out
 
     def delete_learned(self, entry_id) -> bool:
-        store, entry = self._owner_entry(entry_id)
+        store, entry = self._owner_learned_entry(entry_id)
         owner = str(self._owner_getter() or "local")
         if store is None or entry is None:
             return False
+        fingerprint = self._entry_fingerprint(owner, entry)
+        dest_name = getattr(entry.scope, "value", str(entry.scope))
         # confirmed=True is the owner delete tap on this surface; the
         # store still owner/gateway-checks it. The deterministic key
         # stays in _learned_keys so a re-run cannot resurrect it.
@@ -616,11 +729,16 @@ class DailyLearningService:
             # Slice 91: custody key stays as a tombstone (detached
             # from the deleted row) so a restart cannot resurrect.
             self._custody_call(store, "learning_custody_detach", entry.id)
-            self._record("deleted", "ok", getattr(entry.scope, "value", str(entry.scope)))
+            # Slice 93: fingerprint tombstone covers rows with no
+            # custody key (pre-slice-91 snapshots) the same way.
+            self._tombstone_record(
+                store, fingerprint, owner, dest_name,
+                str(getattr(entry, "project_id", "") or ""))
+            self._record("deleted", "ok", dest_name)
         return bool(ok)
 
     def edit_learned(self, entry_id, new_text):
-        store, entry = self._owner_entry(entry_id)
+        store, entry = self._owner_learned_entry(entry_id)
         owner = str(self._owner_getter() or "local")
         dest_name = getattr(entry.scope, "value", str(entry.scope)) if entry else ""
         fail = {"ok": False, "destination": dest_name, "entry_id": entry_id}
@@ -661,6 +779,11 @@ class DailyLearningService:
         # re-running the original record after a restart is still
         # a duplicate, never a resurrection of the pre-edit text.
         self._custody_call(store, "learning_custody_retarget", entry.id, new_id)
+        # Slice 93: tombstone the pre-edit fingerprint too, which
+        # is the only linkage a custody-less pre-91 row has.
+        self._tombstone_record(
+            store, self._entry_fingerprint(owner, entry), owner,
+            dest_name, str(getattr(entry, "project_id", "") or ""))
         self._record("edited", "ok", dest_name)
         return {"ok": True, "reason": "ok", "destination": dest_name,
                 "entry_id": new_id, "previous_entry_id": entry.id}

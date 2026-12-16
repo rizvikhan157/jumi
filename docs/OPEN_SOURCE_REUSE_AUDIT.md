@@ -13470,3 +13470,145 @@ EN ASR source + disk; Jumi^2 staging later. Owner words for
 this phase preserved verbatim: "ja ja hoi nai ta ta iron hand e
 complete korte hbe", "ar kaje faki jeno na dey employees ra ata
 kheyal rakhio".
+
+## Slice 93 - Learned items manageable on the panel: inspect/list/edit/delete surfaced (2026-12-16)
+
+On top of slice 92 (cdf3c17ee75319d9f7bb04331865a678c4e0db29);
+main 5b5c83bf4427126755d8756a6f1edcd2cde2b079 untouched. Trigger:
+the Engineer 4 learning audit (candidate L1) proved the shipped
+core learned inspect/list/edit/delete surfaces existed only as
+DailyLearningService methods with test callers - no bridge host
+function and no Kotlin caller, so the owner could not see, fix
+or remove what Jumi had learned about them on their own phone.
+This slice surfaces exactly those core operations through
+host-invoked bridge functions and the existing details-panel
+learning section, and hardens the core qualification first so
+the new surface cannot be a superficial wiring. No new trigger,
+no auto-apply, no producer change (L2 stays gated): learning
+remains session_time only, preview/confirm/deny unchanged.
+Not a device claim: no Pixel/device proof, Jumi^2 loaded=False.
+
+Core qualification hardening (daily_learning.py, memory.py):
+pre-slice-93 list_learned filtered only by the RAM key map
+(empty after a service recreate / bridge reset until a
+re-learn adoption) and inspect/edit/delete accepted any
+owner-visible entry. Now a row qualifies only if it is the
+owner's own learned row: RAM-known, custody-linked for that
+owner in the scoped store (Slice 91 hash-only custody bounds
+8192), or a restored pre-slice-91 row carrying the learning:
+source prefix. Custody-linked rows are adopted back into RAM
+on first discovery, so a recreated service lists learned items
+without any re-learn. Wrong-owner (including a peer-owned but
+visible row), non-learned manual/chat rows and unknown ids
+fail closed (not_found / False) and store nothing.
+
+No-resurrection uniform rules: deleted and edited-away rows
+record a hash-only row-fingerprint tombstone (sha256 over the
+row fields, bound to owner/scope/project, bounded 8192
+oldest-first, pruned by clear(owner), strictly exported and
+imported - absent in older snapshots means empty). This closes
+the custody-less legacy-row hole: a restored pre-slice-91 row
+has no candidate key to tombstone or retarget, so its
+fingerprint is the only stable identity. _execute now treats
+a fingerprint-tombstone hit as a duplicate, exactly like a
+custody hit. Slice 91 semantics otherwise stand, including
+the honest limit: a genuine books-drop (clear / fresh store)
+still allows a later re-store by design.
+
+Bridge (android_bridge.py): daily_learned_list /
+daily_learned_inspect / daily_learned_edit (deliberately no
+destination argument - scope cannot be widened from the panel)
+/ daily_learned_delete are host-only functions appended after
+the slice 81 learning surfaces. Entry ids are validated at the
+boundary (bool, negative, non-digit string, float and None are
+bad_entry_id). Replies extend the slice 81 flat-scalar
+DailyLearningReply shape with entry_id, previous_entry_id,
+learned_items_count, text, source and items_text; every reply
+value stays str/int/bool, handler exceptions become flat fail
+dicts, and nothing raises into Kotlin. Successful edit/delete
+call persist_shared_books() like confirm, so the shared book
+never keeps a deleted or pre-edit row.
+
+Kotlin (JumiCoreBridge.kt, ChaquopyVoiceTransport.kt,
+JumiRuntime.kt, MainActivity.kt, strings.xml): DailyLearning
+Reply gains the five fields with defaults; the transport seam
+gains default-unavailable dailyLearned* methods implemented in
+both transports with parser parity (the Python function names
+live only in the transports, never in MainActivity). Panel
+controls sit inside the existing learning section after
+learningStatusText and before the activity log button, with a
+separate non-selectable learningManagedText view; delete uses
+an AlertDialog confirmation like delete-all; showDetails also
+loads the learned list. 48dp targets, word status labels (not
+colour-only), no motion added on this surface, exactly one
+.handle( in MainActivity and MotionFeel. count 7 preserved.
+The chat handle path is untouched and cannot reach
+inspect/edit/delete (source-contract plus behavioural tests).
+
+Existing-expectation updates (intentional,
+documented here): the muted-token inventories in
+test_beast_slice86.py, test_beast_slice87.py and
+test_beast_slice88.py bumped 35 -> 38 total
+(MainActivity 32 -> 35) with disclosed Slice 93
+comments - the three new learned-manage panel text
+colours reuse the same jumi_text_muted token, whose
+value is unchanged (#FF8D8D9A). This mirrors the
+Slice 88 disclosed bump (32 -> 35) recorded in those
+same tests; no other assertion in them changes.
+
+Privacy boundaries: learned text is shown only to the owner on
+their own phone panel - that display is the feature. Audit
+rows stay metadata-only (kind/trigger/destination/outcome/
+counts; never learned text, credentials or activity ids,
+tested). The credential-like refusal applies to edits exactly
+as to consolidation, refused edits store nothing, destination
+and scope are preserved exactly on edit (Personal never
+widened, Shared never silent), and peer sync surfaces are
+untouched by this slice. status_dict learned_count semantics
+are unchanged (RAM learned keys; adoption adds keys when rows
+are discovered); live panel counts ride on learned_items_count.
+
+Tests (local, pinned pytest 8.3.4 + cryptography 44.0.3 via
+uv - the same pins as the workflow): slice93 13 passed;
+neighbours slice48+51+62+74+81+84+88+89+90+91+92 = 162
+passed; full exact-CI workflow list 1069 passed / 98
+files (baseline pre-edit 1056/97, +13 tests/+1 file).
+The slice86/87/88 muted-inventory bumps above were
+verified in the same full run.
+git diff --check clean;
+secret scan of the change clean (only the intentional
+fake credential sentinel in the new tests, the same
+pattern shipped in slice 74);
+THIRD_PARTY_NOTICES.md unchanged (no dependency changed),
+byte-identical 324932 bytes sha256
+b917f9cbcc076a0ac2d5e545c404cafcc8cb44df96d0dfe02aaf1e4b54522106
+(root == asset), exactly one .handle( in MainActivity.
+
+INTEGRATION VERDICT Slice 93: NONE integrated. No upstream
+code used and no new dependency; this is original Jumi code
+surfacing a shipped core seam inside Jumi's own session_time
+preview/confirm rules, with the Slice 73/91 Hermes/OpenClaw
+pattern-only verdicts standing. Carried limits unchanged:
+per-agent execution still executor_unavailable on the shipped
+surface (executor=None, executor_wired=false everywhere),
+learning session_time only with no producer or background
+mode, peer E2E configured+pinned only with plain labelled
+e2e 0, cloud relay NOT built, no link pairing, durable secure
+custody still bounded one-time/no Keystore (owner-decision
+gated), EN ASR gated, Jumi^2 loaded=False. Device proof:
+still zero - no Pixel install or screenshot/log evidence, so
+no works-on-phone, Grok-beat or two-phone claim. Grok-level
+remains the target, not a proven result.
+
+Owner decisions still needed before gated items can genuinely
+complete (not faked here): Keystore custody design; cloud
+relay + link-pairing format; per-agent execution scope (first
+bounded task/resource/capability, principal model,
+instruction-to-model, visual picker); first real tool surface
+(T2); L2 producer definitions (user_correction /
+confirmed_preference) and T1 multi-arg recording seam;
+real device(s) for proof; licensed EN ASR source + disk;
+Jumi^2 staging later. Owner words for this phase preserved
+verbatim: "ja ja hoi nai ta ta iron hand e complete korte
+hbe", "ar kaje faki jeno na dey employees ra ata kheyal
+rakhio".
