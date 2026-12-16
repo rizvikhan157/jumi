@@ -289,7 +289,7 @@ def test_permission_card_and_receipt_slice68():
         "detail.resourceId",
         "detail.memoryDestination",
         "detail.hasMapping && !detail.sessionAllowed &&",
-        'detail.capability == "read"', 
+        'detail.capability == "read"',
         "R.string.save_result_to",
         "runChatContinuation(true, token)",
         "runChatContinuation(false, token)",
