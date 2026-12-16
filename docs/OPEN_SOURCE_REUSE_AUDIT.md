@@ -11311,3 +11311,63 @@ does not approve the others); confirming a token still confirms
 only that token, DENY is never widened, and expired/revoked/session-
 ended scope prompts again. The session button in the card is shown
 only for read capability. Neighbour guards slice 62-67 unchanged.
+
+## Slice 72
+
+Base `62aff318d0025c7e6fafe31477a9d3a5e32ae567` (Slice 71, parent
+`a314fd26f870ee43684fe24ae1b1ebaf91a29369`), feat branch only; main
+`5b5c83bf4427126755d8756a6f1edcd2cde2b079` untouched, 843 passed / 76 files
+baseline. Owner motion preference recorded verbatim, not
+expanded or guessed: "motion design thakbe gpy 6.3astra er moto" and
+"tahole to valo repo lagbe jumir jonnnh". Accepted direction stands
+(Midnight Ownership, Zozo companion, purple/cyan system); no redesign
+from scratch and no decorative screens.
+
+Motion repo audit (upstream GitHub/Maven evidence, 2026-12-16):
+`airbnb/lottie-android` 6.6.7 - Apache-2.0, maintained (pushed
+2026-02-15), AAR 427019 bytes; REJECTED for this slice: it renders
+JSON asset animations, which is decorative playback with runtime
+parse cost, while Jumi needs state/presentation transitions of
+existing views. `facebook/rebound` - BSD-3-Clause per its LICENSE,
+but archived with last push 2019-03-27; REJECTED: unmaintained.
+`androidx.dynamicanimation` 1.0.0 (androidx/androidx) - Apache-2.0,
+actively maintained, AAR only 32597 bytes and genuinely separable;
+NOT ADOPTED: framework ViewPropertyAnimator already provides the
+decelerating fade/settle shipped here at zero dependency and zero
+APK-size cost, so adding the artifact would be cosmetic integration
+with notices churn and no capability gain; revisit only if spring
+physics is specifically wanted. `material-components` (already the
+pinned 1.12.0 dependency, Apache-2.0, pushed 2026-12-14) - its motion
+transitions are Fragment-oriented; Jumi is a single-Activity
+classic-View host with custom pill backgrounds, so adopting them
+would force a restructure; REJECTED for this slice, already in the
+closure. No code, assets or artwork were copied from any candidate.
+
+Shipped native motion (`MotionFeel.kt`, framework APIs only): chat
+rows and Permission Receipt cards fade/settle in (180ms, at most 6dp
+visual-only translation, always returning to exact rest), working
+indicator, message menu, Home expansion and details panel fade in
+(alpha only), reaction chips pop with a spoken "Reaction: ..." label,
+and TouchFeel buttons get an instant 0.98 press scale returning to
+rest on up/cancel. Reduced motion (system animator scale 0) disables
+every animation and settles instantly; no looping animation exists.
+Permission cards and the secure-entry sheet receive NO entrance
+motion, so exact action/resource/scope/Deny stay instantly visible.
+Token changes: none - the Slice 68 semantic tokens, radii and
+spacing are untouched, and THIRD_PARTY_NOTICES.md is byte-identical
+(324932 bytes, sha256
+`b917f9cbcc076a0ac2d5e545c404cafcc8cb44df96d0dfe02aaf1e4b54522106`).
+
+Accessibility/320dp evidence produced here is source-contract level:
+48dp targets preserved, weight-based shortcut/input rows with no
+fixed width over 56dp, content descriptions on icon-only controls,
+no text under 12sp. Before/after screenshots and rendered
+small-device/screen-reader proof are still owed - no emulator or
+device capture exists in this closure and none is claimed.
+`test_beast_slice72.py` is inserted after slice71 in the exact-CI
+list. Honest residuals unchanged: English ASR gated (635693775
+bytes); Cloud relay NOT built (LAN+QR+manual only); Jumi^2 slot
+loaded=False; peer E2E transport-only with local chat NOT E2E;
+durable secrets refused no_secure_custody; Project/Shared import UI
+omitted. Not a device claim: this slice proves wiring in tests and
+CI only.

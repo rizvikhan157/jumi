@@ -1827,6 +1827,7 @@ class MainActivity : AppCompatActivity() {
                 card.addView(viewButton)
                 TouchFeel.configureTree(card)
                 chatColumn.addView(card)
+                MotionFeel.animateIn(card)
                 scrollChatToBottom()
             }
         }.start()
@@ -1894,6 +1895,7 @@ class MainActivity : AppCompatActivity() {
         }
         row.addView(bubble)
         chatColumn.addView(row)
+        MotionFeel.fadeIn(row)
         workingIndicatorView = row
         scrollChatToBottom()
     }
@@ -1908,7 +1910,10 @@ class MainActivity : AppCompatActivity() {
         val chip = chatReactionChips[messageId] ?: return
         val emoji = chatReactions[messageId].orEmpty()
         chip.text = emoji
+        // Slice 72: the emoji alone is not a screen-reader label.
+        chip.contentDescription = if (emoji.isEmpty()) null else "Reaction: $emoji"
         chip.visibility = if (emoji.isEmpty()) View.GONE else View.VISIBLE
+        if (emoji.isNotEmpty()) MotionFeel.popIn(chip)
     }
 
     private fun setReaction(messageId: Int, emoji: String) {
@@ -1953,6 +1958,7 @@ class MainActivity : AppCompatActivity() {
         openMenuView = menu
         openMenuForId = messageId
         TouchFeel.configureTree(menu)
+        MotionFeel.fadeIn(menu)
         scrollChatToView(menu)
     }
 
@@ -2151,6 +2157,7 @@ class MainActivity : AppCompatActivity() {
         homeCollapsed = !homeCollapsed
         homeSectionBody.visibility =
             if (homeCollapsed) View.GONE else View.VISIBLE
+        if (!homeCollapsed) MotionFeel.fadeIn(homeSectionBody)
         if (::homeToggleButton.isInitialized) {
             homeToggleButton.text = getString(
                 if (homeCollapsed) R.string.chat_home_show
@@ -2306,6 +2313,7 @@ class MainActivity : AppCompatActivity() {
         if (!::detailsPanel.isInitialized) return
         detailsVisible = true
         detailsPanel.visibility = View.VISIBLE
+        MotionFeel.fadeIn(detailsPanel)
         if (::chatScroll.isInitialized) chatScroll.visibility = View.GONE
         if (::composerBar.isInitialized) composerBar.visibility = View.GONE
         if (::quoteBar.isInitialized) quoteBar.visibility = View.GONE
@@ -2997,6 +3005,10 @@ class MainActivity : AppCompatActivity() {
         chatReactionChips[messageId] = reactionChip
         chatColumn.addView(row)
         TouchFeel.configureTree(row)
+        // Slice 72: subtle fade/settle entrance. Visual only, so
+        // no sibling shifts at 320dp; permission cards below never
+        // call this and stay instantly fully visible.
+        MotionFeel.animateIn(row)
         scrollChatToBottom()
         return messageId
     }

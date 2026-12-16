@@ -60,9 +60,14 @@ object TouchFeel {
                             HapticFeedbackConstants.KEYBOARD_TAP
                         )
                     }
+                    // Slice 72: instant subtle press scale (visual
+                    // only, returns to exact rest on up/cancel, and
+                    // fully skipped under reduced motion).
+                    MotionFeel.pressDown(view)
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                     view.isPressed = false
+                    MotionFeel.pressUp(view)
                 }
             }
             // Never consume: the click listener still fires normally.
