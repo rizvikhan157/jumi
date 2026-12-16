@@ -11825,3 +11825,121 @@ ONE gated executor (per-agent independent execution NOT backed,
 open-bot integration still needs the owner to name the exact
 owner/org repo). Not a device claim. Queued next: still-owed
 Slice 68 rendered deliverables only.
+
+## Slice 77 - OpenMausBot exact-repo audit + bounded roster advance (2026-12-16)
+
+Starting point clean HEAD a3f7a46d352356785d799e4db90a70b4a11de60b
+(Slice 76, parent 20925c75a1bdf292f0b7b9b5b97f99f265371e38), feat
+branch only; main 5b5c83bf4427126755d8756a6f1edcd2cde2b079 untouched,
+887 passed / 81 files baseline. Owner words verbatim, not guessed
+or expanded: "kire vai tahole multi agent kotha theke? taole ki open maus bot akta ase repo oita theke nuba"; "kisu to akta koro"; exact link https://github.com/milind-soni/OpenMausBot (link-preview title "Open-source Grok Bot alternative with a virtual machine that bots can use"). This exact link resolves the Slice 75 ambiguity blocker for the owner's intended repo. Earlier motion words remain preserved unguessed in Slices 72/76 above ("valo motion graphics usr korio gpt level er", "motion design thakbe gpy 6.3astra er moto", "tahole to valo repo lagbe jumir jonnnh").
+
+Upstream audit at then-current head 544f73148e58779895e8c99e1034a74c5c312fae
+(2026-12-16T08:43:28Z, "refactor(server): extract internal memory
+routes (#9816)"), audited via GitHub API + raw files, no clone
+vendored. Repo facts: milind-soni/OpenMausBot, public, not
+archived, default branch main, created 2026-08-11, pushed
+2026-12-16, size 1015757 KB (about 1 GB), primary language
+TypeScript. Languages by bytes: TypeScript 89112383, JavaScript
+8791686, Python only 3755 bytes, plus Rust/Swift/Shell/HTML.
+Root package openmausbot 0.1.208, private true, engines node
+>=24, 62 dependencies + 24 devDependencies. README shape: an
+Electron/React desktop chat app; each bot runs Claude or Codex
+CLIs on the user's own desktop machine (or Grok Build shipped
+with the app), a local harness server on 127.0.0.1 owns agent
+processes, and bots can use a cloud Linux desktop, an isolated
+Local VM, or host control on macOS/Windows. That is a desktop
+harness with cloud computers, the opposite direction from
+Jumi's local-first phone agent.
+
+License verdict: core repo is Apache License 2.0 (LICENSE sha
+d645695673349e3947e8e5ae42332d0ac3164cd7, SPDX Apache-2.0), and
+relicensing from MIT is recorded in NOTICE with contributor
+consent. License is NOT the blocker for core code, with two
+hard limits recorded plainly: (1) enterprise/ is a carve-out
+under the OpenMausBot Enterprise License - production use needs
+a license key, no redistribution/hosting for third parties;
+enterprise/ is EXCLUDED entirely, nothing from it was used;
+(2) OpenMausBot/MausBot names and mascot are trademarks and
+Apache-2.0 grants no trademark rights, so no name/logo/mascot
+copy enters Jumi branding. Bundled third_party/ components keep
+their own licenses/notices; none was integrated here.
+
+Per-component verdicts (separable + license-compatible +
+necessary-now + runs/tests inside the existing Chaquopy/Python
+closure, without weakening the default-deny gate, exactly one
+.handle(, isolated Personal/Project/Shared/Temporary memory, or
+local-first operation):
+- Wholesale repo / desktop app (Electron src/, server/ Node TS
+  harness, server/harness/registry.ts + bus.ts agent process
+  registry): REJECTED wholesale. Node >=24 desktop monorepo,
+  Claude/Codex CLI process hosting, no Android/Chaquopy phone
+  fit; vendoring would import a server/cloud/desktop stack.
+- Bot VM / cloud computer parts (server/cloud-computer-*.ts,
+  container-computer.ts, auto-vm-claims.ts, group-local-vm,
+  boat/cloud desktop tools): REJECTED. Cloud/VM desktops and
+  network tooling are not on-device Android execution; Jumi
+  cloud relay remains not built by standing rule.
+- packages/phone-protocol (@openmausbot/phone-protocol):
+  REJECTED for integration, pattern-only vocabulary. It is a
+  private TypeScript wire contract (frame/response types, cards,
+  widgets, mascot and pairing) for a phone app talking TO a
+  desktop harness, with croner/zod peer dependencies; Python/
+  Chaquopy cannot consume it without a rewrite, and it carries
+  bot/mascot body types tied to upstream branding. No code,
+  types, names or assets copied.
+- companion/ sidecar (@openmausbot/companion, Node >=24):
+  REJECTED. A desktop sidecar letting a paired phone reach an
+  unmodified desktop harness (proxy/mDNS/routes), again the
+  reverse direction from Jumi and a network surface.
+- relay/, connector/, cloudflare/control-plane, server/cloud-*
+  team/sync machinery: REJECTED wholesale. Cloud relay/team
+  hosting surfaces Jumi deliberately does not ship.
+- enterprise/: EXCLUDED (non-Apache production license, see
+  above). third_party/ subtrees: not separable phone-fit Python
+  components for a now-need; NONE integrated.
+
+INTEGRATION VERDICT Slice 77: NONE integrated. No component
+passed separable + license-compatible + necessary-now +
+tested-in-closure without weakening the gate/local-first rules.
+THIRD_PARTY_NOTICES.md byte-identical (324932 bytes, sha256
+b917f9cbcc076a0ac2d5e545c404cafcc8cb44df96d0dfe02aaf1e4b54522106).
+
+Shipped bounded multi-agent advance (original stdlib code on the
+Slice 75 sparklet base, pattern-inspired only by the idea that
+each bot carries its own instructions; no upstream code copied):
+agent_roster.py agents may carry one optional owner-chosen
+instruction line (whitespace-collapsed, max 240 chars;
+credential-like text and zozo/grok mascot words refused whole).
+The instruction persists via export/import state (imports of
+state without the field default to empty), is returned in the
+public agent dict, and is carried only inside the descriptor
+handed to the host-supplied main-Jumi executor AFTER the
+existing default-deny gateway allows. It never widens
+permission: disabled agents, unassigned tasks, gateway denials
+and no-gateway still never reach any executor, and a denied
+instruction never leaves the service. Audit stays metadata-only
+and never records instruction text. Sparklet family unchanged
+(dot/ring/kite/wave, text-labelled, explicitly NOT Zozo); no
+Grok/OpenMausBot name, logo or copy in Jumi branding or code.
+Per-agent independent execution is still NOT backed: specialists
+remain role labels over the ONE gated main-Jumi executor, with
+executor_unavailable honest when no host executor is wired, and
+no bridge/Kotlin/UI phone wiring shipped.
+
+Proof scope honest: source-contract/behaviour tests in
+test_beast_slice77.py plus targeted/neighbours/full counts and
+CI at the checkpoint commit. No device claim: no Pixel/device
+run, no two-phone Network proof, no screenshot. Residuals
+unchanged: EN ASR gated 635693775 bytes; cloud relay NOT built
+(LAN+QR+manual only); Jumi^2 loaded=False; peer E2E
+transport-only with local chat NOT E2E and plain sync NOT
+encrypted-labelled; durable secrets refused no_secure_custody;
+Project/Shared import UI omitted, native ChatGPT/Claude import
+shapes unsupported; Slice 74 learning session_time host-invoked
+API only (no bridge/Kotlin wiring, RAM-only keys); Slice 75/77
+per-agent limits as above; still-owed Slice 68 rendered
+deliverables (before/after screenshots or clearly labelled
+concepts, token-change report, rendered accessibility/
+permission-prototype/320dp proof) remain owed and are next
+queued AFTER this checkpoint, not expanded into here.

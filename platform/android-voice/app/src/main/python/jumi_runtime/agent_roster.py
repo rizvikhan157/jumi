@@ -27,6 +27,12 @@ Honest bounds, stated in code rather than implied:
     executor, and no gateway means fail-closed no_gateway.
   * Defaults are safe: the roster starts empty and new agents start
     disabled; enabling needs explicit owner confirmation.
+  * Slice 77 adds one optional owner-chosen instruction line per
+    agent (max 240 chars, credential-like text refused). It is
+    carried only inside the descriptor handed to the host main-
+    Jumi executor AFTER the gateway allows, and never widens any
+    permission: disabled/denied requests never reach an executor,
+    so their instruction never leaves this service either.
   * No bridge/Kotlin chat wiring ships in this slice (same honest
     limit as Slice 74 learning): host-invoked Python API only, no UI
     surface. Persistence is export_state/import_state for the host
@@ -40,6 +46,7 @@ verdicts from Slice 73 stand. This roster is original stdlib code.
 
 from __future__ import annotations
 
+import re
 import time
 from typing import Any, Callable
 
@@ -133,6 +140,35 @@ def _valid_tasks(role: str, tasks: Any) -> tuple[str, ...] | None:
     return tuple(items)
 
 
+_INSTRUCTION_MAX = 240
+_CREDENTIAL_RES = (
+    re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----"),
+    re.compile(r"\b(?:password|passwd|pwd|secret|token|api[_-]?key)\s*[:=]", re.I),
+    re.compile(r"\bBearer\s+\S+", re.I),
+    re.compile(r"\b(?:sk-|ghp_|github_pat_|AKIA|AIza|xox[bpars]-)[A-Za-z0-9_-]{8,}"),
+)
+
+
+def _clean_instruction(value: Any) -> str | None:
+    """Owner-chosen one-line instruction; None means refuse whole."""
+    if value is None:
+        return ""
+    if not isinstance(value, str):
+        return None
+    text = " ".join(value.split())
+    if not text:
+        return ""
+    if len(text) > _INSTRUCTION_MAX:
+        return None
+    if any(ord(c) < 32 for c in text):
+        return None
+    if _bad_mascot_word(text):
+        return None
+    if any(rx.search(text) for rx in _CREDENTIAL_RES):
+        return None
+    return text
+
+
 class AgentRosterService:
     """Persisted-by-host roster of user-chosen specialist agents."""
 
@@ -206,13 +242,15 @@ class AgentRosterService:
             ),
             "status_label": status,
             "tasks": list(agent["tasks"]),
+            "instruction": agent.get("instruction", ""),
             "enabled": bool(agent["enabled"]),
             "executor": "main_jumi",
             "gate_required": True,
         }
 
     def add_agent(self, name: Any, role: Any, mascot_variant: Any,
-                  tasks: Any, *, enabled: Any = False) -> dict[str, Any]:
+                  tasks: Any, *, enabled: Any = False,
+                  instruction: Any = None) -> dict[str, Any]:
         base = {"ok": False, "reason": "", "agent": None}
         name_clean = _valid_name(name)
         role_clean = _clean(role).lower()
@@ -227,6 +265,10 @@ class AgentRosterService:
         if valid_tasks is None:
             self._record("add", "refused", "bad_tasks", role_clean)
             return {**base, "reason": "bad_tasks"}
+        instruction_clean = _clean_instruction(instruction)
+        if instruction_clean is None:
+            self._record("add", "refused", "bad_instruction", role_clean)
+            return {**base, "reason": "bad_instruction"}
         if enabled is True:
             self._record("add", "refused", "enable_requires_owner_confirm",
                          role_clean)
@@ -239,6 +281,7 @@ class AgentRosterService:
             "role": role_clean,
             "mascot_variant": variant,
             "tasks": valid_tasks,
+            "instruction": instruction_clean,
             "enabled": False,  # safe default: nothing runs unassigned
         }
         self._agents[agent_id] = agent
@@ -248,7 +291,8 @@ class AgentRosterService:
 
     def update_agent(self, agent_id: Any, *, name: Any = None,
                      role: Any = None, mascot_variant: Any = None,
-                     tasks: Any = None) -> dict[str, Any]:
+                     tasks: Any = None,
+                     instruction: Any = None) -> dict[str, Any]:
         base = {"ok": False, "reason": "", "agent": None}
         agent = self._agents.get(_clean(agent_id))
         if agent is None:
@@ -263,13 +307,19 @@ class AgentRosterService:
         if new_variant not in MASCOT_VARIANTS or _bad_mascot_word(new_variant):
             self._record("update", "refused", "bad_mascot_variant", new_role)
             return {**base, "reason": "bad_mascot_variant"}
+        new_instruction = agent.get("instruction", "") if instruction is None \
+            else _clean_instruction(instruction)
+        if new_instruction is None:
+            self._record("update", "refused", "bad_instruction", new_role)
+            return {**base, "reason": "bad_instruction"}
         new_tasks = _valid_tasks(new_role, tasks) if tasks is not None else \
             _valid_tasks(new_role, agent["tasks"])
         if new_tasks is None:
             self._record("update", "refused", "bad_tasks", new_role)
             return {**base, "reason": "bad_tasks"}
         agent.update({"name": new_name, "role": new_role,
-                      "mascot_variant": new_variant, "tasks": new_tasks})
+                      "mascot_variant": new_variant, "tasks": new_tasks,
+                      "instruction": new_instruction})
         self._record("update", "updated", "ok", new_role)
         return {**base, "ok": True, "reason": "ok",
                 "agent": self._public(agent)}
@@ -440,6 +490,7 @@ class AgentRosterService:
             "name": agent["name"],
             "role": agent["role"],
             "task": task_clean,
+            "instruction": agent.get("instruction", ""),
             "resource": _clean(resource),
             "capability": _clean(capability),
             "resource_id": _clean(resource_id),
@@ -473,6 +524,7 @@ class AgentRosterService:
                     "role": a["role"],
                     "mascot_variant": a["mascot_variant"],
                     "tasks": list(a["tasks"]),
+                    "instruction": a.get("instruction", ""),
                     "enabled": bool(a["enabled"]),
                 }
                 for a in self._agents.values()
@@ -497,11 +549,13 @@ class AgentRosterService:
             role_clean = _clean(row.get("role")).lower()
             variant = _clean(row.get("mascot_variant")).lower()
             valid_tasks = _valid_tasks(role_clean, row.get("tasks"))
+            instruction_clean = _clean_instruction(row.get("instruction", ""))
             if (not agent_id.startswith("agent-") or agent_id in built
                     or not name_clean or role_clean not in ROLES
                     or variant not in MASCOT_VARIANTS
                     or _bad_mascot_word(variant)
                     or valid_tasks is None
+                    or instruction_clean is None
                     or not isinstance(row.get("enabled"), bool)):
                 return False
             try:
@@ -517,6 +571,7 @@ class AgentRosterService:
                 "role": role_clean,
                 "mascot_variant": variant,
                 "tasks": valid_tasks,
+                "instruction": instruction_clean,
                 "enabled": bool(row["enabled"]),
             }
         if seq < max_seq:
