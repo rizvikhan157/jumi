@@ -179,8 +179,9 @@ _LAN_SERVER: Any | None = None
 # submit / cancel only, never a begin surface and never a value.
 # Durable secrets are refused there (no Jumi custody exists), so
 # this box never stores a password and peer sync never carries
-# an entered value. Resetting the session drops any pending
-# request without calling its consumer.
+# an entered value. Resetting the session or dropping the shared
+# books drops any pending request without calling its consumer,
+# and a pending request expires after its TTL (slice 82).
 _SECURE_INPUT_BOX = SecureInputBox()
 # Slice 71: bounded manual Import memory. One RAM-only pending
 # preview owned by ManualImportService; store/gateway/owner are read
@@ -357,6 +358,9 @@ def _drop_shared_books() -> None:
     global _AGENT_ROSTER, _DAILY_LEARNING
     _MIRRORED_GRANTS.clear()
     _MANUAL_IMPORT_SERVICE.reset()
+    # Slice 82: a pending secure request belongs to the books/session
+    # being dropped; its consumer closure must never survive them.
+    _SECURE_INPUT_BOX.reset()
     _AGENT_ROSTER = _new_roster_service()
     _DAILY_LEARNING = _new_daily_learning_service()
     _LEARNING_LAST_RECORDS.clear()

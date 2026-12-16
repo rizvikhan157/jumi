@@ -8,6 +8,12 @@ narrower than a generic password vault:
     one-shot consumer for it (`begin`). No pending request means no
     entry affordance anywhere: `status_dict` then reports
     `has_pending=False` and submit/cancel fail closed.
+  * A pending request expires after `PENDING_TTL_SECONDS` (slice
+    82). Expiry is checked lazily at every entry point against an
+    injectable monotonic clock; an expired request is dropped
+    through the same metadata-only audit path, calls no consumer,
+    frees the single slot, and can never be submitted or cancelled
+    under its old id (`request_expired`).
   * The entered value is handed to that one consumer exactly once,
     at submit time, and is retained nowhere in this box afterwards -
     not in the pending record, not in the audit trail (metadata
@@ -38,6 +44,7 @@ No device/Pixel claim is made or implied.
 from __future__ import annotations
 
 import secrets
+import time
 from dataclasses import dataclass, field
 from typing import Any, Callable
 
@@ -48,6 +55,11 @@ _KINDS = (KIND_ONE_TIME_CODE, KIND_DURABLE_SECRET)
 _TOUCH_TARGET_DP = 48
 _MAX_META_CHARS = 200
 _MAX_VALUE_CHARS = 512
+
+# Slice 82: a pending request lives at most this long. Checked
+# lazily at every box entry point, so no timer thread is needed
+# and tests inject a fake clock instead of sleeping.
+PENDING_TTL_SECONDS = 300.0
 
 _TAX_OR_SOCIAL_MARKERS = (
     "social security",
@@ -116,6 +128,7 @@ class _Pending:
     purpose: str
     submit_label: str
     consumer: Callable[[str], Any] = field(repr=False)
+    created_at: float = 0.0
 
 
 class SecureInputBox:
@@ -126,9 +139,18 @@ class SecureInputBox:
     one-shot consumer; this object never stores it.
     """
 
-    def __init__(self) -> None:
+    def __init__(
+        self, clock: Any = None,
+        ttl_seconds: float = PENDING_TTL_SECONDS,
+    ) -> None:
         self._pending: _Pending | None = None
         self._audit: list[dict[str, Any]] = []
+        self._clock = clock if callable(clock) else time.monotonic
+        try:
+            ttl = float(ttl_seconds)
+        except (TypeError, ValueError):
+            ttl = PENDING_TTL_SECONDS
+        self._ttl_seconds = ttl if ttl > 0 else PENDING_TTL_SECONDS
 
     # -- lifecycle -----------------------------------------------------
 
@@ -139,7 +161,29 @@ class SecureInputBox:
 
     @property
     def has_pending(self) -> bool:
+        self._take_expired()
         return self._pending is not None
+
+    def _now(self) -> float:
+        try:
+            return float(self._clock())
+        except Exception:  # noqa: BLE001 - broken clock never extends life
+            return time.monotonic()
+
+    def _take_expired(self) -> _Pending | None:
+        """Drop the pending request iff its TTL has elapsed (slice 82).
+
+        Returns the expired record (already removed and audited
+        metadata-only) or None. The consumer is never called.
+        """
+        pending = self._pending
+        if pending is None:
+            return None
+        if self._now() - pending.created_at < self._ttl_seconds:
+            return None
+        self._pending = None
+        self._record(pending, "expired", "request_expired")
+        return pending
 
     def _record(self, pending: _Pending, outcome: str, reason: str) -> None:
         # Metadata only: ids, kind, label/site and outcome. Never a value.
@@ -175,7 +219,10 @@ class SecureInputBox:
         refused for lack of genuine Jumi custody, a missing consumer
         means there is no active step to apply a value to, and a
         second concurrent request is rejected rather than queued.
+        An expired pending request is dropped first (slice 82), so
+        its slot is free; an unexpired one still rejects a second.
         """
+        self._take_expired()
         meta = (kind, field_label, destination, purpose, submit_label)
         if not all(isinstance(m, str) and m.strip() for m in meta):
             return False, "invalid_request", ""
@@ -202,6 +249,7 @@ class SecureInputBox:
             purpose=str(purpose).strip(),
             submit_label=str(submit_label).strip(),
             consumer=consumer,
+            created_at=self._now(),
         )
         self._pending = pending
         self._record(pending, "begun", "ok")
@@ -213,8 +261,11 @@ class SecureInputBox:
         """Content-free descriptor for the entry sheet, if any.
 
         With no pending request this is the empty descriptor the UI
-        must treat as "show no secure entry affordance".
+        must treat as "show no secure entry affordance". An expired
+        pending request is dropped first (slice 82), so the sheet
+        disappears instead of waiting forever.
         """
+        self._take_expired()
         base: dict[str, Any] = {
             "has_pending": False,
             "request_id": "",
@@ -223,6 +274,7 @@ class SecureInputBox:
             "destination": "",
             "purpose": "",
             "submit_label": "",
+            "expires_in_seconds": 0,
             "touch_target_dp": _TOUCH_TARGET_DP,
         }
         pending = self._pending
@@ -236,6 +288,10 @@ class SecureInputBox:
             "destination": pending.destination,
             "purpose": pending.purpose,
             "submit_label": pending.submit_label,
+            "expires_in_seconds": max(
+                0,
+                int(self._ttl_seconds - (self._now() - pending.created_at)),
+            ),
             "touch_target_dp": _TOUCH_TARGET_DP,
         }
 
@@ -249,8 +305,13 @@ class SecureInputBox:
         The request is consumed before the consumer runs, so a
         consumer failure fails closed and the same id can never be
         replayed. The value is not stored by this box at any point;
-        the local reference is dropped in `finally`.
+        the local reference is dropped in `finally`. An expired
+        pending request fails closed as `request_expired` and its
+        consumer never runs (slice 82).
         """
+        expired = self._take_expired()
+        if expired is not None:
+            return False, "request_expired", expired.request_id
         pending = self._pending
         if pending is None:
             return False, "no_pending_request", ""
@@ -274,6 +335,9 @@ class SecureInputBox:
 
     def cancel(self, request_id: Any) -> tuple[bool, str, str]:
         """Drop the pending request without calling its consumer."""
+        expired = self._take_expired()
+        if expired is not None:
+            return False, "request_expired", expired.request_id
         pending = self._pending
         if pending is None:
             return False, "no_pending_request", ""
@@ -287,6 +351,7 @@ class SecureInputBox:
 __all__ = [
     "KIND_DURABLE_SECRET",
     "KIND_ONE_TIME_CODE",
+    "PENDING_TTL_SECONDS",
     "SecureInputBox",
     "classify_refusal",
 ]

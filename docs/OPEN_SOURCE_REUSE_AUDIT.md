@@ -12287,3 +12287,101 @@ unchanged pending owner decision); EN ASR gated 635693775
 bytes; cloud relay NOT built; Jumi^2 loaded=False; peer E2E
 transport-only with local chat NOT E2E; genuine
 screenshot/device/Pixel proof still owed and unclaimed.
+
+## Slice 82 - Slice 70 secure-sheet re-audit: expiry + books-drop hardening, no consumer wired (2026-12-16)
+
+Owner questions recorded verbatim during this slice:
+- "kaj ki baki ase akhono kno hoi nai"
+- "hermes open claw theke niso"
+
+Re-audit findings (repo-grounded at parent HEAD
+96cb4ad65f8ee094782fa8d7b50c24a5f925746e):
+
+- No shipped active step registers a secure request.
+  `SecureInputBox.begin` has no caller in shipped main code: the
+  bridge instantiates the box exactly once and exposes only
+  status/submit/cancel by design; the only registered consumers
+  anywhere are the simulated ones in test_beast_slice70.py.
+- No one-time-code step exists elsewhere to wire to. A search of
+  shipped main code for otp / verification code / pairing code
+  finds only the secure box itself. Pairing/Network steps hand
+  over envelope texts through host-invoked functions
+  (create/accept/confirm_pairing; the LAN server delegates to the
+  same functions), never a typed short code, and there is no
+  browser/external sign-in flow and no connector hub in Jumi
+  (Slice 71 manual import is the only inbound path). Wiring the
+  sheet into "normal flow" now would therefore mean inventing a
+  fake active step or expanding into Slice 69 pairing UI. Both
+  were refused per the slice gates. The sheet is still NOT in
+  normal flow, and no UI mock was shipped.
+- Durable custody still does not exist in Jumi. No
+  AndroidKeyStore / EncryptedFile / MasterKey use exists in the
+  shipped closure (the only mentions are comments in
+  secure_input.py); JumiPrefs SharedPreferences holds voice
+  preferences only and must never hold secrets. A Keystore-backed
+  custody could not be genuinely built and device-tested in this
+  slice (no emulator/device available), so durable secrets stay
+  refused as `no_secure_custody`. Always-refused classes are
+  unchanged: bank/brokerage sign-ins, non-Google email account
+  passwords, SSN/ITIN/tax or social-insurance numbers, storing
+  nothing. Google passwords belong only to the proper
+  Wallet/Google-host flow outside this repo, never to Jumi code.
+- Provenance (answer to the owner question above, Slice 73 basis,
+  unchanged): Hermes Agent and OpenClaw are pattern-only /
+  inspiration in Jumi - no code was copied from either. The
+  installed/used open-source framework actually present is
+  smolagents 1.23.0 Apache-2.0 (ToolCallingAgent only, never
+  CodeAgent), plus the other already-noticed runtime pieces in
+  THIRD_PARTY_NOTICES.md (unchanged). "hermes-2.5" in
+  on_device_llm.py is a model-catalogue entry only, not Hermes
+  Agent code. Slice 74/81 learning is original Jumi-native code
+  inspired by Hermes learning patterns, not Hermes code; OpenClaw
+  skills/self-learning patterns were inspiration only, wholesale
+  code rejected and auto-apply rejected. Dec 14 rule stands:
+  OpenClaw/Hermes/LangGraph code copy na, concepts only.
+
+Shipped bounded plumbing advance (original Jumi-native code):
+
+- secure_input.py: a pending request now expires after
+  PENDING_TTL_SECONDS (300s). Expiry is checked lazily at every
+  entry point (begin/status/submit/cancel/has_pending) against an
+  injectable monotonic clock. An expired request is dropped
+  through the same metadata-only audit path (outcome "expired"),
+  its consumer is never called, the single slot is freed, and
+  submit/cancel under the old id fail closed as
+  `request_expired`. status_dict reports `expires_in_seconds`
+  (metadata only, never a value). Previously a pending request
+  could sit alive indefinitely.
+- android_bridge.py: `_drop_shared_books()` now also resets the
+  secure box. Previously only `reset()` dropped a pending
+  request, so a consumer closure registered against the old books
+  could survive `close_storage()` / reconfiguration through
+  `_drop_shared_books()` - inconsistent with the manual-import,
+  roster and learning services, which already reset there.
+
+INTEGRATION VERDICT Slice 82: NONE integrated. No new dependency,
+no upstream code copied, notices byte-identical (324932 bytes,
+sha256 b917f9cbcc076a0ac2d5e545c404cafcc8cb44df96d0dfe02aaf1e4b54522106).
+No consumer was wired and no durable custody was built, for the
+plain reasons above - never softened into "pass save works".
+
+Limits plain: secure sheet still not in normal flow (no genuine
+active step exists yet); box is one-time-code only; durable
+passwords still refused `no_secure_custody`; no motion on the
+secure surface; sole default-deny gateway and exactly one
+`.handle(` unchanged; token changes none.
+
+Proof scope honest: behaviour/source-contract tests in
+test_beast_slice82.py plus targeted/neighbour/full counts and CI
+at the checkpoint commit. No device claim: no Pixel/device run,
+no two-phone Network proof, no screenshot. Remaining work stays
+queued one bounded slice at a time (owner question "kaj ki baki
+ase akhono kno hoi nai" answered by this order, no completion
+time promised): Slice 69 Network two-phone proof / cloud-relay
+absence (LAN/QR/manual only, plain sync never encrypted-labelled);
+Slice 71 Project/Shared import UI and native ChatGPT/Claude
+shapes; muted-text contrast AA failure (token unchanged pending
+owner decision); genuine screenshot/Pixel/device proof. Carried
+gated limits unchanged: per-agent independent execution NOT
+backed (executor_unavailable); EN ASR gated 635693775 bytes;
+Jumi^2 model slot later (loaded=False); cloud relay NOT built.
