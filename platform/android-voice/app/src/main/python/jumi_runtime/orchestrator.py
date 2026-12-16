@@ -50,6 +50,7 @@ Founder decisions enforced:
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -77,6 +78,7 @@ from .pairing import (
     PAIR_CONFIRM,
     PAIR_INVITE,
 )
+from .peer_e2e import PeerE2EBook
 from .policy import CONFIRM, DENY, ToolPolicyTable
 from .router import JumiRouter, RouteDecision, RouteIntent
 from .shadow_mode import ShadowMode
@@ -142,6 +144,7 @@ class Orchestrator:
         network_ledger: Any | None = None,
         shared_project_flow: Any | None = None,
         pairing_book: Any | None = None,
+        peer_e2e_book: PeerE2EBook | None = None,
         permission_gateway: Any = None,
     ) -> None:
         self.owner = owner
@@ -189,6 +192,15 @@ class Orchestrator:
         # behaviour: transport entry points fail closed with
         # `no_pairing_book` and local books stay the whole story.
         self.pairing_book = pairing_book
+        # Slice 69: optional host-supplied peer E2E book (X25519 +
+        # AES-256-GCM over the existing cryptography closure). When
+        # present (and the peer key is pinned), sync bodies travel
+        # as encrypted packets; when absent, the shipped slice-58
+        # plaintext sync body is unchanged (documented downgrade -
+        # a flow with no E2E book must never be labelled encrypted).
+        # An E2E packet arriving at a book-less receiver fails
+        # closed (`e2e_unavailable`) instead of landing as text.
+        self.peer_e2e_book = peer_e2e_book
         # Slice 62: enforced gateway checked at execution time.
         # Slice 63: ALWAYS-ON object by default - a supplied gateway
         # wins, else one attached to the host books is adopted, else a
@@ -1468,10 +1480,43 @@ class Orchestrator:
                 return None, "foreign_entry", meta
             if entry.owner != self.owner:
                 return None, "foreign_entry", meta
-            body = {
-                "text": entry.text, "scope": "project",
-                "entry_id": int(entry.id),
-            }
+            if self.peer_e2e_book is not None:
+                # Slice 69: encrypt for the pinned peer key. The AAD
+                # binds this exact envelope (flow/pairing/sender/
+                # recipient/msg/project), so the msg_id is predicted
+                # from the pairing book's next sequence - the same
+                # seq `make_envelope` assigns just below.
+                peek = getattr(book, "peek_next_seq", None)
+                try:
+                    seq = int(peek(record)) if callable(peek) else 0
+                except Exception:  # noqa: BLE001 - fail closed
+                    seq = 0
+                if seq <= 0:
+                    return None, "e2e_unavailable", meta
+                packet, e2e_reason = self.peer_e2e_book.encrypt_text(
+                    entry.text,
+                    recipient_jumi=other,
+                    flow_id=run.flow_id,
+                    pairing_id=record.pairing_id,
+                    msg_id=f"{record.pairing_id}:{self.owner}:{seq}",
+                    project_id=run.project_id,
+                )
+                if packet is None:
+                    return None, e2e_reason or "e2e_unavailable", meta
+                body = {
+                    "text": json.dumps(
+                        packet, sort_keys=True,
+                        separators=(",", ":"), ensure_ascii=False,
+                    ),
+                    "scope": "project",
+                    "entry_id": int(entry.id),
+                    "e2e": 1,
+                }
+            else:
+                body = {
+                    "text": entry.text, "scope": "project",
+                    "entry_id": int(entry.id),
+                }
         elif clean_kind == "revoke":
             if not is_owner_side:
                 return None, "wrong_actor", meta
@@ -1659,6 +1704,35 @@ class Orchestrator:
                 return False, "bad_scope", meta
             sync_text = body.get("text")
             if not isinstance(sync_text, str):
+                return False, "bad_envelope", meta
+            if body.get("e2e") == 1:
+                # Slice 69: an E2E packet decrypts only here, after
+                # transport verification consumed this envelope, and
+                # only with a configured book + pinned sender key +
+                # live ledger grants. Any failure is the one generic
+                # `e2e_decrypt_failed`; ciphertext never lands as a
+                # stored entry, and there is no plaintext fallback.
+                if self.peer_e2e_book is None:
+                    return False, "e2e_unavailable", meta
+                try:
+                    packet = json.loads(sync_text)
+                except (TypeError, ValueError):
+                    return False, "e2e_decrypt_failed", meta
+                plain, _e2e_reason = self.peer_e2e_book.decrypt_packet(
+                    packet,
+                    sender_jumi=sender,
+                    recipient_jumi=recipient,
+                    flow_id=run.flow_id,
+                    pairing_id=self._pairing_clean(
+                        envelope.get("pairing_id")
+                    ),
+                    msg_id=self._pairing_clean(envelope.get("msg_id")),
+                    project_id=project_id,
+                )
+                if plain is None:
+                    return False, "e2e_decrypt_failed", meta
+                sync_text = plain
+            elif "e2e" in body:
                 return False, "bad_envelope", meta
             ok, reason, _val = _call(
                 "receive_sync", run.flow_id, sender, sync_text,

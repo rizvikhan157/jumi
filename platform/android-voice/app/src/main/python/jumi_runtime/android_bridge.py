@@ -93,6 +93,7 @@ from .network_flow import FlowState, SharedProjectFlow
 from .orchestrator import Orchestrator, Turn
 from .permission_gateway import PermissionGateway
 from .pairing import PairingBook
+from .peer_e2e import PeerE2EBook
 from .security import Status
 from .shadow_mode import ShadowMode
 from .shared_books import SqliteSharedBookStore, make_shared_books
@@ -135,6 +136,13 @@ _SHARED_FLOW: Any | None = None
 # configure_storage/configure_shared_books or restored from
 # a v2 snapshot - pairing functions then fail closed.
 _PAIRING_BOOK: Any | None = None
+# Slice 69: host-supplied peer E2E book (X25519 identity + pinned
+# peer public keys). Object-mode only: the SQLite snapshot mode
+# rejects it (configure_shared_books) because this slice does not
+# persist E2E pins/identity into the shared-books snapshot - a
+# host supplies the book object per install and owns its private
+# key custody. None keeps the shipped plaintext sync behaviour.
+_PEER_E2E_BOOK: Any | None = None
 # Slice 62: enforced permission gateway over the same books.
 # Slice 63: ALWAYS-ON - every successful configure_* installs one by
 # default (supplied wins, else adopted from the host books, else a
@@ -223,6 +231,7 @@ def _drop_shared_books() -> None:
     """Drop shared-book globals and close the snapshot store, if any."""
     global _SCOPED_MEMORY, _NETWORK_LEDGER, _SHARED_FLOW, _SHARED_BOOKS_DB
     global _PAIRING_BOOK, _PERMISSION_GATEWAY, _GATEWAY_OPT_OUT
+    global _PEER_E2E_BOOK
     global _SNAPSHOT_ENCRYPTED, _GATEWAY_SOURCE
     _MIRRORED_GRANTS.clear()
     db = _SHARED_BOOKS_DB
@@ -230,6 +239,7 @@ def _drop_shared_books() -> None:
     _NETWORK_LEDGER = None
     _SHARED_FLOW = None
     _PAIRING_BOOK = None
+    _PEER_E2E_BOOK = None
     _PERMISSION_GATEWAY = None
     _GATEWAY_OPT_OUT = False
     _SNAPSHOT_ENCRYPTED = False
@@ -329,6 +339,7 @@ def configure_shared_books(
     clock: Any = None,
     permission_gateway: Any = None,
     encryption_key: Any = None,
+    peer_e2e_book: Any = None,
 ) -> bool:
     """Install shared slice-48/49 books for every future invocation.
 
@@ -350,6 +361,7 @@ def configure_shared_books(
     """
     global _SCOPED_MEMORY, _NETWORK_LEDGER, _SHARED_FLOW, _SHARED_BOOKS_DB
     global _PAIRING_BOOK, _PERMISSION_GATEWAY, _GATEWAY_OPT_OUT
+    global _PEER_E2E_BOOK
     global _SNAPSHOT_ENCRYPTED, _GATEWAY_SOURCE
     db: Any = None
     candidate_opt_out = permission_gateway is False
@@ -361,8 +373,13 @@ def configure_shared_books(
                 or network_ledger is not None
                 or shared_project_flow is not None
                 or pairing_book is not None
+                or peer_e2e_book is not None
                 or (permission_gateway is not None and not candidate_opt_out)
             ):
+                # Slice 69: the E2E book is object-mode only - its
+                # identity/pins are not part of the snapshot schema,
+                # so SQLite mode refuses it instead of silently
+                # running without the encryption the host asked for.
                 return False
             db = SqliteSharedBookStore(
                 str(sqlite_path), clock=clock, encryption_key=encryption_key
@@ -373,6 +390,7 @@ def configure_shared_books(
             else:
                 pairing_loader = getattr(db, "load_with_pairing", None)
                 loaded = pairing_loader() if callable(pairing_loader) else db.load()
+            candidate_peer_e2e = None
             if loaded is None:
                 candidate = make_shared_books(clock=clock)
                 candidate_pairing = PairingBook(clock=clock)
@@ -405,6 +423,7 @@ def configure_shared_books(
                 and shared_project_flow is None
                 and pairing_book is None
                 and permission_gateway is None
+                and peer_e2e_book is None
             ):
                 return False
             if shared_project_flow is not None:
@@ -427,6 +446,15 @@ def configure_shared_books(
                     network_ledger, scoped_memory, clock=clock
                 )
             candidate = (scoped_memory, network_ledger, shared_project_flow)
+            candidate_peer_e2e = peer_e2e_book
+            if candidate_peer_e2e is not None and (
+                not isinstance(candidate_peer_e2e, PeerE2EBook)
+                or candidate_peer_e2e.local_jumi != _OWNER
+            ):
+                # Slice 69: the E2E identity must be this bridge
+                # owner's; a foreign shape installs nothing (the
+                # previously installed books stay untouched).
+                return False
             candidate_pairing = pairing_book
             candidate_gateway = permission_gateway
             if candidate_gateway is not None and not candidate_opt_out:
@@ -504,6 +532,7 @@ def configure_shared_books(
     _drop_shared_books()
     _SCOPED_MEMORY, _NETWORK_LEDGER, _SHARED_FLOW = candidate
     _PAIRING_BOOK = candidate_pairing
+    _PEER_E2E_BOOK = candidate_peer_e2e
     _PERMISSION_GATEWAY = candidate_gateway
     _GATEWAY_OPT_OUT = candidate_opt_out
     _GATEWAY_SOURCE = candidate_source
@@ -527,6 +556,7 @@ def configure_storage(
     shared_project_flow: Any = None,
     shared_pairing_book: Any = None,
     shared_permission_gateway: Any = None,
+    shared_peer_e2e_book: Any = None,
 ) -> bool:
     """Install durable backends. Called once at startup by the host.
 
@@ -569,6 +599,7 @@ def configure_storage(
         or shared_project_flow is not None
         or shared_pairing_book is not None
         or shared_permission_gateway is not None
+        or shared_peer_e2e_book is not None
         or shared_encryption_key_path is not None
     ):
         if not configure_shared_books(
@@ -579,6 +610,7 @@ def configure_storage(
             sqlite_path=shared_books_path,
             permission_gateway=shared_permission_gateway,
             encryption_key=encryption_key,
+            peer_e2e_book=shared_peer_e2e_book,
         ):
             close_storage()
             return False
@@ -1045,6 +1077,7 @@ def _shared_lifecycle_orchestrator() -> Orchestrator | None:
         network_ledger=_NETWORK_LEDGER,
         shared_project_flow=_SHARED_FLOW,
         pairing_book=_PAIRING_BOOK,
+        peer_e2e_book=_PEER_E2E_BOOK,
         permission_gateway=(False if _GATEWAY_OPT_OUT else _PERMISSION_GATEWAY),
     )
 
@@ -1791,6 +1824,67 @@ def _pairing_result(
     return result
 
 
+def _peer_e2e_no_book() -> dict[str, Any]:
+    return {
+        "ok": False,
+        "reason": "no_peer_e2e_book",
+        "configured": False,
+        "available": False,
+        "local_fingerprint": "",
+        "peers": [],
+    }
+
+
+def peer_e2e_status() -> dict[str, Any]:
+    """Slice 69: content-free E2E status (fingerprints only).
+
+    Never returns a private key, a session key, entry text or a
+    packet. With no book installed this is the honest
+    `no_peer_e2e_book` - syncs then stay on the shipped plaintext
+    body and must not be described as encrypted.
+    """
+    if _PEER_E2E_BOOK is None:
+        return _peer_e2e_no_book()
+    try:
+        status = _PEER_E2E_BOOK.status_dict()
+    except Exception:  # noqa: BLE001 - boundary never raises into Kotlin
+        return _peer_e2e_no_book()
+    return {"ok": True, "reason": "ok", **status}
+
+
+def register_peer_e2e_key(peer_jumi: Any, public_key_b64: Any) -> dict[str, Any]:
+    """Slice 69: pin a peer's X25519 PUBLIC key. Host-invoked only.
+
+    A changed key for an already-pinned peer is rejected
+    (`peer_key_changed`) until `revoke_peer_e2e_key` runs first.
+    Returns status only - the public key itself is not echoed.
+    """
+    if _PEER_E2E_BOOK is None:
+        return _peer_e2e_no_book()
+    try:
+        ok, reason = _PEER_E2E_BOOK.register_peer(peer_jumi, public_key_b64)
+    except Exception:  # noqa: BLE001
+        return {**_peer_e2e_no_book(), "configured": True, "ok": False, "reason": "failed"}
+    result = peer_e2e_status()
+    result["ok"] = bool(ok)
+    result["reason"] = reason
+    return result
+
+
+def revoke_peer_e2e_key(peer_jumi: Any) -> dict[str, Any]:
+    """Slice 69: drop a pinned peer key (and its session-key cache)."""
+    if _PEER_E2E_BOOK is None:
+        return _peer_e2e_no_book()
+    try:
+        removed = bool(_PEER_E2E_BOOK.revoke_peer(peer_jumi))
+    except Exception:  # noqa: BLE001
+        removed = False
+    result = peer_e2e_status()
+    result["ok"] = removed
+    result["reason"] = "ok" if removed else "peer_key_not_found"
+    return result
+
+
 def create_pairing_invite(
     peer_jumi: Any = None, ttl_seconds: Any = None,
     pairing_id: Any = None, nonce: Any = None,
@@ -2163,6 +2257,7 @@ def handle(command: Any, locked: Any = False) -> dict[str, Any]:
             network_ledger=_NETWORK_LEDGER,
             shared_project_flow=_SHARED_FLOW,
             pairing_book=_PAIRING_BOOK,
+            peer_e2e_book=_PEER_E2E_BOOK,
             permission_gateway=(False if _GATEWAY_OPT_OUT else _PERMISSION_GATEWAY),
         )
         turn = _CURRENT.handle(command, bool(locked))

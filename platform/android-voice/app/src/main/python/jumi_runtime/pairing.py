@@ -411,6 +411,22 @@ class PairingBook:
         self._record_audit("pairing_declined", updated, updated.local_jumi, now)
         return updated, "ok"
 
+    def peek_next_seq(self, record: PairingRecord) -> int:
+        """Next application seq for this record, without assigning it.
+
+        Slice 69: the E2E layer binds its AAD to the envelope msg_id
+        BEFORE `make_envelope` assigns the sequence, so the maker
+        peeks the exact seq `make_envelope` is about to use
+        (`{pairing_id}:{local_jumi}:{seq}`). Handshake envelopes
+        ride seq 0 and are unaffected. Returns 0 for a missing
+        record (fail-closed at the caller).
+        """
+        if record is None:
+            return 0
+        return int(
+            self._next_seq.get((record.pairing_id, record.local_jumi), 1)
+        )
+
     # -- envelopes ----------------------------------------------------------
 
     @staticmethod
