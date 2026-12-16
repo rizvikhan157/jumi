@@ -11570,3 +11570,46 @@ Jumi^2 loaded=False; peer E2E transport-only, local chat NOT E2E;
 durable secrets refused no_secure_custody; Project/Shared import
 UI omitted; screenshots/rendered 320dp/device proof still owed.
 Not a device claim.
+
+## Slice 74 - Hermes-style learning loop, pattern-only adaptation
+
+Baseline `55764ff0a78645e51ffeb354f17732f2c50d5a2b` (Slice 73, parent
+`a6845ad744806266dbc3233d5d6d106aaf7681b0`); main
+`5b5c83bf4427126755d8756a6f1edcd2cde2b079` untouched. Owner order
+verbatim: "jumi hermes er moto regular shikhbe daily shikhte thakbe".
+Owner motion words verbatim, carried unchanged (no motion pass in
+this slice, Slice 72/73 native-MotionFeel verdict stands):
+"valo motion graphics usr korio gpt level er".
+
+What shipped: `daily_learning.py` (`DailyLearningService`), adapted
+pattern-only from the Hermes learning-mutations inspect/edit/delete
+journey and the OpenClaw self-learning review loop. No Hermes or
+OpenClaw code is vendored, copied or imported (pattern-only; Slice
+73 verdicts stand, auto-apply rejected); no new dependency and
+THIRD_PARTY_NOTICES.md byte-identical.
+
+Honest trigger: `session_time`. The Android closure has no
+WorkManager/AlarmManager scheduler, so there is no end-of-day,
+idle or charging background consolidation and no 24h claim; the
+host calls consolidation during a session and results label it.
+
+Learning rules: verified local completed activity only (task
+outcomes, user corrections, confirmed preferences); unverified
+teaches nothing; credential-like items never stored; explicit
+separate "Save result to" destination (Personal/Project/Shared/
+Temporary, isolated scopes, no undifferentiated pool, no silent
+Shared); first use needs allow_once / allow_session / deny on a
+preview, deny learns nothing and is never widened, session consent
+is exact-destination only and revocable; deterministic idempotency
+keys (re-runs store no duplicates, deleted items are not
+resurrected in-session); inspect/edit/delete reuse the existing
+scoped forget/clear/export surfaces; audit metadata-only (counts,
+destination, outcome - never content or activity ids). Bridge/Kotlin
+chat-turn wiring is NOT in this slice: the service is host-invoked
+session-time API only, stated plainly. Residuals unchanged: EN ASR
+gated 635693775 bytes; cloud relay NOT built (LAN+QR+manual only);
+Jumi^2 loaded=False; peer E2E transport-only, local chat NOT E2E;
+durable secrets refused no_secure_custody; Project/Shared import UI
+omitted; screenshots/rendered 320dp/device proof still owed.
+Not a device claim. Queued next: open-bot exact-repo audit +
+multi-agent roster only if compatible.
