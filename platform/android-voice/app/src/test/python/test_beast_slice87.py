@@ -132,8 +132,8 @@ def test_repoint_inventory_by_file_slice87():
                         found = float(m.group(1))
                 if found is not None:
                     sizes.append(found)
-    assert total == 32
-    assert per_file == {"MainActivity.kt": 29,
+    assert total == 35  # Slice 88: +3 learning hint inputs
+    assert per_file == {"MainActivity.kt": 32,  # Slice 88 bump
                          "SharedProjectsActivity.kt": 2,
                          "QrScanActivity.kt": 1}
     assert hints == 4

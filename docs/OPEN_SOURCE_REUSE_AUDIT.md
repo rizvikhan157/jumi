@@ -12896,3 +12896,135 @@ architecture banao", "taholei to hoi jodi copy ba phoen e support
 na hoi". Next queued: genuine screenshot/Pixel/device proof
 when a device or emulator image is actually available - no
 completion time promised.
+
+## Slice 88 - Learning Project/Shared picker shipped: Branch A (core backed) (2026-12-16)
+
+Audit-first verdict: Branch A. The learning core was already
+genuinely backed end to end; only the shipped Kotlin panel was
+incomplete. Mapped path (code dekhe, age audit): MainActivity
+learning panel/handlers -> JumiCoreBridge DailyLearningTransport
+-> both hosts (ChaquopyVoiceTransport direct and JumiRuntime
+reflective) -> android_bridge daily_learning_preview_last /
+daily_learning_consolidate_last / daily_learning_confirm ->
+DailyLearningService (Slice 74) -> ScopedMemoryStore ->
+default-deny PermissionGateway check on every write.
+
+Pre-Slice-88 shipped state, verified in code: the learning
+panel offered Personal and Temporary only (learningDestination
+="personal"/"temporary") and both handlers passed empty
+project/shared params (destination, "", "", "", ttl). The
+destination label already had explicit project/shared branches
+(learning_dest_project / learning_dest_shared; else Personal
+only for personal/unknown), so there was no else-to-personal
+mislabel for Project/Shared. Temporary learning already sent
+TTL 86400 (learningTtlText) and the bridge _learning_ttl also
+defaults Temporary to 86400, so the Slice 85 import Temporary
+bug did NOT exist in the learning path; no Temporary fix was
+needed or made.
+
+Core evidence for Branch A (no core change needed):
+DailyLearningService._DESTINATIONS=(personal, project, shared,
+temporary); _valid_destination requires project_id plus
+participants including the owner for project
+(bad_project_destination), explicit non-owner grantees for
+shared (bad_shared_destination), and a positive numeric TTL
+for temporary (bad_temporary_destination). preview stores
+nothing; confirm fails closed without confirmed_by_owner
+(owner_confirmation_required) and Deny stores nothing and is
+never widened; allow_session consents only the exact
+destination key (project id + participants included); the
+routine consolidate path executes only under that exact
+session consent and otherwise returns approval_required with
+a preview (Shared included, never silent); _execute
+gateway-checks the write, rolls back created entries on store
+refusal, and records a Permission Receipt; audit rows stay
+metadata-only (trigger/destination/outcome/reason/counts, no
+text, no activity ids); trigger is session_time only. Both
+Kotlin transports and the bridge functions already carried
+(destination, projectId, sharedWithText, participantsText,
+ttlText) - the picker params had a real road home, so no mock
+UI was shipped.
+
+Shipped in Slice 88 (MainActivity only, plus a comment
+correction in android_bridge.py): Project/Shared buttons and
+typed project-id / participants / share-with inputs under
+learning's OWN separate "Save result to" (learningSaveLabel,
+stacked full-width rows after Temporary, 48dp targets,
+contentDescriptions, hint inputs reusing the existing
+import_*_hint strings and the jumi_text_muted hint token).
+Handler routing reads only the chosen destination's params at
+tap time: Personal sends no project/shared params, Project
+sends projectId+participantsText only, Shared sends
+sharedWithText only, Temporary sends TTL "86400" only; the old
+empty-param calls are gone from both preview and consolidate.
+Destination inputs clear only on a stored success in
+renderLearning (denial/failure keeps what was typed). The
+Slice 85 import panel, its buttons/inputs/state and its
+counts are unchanged (asserted in test_beast_slice88.py); the
+two panels share nothing. The stale android_bridge comment
+("shipped Kotlin UI offers Personal and Temporary only") and
+the MainActivity handler comment were corrected to the
+Slice 88 state. Session-time wording is unchanged and honest:
+learning_status_preview still says "(session time)", no
+background/daily/end-of-day copy was added anywhere, and no
+trigger change was made.
+
+Guard updates disclosed (test edits this slice, each only
+where a guard asserted the pre-Slice-88 shipped state):
+slice 81 absence asserts for learningDestination
+="project"/"shared" replaced with positive picker asserts
+(plus two new input-name asserts and a docstring note);
+slice 86 and slice 87 muted-ref inventory counts bumped
+32 -> 35 total, MainActivity 29 -> 32, solely for the three
+new learning hint inputs that reuse R.color.jumi_text_muted
+(jumi_text_muted stays #FF8D8D9A, shipped #FF8D8D9A; no token
+change in this slice). Every other slice 58-87 guard is
+preserved unchanged; no guard was weakened. New
+test_beast_slice88.py (14 tests, wired into
+.github/workflows/android-build.yml directly after slice87)
+proves Project/Shared/Temporary learning through the bridge
+into isolated scopes only, bad-destination refusals,
+no-confirmation/Deny writing nothing, Personal never widening
+to Project/Shared, exact-session project consent, metadata-
+only audit, both transport signatures, handler routing,
+labels, clear-on-success-only, session-time wording, and the
+unchanged token/notices. Local counts with the exact-CI
+dependency set (uv pytest==8.3.4 + cryptography==44.0.3):
+slice88 14 passed; changed-neighbour set (88+81+86+87+85+74)
+71 passed; neighbours numeric slice58-88 350 passed / 31
+files; full exact-CI workflow list 1004 passed / 93 files
+(baseline pre-edit 990/92).
+
+Device proof carried forward, rechecked cheaply only (see
+Slice 87 section): no attached device, no emulator package,
+no system-images, disk about 380 MB free. No install, no
+concept render, no fake screenshot, and no device/Pixel/
+works-on-phone claim. Proof here is source-contract and
+bridge/core tests plus CI APK compile only.
+
+INTEGRATION VERDICT Slice 88: NONE integrated. No upstream
+code used and no new dependency; THIRD_PARTY_NOTICES.md
+byte-identical (324932 bytes, sha256
+b917f9cbcc076a0ac2d5e545c404cafcc8cb44df96d0dfe02aaf1e4b54522106,
+root == asset), exactly one .handle( in MainActivity and
+MotionFeel. count 7 unchanged, no motion on permission/secure
+surfaces, sole default-deny gateway unchanged. Carried limits
+unchanged: per-agent independent execution NOT backed
+(executor_unavailable); peer E2E configured+pinned only,
+plain never encrypted-labelled, local chat NOT E2E, cloud
+relay NOT built, no two-phone/Pixel proof; durable custody
+refused no_secure_custody (sheet not in normal flow);
+learning session_time only (no background/daily claim); EN
+ASR gated 635693775 bytes; Jumi^2 loaded=False. Owner words
+verbatim preserved incl "A: #8D8D9A recommended bosao",
+"kaj ki baki ase akhono kno hoi nai", "hermes open claw theke
+niso", "banaba bolte age code dekhe then ki change kora lage
+kore then add korbe numi te", "open bot theke nio", "valo
+motion graphics usr korio gpt level er", "motion design
+thakbe gpy 6.3astra er moto" ("gpy 6.3astra" kept unexpanded,
+never guessed), "harmes open claw theke oder jinish dulo
+dekhe rakho then amder moto kore inspiration niye architecture
+banao", "taholei to hoi jodi copy ba phoen e support na hoi".
+Next queued: genuine screenshot/Pixel/device proof when a
+device or emulator image is actually available - no
+completion time promised.

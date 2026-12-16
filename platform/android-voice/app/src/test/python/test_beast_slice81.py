@@ -23,7 +23,8 @@ Proves, with no device claim:
     snapshot (configure_storage), like the slice-79 roster;
   * Kotlin ships both hosts plus the details-panel controls
     under Privacy & ownership (Personal/Temporary picker only;
-    Project/Shared stay host-validated with no picker/mock):
+    Project/Shared stay host-validated with no picker/mock;
+    Slice 88 ships that picker - see the bump note below):
     48dp labelled controls, non-selectable preview lines, word
     status in strings, no new motion, exactly one .handle(;
   * trigger honestly session_time only: no WorkManager/
@@ -446,10 +447,16 @@ def test_kotlin_transports_and_panel_slice81():
         'learningDestination = "temporary"',
     ):
         assert needle in main, needle
-    # Shipped UI picker offers Personal/Temporary only: Project and
-    # Shared stay host-validated in the service, no mock picker.
-    assert 'learningDestination = "project"' not in main
-    assert 'learningDestination = "shared"' not in main
+    # Slice 88 guard bump (disclosed): the learning picker now
+    # also offers Project/Shared with typed inputs, routed by
+    # the Slice 88 handlers; this slice-81 absence guard asserted
+    # the pre-88 shipped state and is replaced by the positive
+    # assertions below (no other slice-81 guard changes).
+    assert 'learningDestination = "project"' in main
+    assert 'learningDestination = "shared"' in main
+    assert "learningProjectIdInput" in main
+    assert "learningParticipantsInput" in main
+    assert "learningSharedWithInput" in main
     assert main.count(".handle(") == 1
     # Status loads with the details panel, controls sit in the
     # Privacy & ownership rows before the activity log button.

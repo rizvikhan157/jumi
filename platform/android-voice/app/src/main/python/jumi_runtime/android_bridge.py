@@ -244,8 +244,9 @@ _AGENT_ROSTER: AgentRosterService = _new_roster_service()
 # (daily_learning_confirm / daily_learning_consolidate_last)
 # reaches the service execute path, which still gateway-checks
 # every write. Project/Shared destinations stay host-validated
-# in the service; the shipped Kotlin UI offers Personal and
-# Temporary only.
+# in the service; since Slice 88 the shipped Kotlin learning
+# panel offers all four destinations with per-destination
+# typed params (Personal sends none of them).
 def _learning_store() -> Any:
     return _SCOPED_MEMORY
 

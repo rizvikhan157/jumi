@@ -147,6 +147,12 @@ class MainActivity : AppCompatActivity() {
     // dedicated non-selectable details view, never a chat bubble.
     private lateinit var learningItemsText: TextView
     private lateinit var learningStatusText: TextView
+    // Slice 88: learning Project/Shared destination inputs
+    // (details panel, learning section only; separate from the
+    // Slice 85 import inputs above).
+    private lateinit var learningProjectIdInput: EditText
+    private lateinit var learningParticipantsInput: EditText
+    private lateinit var learningSharedWithInput: EditText
     // Slice 84: Jumi Network peer-E2E panel controls (details
     // panel, Jumi Network section). Shows this Jumi's own PUBLIC
     // key for sharing/pinning and pinned peer fingerprints;
@@ -1356,9 +1362,12 @@ class MainActivity : AppCompatActivity() {
 
     // Slice 81: session-time learning handlers. Every call runs
     // off the UI thread; confirm reaches Python only from these
-    // owner taps. The shipped UI offers Personal and Temporary
-    // destinations only; Project/Shared stay host-validated in
-    // the service with no picker here (no mock).
+    // owner taps. Slice 88: the learning picker now offers all
+    // four destinations under learning's own separate Save
+    // result to (never the import panel's state); only the
+    // chosen destination's own params are sent - Personal none,
+    // Project id+participants, Shared explicit grantees,
+    // Temporary the 24h TTL - so Personal can never widen.
     private fun dailyLearningTransport(): JumiCoreBridge.DailyLearningTransport? =
         JumiRuntime.install(applicationContext)
             as? JumiCoreBridge.DailyLearningTransport
@@ -1371,8 +1380,25 @@ class MainActivity : AppCompatActivity() {
             else -> getString(R.string.import_dest_personal)
         }
 
-    private fun learningTtlText(): String =
-        if (learningDestination == "temporary") "86400" else ""
+    private fun learningTtlText(destination: String): String =
+        if (destination == "temporary") "86400" else ""
+
+    // Slice 88: per-destination learning params, read on the UI
+    // thread at tap time; untouched destinations send "".
+    private fun learningProjectIdText(destination: String): String =
+        if (destination == "project" &&
+            ::learningProjectIdInput.isInitialized
+        ) learningProjectIdInput.text.toString().trim() else ""
+
+    private fun learningParticipantsText(destination: String): String =
+        if (destination == "project" &&
+            ::learningParticipantsInput.isInitialized
+        ) learningParticipantsInput.text.toString().trim() else ""
+
+    private fun learningSharedWithText(destination: String): String =
+        if (destination == "shared" &&
+            ::learningSharedWithInput.isInitialized
+        ) learningSharedWithInput.text.toString().trim() else ""
 
     private fun loadLearningStatus() {
         Thread {
@@ -1390,9 +1416,14 @@ class MainActivity : AppCompatActivity() {
             }
             return
         }
+        val projectId = learningProjectIdText(destination)
+        val participantsText = learningParticipantsText(destination)
+        val sharedWithText = learningSharedWithText(destination)
+        val ttlText = learningTtlText(destination)
         Thread {
             val reply = dailyLearningTransport()?.dailyLearningPreviewLast(
-                destination, "", "", "", learningTtlText()
+                destination, projectId, sharedWithText,
+                participantsText, ttlText
             )
             runOnUiThread { renderLearning(reply) }
         }.start()
@@ -1423,10 +1454,15 @@ class MainActivity : AppCompatActivity() {
             }
             return
         }
+        val projectId = learningProjectIdText(destination)
+        val participantsText = learningParticipantsText(destination)
+        val sharedWithText = learningSharedWithText(destination)
+        val ttlText = learningTtlText(destination)
         Thread {
             val reply = dailyLearningTransport()
                 ?.dailyLearningConsolidateLast(
-                    destination, "", "", "", learningTtlText()
+                    destination, projectId, sharedWithText,
+                    participantsText, ttlText
                 )
             runOnUiThread { renderLearning(reply) }
         }.start()
@@ -1462,6 +1498,19 @@ class MainActivity : AppCompatActivity() {
             learningPreviewId = ""
             if (::learningItemsText.isInitialized) {
                 learningItemsText.text = ""
+            }
+        }
+        if (stored) {
+            // Slice 88: destination inputs clear only on a
+            // stored success; denial/failure keeps what was typed.
+            if (::learningProjectIdInput.isInitialized) {
+                learningProjectIdInput.text.clear()
+            }
+            if (::learningParticipantsInput.isInitialized) {
+                learningParticipantsInput.text.clear()
+            }
+            if (::learningSharedWithInput.isInitialized) {
+                learningSharedWithInput.text.clear()
             }
         }
         learningStatusText.text = when {
@@ -3381,6 +3430,59 @@ class MainActivity : AppCompatActivity() {
             minimumWidth = dp(48)
             setOnClickListener { learningDestination = "temporary" }
         }
+        // Slice 88: Project/Shared options + their typed inputs,
+        // under learning's own Save result to label above; the
+        // import panel's buttons/inputs/state are untouched.
+        val learningProjectButton = Button(this).apply {
+            text = getString(R.string.learning_dest_project)
+            contentDescription = getString(R.string.learning_dest_project)
+            minimumHeight = dp(48)
+            minimumWidth = dp(48)
+            setOnClickListener { learningDestination = "project" }
+        }
+        val learningSharedButton = Button(this).apply {
+            text = getString(R.string.learning_dest_shared)
+            contentDescription = getString(R.string.learning_dest_shared)
+            minimumHeight = dp(48)
+            minimumWidth = dp(48)
+            setOnClickListener { learningDestination = "shared" }
+        }
+        learningProjectIdInput = EditText(this).apply {
+            hint = getString(R.string.import_project_hint)
+            contentDescription = getString(R.string.import_project_hint)
+            setSingleLine(true)
+            inputType = android.text.InputType.TYPE_CLASS_TEXT
+            textSize = 14f
+            setTextColor(ContextCompat.getColor(context, R.color.jumi_text))
+            setHintTextColor(
+                ContextCompat.getColor(context, R.color.jumi_text_muted)
+            )
+            minHeight = dp(48)
+        }
+        learningParticipantsInput = EditText(this).apply {
+            hint = getString(R.string.import_participants_hint)
+            contentDescription = getString(R.string.import_participants_hint)
+            setSingleLine(true)
+            inputType = android.text.InputType.TYPE_CLASS_TEXT
+            textSize = 14f
+            setTextColor(ContextCompat.getColor(context, R.color.jumi_text))
+            setHintTextColor(
+                ContextCompat.getColor(context, R.color.jumi_text_muted)
+            )
+            minHeight = dp(48)
+        }
+        learningSharedWithInput = EditText(this).apply {
+            hint = getString(R.string.import_shared_with_hint)
+            contentDescription = getString(R.string.import_shared_with_hint)
+            setSingleLine(true)
+            inputType = android.text.InputType.TYPE_CLASS_TEXT
+            textSize = 14f
+            setTextColor(ContextCompat.getColor(context, R.color.jumi_text))
+            setHintTextColor(
+                ContextCompat.getColor(context, R.color.jumi_text_muted)
+            )
+            minHeight = dp(48)
+        }
         val learningAllowOnceButton = Button(this).apply {
             text = getString(R.string.learning_allow_once)
             contentDescription = getString(R.string.learning_allow_once)
@@ -3663,6 +3765,11 @@ class MainActivity : AppCompatActivity() {
         rows.addView(learningSaveLabel)
         rows.addView(learningPersonalButton)
         rows.addView(learningTemporaryButton)
+        rows.addView(learningProjectButton)
+        rows.addView(learningSharedButton)
+        rows.addView(learningProjectIdInput)
+        rows.addView(learningParticipantsInput)
+        rows.addView(learningSharedWithInput)
         rows.addView(learningAllowOnceButton)
         rows.addView(learningAllowSessionButton)
         rows.addView(learningDenyButton)
