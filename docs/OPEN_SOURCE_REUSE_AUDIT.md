@@ -11943,3 +11943,99 @@ deliverables (before/after screenshots or clearly labelled
 concepts, token-change report, rendered accessibility/
 permission-prototype/320dp proof) remain owed and are next
 queued AFTER this checkpoint, not expanded into here.
+
+## Slice 78 - still-owed Slice 68 rendered deliverables (labelled concepts + proof report) (2026-12-16)
+
+Starting point clean HEAD 988853cbc8be94456938cefc43aaab1b36a4d066
+(Slice 77, parent a3f7a46d352356785d799e4db90a70b4a11de60b), feat
+branch only; main 5b5c83bf4427126755d8756a6f1edcd2cde2b079 untouched,
+893 passed / 82 files baseline. Owner words preserved verbatim,
+not guessed or expanded: "valo motion graphics usr korio gpt
+level er"; "motion design thakbe gpy 6.3astra er moto" (gpy
+6.3astra never identified, not expanded); "tahole to valo repo
+lagbe jumir jonnnh"; "kire vai tahole multi agent kotha theke?
+taole ki open maus bot akta ase repo oita theke nuba"; "kisu to
+akta koro"; https://github.com/milind-soni/OpenMausBot
+
+METHOD VERDICT (plain): genuine app screenshots were NOT produced.
+No emulator binary/system image and no attached device exist in
+this environment (`emulator` not found; local SDK holds
+build-tools/platforms only) and only ~412 MB disk is free, so the
+deliverable is clearly labelled concept renders (Pillow, 2px/dp,
+banner "CONCEPT — NOT A SCREENSHOT · NOT DEVICE" on every image):
+docs/slice78-proof/01-before-home-concept.png (720x1360),
+02-after-home-concept.png (720x1360),
+03-after-permission-concept.png (720x1680),
+04-after-profile-concept.png (720x1800),
+05-after-320dp-large-text-concept.png (640x1520 = 320dp wide),
+generator docs/slice78-proof/render_concepts.py, and the full
+checklist/token/contrast/flow/320dp report in
+docs/SLICE78_PROOF_REPORT.md. These are rendered concepts, never
+passed off as Pixel/device proof; no device claim is made.
+
+What the concepts visibly check (source-checked in
+test_beast_slice78.py against strings.xml/MainActivity.kt): Home
+density reduced with header kept and separate Home card header
+removed; greeting "Good morning. Your Jumi is ready." /
+"Private. Local. Yours." (shipped form is time-of-day aware);
+first shortcut row Today/Privacy/Jumi Network only, Memory second
+row; Zozo small header avatar, chat avatar first-in-group only,
+permission shield prominent with no mascot; exact permission
+detail (Project Alpha read, Purpose "Create today's task
+summary", Read only, No personal memory, Once); "Save result to"
+separate from permission scope; scoped Allow once / Allow for
+session / Deny (never bare Allow); Privacy Pulse ● Local with
+"Processing: On device" and live-status grants only (no invented
+KB/counts, matching shipped behaviour); Permission Receipt
+("Completed locally", Used, "Shared externally: Nothing");
+profile hierarchy Your Jumi / Privacy & ownership / Jumi Network
+/ Appearance; semantic colours.
+
+Design tokens: TOKEN CHANGES NONE. Locked Midnight Ownership
+colours verified exact against colors.xml (Background #050507,
+Surface #111116, Raised #19191F, Border #2A2A34, Purple #8B5CF6,
+Cyan #22D3EE, Green #34D399, Amber #FBBF24, Red #FB7185, Text
+#F8FAFC/#A7A7B3/#737380). Renders use only radius 12/16/24dp;
+pre-existing shipped pill radii/intermediate dp values unchanged
+and not claimed perfect. No redesign from scratch.
+
+Accessibility (computed + rendered + source inventory; NO device
+screen-reader run, NO Android font-scale run): WCAG contrast
+computed from locked hex — Primary 19.46/17.99/16.72 and Secondary
+8.55/7.91/7.35 pass AAA on Background/Surface/Raised; accents on
+Background pass AA (purple 4.81 borderline); **Text Muted
+4.36/4.03/3.74 FAILS AA normal text on all three surfaces** —
+recorded plainly as a residual defect needing an owner token
+decision, not hidden. 18 contentDescription assignments inventoried;
+TouchFeel MIN_TARGET_DP=48 via configureTree gives permission-card
+buttons 48dp minima; composer safe-area is source-evidenced
+(systemWindowInsetBottom added to composer bottom padding).
+
+Permission flow: behaviour evidence is Slice 68 tests + shipped
+source (exact detail non-consuming peek, Allow once / Allow for
+session only for mapped exact read with no active session, Deny
+never widened, same-scope session reuse, microphone/no-grant
+refused, session-end expiry); image 03 is concept only. Honest
+limit: "Always allow" is NOT in the shipped exact-scope card
+(separate template panel is a different surface); Slice 78 adds
+none. 320dp image 05 is a rendered concept at exactly 320dp width
+with Jumi Network measured fitting one line and 48dp stacked
+buttons — rendered proof only, not device proof.
+
+INTEGRATION VERDICT Slice 78: NONE integrated, no new dependency.
+THIRD_PARTY_NOTICES.md byte-identical (324932 bytes, sha256
+b917f9cbcc076a0ac2d5e545c404cafcc8cb44df96d0dfe02aaf1e4b54522106);
+exactly one .handle( in MainActivity; zero MotionFeel calls in
+the permission segment; default-deny gate and isolated memory
+untouched; sparklet not Zozo, no Grok/OpenMausBot branding.
+
+Residuals unchanged and gated: EN ASR gated 635693775 bytes;
+cloud relay NOT built (LAN+QR+manual only); Jumi^2 loaded=False;
+Zozo beyond logo deferred; Slice 69 peer E2E transport-only
+(configured+pinned), local chat NOT E2E, plain NOT
+encrypted-labelled; Slice 70 durable secrets no_secure_custody;
+Slice 71 Project/Shared import UI omitted, native ChatGPT/Claude
+shapes unsupported; Slice 74 learning session_time host-API only,
+no phone wiring; Slice 75/77 per-agent execution NOT backed, no
+phone wiring; muted contrast failure above; genuine
+screenshot/device/Pixel proof still owed and unclaimed.
