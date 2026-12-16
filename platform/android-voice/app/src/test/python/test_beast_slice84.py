@@ -415,7 +415,7 @@ def test_strings_honest_labels_and_tokens_unchanged():
     for hexval in (
         "#FF050507", "#FF111116", "#FF19191F", "#FF2A2A34", "#FF8B5CF6",
         "#FF22D3EE", "#FF34D399", "#FFFBBF24", "#FFFB7185", "#FFF8FAFC",
-        "#FFA7A7B3", "#FF737380",
+        "#FFA7A7B3", "#FF8D8D9A",  # Slice 87 owner A: was "#FF737380"
     ):
         assert hexval in colors, hexval
     notices = (_root() / "THIRD_PARTY_NOTICES.md").read_bytes()

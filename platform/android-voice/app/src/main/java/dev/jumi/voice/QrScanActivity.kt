@@ -65,7 +65,7 @@ class QrScanActivity : AppCompatActivity() {
             text = getString(R.string.qr_scan_hint)
             textSize = 13f
             setPadding(0, 8, 0, 24)
-            setTextColor(ContextCompat.getColor(context, R.color.jumi_muted))
+            setTextColor(ContextCompat.getColor(context, R.color.jumi_text_muted))
         }
         val preview = TextureView(this).apply { layoutParams = LinearLayout.LayoutParams(-1, 900) }
         preview.surfaceTextureListener = object : TextureView.SurfaceTextureListener {

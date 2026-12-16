@@ -548,7 +548,7 @@ class MainActivity : AppCompatActivity() {
         val headerSub = TextView(this).apply {
             text = getString(R.string.chat_header_subtitle)
             textSize = 12f
-            setTextColor(ContextCompat.getColor(context, R.color.jumi_muted))
+            setTextColor(ContextCompat.getColor(context, R.color.jumi_text_muted))
         }
         headerTexts.addView(headerTitle)
         headerTexts.addView(headerSub)
@@ -599,7 +599,7 @@ class MainActivity : AppCompatActivity() {
         // the quoted bubble is deleted from this view.
         quoteTextView = TextView(this).apply {
             textSize = 13f
-            setTextColor(ContextCompat.getColor(context, R.color.jumi_muted))
+            setTextColor(ContextCompat.getColor(context, R.color.jumi_text_muted))
             layoutParams = LinearLayout.LayoutParams(
                 0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
             )
@@ -629,7 +629,7 @@ class MainActivity : AppCompatActivity() {
         secureInputField = EditText(this).apply {
             textSize = 16f
             setTextColor(ContextCompat.getColor(context, R.color.jumi_text))
-            setHintTextColor(ContextCompat.getColor(context, R.color.jumi_muted))
+            setHintTextColor(ContextCompat.getColor(context, R.color.jumi_text_muted))
             background = pillBackground(
                 R.color.jumi_surface, R.color.jumi_border, 16
             )
@@ -685,7 +685,7 @@ class MainActivity : AppCompatActivity() {
             addView(TextView(this@MainActivity).apply {
                 text = getString(R.string.secure_entry_note)
                 textSize = 13f
-                setTextColor(ContextCompat.getColor(context, R.color.jumi_muted))
+                setTextColor(ContextCompat.getColor(context, R.color.jumi_text_muted))
             })
             addView(secureInputField)
             val row = LinearLayout(this@MainActivity).apply {
@@ -724,7 +724,7 @@ class MainActivity : AppCompatActivity() {
             hint = getString(R.string.chat_hint)
             textSize = 16f
             setTextColor(ContextCompat.getColor(context, R.color.jumi_text))
-            setHintTextColor(ContextCompat.getColor(context, R.color.jumi_muted))
+            setHintTextColor(ContextCompat.getColor(context, R.color.jumi_text_muted))
             background = pillBackground(R.color.jumi_surface_raised, R.color.jumi_border, 28)
             val padH = dp(18)
             setPadding(padH, dp(12), padH, dp(12))
@@ -1703,7 +1703,7 @@ class MainActivity : AppCompatActivity() {
                 }
                 textSize = 13f
                 setTextColor(
-                    ContextCompat.getColor(context, R.color.jumi_muted)
+                    ContextCompat.getColor(context, R.color.jumi_text_muted)
                 )
                 setPadding(0, dp(8), 0, dp(8))
             }
@@ -2130,7 +2130,7 @@ class MainActivity : AppCompatActivity() {
         val detailText = TextView(this).apply {
             text = getString(R.string.perm_detail_loading)
             textSize = 13f
-            setTextColor(ContextCompat.getColor(context, R.color.jumi_muted))
+            setTextColor(ContextCompat.getColor(context, R.color.jumi_text_muted))
             setTextIsSelectable(true)
             val lp = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
@@ -2146,7 +2146,7 @@ class MainActivity : AppCompatActivity() {
             text = getString(R.string.save_result_to) + ": " +
                 getString(R.string.save_result_to_none)
             textSize = 13f
-            setTextColor(ContextCompat.getColor(context, R.color.jumi_muted))
+            setTextColor(ContextCompat.getColor(context, R.color.jumi_text_muted))
             setTextIsSelectable(true)
             val lp = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
@@ -2410,7 +2410,7 @@ class MainActivity : AppCompatActivity() {
         val bubble = TextView(this).apply {
             text = getString(R.string.chat_working)
             textSize = 15f
-            setTextColor(ContextCompat.getColor(context, R.color.jumi_muted))
+            setTextColor(ContextCompat.getColor(context, R.color.jumi_text_muted))
             background = pillBackground(
                 R.color.jumi_surface_raised, R.color.jumi_border, 20
             )
@@ -2722,7 +2722,7 @@ class MainActivity : AppCompatActivity() {
         val homeReadySubtitle = TextView(this).apply {
             text = getString(R.string.home_ready_subtitle)
             textSize = 13f
-            setTextColor(ContextCompat.getColor(context, R.color.jumi_muted))
+            setTextColor(ContextCompat.getColor(context, R.color.jumi_text_muted))
             setPadding(0, 0, 0, dp(4))
         }
         homeToggleButton = Button(this).apply {
@@ -2972,7 +2972,7 @@ class MainActivity : AppCompatActivity() {
                 .format(Date())
             textSize = 13f
             gravity = Gravity.CENTER
-            setTextColor(ContextCompat.getColor(context, R.color.jumi_muted))
+            setTextColor(ContextCompat.getColor(context, R.color.jumi_text_muted))
         }
         detailsStatusText = TextView(this).apply {
             textSize = 13f
@@ -2985,7 +2985,7 @@ class MainActivity : AppCompatActivity() {
             setSingleLine(true)
             textSize = 14f
             setTextColor(ContextCompat.getColor(context, R.color.jumi_text))
-            setHintTextColor(ContextCompat.getColor(context, R.color.jumi_muted))
+            setHintTextColor(ContextCompat.getColor(context, R.color.jumi_text_muted))
         }
         val searchButton = Button(this).apply {
             text = getString(R.string.chat_details_search_button)
@@ -3036,7 +3036,7 @@ class MainActivity : AppCompatActivity() {
         detailsThemeStatusText = TextView(this).apply {
             text = getString(R.string.chat_details_theme_current)
             textSize = 13f
-            setTextColor(ContextCompat.getColor(context, R.color.jumi_muted))
+            setTextColor(ContextCompat.getColor(context, R.color.jumi_text_muted))
             visibility = View.GONE
             setPadding(0, dp(6), 0, dp(6))
         }
@@ -3117,14 +3117,14 @@ class MainActivity : AppCompatActivity() {
             textSize = 14f
             setTextColor(ContextCompat.getColor(context, R.color.jumi_text))
             setHintTextColor(
-                ContextCompat.getColor(context, R.color.jumi_muted)
+                ContextCompat.getColor(context, R.color.jumi_text_muted)
             )
             minHeight = dp(48)
         }
         val agentIntroText = TextView(this).apply {
             text = getString(R.string.agent_setup_intro)
             textSize = 13f
-            setTextColor(ContextCompat.getColor(context, R.color.jumi_muted))
+            setTextColor(ContextCompat.getColor(context, R.color.jumi_text_muted))
             setPadding(0, dp(4), 0, dp(8))
         }
         agentNameInput = agentInput(R.string.agent_name_hint)
@@ -3157,7 +3157,7 @@ class MainActivity : AppCompatActivity() {
         agentStatusText = TextView(this).apply {
             text = getString(R.string.agent_list_empty)
             textSize = 13f
-            setTextColor(ContextCompat.getColor(context, R.color.jumi_muted))
+            setTextColor(ContextCompat.getColor(context, R.color.jumi_text_muted))
             setPadding(0, dp(8), 0, dp(8))
         }
         val detailsPermissionsButton = Button(this).apply {
@@ -3206,7 +3206,7 @@ class MainActivity : AppCompatActivity() {
             textSize = 14f
             setTextColor(ContextCompat.getColor(context, R.color.jumi_text))
             setHintTextColor(
-                ContextCompat.getColor(context, R.color.jumi_muted)
+                ContextCompat.getColor(context, R.color.jumi_text_muted)
             )
             minHeight = dp(48)
         }
@@ -3242,7 +3242,7 @@ class MainActivity : AppCompatActivity() {
             textSize = 14f
             setTextColor(ContextCompat.getColor(context, R.color.jumi_text))
             setHintTextColor(
-                ContextCompat.getColor(context, R.color.jumi_muted)
+                ContextCompat.getColor(context, R.color.jumi_text_muted)
             )
             minHeight = dp(48)
         }
@@ -3289,7 +3289,7 @@ class MainActivity : AppCompatActivity() {
             textSize = 14f
             setTextColor(ContextCompat.getColor(context, R.color.jumi_text))
             setHintTextColor(
-                ContextCompat.getColor(context, R.color.jumi_muted)
+                ContextCompat.getColor(context, R.color.jumi_text_muted)
             )
             minHeight = dp(48)
         }
@@ -3301,7 +3301,7 @@ class MainActivity : AppCompatActivity() {
             textSize = 14f
             setTextColor(ContextCompat.getColor(context, R.color.jumi_text))
             setHintTextColor(
-                ContextCompat.getColor(context, R.color.jumi_muted)
+                ContextCompat.getColor(context, R.color.jumi_text_muted)
             )
             minHeight = dp(48)
         }
@@ -3313,7 +3313,7 @@ class MainActivity : AppCompatActivity() {
             textSize = 14f
             setTextColor(ContextCompat.getColor(context, R.color.jumi_text))
             setHintTextColor(
-                ContextCompat.getColor(context, R.color.jumi_muted)
+                ContextCompat.getColor(context, R.color.jumi_text_muted)
             )
             minHeight = dp(48)
         }
@@ -3334,7 +3334,7 @@ class MainActivity : AppCompatActivity() {
         importStatusText = TextView(this).apply {
             text = getString(R.string.import_status_none)
             textSize = 13f
-            setTextColor(ContextCompat.getColor(context, R.color.jumi_muted))
+            setTextColor(ContextCompat.getColor(context, R.color.jumi_text_muted))
             setPadding(0, dp(8), 0, dp(8))
         }
         // Slice 81: bounded session-time learning, inside Privacy
@@ -3345,7 +3345,7 @@ class MainActivity : AppCompatActivity() {
         val learningIntroText = TextView(this).apply {
             text = getString(R.string.learning_intro)
             textSize = 13f
-            setTextColor(ContextCompat.getColor(context, R.color.jumi_muted))
+            setTextColor(ContextCompat.getColor(context, R.color.jumi_text_muted))
             setPadding(0, dp(8), 0, dp(4))
         }
         val learningPreviewButton = Button(this).apply {
@@ -3415,7 +3415,7 @@ class MainActivity : AppCompatActivity() {
         learningStatusText = TextView(this).apply {
             text = getString(R.string.learning_status_none)
             textSize = 13f
-            setTextColor(ContextCompat.getColor(context, R.color.jumi_muted))
+            setTextColor(ContextCompat.getColor(context, R.color.jumi_text_muted))
             setPadding(0, dp(8), 0, dp(8))
         }
         val activityLogButton = Button(this).apply {
@@ -3496,7 +3496,7 @@ class MainActivity : AppCompatActivity() {
         val peerE2eIntroText = TextView(this).apply {
             text = getString(R.string.peere2e_intro)
             textSize = 13f
-            setTextColor(ContextCompat.getColor(context, R.color.jumi_muted))
+            setTextColor(ContextCompat.getColor(context, R.color.jumi_text_muted))
             setPadding(0, dp(8), 0, dp(4))
         }
         val peerE2ePublicLabel = TextView(this).apply {
@@ -3553,7 +3553,7 @@ class MainActivity : AppCompatActivity() {
         peerE2eStatusText = TextView(this).apply {
             text = getString(R.string.peere2e_status_no_book)
             textSize = 13f
-            setTextColor(ContextCompat.getColor(context, R.color.jumi_muted))
+            setTextColor(ContextCompat.getColor(context, R.color.jumi_text_muted))
             setPadding(0, dp(8), 0, dp(8))
         }
         val connectedPeopleButton = Button(this).apply {
@@ -3697,7 +3697,7 @@ class MainActivity : AppCompatActivity() {
         val hintText = TextView(this).apply {
             text = getString(R.string.chat_details_hint)
             textSize = 13f
-            setTextColor(ContextCompat.getColor(context, R.color.jumi_muted))
+            setTextColor(ContextCompat.getColor(context, R.color.jumi_text_muted))
             setPadding(0, dp(10), 0, 0)
         }
         panel.addView(backButton)
@@ -3754,7 +3754,7 @@ class MainActivity : AppCompatActivity() {
             val quoteStrip = TextView(this).apply {
                 this.text = quotedText.take(90)
                 textSize = 12f
-                setTextColor(ContextCompat.getColor(context, R.color.jumi_muted))
+                setTextColor(ContextCompat.getColor(context, R.color.jumi_text_muted))
                 background = pillBackground(
                     R.color.jumi_surface, R.color.jumi_border, 12
                 )
@@ -3795,7 +3795,7 @@ class MainActivity : AppCompatActivity() {
         val timeView = TextView(this).apply {
             this.text = timeText
             textSize = 12f
-            setTextColor(ContextCompat.getColor(context, R.color.jumi_muted))
+            setTextColor(ContextCompat.getColor(context, R.color.jumi_text_muted))
         }
         val reactionChip = TextView(this).apply {
             this.text = ""

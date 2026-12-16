@@ -12790,3 +12790,109 @@ copy ba phoen e support na hoi". Next queued after owner
 decision on the muted candidate: apply the chosen option in
 one bounded slice, then genuine screenshot/Pixel/device proof
 when a device or emulator image is actually available.
+
+## Slice 87 - Owner muted decision A applied: #8D8D9A hierarchy restore (2026-12-16)
+
+Owner decision applied, verbatim (16 Dec 2026, Asia/Dhaka, reply
+to the Slice 86 ask_question card): "A: #8D8D9A recommended
+bosao". That is Option A recorded in Slice 86: set
+jumi_text_muted=#8D8D9A and repoint the 32 live muted usages.
+Options B (#81818E minimal) and C (keep alias) were NOT applied.
+The Slice 86 section above stays as the historical candidate
+record; this section supersedes only its "token unchanged /
+decision pending" status.
+
+Token applied in colors.xml: jumi_text_muted #737380 -> #8D8D9A
+exactly (shipped as #FF8D8D9A). Text Secondary #A7A7B3, Text
+Primary #F8FAFC, Background #050507, Surface #111116, Raised
+Surface #19191F, user bubble #26262E and every other locked
+token are unchanged. Recomputed ratios for #8D8D9A: 6.22 / 5.74 /
+5.34 on Background / Surface / Raised Surface and 4.58 on the
+user bubble - every actual surface passes WCAG AA normal text
+(>= 4.5) with margin. Luminance 0.2705 vs Secondary 0.3911;
+ratios strictly below Secondary (8.55 / 7.91 / 7.35, bubble 6.31)
+and below Primary on every surface, and #8D8D9A != Secondary, so
+the third hierarchy level is restored: subordinate to and
+distinct from Secondary. The old #737380 ratios (4.36 / 4.03 /
+3.74, bubble 3.21) remain the historical record only.
+
+Repoint inventory (audited ref by ref in context before editing;
+every one of the 32 is a setTextColor / setHintTextColor call,
+including split-line continuations - no icon, border or
+background usage, so none is retained as Secondary-semantic;
+retained Secondary-semantic list: none). Before: 32 refs to
+R.color.jumi_muted (MainActivity 29, SharedProjectsActivity 2,
+QrScanActivity 1; the Slice 86 same-line inventory counted 4
+hint lines, sized refs 12-16sp = normal text). After: 32 refs
+to R.color.jumi_text_muted, same per-file counts - MainActivity
+29, SharedProjectsActivity 2, QrScanActivity 1 - and zero
+R.color.jumi_muted refs in shipped Kotlin. No hardcoded muted
+hex was added to Kotlin, and no layout, size or typography
+changed beyond the colour resource swap. Old #737380 is absent
+from shipped colors.xml and shipped Kotlin (historical mentions
+in this audit and in tests are excepted); #81818E is not shipped
+anywhere.
+
+jumi_muted fate: its definition is retained unchanged
+(#FFA7A7B3, equal to Text Secondary) - not deleted and not
+redefined. Grep evidence after the repoint: zero shipped Kotlin
+refs and no res/ refs beyond the colors.xml definition itself.
+It is kept because owner decision A specified only setting
+jumi_text_muted and repointing usages, and the locked token
+surface asserted by the slice 61/66/68 presence guards still
+includes it; no shipped behaviour depends on it now. That is a
+minimal-scope retention, recorded plainly, not a silent
+redefinition.
+
+Guard updates disclosed (test edits this slice, each only where
+a guard asserted the pre-decision shipped state): slice 68, 72,
+76 and 78 token-presence strings #FF737380 -> #FF8D8D9A; slice 78
+contrast comment clarified as historical old-value math with its
+assertions unchanged; slice 84 and 85 locked-hex presence lists
+#FF737380 / 737380 -> #FF8D8D9A / 8d8d9a; slice 86 shipped-token,
+usage-inventory, candidate-shipped and workflow guards bumped to
+the applied state (including its docstring and the rename of
+test_candidates_not_shipped_and_audit_records_decision to
+test_recommended_candidate_now_shipped_and_audit_records_decision).
+Every other slice 58-86 guard is preserved unchanged; no guard
+was weakened to hide a failure. New test_beast_slice87.py (wired
+into .github/workflows/android-build.yml directly after slice86)
+proves the applied token, the per-surface AA ratios and hierarchy
+below Secondary, the zero-jumi_muted / 32-ref inventory by file,
+the retained jumi_muted definition, and the unchanged guards.
+
+Device proof carried forward, rechecked cheaply only: adb
+devices lists no attached device, there is NO emulator package
+and NO system-images directory in the android-sdk tree, and disk
+is about 380 MB free of 23.9 GB (99% used). No emulator or
+system-image install was attempted, no concept render was made,
+and no screenshot or Pixel/device proof is claimed. Proof here
+is source-contract tests plus CI APK compile only, never a
+works-on-phone claim.
+
+INTEGRATION VERDICT Slice 87: NONE integrated. No upstream code
+used; THIRD_PARTY_NOTICES.md byte-identical (324932 bytes,
+sha256 b917f9cbcc076a0ac2d5e545c404cafcc8cb44df96d0dfe02aaf1e4b54522106,
+root == asset), exactly one .handle( in MainActivity and
+MotionFeel. count 7 unchanged, no motion change at all (and
+none on permission/secure surfaces), sole default-deny gateway
+unchanged. Carried limits unchanged: per-agent independent
+execution NOT backed (executor_unavailable); peer E2E
+configured+pinned only, plain never encrypted-labelled, local
+chat NOT E2E, cloud relay NOT built, no two-phone/Pixel proof
+(simulated only, labelled); durable custody refused
+no_secure_custody (sheet not in normal flow); learning
+session_time only, its Project/Shared picker still absent
+separate from the import picker; EN ASR gated 635693775 bytes;
+Jumi^2 loaded=False. Owner words verbatim preserved incl
+"A: #8D8D9A recommended bosao", "kaj ki baki ase akhono kno
+hoi nai", "hermes open claw theke niso", "banaba bolte age code
+dekhe then ki change kora lage kore then add korbe numi te",
+"open bot theke nio", "valo motion graphics usr korio gpt level
+er", "motion design thakbe gpy 6.3astra er moto" ("gpy 6.3astra"
+kept unexpanded, never guessed), "harmes open claw theke oder
+jinish dulo dekhe rakho then amder moto kore inspiration niye
+architecture banao", "taholei to hoi jodi copy ba phoen e support
+na hoi". Next queued: genuine screenshot/Pixel/device proof
+when a device or emulator image is actually available - no
+completion time promised.

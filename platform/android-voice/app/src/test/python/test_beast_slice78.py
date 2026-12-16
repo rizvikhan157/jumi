@@ -157,7 +157,7 @@ def test_slice78_tokens_locked_no_change():
         '<color name="jumi_danger_red">#FFFB7185</color>',
         '<color name="jumi_text">#FFF8FAFC</color>',
         '<color name="jumi_text_secondary">#FFA7A7B3</color>',
-        '<color name="jumi_text_muted">#FF737380</color>',
+        '<color name="jumi_text_muted">#FF8D8D9A</color>',  # Slice 87 owner A: #737380 -> #8D8D9A
     ):
         assert token in colors, token
 
@@ -168,7 +168,9 @@ def test_slice78_contrast_computed():
         assert abs(_ratio("#F8FAFC", bg) - exp_p) < 0.05
         assert abs(_ratio("#A7A7B3", bg) - exp_s) < 0.05
         assert _ratio("#F8FAFC", bg) >= 7.0 and _ratio("#A7A7B3", bg) >= 7.0
-    # Muted FAILS AA normal on all three (recorded defect, not hidden).
+    # Historical #737380 math (recorded defect, not hidden):
+    # Slice 87 applied #8D8D9A as shipped muted (see slice87 tests);
+    # the hardcoded-hex ratios below still describe the old value.
     for bg, exp_m in (("#050507", 4.36), ("#111116", 4.03), ("#19191F", 3.74)):
         assert abs(_ratio("#737380", bg) - exp_m) < 0.05
         assert _ratio("#737380", bg) < 4.5

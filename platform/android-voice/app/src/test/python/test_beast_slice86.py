@@ -1,18 +1,23 @@
 """Slice 86 tests: muted-contrast decision preparation + device audit.
 
 On top of slice 85 (7cdb548), feat only; main untouched.
-Decision preparation ONLY - no shipped token change here.
-Proves: shipped tokens unchanged incl. failing Text Muted
-#737380; its ratios 4.36/4.03/3.74 fail AA normal text on the
-three locked surfaces (pass large-text 3.0); shipped Kotlin
-has ZERO R.color.jumi_text_muted refs - all 32 live muted-style
-refs use R.color.jumi_muted == #A7A7B3 == Text Secondary, so
-live text already renders AA-passing and the live defect is
-semantic collapse (muted == secondary), sizes 12-16sp = normal
-text; minimal candidate #81818E (+14/channel) passes locked
-surfaces thinly, fails user bubble; RECOMMENDED #8D8D9A
-(+26/channel) passes all surfaces with margin and stays below
-Secondary; neither candidate shipped; guards unchanged.
+Slice 87 update (owner decision A: "A: #8D8D9A recommended bosao"):
+shipped-token guards below are bumped to the applied state -
+jumi_text_muted is now #8D8D9A and the 32 live refs use it.
+Candidate/old-value ratio math is preserved unchanged as the
+historical record; no other guard is weakened.
+Proves (as bumped): shipped Text Muted is #8D8D9A; the old
+#737380 ratios 4.36/4.03/3.74 fail AA normal text on the
+three locked surfaces (pass large-text 3.0); at slice 86 shipped
+Kotlin had ZERO R.color.jumi_text_muted refs - all 32 live
+muted-style refs used R.color.jumi_muted == #A7A7B3 == Text
+Secondary, so live text already rendered AA-passing and the
+live defect was semantic collapse (muted == secondary), sizes
+12-16sp = normal text; minimal candidate #81818E (+14/channel)
+passes locked surfaces thinly, fails user bubble; RECOMMENDED
+#8D8D9A (+26/channel) passes all surfaces with margin and stays
+below Secondary. Slice 87 ships #8D8D9A (above); #81818E is not
+shipped; all other guards unchanged.
 No device/Pixel/screenshot claim.
 """
 import hashlib
@@ -76,12 +81,17 @@ def test_shipped_tokens_unchanged_slice86():
     assert c["jumi_surface_raised"] == RAISED
     assert c["jumi_text_secondary"] == SEC
     assert c["jumi_text"] == PRI
-    assert c["jumi_text_muted"] == CUR
+    # Slice 87: owner decision A applied (was CUR / #737380 in slice 86).
+    assert c["jumi_text_muted"] == RECC
     assert c["jumi_muted"] == SEC
     assert c["jumi_muted"] == c["jumi_text_secondary"]
+    assert c["jumi_text_muted"] != c["jumi_text_secondary"]
+    assert c["jumi_text_muted"] != c["jumi_muted"]
 
 
 def test_current_muted_fails_aa_normal_passes_large():
+    # Historical old-value (#737380) math, preserved; shipped token
+    # is now #8D8D9A (Slice 87, proved above and in slice87 tests).
     got = [_ratio(CUR, s) for s in LOCKED]
     for want, have in zip((4.36, 4.03, 3.74), got):
         assert abs(have - want) < 0.02, (want, have)
@@ -125,14 +135,15 @@ def test_muted_usage_inventory_slice86():
     sizes = []
     for path in _kotlin_files():
         text = path.read_text(errors="ignore")
-        assert "R.color.jumi_text_muted" not in text, path
-        n = text.count("R.color.jumi_muted")
+        # Slice 87: all 32 refs repointed; zero live jumi_muted refs.
+        assert "R.color.jumi_muted" not in text, path
+        n = text.count("R.color.jumi_text_muted")
         if n:
             per_file[path.name] = n
             total += n
         lines = text.splitlines()
         for i, line in enumerate(lines):
-            if "R.color.jumi_muted" in line:
+            if "R.color.jumi_text_muted" in line:
                 if "Hint" in line:
                     hints += 1
                 found = None
@@ -153,19 +164,25 @@ def test_muted_usage_inventory_slice86():
 
 
 def test_live_muted_value_passes_aa_because_alias_is_secondary():
+    # Slice 87: jumi_muted definition retained unchanged (== SEC);
+    # it now has zero shipped Kotlin refs (inventory test above).
     live = _colors()["jumi_muted"]
     assert live == SEC
     for s in ALLS:
         assert _ratio(live, s) >= 4.5
 
 
-def test_candidates_not_shipped_and_audit_records_decision():
+def test_recommended_candidate_now_shipped_and_audit_records_decision():
+    # Slice 87: #8D8D9A shipped ONLY as the colors.xml token (once);
+    # minimal #81818E still not shipped; no hardcoded hex in Kotlin.
     colors = _read("platform/android-voice/app/src/main/res/values/colors.xml").lower()
-    assert "8d8d9a" not in colors
+    assert colors.count("8d8d9a") == 1
+    assert "737380" not in colors
     assert "81818e" not in colors
     for path in _kotlin_files():
         t = path.read_text(errors="ignore").lower()
         assert "8d8d9a" not in t and "81818e" not in t, path
+        assert "737380" not in t, path
     audit = _read("docs/OPEN_SOURCE_REUSE_AUDIT.md")
     section = audit[audit.rindex("## Slice 86"):]
     for needle in ("#8D8D9A", "#81818E", "#737380", "32",
@@ -183,3 +200,4 @@ def test_guards_unchanged_slice86():
     assert hashlib.sha256(raw).hexdigest() == NOTICES_SHA256
     workflow = _read(".github/workflows/android-build.yml")
     assert "test_beast_slice86.py" in workflow
+    assert "test_beast_slice87.py" in workflow  # Slice 87 wiring

@@ -470,7 +470,7 @@ def test_strings_tokens_guards_and_no_network_slice85():
         "platform/android-voice/app/src/main/res/values/colors.xml").lower()
     for hex_value in ("050507", "111116", "19191f", "2a2a34", "8b5cf6",
                       "22d3ee", "34d399", "fbbf24", "fb7185", "f8fafc",
-                      "a7a7b3", "737380"):
+                      "a7a7b3", "8d8d9a"):  # Slice 87 owner A: was "737380"
         assert hex_value in colors, hex_value
 
     main = _read(

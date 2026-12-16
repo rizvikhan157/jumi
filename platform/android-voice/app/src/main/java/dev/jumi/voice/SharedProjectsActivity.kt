@@ -95,7 +95,7 @@ class SharedProjectsActivity : AppCompatActivity() {
             text = getString(R.string.shared_intro)
             textSize = 13f
             setPadding(0, 8, 0, 24)
-            setTextColor(ContextCompat.getColor(context, R.color.jumi_muted))
+            setTextColor(ContextCompat.getColor(context, R.color.jumi_text_muted))
         }
 
         peerEdit = field(R.string.shared_peer_hint, multiline = false)
@@ -326,7 +326,7 @@ class SharedProjectsActivity : AppCompatActivity() {
             val padH = dp(14)
             setPadding(padH, dp(12), padH, dp(12))
             setTextColor(ContextCompat.getColor(context, R.color.jumi_text))
-            setHintTextColor(ContextCompat.getColor(context, R.color.jumi_muted))
+            setHintTextColor(ContextCompat.getColor(context, R.color.jumi_text_muted))
             if (multiline) {
                 inputType = InputType.TYPE_CLASS_TEXT or
                     InputType.TYPE_TEXT_FLAG_MULTI_LINE

@@ -205,7 +205,7 @@ def test_tokens_and_notices_unchanged_slice72():
         '<color name="jumi_danger_red">#FFFB7185</color>',
         '<color name="jumi_text">#FFF8FAFC</color>',
         '<color name="jumi_text_secondary">#FFA7A7B3</color>',
-        '<color name="jumi_text_muted">#FF737380</color>',
+        '<color name="jumi_text_muted">#FF8D8D9A</color>',  # Slice 87 owner A: #737380 -> #8D8D9A
     ):
         assert token in colors, token
     data = (_root() / "THIRD_PARTY_NOTICES.md").read_bytes()

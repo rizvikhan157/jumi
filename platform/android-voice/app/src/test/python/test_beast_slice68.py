@@ -211,7 +211,7 @@ def test_semantic_tokens_slice68():
         '<color name="jumi_danger">#FFFB7185</color>',
         '<color name="jumi_text">#FFF8FAFC</color>',
         '<color name="jumi_text_secondary">#FFA7A7B3</color>',
-        '<color name="jumi_text_muted">#FF737380</color>',
+        '<color name="jumi_text_muted">#FF8D8D9A</color>',  # Slice 87 owner A: #737380 -> #8D8D9A
         '<color name="jumi_muted">#FFA7A7B3</color>',
         "semantic Midnight Ownership tokens",
         "no blue wash",
