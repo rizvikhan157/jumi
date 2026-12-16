@@ -13028,3 +13028,153 @@ banao", "taholei to hoi jodi copy ba phoen e support na hoi".
 Next queued: genuine screenshot/Pixel/device proof when a
 device or emulator image is actually available - no
 completion time promised.
+
+## Slice 89 - Remaining-gap classification audit: Branch B (audit-only) (2026-12-16)
+
+Audit-first verdict: Branch B. An inventory of every
+remaining carried limit across shipped code, this audit doc
+and the test inventory found NO unblocked bounded code slice
+genuinely backed by existing core/transports (category (a)
+is empty), so no shipped behaviour changed in this slice.
+Evidence for the empty (a) set: a TODO/FIXME scan of
+first-party shipped sources (main/python .py, main/java .kt,
+scripts .sh; the vendored llama.cpp tree is upstream code)
+finds no actionable marker; a not-wired/not-backed scan finds only the honest
+limit statements classified below; and the last bounded
+panel/token gaps in this pattern were already shipped
+(Slice 85 import Project/Shared picker, Slice 87 muted token
+#FF8D8D9A, Slice 88 learning Project/Shared picker). No
+guard was weakened and no guard edit was needed. New
+test_beast_slice89.py (11 tests, wired into
+.github/workflows/android-build.yml directly after slice88)
+locks this classification and the honest limit strings.
+
+Classification (one primary gate each; evidence in code):
+
+1. Per-agent independent execution - (c) owner-decision gated.
+   agent_roster.py:20-22 and :44-47 state per-agent
+   independent execution is NOT backed and never claimed;
+   the bridge installs executor=None (android_bridge.py:
+   212-214, :230) so a gateway-allowed check honestly
+   returns executor_unavailable (:513-517 of agent_roster).
+   The core already accepts an optional host executor, so
+   this becomes a bounded slice only after Rizvi decides
+   whether specialist-originated execution may run through
+   main Jumi's gated path, and under what limits.
+
+2. Cloud relay - (c) owner-decision gated. lan_pairing.py:
+   21-22: "Cloud relay intentionally not built: needs
+   account/server commitments outside local-first." The
+   shipped network.py is deliberately a local permission
+   book only (no sockets/transport). Building a relay needs
+   Rizvi's account/server/trust/hosting decision first.
+   Peer E2E itself (peer_e2e.py, Slice 69/83) is shipped for
+   configured+pinned peers only; plain sync is never
+   labelled encrypted and local chat is not E2E
+   (strings.xml peere2e_intro).
+
+3. Pixel / two-phone / device proof - (b) device-gated.
+   Cheap recheck this slice: adb devices empty (0 attached),
+   the workspace android-sdk has build-tools/cmdline-tools/
+   licenses/platform-tools/platforms but NO emulator package
+   and NO system-images, disk 387 MB free of 24 GB (99%
+   used). No install was attempted and no fake screenshot
+   was made. Live two-device and on-device proof exist only
+   as simulation/source-contract tests plus CI APK compile.
+
+4. Durable secret custody - (c) owner-decision gated
+   (primary), (b) device-gated for proof afterwards.
+   secure_input.py:22 states durable secrets are REFUSED
+   (no_secure_custody) because Jumi has no Android
+   Keystore-backed custody and this box must not invent
+   one; :239 returns that refusal. Designing real custody
+   is a platform/security decision for Rizvi, and its
+   behaviour would still need on-device proof.
+
+5. English ASR - (c) owner-decision gated on a licensed
+   exact source, (d) model/disk gated secondary.
+   fetch_deps.sh:87-88: whisper-small.en is INTENTIONALLY
+   NOT FETCHED because no license is stated at its exact
+   download source; the licensed k2-fsa tarball is
+   635693775 bytes compressed (fetch_deps.sh:99-107) and
+   would grow the full APK by roughly 700 MB+, against
+   387 MB free disk here. The bundled notices gate is
+   intact (must not ship in a public APK until resolved).
+
+6. Jumi^2 model slot and training - (d) model/disk gated.
+   on_device_llm.py:3-6 is an HONEST slot and loaded=True
+   only with a runner, a valid manifest and the model file
+   present (:55, :108); ChaquopyVoiceTransport.kt:127,146
+   keep the slot empty until runner + weights exist
+   (loaded=False in shipped state). Rizvi already staged
+   training/installation for later, after the architecture.
+
+7. Background/daily learning scheduling - (c)
+   owner-decision gated if ever wanted. Shipped state is
+   honest session_time only: daily_learning.py:57
+   TRIGGER = "session_time" with no WorkManager/
+   AlarmManager scheduler (:14-15), and preview copy says
+   "(session time)" (strings.xml learning_status_preview).
+   No background/daily/24h claim exists or was added.
+
+Local counts (uv pytest==8.3.4 + cryptography==44.0.3, from
+platform/android-voice): slice89 11 passed; changed-neighbour
+set (89+88+86+87+81+85+74) 82 passed; neighbours numeric
+slice58-89 361 passed / 32 files; full exact-CI workflow
+list 1015 passed / 94 files (baseline pre-edit 1004/93).
+
+Device proof carried forward, rechecked cheaply only (see
+classification item 3): no attached device, no emulator
+package, no system-images, disk 387 MB free. No install, no
+concept render, no fake screenshot, and no device/Pixel/
+works-on-phone claim. Proof here is source-contract tests
+plus CI APK compile only.
+
+INTEGRATION VERDICT Slice 89: NONE integrated. No upstream
+code used and no new dependency; THIRD_PARTY_NOTICES.md
+byte-identical (324932 bytes, sha256
+b917f9cbcc076a0ac2d5e545c404cafcc8cb44df96d0dfe02aaf1e4b54522106,
+root == asset), exactly one .handle( in MainActivity and
+MotionFeel. count 7 unchanged, jumi_text_muted stays
+#FF8D8D9A and Secondary stays #A7A7B3, no motion on
+permission/secure surfaces, sole default-deny gateway
+unchanged. Carried limits unchanged: per-agent independent
+execution NOT backed (executor_unavailable); peer E2E
+configured+pinned only, plain never encrypted-labelled,
+local chat NOT E2E, Cloud relay NOT built, no two-phone/
+Pixel proof; durable custody refused no_secure_custody
+(sheet not in normal flow); learning session_time only (no
+background/daily claim); EN ASR gated 635693775 bytes;
+Jumi^2 loaded=False.
+
+Owner decisions still needed (for Main's eventual single
+end-of-work message under the owner's no-small-updates
+rule, not sent per-slice): (b) a real Pixel/device or an
+emulator image for install + screenshot/log proof, two
+devices for two-phone proof; (c) cloud-relay account/server/
+trust model, specialist-executor scope for per-agent
+execution, Keystore-backed durable-custody design, a
+licensed exact EN ASR source/file, and background learning
+scheduling only if ever wanted; (d) Jumi^2 training/install
+later (already owner-staged) and disk/build room for the
+635693775-byte EN ASR tarball if that gate opens. No
+unblocked bounded slice remains after Slice 89: the next
+bounded slice is whichever (c) decision Rizvi picks first,
+or device proof when a device/emulator image is actually
+available. No completion time promised.
+
+Owner words verbatim preserved incl "A: #8D8D9A recommended
+bosao", "amke choto khato update ar dite hbe na akbare kaj
+end kore msg dio ar problem hole tmra solve kore nio ami
+portesi", "kaj ki baki ase akhono kno hoi nai", "hermes open
+claw theke niso", "banaba bolte age code dekhe then ki
+change kora lage kore then add korbe numi te", "open bot
+theke nio", "valo motion graphics usr korio gpt level er",
+"motion design thakbe gpy 6.3astra er moto" ("gpy 6.3astra"
+kept unexpanded, never guessed), "harmes open claw theke
+oder jinish dulo dekhe rakho then amder moto kore
+inspiration niye architecture banao", "taholei to hoi jodi
+copy ba phoen e support na hoi", "jumi hermes er moto
+regular shikhbe daily shikhte thakbe hermes theke aro valo
+jinish nao open ckaw thekeo valo jinsih nao jar jonnh
+famoous aro open source cide theke nao".
