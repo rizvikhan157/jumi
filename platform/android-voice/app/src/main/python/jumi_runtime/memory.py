@@ -31,6 +31,7 @@ from enum import Enum
 from typing import Any, Callable
 
 from .security import redact
+from . import bounded_cache
 
 DEFAULT_CAP = 500
 MAX_ENTRY_CHARS = 1000
@@ -477,17 +478,24 @@ class ScopedMemoryStore:
                                 project_id: str, entry_id: int | None) -> None:
         if not isinstance(key, str) or not key:
             return
+        # Bounded tombstone custody: oldest keys evict first. The
+        # row-fingerprint backstop in the learning service still
+        # covers live rows if an evicted key is ever re-presented.
+        # Slice 98: the eviction is the adapted Hermes ``evict_oldest``
+        # helper (bounded_cache, MIT) rather than an inline pop, so
+        # this cache is a REAL caller of the adapted module. It runs
+        # BEFORE the insert (the helper no-ops for a key already
+        # present), and ``stamp_of`` is constant so ``min`` returns the
+        # first item in iteration order - the oldest key, exactly the
+        # policy the inline loop had.
+        bounded_cache.evict_oldest(
+            self._learning_custody, key, lambda _v: 0.0, 8192)
         self._learning_custody[key] = {
             "owner": owner,
             "scope": scope_value,
             "project_id": project_id or "",
             "entry_id": entry_id,
         }
-        # Bounded tombstone custody: oldest keys evict first. The
-        # row-fingerprint backstop in the learning service still
-        # covers live rows if an evicted key is ever re-presented.
-        while len(self._learning_custody) > 8192:
-            self._learning_custody.pop(next(iter(self._learning_custody)))
 
     def learning_custody_retarget(self, old_entry_id: int, new_entry_id: int) -> None:
         for rec in self._learning_custody.values():
@@ -549,13 +557,16 @@ class ScopedMemoryStore:
             or scope_value not in (s.value for s in MemoryScope)
         ):
             return
+        # Slice 98: same adapted-Hermes eviction as the custody cache
+        # above (bounded_cache.evict_oldest, MIT), run before the
+        # insert so the oldest fingerprint drops first.
+        bounded_cache.evict_oldest(
+            self._learning_tombstones, fingerprint, lambda _v: 0.0, 8192)
         self._learning_tombstones[fingerprint] = {
             "owner": owner,
             "scope": scope_value,
             "project_id": project_id or "",
         }
-        while len(self._learning_tombstones) > 8192:
-            self._learning_tombstones.pop(next(iter(self._learning_tombstones)))
 
     def learning_tombstone_seen(self, fingerprint: str, owner: str,
                                 scope_value: str,
