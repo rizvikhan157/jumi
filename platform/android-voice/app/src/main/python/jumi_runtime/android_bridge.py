@@ -97,6 +97,13 @@ from .permission_gateway import PermissionGateway
 from .pairing import PairingBook
 from .peer_e2e import PeerE2EBook
 from .secure_input import SecureInputBox
+from .secure_custody import custody_status as _custody_status
+from .pairing_link import (
+    decode_pairing_link as _decode_pairing_link,
+    encode_pairing_link as _encode_pairing_link,
+    link_descriptor as _link_descriptor,
+)
+from .learning_schedule import schedule_status as _schedule_status
 from .agent_roster import AgentRosterService
 from .specialist_executor import SpecialistExecutor, default_orchestrator
 from .manual_import import ManualImportService
@@ -3167,6 +3174,63 @@ def cancel_secure_input(request_id: Any) -> dict[str, Any]:
     except Exception:  # noqa: BLE001 - boundary never raises into Kotlin
         ok, reason, rid = False, "failed", ""
     return {"ok": bool(ok), "reason": reason, "request_id": rid}
+
+
+def secure_custody_status() -> dict[str, Any]:
+    """Slice 95: honest durable-custody state (no secret, no handle).
+
+    Shipped installs report available=False / no_secure_custody until
+    a real Keystore-backed backend is registered and the owner closes
+    the three open decisions. Never claims custody it does not have.
+    """
+    try:
+        return {"ok": True, "reason": "ok", **_custody_status()}
+    except Exception:  # noqa: BLE001 - boundary never raises into Kotlin
+        return {"ok": False, "reason": "failed", "available": False,
+                "keystore_backed": False}
+
+
+def pairing_link_encode(envelope_text: Any) -> dict[str, Any]:
+    """Slice 95: wrap one pairing envelope in a jumi://pair link.
+
+    Manual handoff only (QR/copy/file). The link is never labelled
+    encrypted: kind=plain_handoff, encrypted=False, e2e=0.
+    """
+    try:
+        link, reason = _encode_pairing_link(envelope_text)
+    except Exception:  # noqa: BLE001
+        link, reason = None, "failed"
+    desc = _link_descriptor(link)
+    return {"ok": link is not None, "reason": reason, "link": link or "",
+            **desc}
+
+
+def pairing_link_decode(link: Any) -> dict[str, Any]:
+    """Slice 95: extract the envelope text from a jumi://pair link.
+
+    Strict: bad scheme/encoding/envelope fails closed with a fixed
+    token. Returns the envelope text only (never a secret).
+    """
+    try:
+        envelope_text, reason = _decode_pairing_link(link)
+    except Exception:  # noqa: BLE001
+        envelope_text, reason = None, "failed"
+    return {"ok": envelope_text is not None, "reason": reason,
+            "envelope": envelope_text or "", "kind": "plain_handoff",
+            "encrypted": False, "e2e": 0}
+
+
+def learning_schedule_status() -> dict[str, Any]:
+    """Slice 95: bounded learning-schedule design (session_time only).
+
+    No scheduler is shipped; background_daily is recorded as a design
+    requiring owner approval and reports background_available=False.
+    """
+    try:
+        return {"ok": True, "reason": "ok", **_schedule_status()}
+    except Exception:  # noqa: BLE001
+        return {"ok": False, "reason": "failed", "mode": "session_time",
+                "background_available": False}
 
 # -- slice 71: bounded manual Import memory (host-invoked only) --------
 # Flat scalar dicts, never reachable from transcript text; the frozen

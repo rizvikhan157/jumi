@@ -1,0 +1,164 @@
+"""Slice 95: durable-custody contract for the secure box (design + honest refusal).
+
+Owner order (Slice 95): "Sandbox / secure box done properly: design
+Android Keystore-backed durable custody, fix no_secure_custody
+honestly, bring secure sheet into normal flow behind the permission
+gate. No fake custody claim."
+
+This module is the *contract* half of that order. It does NOT ship a
+Keystore backend: the Android Keystore is a platform API reachable
+only from Kotlin, and this Python runtime has no attested Keystore
+handle to bind to. Inventing a Python-side "encrypted" store (a key
+in the same file, a hard-coded key, a base64 blob) would be fake
+custody, which the owner explicitly forbade. So the shipped state
+stays an honest refusal:
+
+    custody_status() -> {"available": False,
+                         "reason": "no_secure_custody", ...}
+
+What this module DOES provide, so the next slice can plug a real
+backend in without touching the box:
+
+  * ``CustodyBackend`` - the exact surface a Keystore-backed
+    implementation must satisfy: ``keystore_backed`` (True only for
+    a real Android Keystore / StrongBox handle), ``available()``,
+    ``put(kind, site, value) -> handle``, ``get(handle) -> value``,
+    ``delete(handle) -> bool``. A backend that is not
+    ``keystore_backed`` is refused by ``CustodyRegistry`` - a
+    plaintext or software-key store can never be registered as
+    custody.
+  * ``CustodyRegistry`` - holds at most one backend; ``register``
+    refuses anything not explicitly keystore-backed and refuses a
+    second backend; ``status()`` reports the honest state.
+  * ``OWNER_DECISIONS`` - the three decisions the owner must make
+    before any durable secret may be stored. They are recorded as
+    OPEN (not silently chosen) and ``durable_allowed()`` returns
+    False while any is open.
+
+The secure box (``secure_input.py``) keeps refusing durable secrets
+with ``no_secure_custody`` until a real backend is registered AND
+all owner decisions are closed. One-time codes are unaffected.
+
+No device/Pixel claim is made or implied. No network, no disk, no
+new dependency.
+"""
+
+from __future__ import annotations
+
+from typing import Any, Protocol, runtime_checkable
+
+# The three owner decisions flagged by the Slice 95 order. Each is
+# OPEN until the owner answers; none is chosen here.
+OWNER_DECISIONS: dict[str, str] = {
+    "unlock_policy": "OPEN: per-use unlock / biometric vs session unlock",
+    "backup_recovery": "OPEN: backup loss accepted vs recovery passphrase",
+    "allowed_secret_types": (
+        "OPEN: proposed site-bound service login + API key only; "
+        "bank, non-Google email password and SSN stay refused"
+    ),
+}
+
+# Proposed (NOT yet approved) allowlist of durable secret types. The
+# box's existing refusal classes (bank, non-Google email password,
+# tax/social number) are never lifted by this list.
+PROPOSED_DURABLE_TYPES = ("site_bound_service_login", "api_key")
+
+
+@runtime_checkable
+class CustodyBackend(Protocol):
+    """Surface a real Keystore-backed custody implementation must meet."""
+
+    keystore_backed: bool
+
+    def available(self) -> bool:  # pragma: no cover - protocol only
+        ...
+
+    def put(self, kind: str, site: str, value: str) -> str:  # pragma: no cover
+        ...
+
+    def get(self, handle: str) -> str | None:  # pragma: no cover
+        ...
+
+    def delete(self, handle: str) -> bool:  # pragma: no cover
+        ...
+
+
+class CustodyRegistry:
+    """At most one custody backend; refuses anything not Keystore-backed."""
+
+    def __init__(self) -> None:
+        self._backend: Any = None
+
+    def register(self, backend: Any) -> tuple[bool, str]:
+        """Register a backend only if it is genuinely Keystore-backed.
+
+        A backend that does not declare ``keystore_backed is True``
+        (a plaintext store, a software-key store, a stub) is refused
+        with ``not_keystore_backed``. A second backend is refused
+        with ``custody_already_registered``.
+        """
+        if backend is None:
+            return False, "no_backend"
+        if getattr(backend, "keystore_backed", False) is not True:
+            return False, "not_keystore_backed"
+        if self._backend is not None:
+            return False, "custody_already_registered"
+        self._backend = backend
+        return True, "ok"
+
+    def backend(self) -> Any:
+        return self._backend
+
+    def available(self) -> bool:
+        backend = self._backend
+        if backend is None:
+            return False
+        try:
+            return bool(backend.available())
+        except Exception:  # noqa: BLE001 - fault fails closed
+            return False
+
+    def status(self) -> dict[str, Any]:
+        """Honest custody state. Shipped installs report unavailable."""
+        available = self.available()
+        return {
+            "available": available,
+            "reason": "ok" if available else "no_secure_custody",
+            "keystore_backed": bool(
+                getattr(self._backend, "keystore_backed", False) is True
+            ),
+            "owner_decisions_open": sorted(
+                k for k, v in OWNER_DECISIONS.items() if v.startswith("OPEN")
+            ),
+            "proposed_durable_types": list(PROPOSED_DURABLE_TYPES),
+        }
+
+
+def durable_allowed(registry: CustodyRegistry | None) -> bool:
+    """True only when a real backend is registered AND no decision is open."""
+    if registry is None or not registry.available():
+        return False
+    if any(v.startswith("OPEN") for v in OWNER_DECISIONS.values()):
+        return False
+    return True
+
+
+# The shipped registry: no backend registered, so durable secrets stay
+# refused. A later slice registers a real Keystore backend here.
+SHIPPED_CUSTODY = CustodyRegistry()
+
+
+def custody_status() -> dict[str, Any]:
+    """Content-free custody status for the host (no secret, no handle)."""
+    return SHIPPED_CUSTODY.status()
+
+
+__all__ = [
+    "CustodyBackend",
+    "CustodyRegistry",
+    "OWNER_DECISIONS",
+    "PROPOSED_DURABLE_TYPES",
+    "SHIPPED_CUSTODY",
+    "custody_status",
+    "durable_allowed",
+]

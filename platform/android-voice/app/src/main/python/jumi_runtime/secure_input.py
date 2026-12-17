@@ -19,7 +19,12 @@ narrower than a generic password vault:
     not in the pending record, not in the audit trail (metadata
     only), not in any export/snapshot surface (there is none here).
     The pending record structurally has no value field at all.
-  * Durable secrets are REFUSED (`no_secure_custody`). Audit of the
+  * Durable secrets are REFUSED (`no_secure_custody`) in the shipped
+    state. Slice 95 adapted: a durable secret may proceed only when a
+    Keystore-backed custody registry is supplied, every owner
+    decision is closed, and submit first stores the value through
+    that backend's `put` (failing closed, consumer untouched, if
+    storage fails); otherwise the refusal above stands. Audit of the
     Jumi closure at this slice found no Android Keystore-backed (or
     otherwise encrypted-at-rest, site-bound) credential custody in
     Jumi itself, and this box must not invent one or borrow custody
@@ -142,9 +147,14 @@ class SecureInputBox:
     def __init__(
         self, clock: Any = None,
         ttl_seconds: float = PENDING_TTL_SECONDS,
+        custody: Any = None,
     ) -> None:
         self._pending: _Pending | None = None
         self._audit: list[dict[str, Any]] = []
+        # Slice 95: durable secrets are allowed only when a real
+        # Keystore-backed custody registry is supplied AND all owner
+        # decisions are closed. Default None = shipped refusal.
+        self._custody = custody
         self._clock = clock if callable(clock) else time.monotonic
         try:
             ttl = float(ttl_seconds)
@@ -201,6 +211,29 @@ class SecureInputBox:
     def audit_events(self) -> list[dict[str, Any]]:
         return [dict(row) for row in self._audit]
 
+
+    def _durable_backend(self) -> Any:
+        """Backend for a durable submit, or None (fail closed).
+
+        Prefers ``custody.backend()`` on a registry; falls back to a
+        custody object that itself carries ``put``. The caller still
+        requires ``keystore_backed is True`` and a callable ``put``.
+        """
+        custody = self._custody
+        if custody is None:
+            return None
+        backend_method = getattr(custody, "backend", None)
+        if callable(backend_method):
+            try:
+                backend = backend_method()
+            except Exception:  # noqa: BLE001 - fault fails closed
+                return None
+            if backend is not None:
+                return backend
+        if callable(getattr(custody, "put", None)):
+            return custody
+        return None
+
     # -- begin -----------------------------------------------------------
 
     def begin(
@@ -234,9 +267,13 @@ class SecureInputBox:
         if refusal:
             return False, refusal, ""
         if kind == KIND_DURABLE_SECRET:
-            # No Keystore-backed (or otherwise genuinely encrypted,
-            # site-bound) custody exists in Jumi at this slice.
-            return False, "no_secure_custody", ""
+            # Slice 95: durable secrets need a real Keystore-backed
+            # custody registry AND all owner decisions closed. The
+            # shipped box passes custody=None, so this stays the
+            # honest refusal `no_secure_custody`.
+            from .secure_custody import durable_allowed
+            if not durable_allowed(self._custody):
+                return False, "no_secure_custody", ""
         if not callable(consumer):
             return False, "no_active_step", ""
         if self._pending is not None:
@@ -323,9 +360,47 @@ class SecureInputBox:
             return False, "value_too_long", pending.request_id
         self._pending = None
         consumer = pending.consumer
+        backend = None
+        stored_handle: Any = None
+        if pending.kind == KIND_DURABLE_SECRET:
+            # Slice 95 adapted fix: recheck custody at submit time and
+            # actually store via custody.put BEFORE the consumer runs.
+            # The external proposal handed the value to the consumer
+            # once and never stored it, which would have silently lost
+            # a durable secret once owner decisions were closed.
+            from .secure_custody import durable_allowed
+
+            if not durable_allowed(self._custody):
+                self._record(pending, "submitted", "no_secure_custody")
+                return False, "no_secure_custody", pending.request_id
+            backend = self._durable_backend()
+            if (
+                backend is None
+                or getattr(backend, "keystore_backed", False) is not True
+                or not callable(getattr(backend, "put", None))
+            ):
+                self._record(pending, "submitted", "custody_store_failed")
+                return False, "custody_store_failed", pending.request_id
+            try:
+                stored_handle = backend.put(
+                    pending.kind, pending.destination, value
+                )
+            except Exception:  # noqa: BLE001 - fail closed, consumer untouched
+                self._record(pending, "submitted", "custody_store_failed")
+                return False, "custody_store_failed", pending.request_id
+            if stored_handle is None or stored_handle == "":
+                self._record(pending, "submitted", "custody_store_failed")
+                return False, "custody_store_failed", pending.request_id
         try:
             consumer(value)
         except Exception:  # noqa: BLE001 - fail closed, never retry same id
+            if stored_handle is not None and backend is not None:
+                try:
+                    delete = getattr(backend, "delete", None)
+                    if callable(delete):
+                        delete(stored_handle)
+                except Exception:  # noqa: BLE001 - best-effort rollback
+                    pass
             self._record(pending, "submitted", "consumer_failed")
             return False, "consumer_failed", pending.request_id
         finally:

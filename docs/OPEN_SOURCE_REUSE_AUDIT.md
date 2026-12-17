@@ -13741,3 +13741,156 @@ multi-agent-working claim. Remaining gated (owner decisions
 unchanged): Keystore custody design, cloud relay + link pairing,
 first real tool surface beyond the shipped allowlist, L2
 producers, real device(s), licensed EN ASR + disk, Jumi^2 later.
+
+## Slice 95 - Custody contract, pairing link, learning-schedule design (2026-12-17)
+
+Base: feat/jumi-beast-architecture HEAD
+`1b0016daa107dba27601d36e489a776ac26d0352` (Slice 94), parent
+`7d7f2d69b0089bfb3b6357d8cca0ccbedfbd6710`. main
+`5b5c83bf4427126755d8756a6f1edcd2cde2b079` untouched. Adapted
+slice (owner-approved 17 Dec 2026: "Adapted Slice 95 banano - dui
+vul thik kore feat-e push + CI"): feat branch only, main untouched,
+remote CI is the proof gate - not a device claim.
+
+External proposal review (rejected as-is, then adapted): Teamily
+patch, 42182 bytes, sha256
+2f8a59a0e6b1e6d303ee76792c15fa15fa13915f8d3b6e52193871e5e91ecb70,
+external local commit
+9fc8a62928417adc457fb92fbffac94ecb5390b5 on the exact Slice 94
+base above. The patch applied cleanly, its 12-test / 1095-test
+claims reproduced locally, and THIRD_PARTY_NOTICES.md stayed
+byte-identical - but two findings blocked as-is acceptance:
+(1) pairing decode accepted any JSON object (e.g. a plain
+{"hello":"world"}) instead of requiring
+PairingBook.parse_envelope; (2) the durable submit path handed the
+value to its consumer once and never called custody.put, so a
+durable secret would have been silently lost (never stored) once
+owner decisions were closed. Both are fixed in this adapted slice
+below; no external commit was pushed or applied as-is. Upstream
+NONE integrated; THIRD_PARTY_NOTICES.md unchanged.
+
+
+Owner process preserved: "banaba bolte age code dekhe then ki
+change kora lage kore then add korbe numi te" - the existing
+secure_input.py, pairing.py, daily_learning.py, skills.py,
+tool_registry.py, agent_roster.py and specialist_executor.py were
+read first, then the smallest honest additions were made.
+
+### 1. Secure box / Keystore custody - contract + honest refusal
+
+- `secure_custody.py` (new): `CustodyBackend` protocol,
+  `CustodyRegistry` (at most one backend; refuses anything whose
+  `keystore_backed` is not explicitly True with
+  `not_keystore_backed`), `OWNER_DECISIONS` (three OPEN decisions:
+  unlock_policy, backup_recovery, allowed_secret_types),
+  `PROPOSED_DURABLE_TYPES` (site_bound_service_login, api_key -
+  proposed only), `durable_allowed()` (False while any decision is
+  OPEN), `SHIPPED_CUSTODY` (no backend registered).
+- `secure_input.py`: `SecureInputBox` accepts an optional `custody`
+  registry; a durable secret is allowed only when
+  `durable_allowed(custody)` is True. The shipped box passes
+  custody=None, so durable secrets stay refused with
+  `no_secure_custody`. One-time codes unchanged. Adapted fix:
+  `submit()` for a durable secret rechecks `durable_allowed`,
+  requires a `keystore_backed is True` backend with a callable
+  `put`, and stores via `backend.put(kind, destination, value)`
+  BEFORE the consumer runs; a storage failure (or a missing /
+  non-Keystore backend) fails closed with the fixed token
+  `custody_store_failed` and the consumer is never called, and a
+  consumer failure best-effort deletes the stored handle. This
+  path is unreachable in shipped installs (decisions OPEN, no
+  backend registered) and is proven only with an in-test fake
+  Keystore backend while decisions are temporarily closed.
+- `android_bridge.secure_custody_status()`: content-free status;
+  shipped installs report available=False / no_secure_custody /
+  keystore_backed=False. No fake custody claim: no Python-side
+  "encrypted" store, no key in the same file, no hard-coded key.
+- Owner decisions flagged, NOT chosen: per-use unlock/biometric vs
+  session unlock; backup loss vs recovery passphrase; allowed secret
+  types (proposed site-bound service login + API key only; bank,
+  non-Google email password and SSN stay refused).
+
+### 2. Jumi Network E2E + pairing - QR/link within the pinned/local model
+
+- `pairing_link.py` (new): wraps one signed pairing envelope text in
+  a `jumi://pair?e=<base64url>` link for QR/copy/file handoff.
+  Strict decode (scheme, single `e` param, base64url, UTF-8 JSON
+  that `PairingBook.parse_envelope` accepts - exact envelope
+  fields, version, kind and typed fields; a plain JSON object is
+  rejected `bad_envelope`, size cap 8192). No socket, no relay, no account, no
+  server. The link is labelled `plain_handoff`, `encrypted=False`,
+  `e2e=0` - never labelled encrypted. Peer E2E remains the separate
+  configured+pinned path; plain sync stays `e2e:0` (Slice 90); local
+  user-Jumi chat is never E2E.
+- `android_bridge.pairing_link_encode/decode`: host-invoked,
+  content-free descriptors.
+- Cloud relay NOT built: account/server/trust/hosting model is an
+  owner decision; options only, no code.
+
+### 3. Multi-agent execution - unchanged from Slice 94
+
+- No change to `specialist_executor.py` or `agent_roster.py` in this
+  slice. Slice 94 explicit wiring and Slice 92 semantics stand:
+  executed=True only on verified success; partial/blocked/
+  needs_confirmation/failure/exception = executed=False with fixed
+  tokens; preflight denials never call an executor; file/photo/
+  browser stay tool_unmapped. No independent per-agent principal.
+
+### 4. Hermes-style learning loop - bounded design, session_time only
+
+- `learning_schedule.py` (new): `LearningSchedule` starts in
+  `session_time`; `background_daily` is refused with
+  `owner_approval_required` without explicit owner approval and,
+  even with approval, returns `scheduler_not_shipped` (no scheduler
+  is shipped). `BACKGROUND_DESIGN` records the bounded design
+  (max_runs_per_day=1, writes require preview/confirm, Shared
+  requires explicit destination, Personal scope unchanged, Deny
+  stores nothing). `INVARIANTS` encodes shared_never_silent,
+  personal_never_widened, deny_stores_nothing,
+  preview_confirm_only_write_path.
+- `android_bridge.learning_schedule_status()`: host-invoked status.
+- No daily/background learning added silently.
+
+### 5. OpenClaw / Hermes / LangGraph / Goose / OpenBot - NONE integrated
+
+- No upstream code copied, no new dependency, THIRD_PARTY_NOTICES.md
+  byte-identical (324932 bytes, sha256
+  b917f9cbcc076a0ac2d5e545c404cafcc8cb44df96d0dfe02aaf1e4b54522106).
+- Prior audits stand (Slices 12/73/75/77/80): Hermes pattern-only
+  (MIT, fork-notice caveat); OpenClaw incompatible (Node daemon,
+  external channels); Goose incompatible (Rust desktop agent);
+  LangGraph pattern-only (no package added); OpenMausBot rejected
+  (enterprise license, trademark). This slice adds no new upstream
+  component; all three new modules are original Jumi-native stdlib
+  code. Rejected: unlimited host access, arbitrary shell,
+  unrestricted paths, off-device screen/audio streaming.
+
+### Tests
+
+`test_beast_slice95.py` (15 tests): shipped custody honestly
+unavailable; plaintext backend never registers; keystore backend
+registers but OPEN decisions still block durable secrets; shipped
+box refuses durable secret and allows one-time code; box with
+keystore registry still refuses while decisions open; pairing link
+round-trip and plain_handoff/encrypted=False/e2e=0 labels; bad-input
+fail-closed; bridge link surface; learning schedule session_time
+only and owner_approval_required/scheduler_not_shipped; invariants
+and bridge status; guards (notices byte-identical, one `.handle(`,
+MotionFeel count 7, workflow order, audit section); no
+network/shell surface in the three new modules; plus the adapted
+regressions - plain-JSON pairing decode rejected (`bad_envelope`,
+direct and via bridge), durable submit stores through
+`custody.put` before exactly one consumer call (decisions closed
+only inside the test, fake backend), and a failing `put` yields
+`custody_store_failed` with zero consumer calls. Local counts for
+this slice are in the slice report; remote CI remains the gate.
+
+Hard invariants unchanged: default-deny gateway sole authority;
+metadata-only audit; DENY never widened; Personal never widened to
+Project/Shared; Shared never silent; learning session_time only;
+plain sync never labelled encrypted; no device/Pixel/two-phone
+proof; no Grok-beat or works-on-phone claim. Remaining gated (owner
+decisions): Keystore backend implementation + the three custody
+decisions, cloud relay model, first real tool surface beyond the
+allowlist, background learning approval, real device(s), licensed
+EN ASR + disk, Jumi^2 later.
