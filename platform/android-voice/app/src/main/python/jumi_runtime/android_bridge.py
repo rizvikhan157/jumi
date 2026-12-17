@@ -106,6 +106,7 @@ from .pairing_link import (
 )
 from .learning_schedule import schedule_status as _schedule_status
 from .agent_roster import AgentRosterService
+from .iteration_budget import IterationBudget
 from .specialist_executor import SpecialistExecutor, default_orchestrator
 from .manual_import import ManualImportService
 from .daily_learning import DailyLearningService
@@ -266,11 +267,21 @@ def _roster_orchestrator() -> Orchestrator | None:
     )
 
 
+# Slice 99: explicit per-process bound on specialist executions in
+# this install (adapted Hermes IterationBudget, MIT). Exhaustion
+# refuses further specialist executions until the owner resets via
+# agent_roster_reset_iteration_budget or the app restarts. The
+# roster constructor default stays None; only this host wiring
+# supplies a budget (explicit-wiring rule, Slice 94).
+_ROSTER_ITERATION_BUDGET_MAX = 64
+
+
 def _new_roster_service() -> AgentRosterService:
     return AgentRosterService(
         gateway_getter=_roster_gateway,
         owner_getter=_roster_owner,
         executor=SpecialistExecutor(orchestrator_getter=_roster_orchestrator),
+        iteration_budget=IterationBudget(_ROSTER_ITERATION_BUDGET_MAX),
     )
 
 
@@ -3230,8 +3241,10 @@ def pairing_link_validate(link: Any) -> dict[str, Any]:
     shipped Python-host state) only the envelope shape is checked -
     signature verification must never be claimed then, and the full
     ``verify_envelope`` check remains downstream. Still
-    plain_handoff / encrypted=False / e2e=0. Python host only; no
-    Kotlin caller is claimed for this surface. Never raises.
+    plain_handoff / encrypted=False / e2e=0. Slice 99 adds the
+    Kotlin transport caller (pairingLinkValidate in both transports);
+    the envelope crosses back only as this flat scalar reply for the
+    owner's own pairing flow. Never raises.
     """
     try:
         envelope_text, reason = _validate_pairing_link(link, _PAIRING_BOOK)
@@ -3419,6 +3432,10 @@ def _agent_roster_flat(
             "allowed": bool(execution.get("allowed")),
             "executed": bool(execution.get("executed")),
             "executor_wired": bool(status.get("executor_wired")),
+            "iteration_budget_max": int(status.get("iteration_budget_max", 0) or 0),
+            "iteration_budget_used": int(status.get("iteration_budget_used", 0) or 0),
+            "iteration_budget_remaining": int(
+                status.get("iteration_budget_remaining", 0) or 0),
             "gate_required": True,
             "count": len(agents),
             "enabled_count": int(status.get("enabled", 0) or 0),
@@ -3543,6 +3560,21 @@ def agent_roster_execute(
     return _agent_roster_flat(
         bool(result.get("allowed")), result.get("reason", ""),
         execution=result)
+
+
+def agent_roster_reset_iteration_budget() -> dict[str, Any]:
+    """Owner act (Slice 99): fresh bounded specialist-iteration budget.
+
+    Host-invoked only from an owner tap, like every other roster
+    function here; never reachable from transcript text. Without a
+    configured budget this honestly returns ok=False.
+    """
+    try:
+        result = _AGENT_ROSTER.reset_iteration_budget()
+    except Exception:  # noqa: BLE001 - boundary never raises into Kotlin
+        return _agent_roster_flat(False, "failed")
+    return _agent_roster_flat(
+        bool(result.get("ok")), result.get("reason", ""))
 
 
 def agent_roster_route(text: Any, task: Any = "") -> dict[str, Any]:

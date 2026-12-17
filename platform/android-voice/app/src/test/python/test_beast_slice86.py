@@ -24,7 +24,7 @@ import hashlib
 import re
 from pathlib import Path
 
-NOTICES_SHA256 = "07ce95f8cdc747a2f200a3fa84b98fe399051c8ba6f9fdb8b9edc70638e50f48"
+NOTICES_SHA256 = "5028f2066e074d4cefea90a02cb7a68547e73be5cfd02492724acfd1ae49e374"
 BACKGROUND, SURFACE, RAISED, BUBBLE = "#050507", "#111116", "#19191F", "#26262E"
 LOCKED = (BACKGROUND, SURFACE, RAISED)
 ALLS = LOCKED + (BUBBLE,)
@@ -196,7 +196,7 @@ def test_guards_unchanged_slice86():
     assert main.count(".handle(") == 1
     assert main.count("MotionFeel.") == 7
     raw = (_root() / "THIRD_PARTY_NOTICES.md").read_bytes()
-    assert len(raw) == 327308
+    assert len(raw) == 330095
     assert hashlib.sha256(raw).hexdigest() == NOTICES_SHA256
     workflow = _read(".github/workflows/android-build.yml")
     assert "test_beast_slice86.py" in workflow

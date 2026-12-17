@@ -14054,3 +14054,108 @@ the shipped app flow. No Kotlin caller was added in this slice.
   present-in-tree, unwired as stated above).
 
 No device/Pixel/two-phone claim. No Kotlin caller added.
+
+## Slice 99 — Hermes iteration_budget really integrated + Kotlin callers
+
+Base: feat/jumi-beast-architecture HEAD
+18dda8162898888d8252d7f62326fe8918d05cef (Slice 98 review-report tip;
+code parent b7f420fc728e7a56529998bda32c9baa03ae9c38). main stays
+5b5c83bf4427126755d8756a6f1edcd2cde2b079 (untouched). Owner order for
+this slice: open-source reuse FIRST, read upstream code, then change,
+then add to Jumi; where a direct copy is impossible, build the
+Jumi-original equivalent of the studied pattern and label it original.
+
+### Integrated for real (copied, pinned, attributed, wired, tested)
+
+- Hermes Agent `agent/iteration_budget.py` — upstream
+  https://github.com/NousResearch/hermes-agent at pinned commit
+  `8638d83597e89a1f14c18b5059e7dafa42a9cc1b`, MIT (LICENSE read at
+  that SHA). Copied verbatim into
+  `platform/android-voice/app/src/main/python/jumi_runtime/iteration_budget.py`:
+  `normalize_budget_warning_ratio` and `IterationBudget`
+  (consume/refund/used/remaining). `allows_another_model_call` was
+  deliberately NOT copied: it tests a Hermes AIAgent model-call loop
+  (`agent.max_iterations` / `agent._budget_grace_call`) that Jumi does
+  not have — Jumi budgets specialist executions, not model calls.
+  Attribution: THIRD_PARTY_NOTICES.md Appendix 5 (Slice 99), root and
+  APK asset byte-identical. WIRED: `AgentRosterService` consumes one
+  iteration only after every preflight check and a gateway ALLOW,
+  immediately before the executor call; exhaustion refuses with
+  `iteration_budget_exhausted` and the executor is never called; an
+  executor exception refunds (the iteration never ran). The bridge
+  supplies `IterationBudget(64)` explicitly in `_new_roster_service`;
+  the roster constructor default stays None = unbounded, preserving
+  pre-Slice-99 behaviour exactly. This wiring code around the copied
+  class is original Jumi code and is labelled as such; only the
+  counter class/ratio helper are the upstream copy.
+  Notices state after Appendix 5: 330095 bytes, sha256
+  `5028f2066e074d4cefea90a02cb7a68547e73be5cfd02492724acfd1ae49e374`
+  (root == APK asset).
+
+### Hermes candidates read and rejected for copy (evidence from code)
+
+- `agent/tool_executor_deadline.py` — imports `tools.registry` (a
+  Hermes-internal module) inside `declared_deadline_floor`; not a
+  separable stdlib component. Pattern-only (deadline-floor idea); Jumi
+  has no concurrent tool-batch deadline surface to wire it into.
+- `agent/auxiliary_rate_limit_backoff.py` — imports
+  `agent.retry_utils` plus the auxiliary-client ladder
+  (`agent.auxiliary_client._LadderStep`/`_rung`); not separable
+  stdlib without its ladder. Pattern-only; Jumi ships no auxiliary
+  network call of its own to back off.
+- `agent/async_utils.py` — asyncio loop bridging (`run_coroutine_threadsafe`);
+  Jumi's Chaquopy runtime is synchronous with no loop table, so it has
+  no caller (same reason Slice 97 omitted `live_loop_table`).
+- `agent/battery.py` — imports `psutil`; a new dependency, rejected
+  for phone-fit. (Android battery state belongs to Kotlin APIs later.)
+- `agent/bounded_response.py` — already rejected in Slice 97
+  (`httpx` + `threading` per read). Verdict stands.
+
+### Settled verdicts respected without re-audit (Slice 98 pins stand)
+
+- LangGraph (`4748a0f968a89d49985f1a5fdada93897e687afe`, MIT) —
+  rejected for copy: langchain-core/checkpoint/sdk/prebuilt/xxhash/
+  pydantic closure is server-sized, not Chaquopy phone-fit.
+- OpenManus (`3309bf4e416fb1c74b008f3e86494439a31bad53`, MIT) —
+  rejected for copy: playwright/docker/browser-use/fastapi server
+  surface, not phone-fit and breaches the no-unlimited-host rule.
+- OpenClaw (`1d87327f74b72c7d976b35a80071b09a7f3e9e18`, MIT) —
+  pattern-only (Node/TS daemon; no separable stdlib phone-fit file).
+- Goose (`b87aff279222ebf269f228651120043023c749bf`, Apache-2.0) —
+  pattern-only (Rust workspace; no separable phone-fit part).
+- Per the owner clarification, pattern-only means "no verbatim copy",
+  not "skip building": the Jumi-original equivalents are already
+  wired (Orchestrator.execute_verified flow, SpecialistExecutor,
+  specialist_scope Slice 98) and labelled original where they stand.
+
+### Kotlin caller wiring (this slice)
+
+- `pairing_link_validate` now has Kotlin transport callers in both
+  hosts (`pairingLinkValidate` in ChaquopyVoiceTransport and
+  JumiRuntime, `PairingLinkReply` in JumiCoreBridge). Still
+  plain_handoff / encrypted=False / e2e=0; the envelope crosses back
+  only as a flat scalar reply for the owner's own pairing flow.
+- `secure_custody_status` now has Kotlin callers in both hosts
+  (`secureCustodyStatus`, `CustodyStatusReply`). Honest state only:
+  available=False / no_secure_custody until a real backend registers.
+- Roster budget counters (`iteration_budget_max/used/remaining`)
+  flow Python status -> bridge flat reply -> `AgentRosterReply` in
+  both transports; `agent_roster_reset_iteration_budget` is callable
+  from Kotlin (`agentRosterResetIterationBudget`, owner act).
+- `bounded_cache` memory paths were already wired Python-side
+  (Slice 98); no Kotlin change needed there. `MainActivity` untouched:
+  exactly one `.handle(`, MotionFeel count 7 preserved.
+
+### Keystore, first tool, relay, daily learning (unchanged gates)
+
+- Keystore: new Kotlin `KeystoreCustody` helper (AES-256-GCM key in
+  AndroidKeyStore) behind the existing contract, deliberately NOT
+  registered; durable secrets stay refused `no_secure_custody`. The
+  3 owner decisions remain OPEN and are flagged, not chosen.
+- First tool surface: proposal only (see docs/SLICE99_REVIEW_REPORT.md).
+  Shipped allowlist unchanged; file/photo/browser stay tool_unmapped.
+- Pairing relay + daily learning: design/options only, unchanged
+  (no relay built; background_daily stays owner_approval_required /
+  scheduler_not_shipped; pairing stays plain_handoff, e2e=0).
+
+No device/Pixel/two-phone claim. No new dependency.

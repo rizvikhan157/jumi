@@ -85,6 +85,16 @@ Honest bounds, stated in code rather than implied:
     gateway-only behaviour is preserved exactly. A second in-flight
     specialist request is refused (concurrency_limit), never queued.
 
+  * Slice 99 adds a bounded specialist-iteration budget (the
+    adapted Hermes ``IterationBudget``, iteration_budget.py, MIT,
+    pinned 8638d835). The budget is consumed only after every
+    preflight check and a gateway ALLOW, immediately before the
+    executor call; an exhausted budget refuses with
+    iteration_budget_exhausted and the executor is never called.
+    An executor exception refunds (the iteration never ran). The
+    constructor default stays None = unbounded (pre-Slice-99
+    behaviour); the bridge supplies a budget explicitly.
+
 Pattern sources (Slice 75 audit, see docs/OPEN_SOURCE_REUSE_AUDIT.md):
 open-bot candidates audited upstream, NONE integrated (server/TS
 monorepos, no separable phone-fit component); OpenClaw separable
@@ -97,6 +107,7 @@ import re
 import time
 from typing import Any, Callable
 
+from .iteration_budget import IterationBudget
 from .micro_agents import route as _micro_route
 
 # One simple geometric mascot family for ALL specialists. Variants are
@@ -294,6 +305,7 @@ class AgentRosterService:
         audit_cap: int = _AUDIT_CAP,
         scope_registry: Any = None,
         max_concurrent: int = 1,
+        iteration_budget: Any = None,
     ) -> None:
         self._gateway_getter = gateway_getter or (lambda: None)
         self._owner_getter = owner_getter or (lambda: "local")
@@ -309,6 +321,10 @@ class AgentRosterService:
         # specialist execution in flight at a time by default; a
         # second concurrent request is refused, never queued.
         self._max_concurrent = max(1, int(max_concurrent))
+        # Slice 99: optional bounded specialist-iteration budget
+        # (adapted Hermes IterationBudget, MIT). None keeps the
+        # pre-Slice-99 unbounded behaviour exactly.
+        self._iteration_budget = iteration_budget
         self._in_flight = 0
         self._agents: dict[str, dict[str, Any]] = {}
         self._seq = 0
@@ -486,6 +502,15 @@ class AgentRosterService:
             "touch_target_dp": TOUCH_TARGET_DP,
             "scope_enforced": self._scope_registry is not None,
             "max_concurrent": self._max_concurrent,
+            "iteration_budget_max": (
+                int(self._iteration_budget.max_total)
+                if self._iteration_budget is not None else 0),
+            "iteration_budget_used": (
+                int(self._iteration_budget.used)
+                if self._iteration_budget is not None else 0),
+            "iteration_budget_remaining": (
+                int(self._iteration_budget.remaining)
+                if self._iteration_budget is not None else 0),
         }
 
     # -- Slice 98: per-specialist scope + revoke (owner acts) ---------------
@@ -704,10 +729,30 @@ class AgentRosterService:
             return {**base, "allowed": True,
                     "reason": "executor_unavailable",
                     "descriptor": descriptor}
+        # Slice 99: bounded specialist iterations. Consume only now -
+        # after preflight, scope and a gateway ALLOW - so refusals
+        # never eat budget, and an exhausted budget never calls the
+        # executor. An executor exception refunds below (the
+        # iteration never ran); any executor return keeps the consume.
+        budget = self._iteration_budget
+        if budget is not None:
+            try:
+                consumed = bool(budget.consume())
+            except Exception:  # noqa: BLE001 - fault fails closed
+                consumed = False
+            if not consumed:
+                self._record("request_execution", "refused",
+                             "iteration_budget_exhausted", agent["role"])
+                return {**base, "reason": "iteration_budget_exhausted"}
         self._in_flight += 1
         try:
             result = self._executor(descriptor)
         except Exception:  # noqa: BLE001 - fault fails closed, no leak
+            if budget is not None:
+                try:
+                    budget.refund()
+                except Exception:  # noqa: BLE001 - refund fault stays silent
+                    pass
             self._record("request_execution", "executor_not_executed",
                          "executor_error", agent["role"])
             return {**base, "allowed": True, "executed": False,
@@ -727,6 +772,23 @@ class AgentRosterService:
         self._record("request_execution", "executed", "ok", agent["role"])
         return {**base, "allowed": True, "executed": True, "reason": "ok",
                 "descriptor": descriptor, "result": result}
+
+    def reset_iteration_budget(self) -> dict[str, Any]:
+        """Owner act: replace the iteration budget with a fresh one.
+
+        Only meaningful when a budget was supplied (the bridge's
+        explicit wiring). Metadata-only audit; no agent is named.
+        """
+        budget = self._iteration_budget
+        if budget is None:
+            return {"ok": False,
+                    "reason": "iteration_budget_not_configured"}
+        try:
+            self._iteration_budget = IterationBudget(int(budget.max_total))
+        except Exception:  # noqa: BLE001 - fault fails closed
+            return {"ok": False, "reason": "iteration_budget_reset_failed"}
+        self._record("iteration_budget_reset", "ok", "ok")
+        return {"ok": True, "reason": "ok"}
 
     # -- host persistence (snapshot dict; service writes no disk) -------------
 

@@ -3362,10 +3362,11 @@ Nous Research; fork notice is OAuth-client only, not this module);
 `drop_expired`/`evict_oldest`/`publish_lru` copied verbatim into
 `jumi_runtime/bounded_cache.py` (stdlib only, no new dependency;
 `live_loop_table` not copied). THIRD_PARTY_NOTICES.md is now
-327308 bytes, sha256 `07ce95f8cdc747a2f200a3fa84b98fe399051c8ba6f9fdb8b9edc70638e50f48`, root == bundled asset
-(Appendix 4, Slice 97). Historical slice 64-68 records above retain
+330095 bytes, sha256 `5028f2066e074d4cefea90a02cb7a68547e73be5cfd02492724acfd1ae49e374`, root == bundled asset
+(Appendix 5, Slice 99; superseding the Slice 97 state of 327308 bytes /
+`07ce95f8cdc747a2f200a3fa84b98fe399051c8ba6f9fdb8b9edc70638e50f48`, Appendix 4). Historical slice 64-68 records above retain
 their then-current 324932-byte / `b917f9cbcc076a0ac2d5e545c404cafcc8cb44df96d0dfe02aaf1e4b54522106` evidence; only this
-Slice 97 record states the new size/hash. The NOTICES_BYTES/SHA256
+record states the current size/hash. The NOTICES_BYTES/SHA256
 constants in slice15-96 tests are repointed to the current notices
 (expected: they assert the current file bytes). Wiring status:
 `bounded_cache` is UNWIRED - no runtime caller, no bridge caller and
@@ -3863,3 +3864,25 @@ Since slice 48, `test_beast_slice48.py` additionally checks the lock-audit verdi
 - **No `eval`, no `exec`** in Jumi's own modules, and `CodeAgent` is never
   constructed (§2). `skills.py` explicitly refuses code loading; a skill is
   a declarative record referencing tools that already exist in the allowlist.
+
+**Slice 99 record (2026-12-17, integrated):** HERMES `iteration_budget`
+copied (MIT). Upstream `agent/iteration_budget.py` at pinned commit
+`8638d83597e89a1f14c18b5059e7dafa42a9cc1b`
+(https://github.com/NousResearch/hermes-agent/commit/8638d83597e89a1f14c18b5059e7dafa42a9cc1b);
+`normalize_budget_warning_ratio` + `IterationBudget` verbatim,
+`allows_another_model_call` deliberately omitted (Hermes model-loop
+specific, documented in module + Appendix 5). Attribution:
+THIRD_PARTY_NOTICES.md Appendix 5; new notices state 330095 bytes,
+sha256 `5028f2066e074d4cefea90a02cb7a68547e73be5cfd02492724acfd1ae49e374`
+(root == APK asset). WIRED into AgentRosterService (consume after
+gateway ALLOW, refund on executor exception) with explicit bridge
+supply IterationBudget(64); constructor default None = unbounded.
+Base HEAD `18dda8162898888d8252d7f62326fe8918d05cef` (parent
+`b7f420fc728e7a56529998bda32c9baa03ae9c38`); main
+`5b5c83bf4427126755d8756a6f1edcd2cde2b079` untouched. No new
+dependency (stdlib `math` + `threading` only). Hermes
+`tool_executor_deadline` (imports `tools.registry`),
+`auxiliary_rate_limit_backoff` (imports `agent.retry_utils` + ladder),
+`async_utils` (asyncio, no Jumi caller) and `battery` (`psutil`)
+rejected for copy with code evidence in the Slice 99 audit section;
+LangGraph/OpenManus/OpenClaw/Goose Slice 98 verdicts stand.

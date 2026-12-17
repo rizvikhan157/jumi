@@ -59,7 +59,7 @@ STRANGER = "jumi-stranger"
 PROJECT = "proj-85"
 SENTINEL = "slice85-sentinel-3k"
 CRED = "hunter85sentinel"
-NOTICES_SHA256 = "07ce95f8cdc747a2f200a3fa84b98fe399051c8ba6f9fdb8b9edc70638e50f48"
+NOTICES_SHA256 = "5028f2066e074d4cefea90a02cb7a68547e73be5cfd02492724acfd1ae49e374"
 
 
 def _root():
@@ -479,7 +479,7 @@ def test_strings_tokens_guards_and_no_network_slice85():
 
     notices = _root() / "THIRD_PARTY_NOTICES.md"
     raw = notices.read_bytes()
-    assert len(raw) == 327308
+    assert len(raw) == 330095
     assert hashlib.sha256(raw).hexdigest() == NOTICES_SHA256
 
     workflow = _read(".github/workflows/android-build.yml")

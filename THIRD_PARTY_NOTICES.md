@@ -6040,3 +6040,56 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+## Appendix 5 — Slice 99: Hermes Agent `agent/iteration_budget.py` (MIT)
+
+- **Source:** NousResearch/hermes-agent
+  (https://github.com/NousResearch/hermes-agent)
+- **Pinned commit:** `8638d83597e89a1f14c18b5059e7dafa42a9cc1b`
+  (https://github.com/NousResearch/hermes-agent/commit/8638d83597e89a1f14c18b5059e7dafa42a9cc1b)
+- **File copied:** `agent/iteration_budget.py`
+- **License:** MIT — `LICENSE` at the pinned SHA, Copyright (c) 2025
+  Nous Research. The file appends a "Third-Party Credentials and Fork
+  Notice" restricting reuse of Nous Research's Google Cloud OAuth client
+  ID; that notice does not apply to this module (no OAuth client, no
+  credential, no network code is carried).
+- **What was copied:** `normalize_budget_warning_ratio` and
+  `IterationBudget` (`consume` / `refund` / `used` / `remaining`)
+  verbatim (stdlib only, `math` + `threading`). `allows_another_model_call`
+  was NOT copied — it tests a Hermes AIAgent model-call loop that Jumi
+  does not have; omitting it is deliberate (same treatment as
+  `live_loop_table` in Slice 97). `__all__` is Jumi-local.
+- **Where it lives:** `platform/android-voice/app/src/main/python/jumi_runtime/iteration_budget.py`
+- **Wiring:** WIRED (Slice 99). `AgentRosterService` consumes one
+  iteration only after every preflight check and a gateway ALLOW,
+  immediately before the executor call; an executor exception refunds.
+  The bridge supplies the budget explicitly (64 per process install);
+  the roster constructor default stays None = unbounded.
+- **Why phone-fit:** pure stdlib, no I/O, no network, no new dependency;
+  the upstream lock makes consume/refund safe across call threads.
+
+MIT License text (as at the pinned SHA):
+
+```
+MIT License
+
+Copyright (c) 2025 Nous Research
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```

@@ -128,6 +128,21 @@ class JumiCoreBridge(private val context: Context) {
      * the LAN wrappers below; manual handoff stays the fallback and
      * every gate downstream stays in Python either way.
      */
+    /**
+     * Slice 99: pairing-link validate reply (Slice 96 bridge surface).
+     * Flat scalars only; [envelope] is the signed pairing payload for
+     * the owner's own pairing flow, never a secret. The link itself
+     * stays plain_handoff / encrypted=false / e2e=0, honestly.
+     */
+    data class PairingLinkReply(
+        val ok: Boolean,
+        val reason: String = "",
+        val envelope: String = "",
+        val kind: String = "plain_handoff",
+        val encrypted: Boolean = false,
+        val e2e: Int = 0,
+    )
+
     interface SharedProjectTransport {
         fun startSharedProject(
             projectId: String,
@@ -199,6 +214,9 @@ class JumiCoreBridge(private val context: Context) {
         ): SharedProjectReply
 
         fun confirmPairing(envelopeText: String? = null): SharedProjectReply
+
+        fun pairingLinkValidate(link: String): PairingLinkReply =
+            PairingLinkReply(ok = false, reason = "unavailable")
 
         fun exportSharedEnvelope(
             kind: String? = null,
@@ -394,9 +412,25 @@ class JumiCoreBridge(private val context: Context) {
     )
 
     /** Slice 70: the secure-box caller seam, implemented by both hosts. */
+    /**
+     * Slice 99: honest durable-custody state (no secret, no handle).
+     * Shipped installs report available=false / no_secure_custody
+     * until a real Keystore backend is registered and the owner
+     * closes the three open decisions.
+     */
+    data class CustodyStatusReply(
+        val ok: Boolean,
+        val reason: String = "",
+        val available: Boolean = false,
+        val keystoreBacked: Boolean = false,
+    )
+
     interface SecureInputTransport {
         fun secureInputStatus(): SecureInputReply =
             SecureInputReply(ok = false, reason = "unavailable")
+
+        fun secureCustodyStatus(): CustodyStatusReply =
+            CustodyStatusReply(ok = false, reason = "unavailable")
         fun submitSecureInput(requestId: String, value: String): SecureInputReply =
             SecureInputReply(ok = false, reason = "unavailable")
         fun cancelSecureInput(requestId: String): SecureInputReply =
@@ -478,6 +512,9 @@ class JumiCoreBridge(private val context: Context) {
         val count: Int = 0,
         val enabledCount: Int = 0,
         val disabledCount: Int = 0,
+        val iterationBudgetMax: Int = 0,
+        val iterationBudgetUsed: Int = 0,
+        val iterationBudgetRemaining: Int = 0,
         val agentsText: String = "",
         val agentsJson: String = "[]",
         val touchTargetDp: Int = 48,
@@ -532,6 +569,9 @@ class JumiCoreBridge(private val context: Context) {
             AgentRosterReply(ok = false, reason = "unavailable")
 
         fun agentRosterRoute(text: String, task: String): AgentRosterReply =
+            AgentRosterReply(ok = false, reason = "unavailable")
+
+        fun agentRosterResetIterationBudget(): AgentRosterReply =
             AgentRosterReply(ok = false, reason = "unavailable")
     }
 

@@ -54,7 +54,7 @@ import re
 from pathlib import Path
 
 NOTICES_SHA256 = (
-    "07ce95f8cdc747a2f200a3fa84b98fe399051c8ba6f9fdb8b9edc70638e50f48"
+    "5028f2066e074d4cefea90a02cb7a68547e73be5cfd02492724acfd1ae49e374"
 )
 MAIN = "platform/android-voice/app/src/main"
 JAVA = MAIN + "/java/dev/jumi/voice"
@@ -191,7 +191,7 @@ def test_invariants_unchanged_slice89():
     assert main.count(".handle(") == 1
     assert main.count("MotionFeel.") == 7
     raw = (_root() / "THIRD_PARTY_NOTICES.md").read_bytes()
-    assert len(raw) == 327308
+    assert len(raw) == 330095
     assert hashlib.sha256(raw).hexdigest() == NOTICES_SHA256
     asset = (_root() / MAIN / "assets/third_party_notices.md").read_bytes()
     assert asset == raw

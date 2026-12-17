@@ -305,6 +305,41 @@ object JumiRuntime {
         ): JumiCoreBridge.SharedProjectReply =
             sharedCall("confirm_pairing", envelopeText)
 
+        // Slice 99: pairing-link validate caller (Slice 96 bridge
+        // surface). plain_handoff only; the envelope comes back
+        // solely for the owner's own pairing flow.
+        override fun pairingLinkValidate(
+            link: String,
+        ): JumiCoreBridge.PairingLinkReply = pairingLinkCall(link)
+
+        private fun pairingLinkCall(link: String): JumiCoreBridge.PairingLinkReply {
+            val m = callAttr ?: return pairingLinkFailure("runtime_not_ready")
+            val mod = module ?: return pairingLinkFailure("runtime_not_ready")
+            return try {
+                val result = m.invoke(mod, "pairing_link_validate", arrayOf(link))
+                    ?: return pairingLinkFailure("null_result")
+                @Suppress("UNCHECKED_CAST")
+                val map = (asMap?.invoke(result) as? Map<String, Any?>)
+                    ?: return pairingLinkFailure("not_a_dict")
+                JumiCoreBridge.PairingLinkReply(
+                    ok = map["ok"]?.toString().equals("true", ignoreCase = true),
+                    reason = map["reason"]?.toString().orEmpty(),
+                    envelope = map["envelope"]?.toString().orEmpty(),
+                    kind = map["kind"]?.toString().orEmpty().ifBlank { "plain_handoff" },
+                    encrypted = map["encrypted"]?.toString().equals("true", ignoreCase = true),
+                    e2e = map["e2e"]?.toString()?.toIntOrNull() ?: 0,
+                )
+            } catch (t: Throwable) {
+                Log.e(TAG, "reflective pairing-link call failed", t)
+                pairingLinkFailure("python_error")
+            }
+        }
+
+        private fun pairingLinkFailure(reason: String) =
+            JumiCoreBridge.PairingLinkReply(ok = false, reason = reason).also {
+                Log.w(TAG, "pairing-link failure: $reason")
+            }
+
         override fun exportSharedEnvelope(
             kind: String?,
             flowId: String?,
@@ -461,6 +496,44 @@ object JumiRuntime {
         // only metadata comes back.
         override fun secureInputStatus(): JumiCoreBridge.SecureInputReply =
             secureCall("secure_input_status")
+
+        // Slice 99: honest durable-custody state (available=false until
+        // a real Keystore backend is registered; never fake custody).
+        override fun secureCustodyStatus(): JumiCoreBridge.CustodyStatusReply =
+            custodyCall("secure_custody_status")
+
+        private fun custodyCall(
+            fn: String,
+            vararg args: Any?,
+        ): JumiCoreBridge.CustodyStatusReply {
+            val m = callAttr ?: return custodyFailure("runtime_not_ready")
+            val mod = module ?: return custodyFailure("runtime_not_ready")
+            return try {
+                val result = m.invoke(mod, fn, args)
+                    ?: return custodyFailure("null_result")
+                @Suppress("UNCHECKED_CAST")
+                val map = (asMap?.invoke(result) as? Map<String, Any?>)
+                    ?: return custodyFailure("not_a_dict")
+                custodyReply(map)
+            } catch (t: Throwable) {
+                Log.e(TAG, "reflective custody call '$fn' failed", t)
+                custodyFailure("python_error")
+            }
+        }
+
+        private fun custodyReply(
+            map: Map<String, Any?>,
+        ): JumiCoreBridge.CustodyStatusReply = JumiCoreBridge.CustodyStatusReply(
+            ok = map["ok"]?.toString().equals("true", ignoreCase = true),
+            reason = map["reason"]?.toString().orEmpty(),
+            available = map["available"]?.toString().equals("true", ignoreCase = true),
+            keystoreBacked = map["keystore_backed"]?.toString().equals("true", ignoreCase = true),
+        )
+
+        private fun custodyFailure(reason: String) =
+            JumiCoreBridge.CustodyStatusReply(ok = false, reason = reason).also {
+                Log.w(TAG, "custody failure: $reason")
+            }
 
         override fun submitSecureInput(
             requestId: String,
@@ -631,6 +704,9 @@ object JumiRuntime {
         ): JumiCoreBridge.AgentRosterReply =
             agentRosterCall("agent_roster_route", text, task)
 
+        override fun agentRosterResetIterationBudget(): JumiCoreBridge.AgentRosterReply =
+            agentRosterCall("agent_roster_reset_iteration_budget")
+
         private fun agentRosterCall(
             fn: String,
             vararg args: Any?,
@@ -667,6 +743,9 @@ object JumiRuntime {
                 count = map["count"]?.toString()?.toIntOrNull() ?: 0,
                 enabledCount = map["enabled_count"]?.toString()?.toIntOrNull() ?: 0,
                 disabledCount = map["disabled_count"]?.toString()?.toIntOrNull() ?: 0,
+                iterationBudgetMax = map["iteration_budget_max"]?.toString()?.toIntOrNull() ?: 0,
+                iterationBudgetUsed = map["iteration_budget_used"]?.toString()?.toIntOrNull() ?: 0,
+                iterationBudgetRemaining = map["iteration_budget_remaining"]?.toString()?.toIntOrNull() ?: 0,
                 agentsText = map["agents_text"]?.toString().orEmpty(),
                 agentsJson = map["agents_json"]?.toString().orEmpty().ifBlank { "[]" },
                 touchTargetDp = map["touch_target_dp"]?.toString()?.toIntOrNull() ?: 48,
