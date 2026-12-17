@@ -101,6 +101,28 @@ _NON_GOOGLE_MAIL_MARKERS = (
 )
 
 
+# Slice 100: fixed one-time-code targets. The target id is the whole
+# authority surface (pattern adapted from an audited upstream
+# fixed credential-target catalog; see
+# docs/OPEN_SOURCE_REUSE_AUDIT.md, Slice 100 - no upstream code
+# copied, this catalog and its wording are original Jumi code):
+# a host step names a target id, never free-text label/site,
+# so transcript text can never aim the secure sheet at a new
+# destination. Durable secrets have no target here and stay refused
+# `no_secure_custody`.
+ONE_TIME_CODE_TARGETS: dict[str, dict[str, str]] = {
+    "pairing_sas": {
+        "field_label": "Pairing code",
+        "destination": "other Jumi",
+        "purpose": (
+            "Type the 6-digit code shown on the other Jumi to "
+            "verify this pairing."
+        ),
+        "submit_label": "Verify pairing code",
+    },
+}
+
+
 def classify_refusal(
     field_label: Any, destination: Any, kind: Any
 ) -> str:
@@ -292,6 +314,31 @@ class SecureInputBox:
         self._record(pending, "begun", "ok")
         return True, "ok", pending.request_id
 
+    def request_one_time_code(
+        self, target_id: Any, consumer: Any
+    ) -> tuple[bool, str, str]:
+        """Register a pending request from the fixed target catalog.
+
+        Slice 100: the shipped active step behind the secure sheet.
+        Only catalog target ids can create a request this way (an
+        unknown id refuses `unknown_target` and creates nothing);
+        the metadata always comes from the catalog, never from the
+        caller. Same one-time, in-memory, fail-closed contract as
+        `begin`: the value is handed to the one consumer exactly
+        once and retained nowhere else.
+        """
+        target = ONE_TIME_CODE_TARGETS.get(str(target_id or ""))
+        if target is None:
+            return False, "unknown_target", ""
+        return self.begin(
+            KIND_ONE_TIME_CODE,
+            target["field_label"],
+            target["destination"],
+            target["purpose"],
+            target["submit_label"],
+            consumer,
+        )
+
     # -- status ------------------------------------------------------------
 
     def status_dict(self) -> dict[str, Any]:
@@ -425,6 +472,7 @@ class SecureInputBox:
 
 __all__ = [
     "KIND_DURABLE_SECRET",
+    "ONE_TIME_CODE_TARGETS",
     "KIND_ONE_TIME_CODE",
     "PENDING_TTL_SECONDS",
     "SecureInputBox",

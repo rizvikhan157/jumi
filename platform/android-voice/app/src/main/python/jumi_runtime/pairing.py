@@ -260,6 +260,50 @@ class PairingBook:
                 return record
         return None
 
+    # -- slice 100: pairing SAS (short authentication string) --------------
+    def sas_code(self, pairing_id: Any) -> str:
+        """Slice 100: 6-digit SAS for one pairing, or "" fail-closed.
+
+        Both sides derive the same pairing secret during the
+        handshake, so both derive the same code without either side
+        sending it anywhere: the owner reads the code on one Jumi
+        and types/confirms it on the other (Bluetooth-style SAS
+        comparison). The code is HMAC over the pairing id under the
+        pairing secret, reduced to 6 digits. Only the code ever
+        leaves this book - never the secret, never a nonce. A
+        pairing with no derived secret yet (invite still pending)
+        honestly returns "".
+        """
+        record = self.get_record(pairing_id)
+        if (
+            record is None or not record._secret_hex
+            or record.state in (_STATE_EXPIRED, _STATE_DECLINED, _STATE_REVOKED)
+        ):
+            return ""
+        try:
+            secret = bytes.fromhex(record._secret_hex)
+        except ValueError:
+            return ""
+        digest = hmac.new(
+            secret,
+            f"jumi-pairing-sas-v1:{record.pairing_id}".encode("utf-8"),
+            hashlib.sha256,
+        ).digest()
+        return f"{int.from_bytes(digest[:4], 'big') % 1_000_000:06d}"
+
+    def sas_code_for_peer(
+        self, local_jumi: Any, peer_jumi: Any
+    ) -> tuple[str, str]:
+        """(pairing_id, sas_code) for the local<->peer pairing.
+
+        Pairing id is "" when no such pairing exists; the code is
+        "" until that pairing has derived its secret.
+        """
+        record = self.find_pairing(local_jumi, peer_jumi)
+        if record is None:
+            return "", ""
+        return record.pairing_id, self.sas_code(record.pairing_id)
+
     def records(self) -> list[PairingRecord]:
         return list(self._records.values())
 

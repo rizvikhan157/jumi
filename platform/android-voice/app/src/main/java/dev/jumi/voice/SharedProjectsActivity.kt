@@ -51,6 +51,9 @@ class SharedProjectsActivity : AppCompatActivity() {
 
     private var sharedTransport: JumiCoreBridge.SharedProjectTransport? = null
 
+    // Slice 100: pairing-SAS seam on the same installed transport.
+    private var secureTransport: JumiCoreBridge.SecureInputTransport? = null
+
     private lateinit var peerEdit: EditText
     private lateinit var projectEdit: EditText
     private lateinit var flowEdit: EditText
@@ -79,6 +82,8 @@ class SharedProjectsActivity : AppCompatActivity() {
         // one interface both builds share.
         sharedTransport =
             JumiRuntime.install(applicationContext) as? JumiCoreBridge.SharedProjectTransport
+        secureTransport =
+            JumiRuntime.install(applicationContext) as? JumiCoreBridge.SecureInputTransport
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -262,6 +267,20 @@ class SharedProjectsActivity : AppCompatActivity() {
         })
         root.addView(button(R.string.shared_pairing_confirm_button) {
             it.confirmPairing(textOrNull(envelopeEdit))
+        })
+        // Slice 100: pairing SAS. Show reads this Jumi's own code;
+        // Verify registers the secure-sheet step on the chat screen
+        // (type the code shown on the other Jumi there); Status
+        // reads the RAM-only verified flag. None of these gates
+        // pairing confirmation - that stays the owner's later call.
+        root.addView(sasButton(R.string.shared_pairing_sas_show_button) { transport ->
+            transport.pairingSasDisplay(textValue(peerEdit))
+        })
+        root.addView(sasButton(R.string.shared_pairing_sas_verify_button) { transport ->
+            transport.requestPairingSasCode(textValue(peerEdit))
+        })
+        root.addView(sasButton(R.string.shared_pairing_sas_status_button) { transport ->
+            transport.pairingSasVerified(textValue(peerEdit))
         })
         root.addView(button(R.string.shared_export_button) {
             it.exportSharedEnvelope(
@@ -544,6 +563,57 @@ class SharedProjectsActivity : AppCompatActivity() {
                 refreshActiveAccess()
             }
         }.start()
+    }
+
+    // -- Slice 100: pairing SAS ----------------------------------------
+
+    private fun sasButton(
+        labelRes: Int,
+        call: (JumiCoreBridge.SecureInputTransport) -> JumiCoreBridge.PairingSasReply,
+    ): Button = Button(this).apply {
+        text = getString(labelRes)
+        setOnClickListener { runSas(call) }
+    }
+
+    private fun runSas(
+        call: (JumiCoreBridge.SecureInputTransport) -> JumiCoreBridge.PairingSasReply,
+    ) {
+        val transport = secureTransport
+        if (transport == null) {
+            resultText.text = getString(R.string.shared_unavailable)
+            return
+        }
+        Thread {
+            val reply = try {
+                call(transport)
+            } catch (t: Throwable) {
+                JumiCoreBridge.PairingSasReply(ok = false, reason = "caller_error")
+            }
+            runOnUiThread { showSasReply(reply) }
+        }.start()
+    }
+
+    private fun showSasReply(reply: JumiCoreBridge.PairingSasReply) {
+        // The 6-digit code is grouped 3+3 for reading aloud/off
+        // the screen; it appears only on the display reply.
+        val rawCode = reply.code.filter { it.isDigit() }
+        val shownCode = if (rawCode.length == 6) {
+            rawCode.substring(0, 3) + " " + rawCode.substring(3)
+        } else {
+            rawCode
+        }
+        resultText.text = listOf(
+            "ok=${reply.ok} reason=${reply.reason}",
+            "pairing=${reply.pairingId}",
+            if (shownCode.isNotBlank()) "code=$shownCode" else "",
+            "verified_code=${reply.verified}",
+            "secure_sheet_pending=${reply.hasPending}",
+            if (reply.hasPending) {
+                getString(R.string.shared_pairing_sas_open_chat_hint)
+            } else {
+                ""
+            },
+        ).filter { it.isNotBlank() }.joinToString("\n")
     }
 
     private fun textValue(edit: EditText): String = edit.text.toString().trim()

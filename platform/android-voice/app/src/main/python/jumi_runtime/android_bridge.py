@@ -84,6 +84,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import hmac
 import json
 import os
 from typing import Any
@@ -193,6 +194,11 @@ _LAN_SERVER: Any | None = None
 # books drops any pending request without calling its consumer,
 # and a pending request expires after its TTL (slice 82).
 _SECURE_INPUT_BOX = SecureInputBox()
+# Slice 100: pairing ids whose SAS was verified through the secure
+# sheet in this session. RAM-only pairing-id metadata (never a code
+# or secret); cleared with the box on reset / book drop, and not a
+# gate on pairing confirmation (that choice stays with the owner).
+_PAIRING_SAS_VERIFIED: set[str] = set()
 # Slice 71: bounded manual Import memory. One RAM-only pending
 # preview owned by ManualImportService; store/gateway/owner are read
 # dynamically through getters so configure/reset/reconfigure always
@@ -416,6 +422,7 @@ def _drop_shared_books() -> None:
     # Slice 82: a pending secure request belongs to the books/session
     # being dropped; its consumer closure must never survive them.
     _SECURE_INPUT_BOX.reset()
+    _PAIRING_SAS_VERIFIED.clear()
     _AGENT_ROSTER = _new_roster_service()
     _DAILY_LEARNING = _new_daily_learning_service()
     _LEARNING_LAST_RECORDS.clear()
@@ -2746,6 +2753,7 @@ def reset() -> None:
     _CURRENT = None
     _LAST = None
     _SECURE_INPUT_BOX.reset()
+    _PAIRING_SAS_VERIFIED.clear()
     _MANUAL_IMPORT_SERVICE.reset()
     _DAILY_LEARNING = _new_daily_learning_service()
     _LEARNING_LAST_RECORDS.clear()
@@ -3202,6 +3210,107 @@ def secure_custody_status() -> dict[str, Any]:
                 "keystore_backed": False}
 
 
+def _pairing_sas_lookup(peer_jumi: Any) -> tuple[str, str, str]:
+    """(pairing_id, code, reason) for the local<->peer pairing.
+
+    Slice 100. No pairing book installed is `no_pairing_book`; an
+    unknown peer is `pairing_not_found`; a pairing whose secret is
+    not derived yet (invite still pending) is `sas_unavailable`.
+    The code is returned only to `pairing_sas_display` (the owner
+    reading their own code); the request/verified surfaces below
+    never return it.
+    """
+    book = _PAIRING_BOOK
+    if book is None:
+        return "", "", "no_pairing_book"
+    peer = str(peer_jumi or "").strip()
+    if not peer:
+        return "", "", "pairing_not_found"
+    try:
+        pairing_id, code = book.sas_code_for_peer(_OWNER, peer)
+    except Exception:  # noqa: BLE001 - boundary never raises into Kotlin
+        return "", "", "failed"
+    if not pairing_id:
+        return "", "", "pairing_not_found"
+    if not code:
+        return pairing_id, "", "sas_unavailable"
+    return pairing_id, code, "ok"
+
+
+def _pairing_sas_flat(
+    ok: bool, reason: str, pairing_id: str = "", code: str = "",
+    request_id: str = "",
+) -> dict[str, Any]:
+    try:
+        has_pending = bool(_SECURE_INPUT_BOX.status_dict().get("has_pending"))
+    except Exception:  # noqa: BLE001
+        has_pending = False
+    return {
+        "ok": bool(ok),
+        "reason": reason,
+        "pairing_id": pairing_id,
+        "code": code,
+        "verified": bool(pairing_id) and pairing_id in _PAIRING_SAS_VERIFIED,
+        "has_pending": has_pending,
+        "request_id": request_id,
+    }
+
+
+def pairing_sas_display(peer_jumi: Any) -> dict[str, Any]:
+    """Slice 100: this Jumi's 6-digit pairing code for display.
+
+    The owner reads this code on one Jumi and types it into the
+    other Jumi's secure sheet. Only the code ever leaves the
+    pairing book here - never the pairing secret or a nonce.
+    """
+    pairing_id, code, reason = _pairing_sas_lookup(peer_jumi)
+    return _pairing_sas_flat(
+        reason == "ok", reason, pairing_id=pairing_id, code=code)
+
+
+def secure_input_request_pairing_sas(peer_jumi: Any) -> dict[str, Any]:
+    """Slice 100: register the pairing-code step behind the sheet.
+
+    This is the first shipped active step that creates a secure
+    request, through the fixed `pairing_sas` one-time-code target:
+    the catalog supplies every metadata field, so nothing here can
+    aim the sheet at a new destination. The consumer compares the
+    entered digits (spaces ignored) in constant time and, only on
+    a match, remembers this pairing as SAS-verified for the
+    session; a wrong code verifies nothing. The expected code
+    lives only inside the pending consumer closure (dropped on
+    submit/cancel/reset) and is never returned by this function.
+    """
+    pairing_id, expected, reason = _pairing_sas_lookup(peer_jumi)
+    if reason != "ok":
+        return _pairing_sas_flat(False, reason, pairing_id=pairing_id)
+
+    def _consumer(value: Any) -> bool:
+        digits = "".join(
+            ch for ch in str(value or "") if ch.isdigit())
+        matched = bool(expected) and hmac.compare_digest(digits, expected)
+        if matched:
+            _PAIRING_SAS_VERIFIED.add(pairing_id)
+        return matched
+
+    try:
+        ok, reason, rid = _SECURE_INPUT_BOX.request_one_time_code(
+            "pairing_sas", _consumer)
+    except Exception:  # noqa: BLE001 - boundary never raises into Kotlin
+        ok, reason, rid = False, "failed", ""
+    return _pairing_sas_flat(
+        bool(ok), reason, pairing_id=pairing_id, request_id=rid)
+
+
+def pairing_sas_verified(peer_jumi: Any) -> dict[str, Any]:
+    """Slice 100: was this pairing's code verified via the sheet?"""
+    pairing_id, _code, reason = _pairing_sas_lookup(peer_jumi)
+    if reason == "no_pairing_book":
+        return _pairing_sas_flat(False, reason)
+    return _pairing_sas_flat(
+        reason == "ok", reason, pairing_id=pairing_id)
+
+
 def pairing_link_encode(envelope_text: Any) -> dict[str, Any]:
     """Slice 95: wrap one pairing envelope in a jumi://pair link.
 
@@ -3556,6 +3665,41 @@ def agent_roster_execute(
             confirmed=False,
         )
     except Exception:  # noqa: BLE001
+        return _agent_roster_flat(False, "failed")
+    return _agent_roster_flat(
+        bool(result.get("allowed")), result.get("reason", ""),
+        execution=result)
+
+
+def agent_roster_delegate_chain(
+    agent_ids_text: Any, tasks_text: Any, resource: Any = "file",
+    capability: Any = "read", resource_id: Any = "",
+) -> dict[str, Any]:
+    """Bounded sequential delegation (slice 100), host-invoked only.
+
+    ``agent_ids_text``/``tasks_text`` are comma-separated lists of
+    equal length (1..4 hops, enforced in the service). Every hop
+    re-runs the full request_execution gate with the same
+    resource/capability and ``confirmed=False``; the chain stops
+    at the first hop that did not execute, and ``executed`` in the
+    flat reply is true only when every hop executed verified.
+    Instructions and executor results never cross to Kotlin.
+    """
+    try:
+        agent_ids = _split_roster_tasks(agent_ids_text)
+        tasks = _split_roster_tasks(tasks_text)
+        if not agent_ids or len(agent_ids) != len(tasks):
+            return _agent_roster_flat(False, "bad_chain", execution={
+                "allowed": False, "executed": False, "reason": "bad_chain",
+                "agent_id": "", "role": "", "task": ""})
+        result = _AGENT_ROSTER.delegate_chain(
+            list(zip(agent_ids, tasks)),
+            resource=resource or "file",
+            capability=capability or "read",
+            resource_id=resource_id or "",
+            confirmed=False,
+        )
+    except Exception:  # noqa: BLE001 - boundary never raises into Kotlin
         return _agent_roster_flat(False, "failed")
     return _agent_roster_flat(
         bool(result.get("allowed")), result.get("reason", ""),

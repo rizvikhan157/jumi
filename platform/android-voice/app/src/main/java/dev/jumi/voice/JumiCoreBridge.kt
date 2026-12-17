@@ -425,12 +425,42 @@ class JumiCoreBridge(private val context: Context) {
         val keystoreBacked: Boolean = false,
     )
 
+    /**
+     * Slice 100: pairing SAS (short authentication string) reply.
+     * [code] is the owner's own 6-digit display value, set only by
+     * pairingSasDisplay; the request/verified replies never carry
+     * it. [verified] is RAM-only session metadata - it does not
+     * gate pairing confirmation (owner choice, still open).
+     */
+    data class PairingSasReply(
+        val ok: Boolean,
+        val reason: String = "",
+        val pairingId: String = "",
+        val code: String = "",
+        val verified: Boolean = false,
+        val hasPending: Boolean = false,
+        val requestId: String = "",
+    )
+
     interface SecureInputTransport {
         fun secureInputStatus(): SecureInputReply =
             SecureInputReply(ok = false, reason = "unavailable")
 
         fun secureCustodyStatus(): CustodyStatusReply =
             CustodyStatusReply(ok = false, reason = "unavailable")
+
+        // Slice 100: pairing-code display / secure-sheet request /
+        // verified status. Host-invoked only; the entered code
+        // itself only ever travels Kotlin -> Python on submit.
+        fun pairingSasDisplay(peerJumi: String): PairingSasReply =
+            PairingSasReply(ok = false, reason = "unavailable")
+
+        fun requestPairingSasCode(peerJumi: String): PairingSasReply =
+            PairingSasReply(ok = false, reason = "unavailable")
+
+        fun pairingSasVerified(peerJumi: String): PairingSasReply =
+            PairingSasReply(ok = false, reason = "unavailable")
+
         fun submitSecureInput(requestId: String, value: String): SecureInputReply =
             SecureInputReply(ok = false, reason = "unavailable")
         fun cancelSecureInput(requestId: String): SecureInputReply =
@@ -572,6 +602,18 @@ class JumiCoreBridge(private val context: Context) {
             AgentRosterReply(ok = false, reason = "unavailable")
 
         fun agentRosterResetIterationBudget(): AgentRosterReply =
+            AgentRosterReply(ok = false, reason = "unavailable")
+
+        // Slice 100: bounded sequential delegation (1..4 hops).
+        // Every hop re-runs the full Python gate; executed is true
+        // only when every hop executed verified.
+        fun agentRosterDelegateChain(
+            agentIdsText: String,
+            tasksText: String,
+            resource: String,
+            capability: String,
+            resourceId: String,
+        ): AgentRosterReply =
             AgentRosterReply(ok = false, reason = "unavailable")
     }
 

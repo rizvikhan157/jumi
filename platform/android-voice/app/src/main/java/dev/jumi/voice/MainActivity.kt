@@ -4218,6 +4218,15 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    // Slice 100: returning from another screen (for example the
+    // Shared Projects pairing-SAS verify step) must re-check the
+    // secure sheet, or a registered one-time-code request would
+    // stay invisible until the next chat turn / recreate.
+    override fun onResume() {
+        super.onResume()
+        refreshSecureInputSheet()
+    }
+
     override fun onBackPressed() {
         if (::detailsPanel.isInitialized &&
             detailsPanel.visibility == View.VISIBLE

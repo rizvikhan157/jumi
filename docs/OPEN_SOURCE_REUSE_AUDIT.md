@@ -14159,3 +14159,81 @@ Jumi-original equivalent of the studied pattern and label it original.
   scheduler_not_shipped; pairing stays plain_handoff, e2e=0).
 
 No device/Pixel/two-phone claim. No new dependency.
+
+
+## Slice 100 — OpenBot / OpenMausBot code audit + Jumi-original equivalents (17 Dec 2026)
+
+Owner order applied: inspect the exact upstream code, licence and
+phone-fit first; copy only a separable compatible component with
+attribution; otherwise read the pattern and build the Jumi-original
+equivalent, labelled original — never present a pattern as copied.
+
+| Source | Pin | Licence | Verdict |
+|---|---|---|---|
+| nightly-labs/openbot | `a92dade9041b1c0992a1c01ba7ab36c3d2eba02c` | PolyForm Noncommercial License 1.0.0 (SPDX NOASSERTION) | rejected for copy, pattern-only — the noncommercial licence bars this product use; TypeScript monorepo (13,288 blobs; no Python; Kotlin only inside React Native modules), so no separable Chaquopy/Android component exists to take |
+| milind-soni/OpenMausBot | `5d8e98c0f381bda1dc0cf9cb76e965477f75d8d9` | Apache-2.0 (LICENSING.md carves out `enterprise/`) | pattern-only, original equivalents, no code copied — core is Apache-2.0 but TypeScript server/desktop/phone-protocol monorepo (12,144 blobs); no separable Python phone component |
+
+Patterns read upstream (API/tree reads at the pins above, no clone):
+
+- OpenBot `approval-request-scope-v1.ts`: an approval answer is
+  scoped to its own request only. Already Jumi's rule (one-shot
+  request ids, slice 82); no change needed, nothing copied.
+- OpenBot `ipc-browser-secret.ts` / `browser-secret-v1.ts`: secret
+  requests carry metadata only (method, https origin, digit
+  bounds); the value never travels in metadata. Matches Jumi's
+  secure-box metadata-only audit; nothing copied.
+- OpenBot `locked-keychain.ts`: per-key serialized queue behind
+  expo-secure-store. Jumi's durable-custody equivalent stays the
+  unregistered Kotlin `KeystoreCustody` helper (Slice 99) — copying
+  a React Native keychain wrapper into Chaquopy Python is not
+  phone-fit, and the owner custody decisions remain OPEN.
+- OpenMausBot `server/host/delegated-level.ts`: approval level
+  flows down bounded hops, never widens, outside lineage inherits
+  nothing. Implemented originally as `delegate_chain` +
+  `MAX_DELEGATION_HOPS = 4` in `agent_roster.py`: every hop re-runs
+  the full `request_execution` gate with the same
+  resource/capability, so authority cannot widen across a hop.
+- OpenMausBot `packages/phone-protocol/src/credential-request.ts`:
+  a fixed credential-target catalog where the target id is the
+  whole authority surface. Implemented originally as
+  `ONE_TIME_CODE_TARGETS` in `secure_input.py` with the single
+  `pairing_sas` target; unknown ids refuse `unknown_target`.
+- OpenMausBot `packages/phone-protocol/src/subagents.ts` (types
+  only) and `server/agent-tool-policy.ts` (read-only tool name
+  set): consistent with Jumi's already-wired roster + allowlist;
+  no new surface taken, allowlist unchanged
+  (`word_count`/`send_note` only).
+
+Jumi-original code added this slice (no upstream code copied, so
+THIRD_PARTY_NOTICES.md is unchanged at 330095 bytes, sha256
+`5028f2066e074d4cefea90a02cb7a68547e73be5cfd02492724acfd1ae49e374`):
+
+- `PairingBook.sas_code` / `sas_code_for_peer` (pairing.py): 6-digit
+  HMAC SAS over the pairing id under the derived pairing secret;
+  fail-closed "" before the secret exists or on terminal states.
+- Bridge `pairing_sas_display`, `secure_input_request_pairing_sas`,
+  `pairing_sas_verified` (android_bridge.py) over the existing
+  one-time `SecureInputBox` — the first shipped active step that
+  can actually raise the secure sheet, via
+  `request_one_time_code("pairing_sas", ...)`. The expected code
+  lives only in the pending consumer closure; request/verified
+  replies never carry it. SAS-verified is RAM-only session
+  metadata keyed by pairing id and does NOT gate
+  `confirm_pairing` (owner choice, still open).
+- `AgentRosterService.delegate_chain` (agent_roster.py) +
+  bridge `agent_roster_delegate_chain` + both-host Kotlin callers
+  (`agentRosterDelegateChain`): 1..4 sequential hops, stop at the
+  first non-executed hop, executed only if every hop verified.
+- Kotlin: `PairingSasReply` + `SecureInputTransport` SAS defaults
+  in JumiCoreBridge; implementations in ChaquopyVoiceTransport and
+  JumiRuntime; three SAS buttons on SharedProjectsActivity;
+  MainActivity re-checks the secure sheet in `onResume`.
+
+Guards held: durable Keystore custody NOT registered
+(`no_secure_custody` still refused), tool allowlist unchanged,
+no cloud relay, `background_daily` still not shipped, `main`
+unchanged at `5b5c83bf4427126755d8756a6f1edcd2cde2b079`, no
+device/Pixel/two-phone claim. Settled verdicts stand: Hermes
+`bounded_cache` (Slice 98) and `iteration_budget` (Slice 99)
+really integrated; LangGraph/OpenManus rejected for copy;
+OpenClaw/Goose pattern-only.

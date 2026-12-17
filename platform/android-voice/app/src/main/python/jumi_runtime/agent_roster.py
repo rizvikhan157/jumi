@@ -132,6 +132,11 @@ _FORBIDDEN_MASCOT_WORDS = ("zozo", "grok")
 # Future UI touches must keep >= 48dp targets; no UI ships here.
 TOUCH_TARGET_DP = 48
 
+# Slice 100: bounded sequential delegation. A chain may hand work
+# specialist-to-specialist at most this many hops, in order, through
+# the same preflight/scope/gateway/budget checks per hop.
+MAX_DELEGATION_HOPS = 4
+
 ROLES = ("voice", "memory", "file", "photo", "browser", "chat")
 
 TASK_CATALOG: dict[str, tuple[str, ...]] = {
@@ -772,6 +777,92 @@ class AgentRosterService:
         self._record("request_execution", "executed", "ok", agent["role"])
         return {**base, "allowed": True, "executed": True, "reason": "ok",
                 "descriptor": descriptor, "result": result}
+
+    def delegate_chain(
+        self, steps: Any, *, resource: Any, capability: Any = "read",
+        resource_id: Any = "", confirmed: Any = False,
+    ) -> dict[str, Any]:
+        """Slice 100: bounded sequential multi-specialist delegation.
+
+        `steps` is a short sequence of (agent_id, task) hops. Each
+        hop runs the full request_execution path in order - enabled
+        and assigned checks, scope check (which can only narrow),
+        bounded concurrency, gateway ALLOW, iteration budget, then
+        the one host executor - so delegation can never widen what
+        any single specialist may reach: the resource/capability
+        are the same for every hop and each hop is re-gated on its
+        own. The chain stops at the first hop that did not execute
+        (denied, unmapped, unconfirmed, unverified), and executed
+        is True only when every hop executed verified. No agent
+        name, instruction or result body is echoed - hop summaries
+        carry ids/roles/tasks and fixed reason tokens only.
+        Pattern source (original Jumi code, no copy): an audited
+        upstream bounded-delegation walk (see
+        docs/OPEN_SOURCE_REUSE_AUDIT.md, Slice 100) bounds hand-off
+        chains and never widens authority across a hop.
+        """
+        cleaned: list[tuple[str, str]] = []
+        valid = (
+            isinstance(steps, (list, tuple))
+            and 1 <= len(steps) <= MAX_DELEGATION_HOPS
+        )
+        if valid:
+            for step in steps:
+                if not isinstance(step, (list, tuple)) or len(step) != 2:
+                    valid = False
+                    break
+                hop_agent = _clean(step[0])
+                hop_task = _clean(step[1]).lower()
+                if not hop_agent or not hop_task:
+                    valid = False
+                    break
+                cleaned.append((hop_agent, hop_task))
+        if not valid:
+            self._record("delegate_chain", "refused", "bad_chain")
+            return {"allowed": False, "executed": False,
+                    "reason": "bad_chain", "agent_id": "", "role": "",
+                    "task": "", "hops": []}
+        hops: list[dict[str, Any]] = []
+        allowed_all = True
+        reason = "ok"
+        for hop_agent, hop_task in cleaned:
+            result = self.request_execution(
+                hop_agent, task=hop_task, resource=resource,
+                capability=capability, resource_id=resource_id,
+                confirmed=confirmed,
+            )
+            hop = {
+                "agent_id": str(result.get("agent_id") or hop_agent),
+                "role": str(result.get("role") or ""),
+                "task": hop_task,
+                "allowed": bool(result.get("allowed")),
+                "executed": bool(result.get("executed")),
+                "reason": str(result.get("reason") or ""),
+            }
+            hops.append(hop)
+            allowed_all = allowed_all and hop["allowed"]
+            if not hop["executed"]:
+                reason = hop["reason"] or "chain_hop_not_executed"
+                break
+        executed = (
+            len(hops) == len(cleaned)
+            and all(hop["executed"] for hop in hops)
+        )
+        if executed:
+            reason = "ok"
+        self._record(
+            "delegate_chain",
+            "executed" if executed else "refused", reason,
+        )
+        return {
+            "allowed": allowed_all,
+            "executed": executed,
+            "reason": reason,
+            "agent_id": hops[0]["agent_id"] if hops else "",
+            "role": hops[-1]["role"] if hops else "",
+            "task": hops[-1]["task"] if hops else "",
+            "hops": hops,
+        }
 
     def reset_iteration_budget(self) -> dict[str, Any]:
         """Owner act: replace the iteration budget with a fresh one.

@@ -77,6 +77,10 @@
     <string name="shared_pairing_invite_button">Create pairing invite</string>
     <string name="shared_pairing_accept_button">Accept pairing invite</string>
     <string name="shared_pairing_confirm_button">Confirm pairing</string>
+    <string name="shared_pairing_sas_show_button">Show pairing code</string>
+    <string name="shared_pairing_sas_verify_button">Verify pairing code</string>
+    <string name="shared_pairing_sas_status_button">Pairing code status</string>
+    <string name="shared_pairing_sas_open_chat_hint">Open the chat screen and type the 6-digit code from the other Jumi into the secure sheet.</string>
     <string name="shared_export_button">Export envelope</string>
     <string name="shared_import_button">Import envelope</string>
     <string name="shared_peer_url_hint">Peer LAN address (for example http://192.168.1.5:8765)</string>

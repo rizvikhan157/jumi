@@ -535,6 +535,60 @@ object JumiRuntime {
                 Log.w(TAG, "custody failure: $reason")
             }
 
+        // Slice 100: pairing SAS (reflective host). Same rule as
+        // the direct host: only pairingSasDisplay may carry the
+        // owner's own code; request/verified never return it.
+        override fun pairingSasDisplay(
+            peerJumi: String,
+        ): JumiCoreBridge.PairingSasReply =
+            sasCall("pairing_sas_display", peerJumi)
+
+        override fun requestPairingSasCode(
+            peerJumi: String,
+        ): JumiCoreBridge.PairingSasReply =
+            sasCall("secure_input_request_pairing_sas", peerJumi)
+
+        override fun pairingSasVerified(
+            peerJumi: String,
+        ): JumiCoreBridge.PairingSasReply =
+            sasCall("pairing_sas_verified", peerJumi)
+
+        private fun sasCall(
+            fn: String,
+            vararg args: Any?,
+        ): JumiCoreBridge.PairingSasReply {
+            val m = callAttr ?: return sasFailure("runtime_not_ready")
+            val mod = module ?: return sasFailure("runtime_not_ready")
+            return try {
+                val result = m.invoke(mod, fn, args)
+                    ?: return sasFailure("null_result")
+                @Suppress("UNCHECKED_CAST")
+                val map = (asMap?.invoke(result) as? Map<String, Any?>)
+                    ?: return sasFailure("not_a_dict")
+                sasReply(map)
+            } catch (t: Throwable) {
+                Log.e(TAG, "reflective pairing-SAS call '$fn' failed", t)
+                sasFailure("python_error")
+            }
+        }
+
+        private fun sasReply(
+            map: Map<String, Any?>,
+        ): JumiCoreBridge.PairingSasReply = JumiCoreBridge.PairingSasReply(
+            ok = map["ok"]?.toString().equals("true", ignoreCase = true),
+            reason = map["reason"]?.toString().orEmpty(),
+            pairingId = map["pairing_id"]?.toString().orEmpty(),
+            code = map["code"]?.toString().orEmpty(),
+            verified = map["verified"]?.toString().equals("true", ignoreCase = true),
+            hasPending = map["has_pending"]?.toString().equals("true", ignoreCase = true),
+            requestId = map["request_id"]?.toString().orEmpty(),
+        )
+
+        private fun sasFailure(reason: String) =
+            JumiCoreBridge.PairingSasReply(ok = false, reason = reason).also {
+                Log.w(TAG, "pairing-SAS failure: $reason")
+            }
+
         override fun submitSecureInput(
             requestId: String,
             value: String,
@@ -706,6 +760,19 @@ object JumiRuntime {
 
         override fun agentRosterResetIterationBudget(): JumiCoreBridge.AgentRosterReply =
             agentRosterCall("agent_roster_reset_iteration_budget")
+
+        // Slice 100: bounded sequential delegation (reflective
+        // host). Same host-invoked-only rule as the direct host.
+        override fun agentRosterDelegateChain(
+            agentIdsText: String,
+            tasksText: String,
+            resource: String,
+            capability: String,
+            resourceId: String,
+        ): JumiCoreBridge.AgentRosterReply = agentRosterCall(
+            "agent_roster_delegate_chain", agentIdsText, tasksText, resource,
+            capability, resourceId
+        )
 
         private fun agentRosterCall(
             fn: String,
