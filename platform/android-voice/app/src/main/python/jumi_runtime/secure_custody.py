@@ -94,12 +94,18 @@ class CustodyRegistry:
 
         A backend that does not declare ``keystore_backed is True``
         (a plaintext store, a software-key store, a stub) is refused
-        with ``not_keystore_backed``. A second backend is refused
+        with ``not_keystore_backed`` (Slice 96: a backend whose
+        ``keystore_backed`` property raises is refused the same way,
+        fail closed, and never registers). A second backend is refused
         with ``custody_already_registered``.
         """
         if backend is None:
             return False, "no_backend"
-        if getattr(backend, "keystore_backed", False) is not True:
+        try:
+            backed = getattr(backend, "keystore_backed", False) is True
+        except Exception:  # noqa: BLE001 - a throwing property fails closed
+            backed = False
+        if not backed:
             return False, "not_keystore_backed"
         if self._backend is not None:
             return False, "custody_already_registered"

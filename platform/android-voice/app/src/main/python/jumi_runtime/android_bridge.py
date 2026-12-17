@@ -102,6 +102,7 @@ from .pairing_link import (
     decode_pairing_link as _decode_pairing_link,
     encode_pairing_link as _encode_pairing_link,
     link_descriptor as _link_descriptor,
+    validate_pairing_link as _validate_pairing_link,
 )
 from .learning_schedule import schedule_status as _schedule_status
 from .agent_roster import AgentRosterService
@@ -3214,6 +3215,27 @@ def pairing_link_decode(link: Any) -> dict[str, Any]:
     try:
         envelope_text, reason = _decode_pairing_link(link)
     except Exception:  # noqa: BLE001
+        envelope_text, reason = None, "failed"
+    return {"ok": envelope_text is not None, "reason": reason,
+            "envelope": envelope_text or "", "kind": "plain_handoff",
+            "encrypted": False, "e2e": 0}
+
+
+def pairing_link_validate(link: Any) -> dict[str, Any]:
+    """Slice 96: decode AND validate the envelope behind a pairing link.
+
+    Checks the full pairing-envelope shape and, when the installed
+    pairing book is present, its HMAC signature. Honest caveat: when
+    no pairing book is installed (``_PAIRING_BOOK`` is None, the
+    shipped Python-host state) only the envelope shape is checked -
+    signature verification must never be claimed then, and the full
+    ``verify_envelope`` check remains downstream. Still
+    plain_handoff / encrypted=False / e2e=0. Python host only; no
+    Kotlin caller is claimed for this surface. Never raises.
+    """
+    try:
+        envelope_text, reason = _validate_pairing_link(link, _PAIRING_BOOK)
+    except Exception:  # noqa: BLE001 - boundary never raises into Kotlin
         envelope_text, reason = None, "failed"
     return {"ok": envelope_text is not None, "reason": reason,
             "envelope": envelope_text or "", "kind": "plain_handoff",

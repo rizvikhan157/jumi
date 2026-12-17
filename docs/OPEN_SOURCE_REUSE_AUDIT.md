@@ -13894,3 +13894,91 @@ decisions): Keystore backend implementation + the three custody
 decisions, cloud relay model, first real tool surface beyond the
 allowlist, background learning approval, real device(s), licensed
 EN ASR + disk, Jumi^2 later.
+
+## Slice 96 - Pairing-link signature validation, custody fail-closed (2026-12-17)
+
+Base: feat/jumi-beast-architecture HEAD
+`bc9a1f83e149efb0e277056bd6d6757afc18e9e5` (Slice 95 adapted), parent
+`1b0016daa107dba27601d36e489a776ac26d0352` (Slice 94). main
+`5b5c83bf4427126755d8756a6f1edcd2cde2b079` untouched.
+
+External chain rejected as-is: the pasted proposal commits
+`9fc8a62928417adc457fb92fbffac94ecb5390b5` (Slice 95 proposal, on
+`1b0016da`) and `47779a6d4f163294bc0a64b79d13c170c3a38` (Slice 96
+proposal, on `9fc8a62`) were NOT applied. PATCH 1/2 on the current
+base would regress both adapted Slice 95 review fixes and overwrite
+the adapted 15-test suite with the 12-test proposal, so it must
+never be applied on `bc9a1f8`. Most of PATCH 2/2 duplicates adapted
+Slice 95 (pairing shape at decode, session_time lock). Only the two
+genuinely new hardening bits below were adapted as original Jumi
+code onto `bc9a1f8`; `secure_input.py` and its durable-put path from
+adapted Slice 95 are untouched by this slice.
+
+### What changed
+
+- `pairing_link.py`: `validate_pairing_link(link, book=None)` builds
+  on the adapted decoder (which already requires
+  `PairingBook.parse_envelope`, so plain JSON objects fail
+  `bad_envelope`), re-checks the envelope shape, and when a book is
+  supplied checks the HMAC signature (`bad_signature`; a fault in
+  the check fails closed). Honest caveat: without a book only the
+  envelope shape is checked - signature-verified is never claimed
+  then, and `PairingBook.verify_envelope` remains the full
+  downstream check. Labels unchanged: plain_handoff,
+  encrypted=False, e2e=0, no cloud relay, no socket, no account.
+- `android_bridge.py`: `pairing_link_validate(link)` host surface
+  using the installed pairing book when present (`_PAIRING_BOOK`).
+  In the shipped Python-host state that book is None, so the bridge
+  checks shape only there; this is stated in its docstring and
+  regression-tested. Python host only - no Kotlin caller is built
+  or claimed for this surface (same limit as Slice 95).
+- `secure_custody.py`: `CustodyRegistry.register` reads
+  `keystore_backed` inside try/except; a backend whose property
+  raises is refused `not_keystore_backed` fail-closed and never
+  registers (pre-fix it raised). All other register semantics,
+  the shipped `no_secure_custody` refusal, the absence of any
+  registered backend, and the three OPEN owner decisions are
+  unchanged.
+- Learning schedule unchanged: `session_time` only,
+  `background_daily` refused `owner_approval_required` /
+  `scheduler_not_shipped`, invariants unchanged. Slice 94/92
+  multi-agent semantics unchanged.
+
+### Tests
+
+`test_beast_slice96.py` (11 tests: the 10 adapted from the external
+proposal file plus one new bridge no-book shape-only honesty
+regression): real envelope accepted with and without a book;
+non-envelope JSON rejected `bad_envelope`; tampered signature
+rejected `bad_signature` with a book and accepted shape-only
+without one; bad links fail closed; bridge validate surface with
+no installed book (shape-only, plain_handoff/encrypted=False/e2e=0,
+and the tampered-link honesty regression); throwing
+`keystore_backed` property refused `not_keystore_backed`; learning
+schedule never leaves `session_time`; status surfaces never claim
+encrypted; guards (notices byte-identical, one `.handle(`,
+MotionFeel count 7, workflow order after slice95, audit section);
+no network/shell surface in `pairing_link.py` / `secure_custody.py`.
+
+### Integration verdict: NONE integrated
+
+- No upstream code copied, no new dependency. THIRD_PARTY_NOTICES.md
+  unchanged (324932 bytes, sha256
+  b917f9cbcc076a0ac2d5e545c404cafcc8cb44df96d0dfe02aaf1e4b54522106).
+  Upstream OpenClaw / Hermes / LangGraph / Goose / OpenBot remain
+  NONE integrated (prior pattern-only / rejected verdicts stand);
+  the owner open-source install promise is therefore still
+  outstanding and is not claimed fulfilled by this slice.
+- Dispositions: pairing-link signature validation - integrated
+  (original Jumi code); custody throwing-property fail-closed -
+  integrated (original Jumi code); durable Keystore backend, cloud
+  relay, background_daily scheduler - blocked-on-owner-decision,
+  unchanged.
+
+No device/Pixel/two-phone proof; no Grok-beat or works-on-phone
+claim. Remaining gated (owner decisions): the three custody
+decisions plus a real Keystore-backed backend, cloud relay model,
+first real tool surface beyond the allowlist (file/photo/browser
+stay tool_unmapped), background learning approval, Kotlin caller
+wiring for the Slice 95/96 bridge surfaces, real device(s),
+licensed EN ASR + disk, Jumi^2 later.

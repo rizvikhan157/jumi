@@ -111,6 +111,41 @@ def decode_pairing_link(link: Any) -> tuple[str | None, str]:
     return envelope_text, "ok"
 
 
+def validate_pairing_link(
+    link: Any, book: Any = None
+) -> tuple[str | None, str]:
+    """Decode AND validate the envelope behind a pairing link (Slice 96).
+
+    Builds on the adapted Slice 95 decoder, which already requires
+    ``PairingBook.parse_envelope``. This validator re-checks the full
+    pairing-envelope shape (``bad_envelope``) and, when a book is
+    supplied, the envelope HMAC signature against that book
+    (``bad_signature``; a fault in the check fails closed).
+
+    Honest caveat: without a book only the envelope *shape* is
+    checked - signature-verified must never be claimed in that case.
+    The full transport check remains ``PairingBook.verify_envelope``
+    downstream (known pairing, peer/recipient, expiry, signature,
+    replay, sequence). The link stays plain_handoff, encrypted=False,
+    e2e=0: a signed envelope in a link is never labelled encrypted.
+    No network, no relay, no key material here.
+    """
+    text, reason = decode_pairing_link(link)
+    if text is None:
+        return None, reason
+    envelope, _parse_reason = PairingBook.parse_envelope(text)
+    if envelope is None:
+        return None, "bad_envelope"
+    if book is not None:
+        try:
+            signed = bool(book.verify_signed_signature(envelope))
+        except Exception:  # noqa: BLE001 - fault fails closed
+            signed = False
+        if not signed:
+            return None, "bad_signature"
+    return text, "ok"
+
+
 def link_descriptor(link: Any) -> dict[str, Any]:
     """Content-free descriptor for the host (never echoes the link)."""
     ok = isinstance(link, str) and link.startswith(SCHEME + "?")
@@ -131,4 +166,5 @@ __all__ = [
     "decode_pairing_link",
     "encode_pairing_link",
     "link_descriptor",
+    "validate_pairing_link",
 ]
