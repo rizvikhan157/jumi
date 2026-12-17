@@ -77,6 +77,14 @@ Honest bounds, stated in code rather than implied:
     backed - one gate, one executor path, specialists are labels
     with gated allowlisted tasks, never their own principal.
 
+  * Slice 98 adds per-specialist least-privilege scope, instant
+    revoke and bounded concurrency (specialist_scope.py). A scope
+    can only NARROW reach: an out-of-scope or revoked request is
+    refused BEFORE the gateway and BEFORE any executor. No scope
+    registered for an agent = no opinion, so the pre-Slice-98
+    gateway-only behaviour is preserved exactly. A second in-flight
+    specialist request is refused (concurrency_limit), never queued.
+
 Pattern sources (Slice 75 audit, see docs/OPEN_SOURCE_REUSE_AUDIT.md):
 open-bot candidates audited upstream, NONE integrated (server/TS
 monorepos, no separable phone-fit component); OpenClaw separable
@@ -284,6 +292,8 @@ class AgentRosterService:
         clock: Callable[[], float] | None = None,
         executor: Callable[[dict[str, Any]], Any] | None = None,
         audit_cap: int = _AUDIT_CAP,
+        scope_registry: Any = None,
+        max_concurrent: int = 1,
     ) -> None:
         self._gateway_getter = gateway_getter or (lambda: None)
         self._owner_getter = owner_getter or (lambda: "local")
@@ -292,6 +302,14 @@ class AgentRosterService:
         # the roster never executes specialist work itself.
         self._executor = executor
         self._audit_cap = max(1, int(audit_cap))
+        # Slice 98: optional per-specialist least-privilege scope book.
+        # None keeps the pre-Slice-98 gateway-only behaviour exactly.
+        self._scope_registry = scope_registry
+        # Slice 98: bounded concurrency between specialists. One
+        # specialist execution in flight at a time by default; a
+        # second concurrent request is refused, never queued.
+        self._max_concurrent = max(1, int(max_concurrent))
+        self._in_flight = 0
         self._agents: dict[str, dict[str, Any]] = {}
         self._seq = 0
         self._audit: list[dict[str, Any]] = []
@@ -466,6 +484,55 @@ class AgentRosterService:
             "gate_required": True,
             "executor_wired": self._executor is not None,
             "touch_target_dp": TOUCH_TARGET_DP,
+            "scope_enforced": self._scope_registry is not None,
+            "max_concurrent": self._max_concurrent,
+        }
+
+    # -- Slice 98: per-specialist scope + revoke (owner acts) ---------------
+
+    def grant_scope(self, agent_id: Any, *, resources: Any = None,
+                    capabilities: Any = None, memory_scopes: Any = None,
+                    project_id: Any = "") -> dict[str, Any]:
+        """Owner grants (or re-grants) one specialist's least-privilege scope."""
+        if self._scope_registry is None:
+            return {"ok": False, "reason": "scope_registry_absent"}
+        agent = self._agents.get(_clean(agent_id))
+        if agent is None:
+            return {"ok": False, "reason": "agent_not_found"}
+        ok, reason = self._scope_registry.grant(
+            agent["agent_id"], resources=resources,
+            capabilities=capabilities, memory_scopes=memory_scopes,
+            project_id=project_id,
+        )
+        self._record("grant_scope", "updated" if ok else "refused", reason,
+                     agent["role"])
+        return {"ok": ok, "reason": reason}
+
+    def revoke_scope(self, agent_id: Any) -> dict[str, Any]:
+        """Instant revoke: the next request for this agent is denied."""
+        if self._scope_registry is None:
+            return {"ok": False, "reason": "scope_registry_absent"}
+        agent = self._agents.get(_clean(agent_id))
+        if agent is None:
+            return {"ok": False, "reason": "agent_not_found"}
+        ok = self._scope_registry.revoke(agent["agent_id"])
+        self._record("revoke_scope", "revoked" if ok else "refused",
+                     "ok" if ok else "bad_agent", agent["role"])
+        return {"ok": bool(ok), "reason": "ok" if ok else "bad_agent"}
+
+    def scope_status(self, agent_id: Any) -> dict[str, Any]:
+        """Content-free scope view for the host (no instruction, no text)."""
+        if self._scope_registry is None:
+            return {"enforced": False, "reason": "scope_registry_absent"}
+        agent = self._agents.get(_clean(agent_id))
+        if agent is None:
+            return {"enforced": True, "reason": "agent_not_found"}
+        scope = self._scope_registry.scope_for(agent["agent_id"])
+        return {
+            "enforced": True,
+            "reason": "ok",
+            "revoked": self._scope_registry.is_revoked(agent["agent_id"]),
+            "scope": scope.as_dict() if scope is not None else None,
         }
 
     # -- routing (label + assignment only; execution stays main Jumi) -------
@@ -570,6 +637,32 @@ class AgentRosterService:
             self._record("request_execution", "refused",
                          "task_not_assigned", agent["role"])
             return {**base, "reason": "task_not_assigned"}
+        # Slice 98: least-privilege scope + instant revoke. A revoked
+        # specialist or an out-of-scope request is refused BEFORE the
+        # gateway and BEFORE any executor, so a scope can only ever
+        # narrow reach. No scope registered = no opinion (pre-Slice-98
+        # behaviour preserved).
+        if self._scope_registry is not None:
+            try:
+                scope_ok, scope_reason = self._scope_registry.check(
+                    agent["agent_id"],
+                    resource=_clean(resource),
+                    capability=_clean(capability),
+                    memory_scope=_clean(memory_scope),
+                    project_id=_clean(project_id),
+                )
+            except Exception:  # noqa: BLE001 - fault fails closed
+                scope_ok, scope_reason = False, "scope_error"
+            if not scope_ok:
+                self._record("request_execution", "denied", scope_reason,
+                             agent["role"])
+                return {**base, "reason": scope_reason}
+        # Slice 98: bounded concurrency. A second in-flight specialist
+        # request is refused, never queued and never run in parallel.
+        if self._in_flight >= self._max_concurrent:
+            self._record("request_execution", "refused",
+                         "concurrency_limit", agent["role"])
+            return {**base, "reason": "concurrency_limit"}
         gateway = self._gateway()
         if gateway is None:
             self._record("request_execution", "refused", "no_gateway",
@@ -611,6 +704,7 @@ class AgentRosterService:
             return {**base, "allowed": True,
                     "reason": "executor_unavailable",
                     "descriptor": descriptor}
+        self._in_flight += 1
         try:
             result = self._executor(descriptor)
         except Exception:  # noqa: BLE001 - fault fails closed, no leak
@@ -619,6 +713,8 @@ class AgentRosterService:
             return {**base, "allowed": True, "executed": False,
                     "reason": "executor_error",
                     "descriptor": descriptor, "result": None}
+        finally:
+            self._in_flight = max(0, self._in_flight - 1)
         verified_ok, verdict_reason = _executor_verified_success(result)
         if not verified_ok:
             # Slice 92: a BLOCKED / NEEDS_CONFIRMATION / failed /
