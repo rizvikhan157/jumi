@@ -41,8 +41,8 @@ sys.path.insert(
 
 HEAD72 = "a6845ad744806266dbc3233d5d6d106aaf7681b0"
 MAIN_HEAD = "5b5c83bf4427126755d8756a6f1edcd2cde2b079"
-NOTICES_SHA256 = "b917f9cbcc076a0ac2d5e545c404cafcc8cb44df96d0dfe02aaf1e4b54522106"
-NOTICES_BYTES = 324932
+NOTICES_SHA256 = "07ce95f8cdc747a2f200a3fa84b98fe399051c8ba6f9fdb8b9edc70638e50f48"
+NOTICES_BYTES = 327308
 
 OPENCLAW_SHA = "7a1a2a51b81401f59a5c612e04e4eca19551eec4"
 HERMES_SHA = "b692dd169daf51821ea42d57d12e4f5aa5402f41"
@@ -179,7 +179,10 @@ def test_no_vendored_upstream_code_and_notices_unchanged_slice73():
         for banned in ("import hermes", "from hermes", "import openclaw",
                        "from openclaw", "import langgraph", "from langgraph"):
             assert banned not in text, f"{py.name}: {banned}"
-        assert "NousResearch" not in text, py.name
+        # Slice 97: bounded_cache.py is the one attributed Hermes adaptation
+        # (MIT, pinned 8638d835...); every other runtime module stays clean.
+        if py.name != "bounded_cache.py":
+            assert "NousResearch" not in text, py.name
     # Notices byte-identical; exactly one .handle( boundary.
     raw = (root / "THIRD_PARTY_NOTICES.md").read_bytes()
     assert len(raw) == NOTICES_BYTES

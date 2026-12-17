@@ -3352,6 +3352,36 @@ and CI only. Guarded by `test_beast_slice68.py` (inserted after
 slice67 in the exact-CI list).
 
 
+**Slice 97 record (2026-12-17, adapted):** HERMES `cache_bounds`
+INTEGRATION (MIT) + DESIGN DOCS - on top of slice 96
+`2aca17c75566dda3ea296ba2d2b3b3c2dc3a5d06` (parent `bc9a1f83e149efb0e277056bd6d6757afc18e9e5`; main `5b5c83bf4427126755d8756a6f1edcd2cde2b079` untouched).
+Baseline exact-CI-list before this slice: 1109 passed / 101 files.
+New notice entry: Hermes Agent `agent/cache_bounds.py` at pinned
+`8638d83597e89a1f14c18b5059e7dafa42a9cc1b`, MIT (Copyright (c) 2025
+Nous Research; fork notice is OAuth-client only, not this module);
+`drop_expired`/`evict_oldest`/`publish_lru` copied verbatim into
+`jumi_runtime/bounded_cache.py` (stdlib only, no new dependency;
+`live_loop_table` not copied). THIRD_PARTY_NOTICES.md is now
+327308 bytes, sha256 `07ce95f8cdc747a2f200a3fa84b98fe399051c8ba6f9fdb8b9edc70638e50f48`, root == bundled asset
+(Appendix 4, Slice 97). Historical slice 64-68 records above retain
+their then-current 324932-byte / `b917f9cbcc076a0ac2d5e545c404cafcc8cb44df96d0dfe02aaf1e4b54522106` evidence; only this
+Slice 97 record states the new size/hash. The NOTICES_BYTES/SHA256
+constants in slice15-96 tests are repointed to the current notices
+(expected: they assert the current file bytes). Wiring status:
+`bounded_cache` is UNWIRED - no runtime caller, no bridge caller and
+no Kotlin caller; test-only use today; NOT functioning in the shipped
+app flow. Goose/OpenClaw remain pattern-only (phone-fit rejected from
+code). Secure box/Keystore: blocked-on-owner-decision (design in
+`docs/SECURE_BOX_KEYSTORE_DESIGN.md`, three decisions OPEN,
+`no_secure_custody`). Multi-agent: pattern-only, file/photo/browser
+stay `tool_unmapped`. Learning: pattern-only, `background_daily`
+stays `owner_approval_required` / `scheduler_not_shipped`. Pairing:
+blocked-on-owner-decision (options only, no relay built;
+`plain_handoff`, `encrypted=False`, `e2e=0`). No device/Pixel/
+two-phone claim. Guarded by `test_beast_slice97.py` (inserted after
+slice96 in the exact-CI list).
+
+
 ## 5. Notice obligations for a shipped APK
 
 1. **PSF-2.0** — CPython bundled by Chaquopy. Full license text required.

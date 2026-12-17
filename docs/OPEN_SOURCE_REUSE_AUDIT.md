@@ -13982,3 +13982,75 @@ first real tool surface beyond the allowlist (file/photo/browser
 stay tool_unmapped), background learning approval, Kotlin caller
 wiring for the Slice 95/96 bridge surfaces, real device(s),
 licensed EN ASR + disk, Jumi^2 later.
+
+---
+
+## Slice 97 — Hermes `agent/cache_bounds.py` integrated (MIT), design docs (adapted)
+
+**Base:** `2aca17c75566dda3ea296ba2d2b3b3c2dc3a5d06` (Slice 96, parent `bc9a1f83e149efb0e277056bd6d6757afc18e9e5`).
+**main:** `5b5c83bf4427126755d8756a6f1edcd2cde2b079` untouched.
+**Branch:** `feat/jumi-beast-architecture` only (adapted Slice 97;
+the external patch as received made no push and touched no remote ref).
+
+**History correction in this adapted slice:** the historical sections
+above keep their original notices evidence as of their own slices
+(324932 bytes, sha256 `b917f9cbcc076a0ac2d5e545c404cafcc8cb44df96d0dfe02aaf1e4b54522106`). The external patch's bulk
+notices-hash repoint rewrote those historical statements
+anachronistically; this adapted slice restores them. Current notices
+after Slice 97 are 327308 bytes, sha256 `07ce95f8cdc747a2f200a3fa84b98fe399051c8ba6f9fdb8b9edc70638e50f48`
+(root == bundled asset) — stated here, in the Slice 97 section only.
+The NOTICES size/hash constants in slice15-96 tests are repointed to
+the new values because those tests assert the current
+`THIRD_PARTY_NOTICES.md` bytes; that repoint is expected and does not
+rewrite history in this document.
+
+### Integrated: Hermes Agent `agent/cache_bounds.py`
+
+- **Upstream:** https://github.com/NousResearch/hermes-agent
+- **Pinned commit:** `8638d83597e89a1f14c18b5059e7dafa42a9cc1b`
+- **License:** MIT (LICENSE at that SHA, Copyright (c) 2025 Nous
+  Research; the appended fork notice concerns Google Cloud OAuth client
+  IDs only and does not apply — no OAuth client, credential or network
+  code is carried).
+- **Copied:** `drop_expired`, `evict_oldest`, `publish_lru` verbatim.
+  `live_loop_table` was NOT copied (no asyncio loop table in Jumi).
+- **Where:** `jumi_runtime/bounded_cache.py`; attribution in
+  `THIRD_PARTY_NOTICES.md` Appendix 4 (Slice 97).
+- **Phone-fit:** stdlib only (`typing`), ~40 lines, no I/O, no threads,
+  no network, no new dependency.
+
+**Wiring status (honest — must not be overstated): UNWIRED.**
+`bounded_cache.py` is present in tree with attribution and tests, but
+no runtime caller, no bridge caller and no Kotlin caller uses it
+today. References are limited to `test_beast_slice97.py` and the
+slice73 guard exemption for this one attributed file. It is dead
+until a real Jumi cache is wired to it, and it is NOT functioning in
+the shipped app flow. No Kotlin caller was added in this slice.
+
+### Rejected for phone-fit (proven from code)
+
+- Hermes `agent/bounded_response.py` — imports `httpx` + `threading`.
+- Hermes `agent/auxiliary_error_policy.py` — imports Hermes runtime
+  (`agent.error_classifier`, `agent.auxiliary_call_outcome`).
+- Goose (`b87aff279222ebf269f228651120043023c749bf`, Apache-2.0) — Rust
+  workspace (external-agent count: 657 `.rs` files, not independently
+  recounted in the adapted review); pattern-only.
+- OpenClaw (`1d87327f74b72c7d976b35a80071b09a7f3e9e18`, MIT) — Node/TS
+  daemon (external-agent count: 51,372 `.ts` files, not independently
+  recounted in the adapted review); pattern-only.
+
+### Dispositions
+
+- Secure box / Keystore custody — blocked-on-owner-decision (design only,
+  `docs/SECURE_BOX_KEYSTORE_DESIGN.md`; three decisions OPEN,
+  `no_secure_custody`).
+- Multi-agent + tool calling — pattern-only (Slice 94 wiring unchanged;
+  file/photo/browser stay `tool_unmapped`).
+- Learning loop — pattern-only (gate unchanged; `background_daily` stays
+  `owner_approval_required` / `scheduler_not_shipped`).
+- Network pairing — blocked-on-owner-decision (relay options only; no
+  relay built; `plain_handoff`, `encrypted=False`, `e2e=0`).
+- Open-source component — **integrated** (Hermes `cache_bounds.py`,
+  present-in-tree, unwired as stated above).
+
+No device/Pixel/two-phone claim. No Kotlin caller added.

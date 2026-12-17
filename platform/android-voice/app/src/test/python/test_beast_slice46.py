@@ -7,7 +7,7 @@ fallback in the core; bridge is a thin JNI wrapper), the host
 harness sources + stdlib strip script, the CI host-proof wiring
 (pinned test GGUF downloaded to runner temp only, size+sha256
 verified, no tokens), the libomp Appendix-2 notices entry
-(324932B state, root==asset), slice-17 loaded semantics, frozen
+(327308B state, root==asset), slice-17 loaded semantics, frozen
 wire, EN exclusion, no test-GGUF token in app surfaces, no
 tracked binaries. The runtime numbers themselves live in the
 CI host-runtime-proof log; this file guards that the recorded
@@ -38,8 +38,8 @@ ORT_PIN = "13c2f68d48ef6df293a54e16dee0622545dbfdd5"
 BART_SHA256 = "2e8040ceae7815abe0dcb3540b9995eaa1fa0d2ca9e797d0a635ae4433c68c2d"
 BART_SIZE = 105454432
 GGUF_URL = "https://huggingface.co/bartowski/SmolLM2-135M-Instruct-GGUF/resolve/main/SmolLM2-135M-Instruct-Q4_K_M.gguf"
-NOTICES_SHA256 = "b917f9cbcc076a0ac2d5e545c404cafcc8cb44df96d0dfe02aaf1e4b54522106"
-NOTICES_BYTES = 324932
+NOTICES_SHA256 = "07ce95f8cdc747a2f200a3fa84b98fe399051c8ba6f9fdb8b9edc70638e50f48"
+NOTICES_BYTES = 327308
 OLD_NOTICES_SHA256 = "3721072bf418b64471101164a05b7514fb0dd2defb850f1737f7849714d41a43"
 LIBOMP_BLOB = "9907566382922012bef0c339f7b2b757c0f43e92"
 LIBOMP_SHA256 = "fdad1758a9e1f9d5a81e18879b3406772115edc92c24bfa36b70c654f325e8e4"

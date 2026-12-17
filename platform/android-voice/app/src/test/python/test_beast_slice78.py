@@ -34,8 +34,8 @@ from jumi_runtime.router import MODEL_SLOT  # noqa: E402
 
 HEAD77 = "988853cbc8be94456938cefc43aaab1b36a4d066"
 MAIN_HEAD = "5b5c83bf4427126755d8756a6f1edcd2cde2b079"
-NOTICES_SHA256 = "b917f9cbcc076a0ac2d5e545c404cafcc8cb44df96d0dfe02aaf1e4b54522106"
-NOTICES_BYTES = 324932
+NOTICES_SHA256 = "07ce95f8cdc747a2f200a3fa84b98fe399051c8ba6f9fdb8b9edc70638e50f48"
+NOTICES_BYTES = 327308
 
 RENDERS = {
     "01-before-home-concept.png": (720, 1360),

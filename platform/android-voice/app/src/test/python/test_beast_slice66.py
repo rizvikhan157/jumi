@@ -45,8 +45,8 @@ from jumi_runtime.router import MODEL_SLOT  # noqa: E402
 HEAD65 = "9e48d29f8ffe1e6deec1946669bceb8117357ed1"
 PARENT65 = "9e3e9b604c9dc2b3c48dd20468f4daaec801e3c4"
 MAIN_HEAD = "5b5c83bf4427126755d8756a6f1edcd2cde2b079"
-NOTICES_SHA256 = "b917f9cbcc076a0ac2d5e545c404cafcc8cb44df96d0dfe02aaf1e4b54522106"
-NOTICES_BYTES = 324932
+NOTICES_SHA256 = "07ce95f8cdc747a2f200a3fa84b98fe399051c8ba6f9fdb8b9edc70638e50f48"
+NOTICES_BYTES = 327308
 # Slice 68: #FFF8FAFC left this list - it is now the locked text-primary token.
 OLD_BLUES = ("#FF0B1020", "#FF161B2E", "#FF0A84FF", "#FF38BDF8", "#FF94A3B8")
 

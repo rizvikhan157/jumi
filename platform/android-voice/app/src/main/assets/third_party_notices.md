@@ -5988,3 +5988,55 @@ the file reproduced for sherpa-onnx in Appendix 2; SHA-256
    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
    See the License for the specific language governing permissions and
    limitations under the License.
+
+
+---
+
+## Appendix 4 — Slice 97: Hermes Agent `agent/cache_bounds.py` (MIT)
+
+Date of verification: **2026-12-17** (Asia/Dhaka), branch
+`feat/jumi-beast-architecture`, base commit
+`2aca17c75566dda3ea296ba2d2b3b3c2dc3a5d06` (Slice 96).
+
+- **Upstream:** NousResearch/hermes-agent
+  https://github.com/NousResearch/hermes-agent
+- **Pinned commit:** `8638d83597e89a1f14c18b5059e7dafa42a9cc1b`
+  (https://github.com/NousResearch/hermes-agent/commit/8638d83597e89a1f14c18b5059e7dafa42a9cc1b)
+- **File adapted:** `agent/cache_bounds.py`
+- **License:** MIT — `LICENSE` at the pinned SHA, Copyright (c) 2025
+  Nous Research. The file appends a "Third-Party Credentials and Fork
+  Notice" restricting reuse of Nous Research's Google Cloud OAuth client
+  ID; that notice does not apply to this module (no OAuth client, no
+  credential, no network code is carried).
+- **What was copied:** `drop_expired`, `evict_oldest`, `publish_lru`
+  (stdlib only, `typing`). `live_loop_table` was NOT copied — Jumi has
+  no asyncio loop table and no gateway, so it has no caller.
+- **Where it lives:** `platform/android-voice/app/src/main/python/jumi_runtime/bounded_cache.py`
+- **Why phone-fit:** pure stdlib, ~40 lines, no I/O, no threads, no
+  network, no new dependency.
+
+MIT License text (as at the pinned SHA):
+
+```
+MIT License
+
+Copyright (c) 2025 Nous Research
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```

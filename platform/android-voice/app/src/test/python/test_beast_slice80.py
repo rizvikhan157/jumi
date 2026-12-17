@@ -55,8 +55,8 @@ OWNER = "jumi-a"
 HEAD79_FINAL = "2e7bdf951658e97fd1435b785636673bc89b1bb9"
 HEAD79_MAIN = "f3a7c9988655fc24627fc1c91705186e55a43ab6"
 MAIN_HEAD = "5b5c83bf4427126755d8756a6f1edcd2cde2b079"
-NOTICES_SHA256 = "b917f9cbcc076a0ac2d5e545c404cafcc8cb44df96d0dfe02aaf1e4b54522106"
-NOTICES_BYTES = 324932
+NOTICES_SHA256 = "07ce95f8cdc747a2f200a3fa84b98fe399051c8ba6f9fdb8b9edc70638e50f48"
+NOTICES_BYTES = 327308
 OMB_HEAD80 = "f70dd3e07f1b08f5289cbcef8128b238b1cb0c72"
 OMB_HEAD_INTERMEDIATE = "acc4e6fdde6584e928d2ab991c9342bd902598b5"
 OMB_HEAD77 = "544f73148e58779895e8c99e1034a74c5c312fae"
@@ -138,8 +138,10 @@ def test_slice80_fresh_head_audit_recorded():
         "Firefox ESR",
         "REJECTED wholesale",
         "NONE integrated",
+        # Adapted Slice 97: historical slice-80 record keeps its then-current
+        # notices evidence; NOTICES_* above assert the current file bytes.
         "byte-identical (324932 bytes",
-        NOTICES_SHA256,
+        "b917f9cbcc076a0ac2d5e545c404cafcc8cb44df96d0dfe02aaf1e4b54522106",
         "executor_unavailable",
         "per-agent independent execution is still NOT backed",
     ):

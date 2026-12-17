@@ -67,8 +67,8 @@ OWNER = "local"
 PEER = "jumi-b"
 PROJECT = "proj-88"
 SENTINEL = "slice88sentinelword"
-NOTICES_SHA256 = "b917f9cbcc076a0ac2d5e545c404cafcc8cb44df96d0dfe02aaf1e4b54522106"
-NOTICES_BYTES = 324932
+NOTICES_SHA256 = "07ce95f8cdc747a2f200a3fa84b98fe399051c8ba6f9fdb8b9edc70638e50f48"
+NOTICES_BYTES = 327308
 
 
 def _root():
