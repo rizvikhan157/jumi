@@ -14360,3 +14360,75 @@ OpenBot rejected for copy and OpenMausBot pattern-only
 (`lan_pairing_peer_status`, `learning_schedule_status`,
 delegate-chain/budget-reset/secure-custody Kotlin UI callers)
 are separate bounded wiring slices, not owner decisions.
+
+## Slice 102
+
+Base HEAD `d2b576bdae4141f75a87129f7ac4852326805578` (Slice 101, CI
+run `50202112456` attempt 2 success); main
+`5b5c83bf4427126755d8756a6f1edcd2cde2b079` untouched. Original Jumi
+code only - nothing copied from upstream in this slice; no new
+dependency. This slice closes the remaining unwired host surfaces
+named at the end of the Slice 101 section: `lan_pairing_peer_status`,
+`learning_schedule_status`, and the delegate-chain / budget-reset /
+secure-custody Kotlin UI callers. No device/Pixel/two-phone claim.
+
+What was already wired (verified by reading the code first):
+
+- `agent_roster_delegate_chain`, `agent_roster_reset_iteration_budget`
+  and `secure_custody_status` already existed in `android_bridge.py`,
+  in the Kotlin bridge interfaces, and in both Kotlin hosts
+  (Slice 99/100). Only the owner-tap UI callers were missing.
+- `lan_pairing_peer_status` and `learning_schedule_status` existed
+  only in Python; no Kotlin caller existed at all.
+
+What Slice 102 adds:
+
+- `lan_pairing_peer_status`: `lanPairingPeerStatus(baseUrl)` on
+  `SharedProjectTransport` (fail-closed `unavailable` default),
+  overridden in both hosts over the existing `sharedCall` path, plus
+  a "Check peer LAN status" button in SharedProjectsActivity using
+  the existing peer-URL field and the same content-free reply
+  rendering as every other LAN step. Plain LAN `GET /v1/status`
+  only - never labelled encrypted or E2E.
+- `learning_schedule_status`: the Python bridge now also returns
+  flat scalars (`background_shipped`, `scheduler_shipped`,
+  `background_requires_owner_approval`, `modes_text`,
+  `invariants_text`) alongside the unchanged nested design dict, so
+  both hosts parse scalars only. `DailyLearningReply` gained the
+  matching flat fields and `DailyLearningTransport` gained
+  `learningScheduleStatus()`, overridden in both hosts. MainActivity
+  gained a "Check learning schedule" owner tap in the learning
+  section rendering mode / background-available / background-approved
+  / scheduler-shipped from the reply. Shipped behaviour is unchanged:
+  `session_time` only, `background_daily` design-only with
+  `owner_approval_required`, no scheduler shipped, Deny stores
+  nothing.
+- Delegate chain + budget reset UI: dedicated chain id/task inputs
+  and owner taps in the existing multi-agent setup section. The
+  chain check calls `agentRosterDelegateChain` with the same
+  `file`/`read` resource as the single-agent Check; every hop still
+  re-runs the Python gate with `confirmed=False`, and the status
+  line reports allowed/executed from the flat reply (executed=yes
+  only when every hop executed verified). Budget reset is an owner
+  tap calling `agentRosterResetIterationBudget()`; success renders
+  remaining/max from the reply, failure renders the reason.
+- Secure custody UI caller: a "Check secure password storage"
+  owner tap in the Privacy & ownership section calling the existing
+  `secureCustodyStatus()` and rendering available/keystore-backed/
+  reason only. Durable custody is still refused
+  (`no_secure_custody`, available=false) - no backend registered,
+  the three owner decisions stay open, and no secret is asked for
+  or saved by this check.
+
+Guards held: tool allowlist unchanged (`word_count`/`send_note`
+only), durable custody NOT registered, no cloud relay,
+`background_daily` not shipped, pairing still `plain_handoff`
+(no encrypted/E2E claim added), MainActivity still exactly one
+`.handle(` call and MotionFeel. count 7, no motion added on any
+permission/secure/learning surface, all new buttons are 48dp
+owner taps, main unchanged, no device/Pixel/two-phone claim.
+Settled verdicts stand: Hermes `bounded_cache` (Slice 98) and
+`iteration_budget` (Slice 99) really integrated; LangGraph /
+OpenManus rejected for copy; OpenClaw / Goose pattern-only;
+OpenBot rejected for copy and OpenMausBot pattern-only
+(Slice 100); Slice 101 pairing-link wiring original Jumi code.

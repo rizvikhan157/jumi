@@ -323,6 +323,12 @@ class SharedProjectsActivity : AppCompatActivity() {
         root.addView(button(R.string.shared_lan_status_button) {
             it.lanPairingStatus()
         })
+        // Slice 102: peer liveness check against the peer URL field
+        // (plain LAN GET /v1/status; the reply is rendered by the
+        // same content-free showReply path as every LAN step).
+        root.addView(button(R.string.shared_lan_peer_status_button) {
+            it.lanPairingPeerStatus(textOrNull(peerUrlEdit))
+        })
         root.addView(button(R.string.shared_lan_stop_button) {
             it.stopLanPairing()
         })

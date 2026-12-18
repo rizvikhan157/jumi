@@ -261,6 +261,16 @@ class JumiCoreBridge(private val context: Context) {
             envelopeText: String? = null,
         ): SharedProjectReply
 
+        // Slice 102: peer LAN liveness (GET /v1/status on the peer
+        // Jumi). Default keeps older hosts fail-closed; both shipped
+        // hosts override it. Plain LAN status only - never labelled
+        // encrypted or E2E (the Python reply carries no such claim).
+        fun lanPairingPeerStatus(
+            baseUrl: String? = null,
+        ): SharedProjectReply = SharedProjectReply(
+            ok = false, reason = "unavailable"
+        )
+
         // Slice 65: content-free activity timeline over the existing
         // metadata-only audit books. Default keeps older hosts safe.
         fun sharedActivityTimeline(
@@ -664,6 +674,17 @@ class JumiCoreBridge(private val context: Context) {
         val learnedItemsCount: Int = 0,
         val text: String = "",
         val source: String = "",
+        // Slice 102: flat learning-schedule scalars, parsed only by
+        // learningScheduleStatus replies. Empty/false elsewhere -
+        // shipped behaviour stays session_time with no scheduler.
+        val scheduleMode: String = "",
+        val backgroundAvailable: Boolean = false,
+        val backgroundApproved: Boolean = false,
+        val backgroundShipped: Boolean = false,
+        val schedulerShipped: Boolean = false,
+        val backgroundRequiresApproval: Boolean = false,
+        val modesText: String = "",
+        val invariantsText: String = "",
     )
 
     /**
@@ -675,6 +696,11 @@ class JumiCoreBridge(private val context: Context) {
      */
     interface DailyLearningTransport {
         fun dailyLearningStatus(): DailyLearningReply =
+            DailyLearningReply(ok = false, reason = "unavailable")
+
+        // Slice 102: honest schedule state (session_time shipped;
+        // background_daily design-only, scheduler not shipped).
+        fun learningScheduleStatus(): DailyLearningReply =
             DailyLearningReply(ok = false, reason = "unavailable")
 
         fun dailyLearningPreviewLast(

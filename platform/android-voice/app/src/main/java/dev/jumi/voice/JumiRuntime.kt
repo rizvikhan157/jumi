@@ -399,6 +399,12 @@ object JumiRuntime {
         ): JumiCoreBridge.SharedProjectReply =
             sharedCall("send_lan_envelope", baseUrl, envelopeText)
 
+        // Slice 102: peer LAN liveness passthrough.
+        override fun lanPairingPeerStatus(
+            baseUrl: String?,
+        ): JumiCoreBridge.SharedProjectReply =
+            sharedCall("lan_pairing_peer_status", baseUrl)
+
         override fun sharedActivityTimeline(
             flowId: String?,
         ): JumiCoreBridge.SharedProjectReply =
@@ -844,6 +850,11 @@ object JumiRuntime {
         override fun dailyLearningStatus(): JumiCoreBridge.DailyLearningReply =
             dailyLearningCall("daily_learning_status")
 
+        // Slice 102: learning-schedule state (flat scalars;
+        // session_time only, background_daily design-only).
+        override fun learningScheduleStatus(): JumiCoreBridge.DailyLearningReply =
+            dailyLearningCall("learning_schedule_status")
+
         override fun dailyLearningPreviewLast(
             destination: String, projectId: String, sharedWithText: String,
             participantsText: String, ttlText: String,
@@ -935,6 +946,14 @@ object JumiRuntime {
                 learnedItemsCount = map["learned_items_count"]?.toString()?.toIntOrNull() ?: 0,
                 text = map["text"]?.toString().orEmpty(),
                 source = map["source"]?.toString().orEmpty(),
+                scheduleMode = map["mode"]?.toString().orEmpty(),
+                backgroundAvailable = map["background_available"]?.toString().equals("true", ignoreCase = true),
+                backgroundApproved = map["background_approved"]?.toString().equals("true", ignoreCase = true),
+                backgroundShipped = map["background_shipped"]?.toString().equals("true", ignoreCase = true),
+                schedulerShipped = map["scheduler_shipped"]?.toString().equals("true", ignoreCase = true),
+                backgroundRequiresApproval = map["background_requires_owner_approval"]?.toString().equals("true", ignoreCase = true),
+                modesText = map["modes_text"]?.toString().orEmpty(),
+                invariantsText = map["invariants_text"]?.toString().orEmpty(),
             )
 
         private fun dailyLearningFailure(reason: String) =

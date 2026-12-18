@@ -3377,12 +3377,35 @@ def learning_schedule_status() -> dict[str, Any]:
 
     No scheduler is shipped; background_daily is recorded as a design
     requiring owner approval and reports background_available=False.
+    Slice 102 flattens the design scalars (background_shipped,
+    scheduler_shipped, background_requires_owner_approval,
+    modes_text, invariants_text) alongside the nested design dict so
+    both Kotlin hosts can parse flat scalars only; the nested keys
+    are kept unchanged for existing callers/tests.
     """
     try:
-        return {"ok": True, "reason": "ok", **_schedule_status()}
+        status = _schedule_status()
+        design = status.get("background_design") or {}
+        if not isinstance(design, dict):
+            design = {}
+        return {"ok": True, "reason": "ok", **status,
+                "background_shipped": bool(design.get("shipped")),
+                "scheduler_shipped": bool(design.get("scheduler_shipped")),
+                "background_requires_owner_approval": bool(
+                    design.get("requires_owner_approval")),
+                "modes_text": ",".join(
+                    str(m) for m in (status.get("modes") or [])),
+                "invariants_text": ",".join(
+                    str(v) for v in (status.get("invariants") or []))}
     except Exception:  # noqa: BLE001
         return {"ok": False, "reason": "failed", "mode": "session_time",
-                "background_available": False}
+                "background_available": False, "background_approved": False,
+                "background_shipped": False, "scheduler_shipped": False,
+                "background_requires_owner_approval": True,
+                "modes_text": "session_time,background_daily",
+                "invariants_text": (
+                    "shared_never_silent,personal_never_widened,"
+                    "deny_stores_nothing,preview_confirm_only_write_path")}
 
 # -- slice 71: bounded manual Import memory (host-invoked only) --------
 # Flat scalar dicts, never reachable from transcript text; the frozen

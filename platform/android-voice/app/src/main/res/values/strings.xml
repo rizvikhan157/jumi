@@ -92,6 +92,7 @@
     <string name="shared_lan_status_button">LAN pairing status</string>
     <string name="shared_lan_invite_button">Send pairing invite over LAN</string>
     <string name="shared_lan_envelope_button">Send envelope over LAN</string>
+    <string name="shared_lan_peer_status_button">Check peer LAN status</string>
     <string name="shared_qr_show_button">Show envelope as QR</string>
     <string name="shared_qr_scan_button">Scan envelope QR</string>
     <string name="shared_qr_unavailable">Envelope is empty or too long for one QR code. Use LAN or copied text instead - nothing is lost.</string>
@@ -200,6 +201,11 @@
     <string name="secure_entry_desc">Secure entry: %1$s for %2$s. %3$s</string>
     <string name="secure_submit_default">Submit</string>
     <string name="secure_entry_note">Used once for this step only. It is not added to chat, search, copied text, or history.</string>
+    <string name="custody_check_button">Check secure password storage</string>
+    <string name="custody_status_none">Secure password storage not checked yet.</string>
+    <string name="custody_status_unavailable">Durable password storage: not available (%1$s). Passwords are not saved yet; the one-time secure box still works for codes.</string>
+    <string name="custody_status_available">Durable password storage: available. Keystore backed: %1$s (%2$s).</string>
+    <string name="custody_status_failed">Secure password storage check failed (%1$s).</string>
     <string name="home_ready_suffix">Your Jumi is ready.</string>
     <string name="home_ready_subtitle">Private. Local. Yours.</string>
     <string name="privacy_pulse_local">\u25CF Local</string>
@@ -238,6 +244,9 @@
     <string name="learning_header">Learning from completed tasks</string>
     <string name="learning_intro">Jumi can suggest saving a completed task outcome on this phone. Preview shows it first; nothing is saved until you tap Allow once or Allow this session. Deny saves nothing.</string>
     <string name="learning_preview_button">Preview learning from last completed task</string>
+    <string name="learning_schedule_button">Check learning schedule</string>
+    <string name="learning_schedule_status_line">Learning schedule: %1$s. Automatic-run available: %2$s. Automatic-run approved: %3$s. Scheduler shipped: %4$s.</string>
+    <string name="learning_schedule_status_failed">Learning schedule check failed (%1$s). Nothing was saved.</string>
     <string name="learning_allow_once">Allow once</string>
     <string name="learning_allow_session">Allow this session</string>
     <string name="learning_deny">Deny</string>
@@ -314,6 +323,12 @@
     <string name="agent_disable_button">Disable</string>
     <string name="agent_remove_button">Remove</string>
     <string name="agent_check_button">Check execution</string>
+    <string name="agent_chain_ids_hint">Chain agent ids, comma separated (1 to 4)</string>
+    <string name="agent_chain_tasks_hint">Chain tasks, comma separated, same count</string>
+    <string name="agent_chain_button">Check delegate chain</string>
+    <string name="agent_chain_status_line">Delegate chain: allowed %1$s, executed %2$s (%3$s). Executed means every hop ran verified.</string>
+    <string name="agent_budget_reset_button">Reset specialist budget</string>
+    <string name="agent_budget_reset_done">Specialist budget reset. Remaining %1$d of %2$d.</string>
     <string name="agent_enable_confirm">Enable this agent? It can only act after the permission gate allows it.</string>
     <string name="agent_remove_confirm">Remove this agent from Jumi?</string>
     <string name="agent_status_line">%1$d agent(s), %2$d enabled. Gate required: yes. Specialist executor wired: %3$s.</string>

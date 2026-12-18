@@ -140,6 +140,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var agentIdInput: EditText
     private lateinit var agentListContainer: LinearLayout
     private lateinit var agentStatusText: TextView
+    private lateinit var agentChainIdsInput: EditText
+    private lateinit var agentChainTasksInput: EditText
     private var importPreviewId: String = ""
     private var importDestination: String = ""
     // Slice 81: session-time learning controls (details panel,
@@ -159,6 +161,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var learningEntryIdInput: EditText
     private lateinit var learningEditInput: EditText
     private lateinit var learningManagedText: TextView
+    private lateinit var custodyStatusText: TextView
     // Slice 84: Jumi Network peer-E2E panel controls (details
     // panel, Jumi Network section). Shows this Jumi's own PUBLIC
     // key for sharing/pinning and pinned peer fingerprints;
@@ -1182,6 +1185,41 @@ class MainActivity : AppCompatActivity() {
         }.start()
     }
 
+    // Slice 102: durable-custody state check. Owner tap only in
+    // the details panel; the reply carries booleans/reason only
+    // (no secret, no handle). Shipped installs honestly report
+    // not available until a real Keystore backend is registered
+    // and the owner decisions are closed - never fake custody.
+    private fun loadCustodyStatus() {
+        Thread {
+            val reply = secureInputTransport()?.secureCustodyStatus()
+            runOnUiThread { renderCustodyStatus(reply) }
+        }.start()
+    }
+
+    private fun renderCustodyStatus(
+        reply: JumiCoreBridge.CustodyStatusReply?,
+    ) {
+        if (!::custodyStatusText.isInitialized) return
+        custodyStatusText.text = when {
+            reply == null -> getString(
+                R.string.custody_status_failed, "unavailable"
+            )
+            reply.available -> getString(
+                R.string.custody_status_available,
+                getString(
+                    if (reply.keystoreBacked) R.string.agent_yes
+                    else R.string.agent_no
+                ),
+                reply.reason.ifBlank { "ok" }
+            )
+            else -> getString(
+                R.string.custody_status_unavailable,
+                reply.reason.ifBlank { "no_secure_custody" }
+            )
+        }
+    }
+
     // Slice 71: manual-import seam + handlers. Preview item text
     // renders only into the dedicated non-selectable details view;
     // it is never added as a chat bubble, so it cannot reach chat
@@ -1411,6 +1449,47 @@ class MainActivity : AppCompatActivity() {
             val reply = dailyLearningTransport()?.dailyLearningStatus()
             runOnUiThread { renderLearning(reply) }
         }.start()
+    }
+
+    // Slice 102: learning-schedule state. Owner tap only; renders
+    // into the learning status line and saves nothing. Shipped
+    // schedule is session_time; background_daily stays design-only.
+    private fun loadLearningScheduleStatus() {
+        Thread {
+            val reply = dailyLearningTransport()?.learningScheduleStatus()
+            runOnUiThread { renderLearningSchedule(reply) }
+        }.start()
+    }
+
+    private fun renderLearningSchedule(
+        reply: JumiCoreBridge.DailyLearningReply?,
+    ) {
+        if (!::learningStatusText.isInitialized) return
+        learningStatusText.text = when {
+            reply == null -> getString(
+                R.string.learning_schedule_status_failed, "unavailable"
+            )
+            !reply.ok -> getString(
+                R.string.learning_schedule_status_failed,
+                reply.reason.ifBlank { "failed" }
+            )
+            else -> getString(
+                R.string.learning_schedule_status_line,
+                reply.scheduleMode.ifBlank { "-" },
+                getString(
+                    if (reply.backgroundAvailable) R.string.agent_yes
+                    else R.string.agent_no
+                ),
+                getString(
+                    if (reply.backgroundApproved) R.string.agent_yes
+                    else R.string.agent_no
+                ),
+                getString(
+                    if (reply.schedulerShipped) R.string.agent_yes
+                    else R.string.agent_no
+                )
+            )
+        }
     }
 
     private fun previewLearningLast() {
@@ -1848,6 +1927,71 @@ class MainActivity : AppCompatActivity() {
             )
             runOnUiThread { renderAgentRoster(reply, true) }
         }.start()
+    }
+
+    // Slice 102: bounded delegate-chain check + budget reset.
+    // Chain ids/tasks are comma-separated lists of equal length
+    // (1..4 hops, enforced in Python); every hop re-runs the full
+    // gate with confirmed=false, exactly like the single-agent
+    // Check above (file/read, same as checkAgentExecution).
+    // Budget reset is an owner tap only, never from transcript.
+    private fun runAgentDelegateChain() {
+        val ids = agentInputText(agentChainIdsInput)
+        val tasks = agentInputText(agentChainTasksInput)
+        Thread {
+            val reply = agentRosterTransport()?.agentRosterDelegateChain(
+                ids, tasks, "file", "read", ""
+            )
+            runOnUiThread { renderAgentChain(reply) }
+        }.start()
+    }
+
+    private fun resetAgentBudget() {
+        Thread {
+            val reply = agentRosterTransport()
+                ?.agentRosterResetIterationBudget()
+            runOnUiThread { renderAgentBudgetReset(reply) }
+        }.start()
+    }
+
+    private fun renderAgentChain(reply: JumiCoreBridge.AgentRosterReply?) {
+        if (!::agentStatusText.isInitialized) return
+        agentStatusText.text = if (reply == null) {
+            getString(R.string.agent_status_failed, "unavailable")
+        } else {
+            getString(
+                R.string.agent_chain_status_line,
+                getString(
+                    if (reply.allowed) R.string.agent_yes
+                    else R.string.agent_no
+                ),
+                getString(
+                    if (reply.executed) R.string.agent_yes
+                    else R.string.agent_no
+                ),
+                reply.reason.ifBlank { "failed" }
+            )
+        }
+    }
+
+    private fun renderAgentBudgetReset(
+        reply: JumiCoreBridge.AgentRosterReply?,
+    ) {
+        if (!::agentStatusText.isInitialized) return
+        agentStatusText.text = when {
+            reply == null -> getString(
+                R.string.agent_status_failed, "unavailable"
+            )
+            reply.ok -> getString(
+                R.string.agent_budget_reset_done,
+                reply.iterationBudgetRemaining,
+                reply.iterationBudgetMax
+            )
+            else -> getString(
+                R.string.agent_status_failed,
+                reply.reason.ifBlank { "failed" }
+            )
+        }
     }
 
     private fun renderAgentRoster(
@@ -3328,6 +3472,8 @@ class MainActivity : AppCompatActivity() {
         agentTasksInput = agentInput(R.string.agent_tasks_hint)
         agentInstructionInput = agentInput(R.string.agent_instruction_hint)
         agentIdInput = agentInput(R.string.agent_id_hint)
+        agentChainIdsInput = agentInput(R.string.agent_chain_ids_hint)
+        agentChainTasksInput = agentInput(R.string.agent_chain_tasks_hint)
         val agentAddButton = Button(this).apply {
             text = getString(R.string.agent_add_button)
             contentDescription = getString(R.string.agent_add_button)
@@ -3345,6 +3491,18 @@ class MainActivity : AppCompatActivity() {
             contentDescription = getString(R.string.agent_refresh_button)
             minimumHeight = dp(48)
             setOnClickListener { loadAgentRoster() }
+        }
+        val agentChainButton = Button(this).apply {
+            text = getString(R.string.agent_chain_button)
+            contentDescription = getString(R.string.agent_chain_button)
+            minimumHeight = dp(48)
+            setOnClickListener { runAgentDelegateChain() }
+        }
+        val agentBudgetResetButton = Button(this).apply {
+            text = getString(R.string.agent_budget_reset_button)
+            contentDescription = getString(R.string.agent_budget_reset_button)
+            minimumHeight = dp(48)
+            setOnClickListener { resetAgentBudget() }
         }
         agentListContainer = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -3532,6 +3690,22 @@ class MainActivity : AppCompatActivity() {
             setTextColor(ContextCompat.getColor(context, R.color.jumi_text_muted))
             setPadding(0, dp(8), 0, dp(8))
         }
+        // Slice 102: durable-custody state, inside Privacy &
+        // ownership (above learning). Check only: shipped installs
+        // report not available honestly; no secret is asked for
+        // or saved by this check, and no motion is added here.
+        val custodyButton = Button(this).apply {
+            text = getString(R.string.custody_check_button)
+            contentDescription = getString(R.string.custody_check_button)
+            minimumHeight = dp(48)
+            setOnClickListener { loadCustodyStatus() }
+        }
+        custodyStatusText = TextView(this).apply {
+            text = getString(R.string.custody_status_none)
+            textSize = 13f
+            setTextColor(ContextCompat.getColor(context, R.color.jumi_text))
+            setPadding(0, dp(8), 0, dp(8))
+        }
         // Slice 81: bounded session-time learning, inside Privacy
         // & ownership. Preview shows the retained verified
         // completion first and stores nothing; only the explicit
@@ -3548,6 +3722,12 @@ class MainActivity : AppCompatActivity() {
             contentDescription = getString(R.string.learning_preview_button)
             minimumHeight = dp(48)
             setOnClickListener { previewLearningLast() }
+        }
+        val learningScheduleButton = Button(this).apply {
+            text = getString(R.string.learning_schedule_button)
+            contentDescription = getString(R.string.learning_schedule_button)
+            minimumHeight = dp(48)
+            setOnClickListener { loadLearningScheduleStatus() }
         }
         learningItemsText = TextView(this).apply {
             textSize = 13f
@@ -3959,6 +4139,10 @@ class MainActivity : AppCompatActivity() {
         rows.addView(agentAddButton)
         rows.addView(agentUpdateButton)
         rows.addView(agentRefreshButton)
+        rows.addView(agentChainIdsInput)
+        rows.addView(agentChainTasksInput)
+        rows.addView(agentChainButton)
+        rows.addView(agentBudgetResetButton)
         rows.addView(agentListContainer)
         rows.addView(agentStatusText)
         rows.addView(sectionHeader(R.string.chat_details_privacy_ownership))
@@ -3981,8 +4165,11 @@ class MainActivity : AppCompatActivity() {
         rows.addView(importAllowOnceButton)
         rows.addView(importDenyButton)
         rows.addView(importStatusText)
+        rows.addView(custodyButton)
+        rows.addView(custodyStatusText)
         rows.addView(learningIntroText)
         rows.addView(learningPreviewButton)
+        rows.addView(learningScheduleButton)
         rows.addView(learningItemsText)
         rows.addView(learningSaveLabel)
         rows.addView(learningPersonalButton)
