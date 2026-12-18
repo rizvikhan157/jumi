@@ -204,11 +204,8 @@ def test_guards_unchanged_slice102():
     custody = android_bridge.secure_custody_status()
     assert custody["available"] is False
     assert custody["reason"] == "no_secure_custody"
-    assert set(custody["owner_decisions_open"]) == {
-        "unlock_policy",
-        "backup_recovery",
-        "allowed_secret_types",
-    }
+    # Slice 103: closed 18 Dec 2026 by the owner completion order.
+    assert custody["owner_decisions_open"] == []
     assert set(TASK_TOOL.values()) == {"word_count", "send_note"}
     main_kt = _kt("MainActivity.kt").read_text()
     assert main_kt.count(".handle(") == 1

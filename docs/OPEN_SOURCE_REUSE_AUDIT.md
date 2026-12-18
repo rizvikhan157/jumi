@@ -14432,3 +14432,41 @@ Settled verdicts stand: Hermes `bounded_cache` (Slice 98) and
 OpenManus rejected for copy; OpenClaw / Goose pattern-only;
 OpenBot rejected for copy and OpenMausBot pattern-only
 (Slice 100); Slice 101 pairing-link wiring original Jumi code.
+
+## Slice 103
+
+Owner completion order (18 Dec 2026): finish the remaining bounded
+code work today; where a compatible component cannot be copied,
+read the code and build Jumi's own version, labelled original. No
+new upstream copy was taken in this slice and no new dependency was
+added; THIRD_PARTY_NOTICES.md is unchanged.
+
+- Secure-box decisions: the three Keystore owner decisions are now
+  CLOSED with the recommended package (per-use biometric-bound
+  unlock; backup loss accepted with a loud warning, no recovery
+  passphrase in v1; site-bound service login + API key only, with
+  bank / non-Google email password / SSN still refused). Shipped
+  durable custody remains refused `no_secure_custody` because no
+  backend is registered - closing a decision is not custody, and
+  `KeystoreCustody.kt` stays NOT registered pending the
+  BiometricPrompt flow and a device proof.
+- First file tool: `local_file_note_write` (original Jumi code,
+  built from the Slice 99 proposal pattern) writes one small text
+  note into a host-supplied app-private notes directory only.
+  Bare `.txt` names, traversal/backslash/symlink refusal,
+  re-read size+SHA-256 verification, metadata-only audit, risky
+  confirmation through the existing gate. Registered only when a
+  writer is supplied; the default registry is unchanged.
+- Learning: `session_time` only, confirmed at the same closure;
+  `background_daily` stays owner_approval_required /
+  scheduler_not_shipped. No scheduler code was added.
+- Pairing/relay: `plain_handoff` (`encrypted=False`, `e2e=0`)
+  confirmed; no relay built.
+
+Settled verdicts stand: Hermes `bounded_cache` (Slice 98) and
+`iteration_budget` (Slice 99) really integrated; LangGraph /
+OpenManus rejected for copy; OpenClaw / Goose pattern-only;
+OpenBot rejected for copy and OpenMausBot pattern-only
+(Slice 100); Slice 101 pairing-link wiring and Slice 103
+local-note writer original Jumi code. MCP, rust-libp2p and
+LiteRT-LM remain candidates only, not integrated.

@@ -3922,3 +3922,21 @@ custody remains refused `no_secure_custody`; `background_daily`
 remains design-only (`session_time` shipped, no scheduler).
 Details in the Slice 102 section of
 docs/OPEN_SOURCE_REUSE_AUDIT.md and docs/SLICE102_REVIEW_REPORT.md.
+
+**Slice 103 record (2026-12-18, no new dependency, nothing
+copied):** owner decisions closed (per-use biometric-bound unlock;
+backup loss accepted, no recovery passphrase v1; site-bound service
+login + API key only) with shipped durable custody still refused
+`no_secure_custody` (no backend registered); first gated file tool
+`local_file_note_write` as original Jumi code, registered only when
+the host supplies its confined writer; learning stays
+`session_time` (no scheduler); pairing stays `plain_handoff`.
+No package, wheel or native dependency was added;
+THIRD_PARTY_NOTICES.md unchanged at 330095 bytes, sha256
+`5028f2066e074d4cefea90a02cb7a68547e73be5cfd02492724acfd1ae49e374`
+(root == APK asset). Base HEAD
+`7ac05d7e5b69c9ec2d1786865bc47f09e94d21bf` (Slice 102, CI
+`50204805898` attempt 1 success); main
+`5b5c83bf4427126755d8756a6f1edcd2cde2b079` untouched. Details in
+the Slice 103 section of docs/OPEN_SOURCE_REUSE_AUDIT.md and
+docs/SLICE103_REVIEW_REPORT.md.

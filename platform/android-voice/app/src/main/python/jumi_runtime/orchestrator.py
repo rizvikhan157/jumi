@@ -146,6 +146,7 @@ class Orchestrator:
         pairing_book: Any | None = None,
         peer_e2e_book: PeerE2EBook | None = None,
         permission_gateway: Any = None,
+        local_note_writer: Any = None,
     ) -> None:
         self.owner = owner
         self.notes = notes or NoteStore()
@@ -264,7 +265,10 @@ class Orchestrator:
         self.sink = sink or RingBufferSink()
         self.tracer = Tracer(sink=self.sink, run_id=f"turn-{id(self):x}")
 
-        self.registry = build_typed_registry(self.notes)
+        self.local_note_writer = local_note_writer
+        self.registry = build_typed_registry(
+            self.notes, local_note_writer=local_note_writer
+        )
         for tool in extra_tools or []:
             self.registry.add(tool)
 
@@ -617,6 +621,9 @@ class Orchestrator:
         elif name in ("file_read", "read_file"):
             resource, capability = "file", "read"
             kwargs = {"resource_id": _arg_path()}
+        elif name == "local_file_note_write":
+            resource, capability = "file", "write"
+            kwargs = {"resource_id": _arg_path()}
         elif name in ("file_list", "list_files"):
             resource, capability = "folder", "read"
             kwargs = {"resource_id": _arg_path()}
@@ -678,6 +685,9 @@ class Orchestrator:
             scope["memory_destination"] = "Shared"
         elif name in ("file_read", "read_file"):
             scope["resource"], scope["capability"] = "file", "read"
+            scope["resource_id"] = _arg_path()
+        elif name == "local_file_note_write":
+            scope["resource"], scope["capability"] = "file", "write"
             scope["resource_id"] = _arg_path()
         elif name in ("file_list", "list_files"):
             scope["resource"], scope["capability"] = "folder", "read"

@@ -99,6 +99,7 @@ from .pairing import PairingBook
 from .peer_e2e import PeerE2EBook
 from .secure_input import SecureInputBox
 from .secure_custody import custody_status as _custody_status
+from .tools import LocalNoteWriter
 from .pairing_link import (
     decode_pairing_link as _decode_pairing_link,
     encode_pairing_link as _encode_pairing_link,
@@ -194,6 +195,10 @@ _LAN_SERVER: Any | None = None
 # books drops any pending request without calling its consumer,
 # and a pending request expires after its TTL (slice 82).
 _SECURE_INPUT_BOX = SecureInputBox()
+# Local-notes writer for the gated first file tool. Installed only by
+# configure_storage when the host passes its app-private notes dir;
+# None means the tool is not registered at all. Cleared with storage.
+_LOCAL_NOTE_WRITER: Any = None
 # Slice 100: pairing ids whose SAS was verified through the secure
 # sheet in this session. RAM-only pairing-id metadata (never a code
 # or secret); cleared with the box on reset / book drop, and not a
@@ -827,6 +832,7 @@ def configure_storage(
     shared_books_path: Any = None,
     shared_encryption_key_path: Any = None,
     shared_peer_e2e_key_path: Any = None,
+    local_notes_dir: Any = None,
     *,
     shared_scoped_memory: Any = None,
     shared_network_ledger: Any = None,
@@ -845,7 +851,7 @@ def configure_storage(
     behaviour rather than pretending persistence is on. Re-calling
     replaces the backends and closes the previous ones.
     """
-    global _MEMORY, _VAULT, _SHADOW, _OWNER, _CURRENT
+    global _MEMORY, _VAULT, _SHADOW, _OWNER, _CURRENT, _LOCAL_NOTE_WRITER
     close_storage()
     try:
         resolved_owner = str(owner) if str(owner) else "local"
@@ -881,6 +887,8 @@ def configure_storage(
             encryption_key = _load_or_create_encryption_key(
                 str(shared_encryption_key_path)
             )
+        if local_notes_dir:
+            _LOCAL_NOTE_WRITER = LocalNoteWriter(str(local_notes_dir))
         _SHADOW = ShadowMode()
         _CURRENT = None
     except Exception:  # noqa: BLE001 - bad storage must never break startup
@@ -921,7 +929,7 @@ def close_storage() -> None:
     the host chose to persist. Host-supplied book objects themselves
     are the host's - only the bridge's references are dropped.
     """
-    global _MEMORY, _VAULT, _SHADOW, _CURRENT
+    global _MEMORY, _VAULT, _SHADOW, _CURRENT, _LOCAL_NOTE_WRITER
     _stop_lan_server()
     persist_shared_books()
     for store in (_MEMORY, _VAULT):
@@ -934,6 +942,7 @@ def close_storage() -> None:
     _VAULT = None
     _SHADOW = None
     _CURRENT = None
+    _LOCAL_NOTE_WRITER = None
     _drop_shared_books()
 
 
@@ -1375,6 +1384,7 @@ def _shared_lifecycle_orchestrator() -> Orchestrator | None:
         pairing_book=_PAIRING_BOOK,
         peer_e2e_book=_PEER_E2E_BOOK,
         permission_gateway=(False if _GATEWAY_OPT_OUT else _PERMISSION_GATEWAY),
+        local_note_writer=_LOCAL_NOTE_WRITER,
     )
 
 
@@ -2663,6 +2673,7 @@ def handle(command: Any, locked: Any = False) -> dict[str, Any]:
             pairing_book=_PAIRING_BOOK,
             peer_e2e_book=_PEER_E2E_BOOK,
             permission_gateway=(False if _GATEWAY_OPT_OUT else _PERMISSION_GATEWAY),
+            local_note_writer=_LOCAL_NOTE_WRITER,
         )
         turn = _CURRENT.handle(command, bool(locked))
         _LAST = turn

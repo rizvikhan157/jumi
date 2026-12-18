@@ -101,6 +101,10 @@ class ChaquopyVoiceTransport : JumiCoreBridge.VoiceTransport,
                 // closed (peer_key_missing), never plaintext-labelled
                 // encrypted, and the panel shows pin-first status.
                 "$base/jumi-peer-e2e.key",
+                // Slice 103: app-private local-notes directory for
+                // the gated first file tool. The bridge registers
+                // the tool only when this directory is supplied.
+                "$base/jumi-notes",
             ) ?: return false
             // PyObject has no asBoolean() in Chaquopy 16; the Python bool
             // stringifies to "True"/"False".

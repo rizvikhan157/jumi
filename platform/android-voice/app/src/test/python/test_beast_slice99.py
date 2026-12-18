@@ -305,7 +305,8 @@ def test_custody_still_refused_slice99():
     assert st["available"] is False
     assert st["reason"] == "no_secure_custody"
     assert st["keystore_backed"] is False
-    assert all(v.startswith("OPEN") for v in OWNER_DECISIONS.values())
+    assert not any(v.startswith("OPEN") for v in OWNER_DECISIONS.values())
+    assert custody_status()["owner_decisions_open"] == []
     reg = CustodyRegistry()
     assert reg.register(object()) == (False, "not_keystore_backed")
 

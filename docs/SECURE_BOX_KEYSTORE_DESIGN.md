@@ -1,7 +1,10 @@
-# Secure box — Android Keystore custody design (Slice 97, design only)
+# Secure box — Android Keystore custody design (Slice 97 design; Slice 103 update)
 
-**Status:** design + owner decisions. **No code was added, no custody is
-claimed, and the shipped refusal `no_secure_custody` is unchanged.**
+**Status:** owner decisions CLOSED 18 Dec 2026; custody itself is
+still NOT registered. **No custody is claimed, and the shipped
+refusal `no_secure_custody` is unchanged.** The Slice 103 update is
+in the section at the end; the Slice 97 design below is kept as the
+record of what was proposed and why.
 
 ## Current shipped state (verified)
 
@@ -9,11 +12,17 @@ claimed, and the shipped refusal `no_secure_custody` is unchanged.**
   refused `no_secure_custody`.
 - `secure_custody.py` — `CustodyBackend` protocol, `CustodyRegistry`
   (refuses any backend not `keystore_backed is True`), `OWNER_DECISIONS`
-  (three OPEN), `durable_allowed()` returns False while any is open.
+  (Slice 103: three CLOSED), `APPROVED_DURABLE_TYPES` (site-bound
+  service login + API key only), `durable_allowed()` still returns
+  False in the shipped state because no backend is registered.
 - `SHIPPED_CUSTODY` has no backend registered.
 - `android_bridge.secure_custody_status()` → `available=False`,
   `keystore_backed=False`, `reason=no_secure_custody`.
-- No Kotlin Keystore code exists in the repo.
+- `KeystoreCustody.kt` exists (Slice 99): an AES-256-GCM
+  AndroidKeyStore helper whose key spec now encodes the closed
+  per-use biometric decision. It is deliberately NOT registered:
+  registration needs the BiometricPrompt crypto flow plus a real
+  device proof, neither of which exists yet.
 
 ## Proposed architecture (Kotlin side, not implemented)
 
@@ -38,7 +47,11 @@ claimed, and the shipped refusal `no_secure_custody` is unchanged.**
    `backend.put` before the consumer runs (Slice 95) and rolls back on
    consumer failure.
 
-## Owner decisions — all OPEN, none chosen here
+## Owner decisions — CLOSED 18 Dec 2026 (Slice 103)
+
+The owner ordered the remaining work completed on 18 Dec 2026,
+closing the three decisions with the previously recorded
+recommended package:
 
 | Key | Decision | Options |
 |---|---|---|
@@ -69,3 +82,29 @@ exists. If a relay is ever wanted, the owner must choose:
 
 Peer E2E stays configured + pinned only. Plain sync is never labelled
 encrypted. No two-phone/device claim without real devices.
+
+
+## Slice 103 update (18 Dec 2026) — decisions closed, custody still not registered
+
+- `unlock_policy`: CLOSED — per-use unlock, biometric-bound. The
+  Kotlin key spec gains `setUserAuthenticationRequired(true)` and
+  `setInvalidatedByBiometricEnrollment(true)`.
+- `backup_recovery`: CLOSED — backup loss accepted with a loud
+  warning; no recovery passphrase in v1.
+- `allowed_secret_types`: CLOSED — site-bound service login + API
+  key only. Bank, non-Google email password and SSN stay refused.
+  `APPROVED_DURABLE_TYPES` in `secure_custody.py` equals the
+  previously proposed tuple; the old proposed name is kept for
+  compatibility.
+- Shipped state is unchanged where it matters: `SHIPPED_CUSTODY` has
+  no backend registered, `keystore_backed` stays False, and the
+  shipped box still refuses durable secrets with
+  `no_secure_custody`. A closed decision stores nothing by itself.
+- Still missing before any registration: the BiometricPrompt crypto
+  flow around decrypt on device, and a real Pixel/device proof.
+  Until both exist, claiming active custody would be a fake claim.
+- Pairing/relay decision also confirmed at the same closure:
+  `plain_handoff`, `encrypted=False`, `e2e=0`, no relay yet.
+- Learning decision confirmed at the same closure: `session_time`
+  only; `background_daily` stays owner_approval_required /
+  scheduler_not_shipped.

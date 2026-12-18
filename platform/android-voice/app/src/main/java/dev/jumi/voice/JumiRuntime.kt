@@ -169,6 +169,9 @@ object JumiRuntime {
                         // closed (peer_key_missing), panel says
                         // pin first, never plaintext-labelled.
                         "$filesPath/jumi-peer-e2e.key",
+                        // Slice 103: app-private local-notes
+                        // directory beside the other host files.
+                        "$filesPath/jumi-notes",
                     ),
                 )
                 true

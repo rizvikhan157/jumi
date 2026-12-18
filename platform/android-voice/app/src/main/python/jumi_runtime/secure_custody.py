@@ -30,10 +30,16 @@ backend in without touching the box:
   * ``CustodyRegistry`` - holds at most one backend; ``register``
     refuses anything not explicitly keystore-backed and refuses a
     second backend; ``status()`` reports the honest state.
-  * ``OWNER_DECISIONS`` - the three decisions the owner must make
-    before any durable secret may be stored. They are recorded as
-    OPEN (not silently chosen) and ``durable_allowed()`` returns
-    False while any is open.
+  * ``OWNER_DECISIONS`` - the three owner decisions. On 18 Dec 2026
+    the owner ordered the remaining work completed today, closing
+    them with the recommended package (per-use biometric-bound
+    unlock; backup loss accepted with a loud warning and no recovery
+    passphrase in v1; site-bound service login + API key only, with
+    bank, non-Google email password and SSN still refused). Closing
+    the decisions alone stores nothing: ``durable_allowed()`` still
+    requires a real registered backend, and the shipped registry has
+    none, so durable secrets stay refused until the Kotlin
+    BiometricPrompt registration is proven on a device.
 
 The secure box (``secure_input.py``) keeps refusing durable secrets
 with ``no_secure_custody`` until a real backend is registered AND
@@ -47,21 +53,31 @@ from __future__ import annotations
 
 from typing import Any, Protocol, runtime_checkable
 
-# The three owner decisions flagged by the Slice 95 order. Each is
-# OPEN until the owner answers; none is chosen here.
+# The three owner decisions flagged by the Slice 95 order. CLOSED on
+# 18 Dec 2026 by the owner's completion order, using the recommended
+# package recorded in the journal. A closed decision alone does not
+# store anything: durable custody still needs a real registered
+# Keystore backend, which the shipped registry does not have.
 OWNER_DECISIONS: dict[str, str] = {
-    "unlock_policy": "OPEN: per-use unlock / biometric vs session unlock",
-    "backup_recovery": "OPEN: backup loss accepted vs recovery passphrase",
+    "unlock_policy": (
+        "CLOSED 2026-12-18: per-use unlock, biometric-bound"
+    ),
+    "backup_recovery": (
+        "CLOSED 2026-12-18: backup loss accepted with loud warning; "
+        "no recovery passphrase in v1"
+    ),
     "allowed_secret_types": (
-        "OPEN: proposed site-bound service login + API key only; "
+        "CLOSED 2026-12-18: site-bound service login + API key only; "
         "bank, non-Google email password and SSN stay refused"
     ),
 }
 
-# Proposed (NOT yet approved) allowlist of durable secret types. The
-# box's existing refusal classes (bank, non-Google email password,
-# tax/social number) are never lifted by this list.
+# Approved allowlist of durable secret types (closed 18 Dec 2026).
+# The box's existing refusal classes (bank, non-Google email password,
+# tax/social number) are never lifted by this list. The old proposed
+# name is kept for compatibility with shipped surfaces.
 PROPOSED_DURABLE_TYPES = ("site_bound_service_login", "api_key")
+APPROVED_DURABLE_TYPES = PROPOSED_DURABLE_TYPES
 
 
 @runtime_checkable
@@ -137,6 +153,7 @@ class CustodyRegistry:
                 k for k, v in OWNER_DECISIONS.items() if v.startswith("OPEN")
             ),
             "proposed_durable_types": list(PROPOSED_DURABLE_TYPES),
+            "approved_durable_types": list(APPROVED_DURABLE_TYPES),
         }
 
 
@@ -163,6 +180,7 @@ __all__ = [
     "CustodyBackend",
     "CustodyRegistry",
     "OWNER_DECISIONS",
+    "APPROVED_DURABLE_TYPES",
     "PROPOSED_DURABLE_TYPES",
     "SHIPPED_CUSTODY",
     "custody_status",

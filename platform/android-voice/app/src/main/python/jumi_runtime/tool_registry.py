@@ -21,7 +21,7 @@ from dataclasses import dataclass, field
 from typing import Any, Callable
 
 from .security import PermissionDenied, ToolSpec
-from .tools import NoteStore, forbidden_action, word_count
+from .tools import LocalNoteWriter, NoteStore, forbidden_action, word_count
 
 
 @dataclass(frozen=True)
@@ -128,7 +128,10 @@ def _forbidden(text: str = "") -> str:
     return forbidden_action(text)
 
 
-def build_typed_registry(notes: NoteStore | None = None) -> ToolRegistryImpl:
+def build_typed_registry(
+    notes: NoteStore | None = None,
+    local_note_writer: LocalNoteWriter | None = None,
+) -> ToolRegistryImpl:
     store = notes or NoteStore()
     reg = ToolRegistryImpl()
 
@@ -151,6 +154,28 @@ def build_typed_registry(notes: NoteStore | None = None) -> ToolRegistryImpl:
             handler=store.send,
         )
     )
+    if local_note_writer is not None:
+        # Gated first file tool (18 Dec 2026): registered ONLY when the
+        # host supplies a writer confined to its own notes directory.
+        # Without a writer the shipped registry is unchanged and this
+        # tool does not exist. Risky, so the permission gate demands
+        # confirmation before any write.
+        reg.add(
+            TypedTool(
+                spec=ToolSpec(
+                    "local_file_note_write",
+                    True,
+                    "Write one small text note into the app's own notes "
+                    "folder under a bare .txt filename. Requires the "
+                    "user's confirmation.",
+                ),
+                params=(
+                    Param("filename", "string", "Bare .txt filename only."),
+                    Param("text", "string", "The note body, max 2000 chars."),
+                ),
+                handler=local_note_writer.write,
+            )
+        )
     reg.add(
         TypedTool(
             spec=ToolSpec("forbidden_action", False, "An action the policy always refuses."),

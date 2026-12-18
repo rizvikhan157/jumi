@@ -281,4 +281,18 @@ def default_skills(allowed_tools: list[str]) -> list[Skill]:
             )
         )
 
+    if {"local_file_note_write"} <= available:
+        out.append(
+            Skill(
+                name="local_notes",
+                version="1.0",
+                description="Write a small text note into the app's own notes folder. Requires the user's confirmation.",
+                tools=("local_file_note_write",),
+                bangla_first=True,
+                enabled=True,
+                examples=("note file-e likhe rakho", "write a local note"),
+                permissions=("notes.write",),
+            )
+        )
+
     return out

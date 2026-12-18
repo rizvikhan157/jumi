@@ -124,8 +124,9 @@ def test_keystore_design_keeps_owner_decisions_open_slice97():
                    "encrypted=False", "e2e=0", "site-bound service login",
                    "API key"):
         assert needle in doc, needle
-    # The three decisions are still OPEN in code.
-    assert all(v.startswith("OPEN") for v in OWNER_DECISIONS.values())
+    # Slice 103: the three decisions were closed 18 Dec 2026 in
+    # code; the design doc records the same closure.
+    assert not any(v.startswith("OPEN") for v in OWNER_DECISIONS.values())
     assert durable_allowed(None) is False
 
 

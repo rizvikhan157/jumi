@@ -12,8 +12,10 @@ What this slice proves (and what it honestly does NOT claim):
     `no_secure_custody` on the shipped box. A custody registry
     refuses any backend that is not explicitly `keystore_backed=True`
     (a plaintext/software-key stub can never be registered as
-    custody). Even a keystore-backed backend is not enough while the
-    three owner decisions are OPEN - `durable_allowed` stays False.
+    custody). Slice 103 (18 Dec 2026) closed the three owner
+    decisions, so a registered available backend now satisfies
+    `durable_allowed`; the shipped box still refuses durable secrets
+    because no backend is registered.
     No fake custody claim.
   * Pairing link: a signed pairing envelope round-trips through a
     `jumi://pair?e=...` link; the link is labelled plain_handoff,
@@ -139,9 +141,13 @@ def test_shipped_custody_is_honestly_unavailable_slice95():
     assert status["available"] is False
     assert status["reason"] == "no_secure_custody"
     assert status["keystore_backed"] is False
-    assert "unlock_policy" in status["owner_decisions_open"]
-    assert "backup_recovery" in status["owner_decisions_open"]
-    assert "allowed_secret_types" in status["owner_decisions_open"]
+    # Slice 103 (18 Dec 2026): the owner closed all three decisions
+    # with the recommended package; the shipped box still has no
+    # registered backend, so it stays honestly unavailable.
+    assert status["owner_decisions_open"] == []
+    assert status["approved_durable_types"] == [
+        "site_bound_service_login", "api_key"
+    ]
 
 
 def test_plaintext_backend_can_never_be_registered_as_custody_slice95():
@@ -154,7 +160,7 @@ def test_plaintext_backend_can_never_be_registered_as_custody_slice95():
     assert ok is False and reason == "no_backend"
 
 
-def test_keystore_backend_registers_but_owner_decisions_still_block_slice95():
+def test_keystore_backend_registers_and_closed_decisions_allow_slice103():
     reg = CustodyRegistry()
     ok, reason = reg.register(_FakeKeystoreBackend())
     assert ok is True and reason == "ok"
@@ -163,9 +169,10 @@ def test_keystore_backend_registers_but_owner_decisions_still_block_slice95():
     # A second backend is refused.
     ok2, reason2 = reg.register(_FakeKeystoreBackend())
     assert ok2 is False and reason2 == "custody_already_registered"
-    # Owner decisions are OPEN, so durable secrets are still not allowed.
-    assert any(v.startswith("OPEN") for v in OWNER_DECISIONS.values())
-    assert durable_allowed(reg) is False
+    # Slice 103: decisions closed 18 Dec 2026, so a registered
+    # available backend now satisfies durable_allowed.
+    assert not any(v.startswith("OPEN") for v in OWNER_DECISIONS.values())
+    assert durable_allowed(reg) is True
 
 
 def test_shipped_box_still_refuses_durable_secret_slice95():
@@ -183,15 +190,17 @@ def test_shipped_box_still_refuses_durable_secret_slice95():
     assert ok is True and reason == "ok" and rid
 
 
-def test_box_with_keystore_registry_still_refuses_while_decisions_open_slice95():
+def test_box_with_keystore_registry_allows_after_decisions_closed_slice103():
     reg = CustodyRegistry()
     reg.register(_FakeKeystoreBackend())
     box = SecureInputBox(custody=reg)
-    ok, reason, _ = box.begin(
+    ok, reason, rid = box.begin(
         KIND_DURABLE_SECRET, "API key", "example.com", "login", "Save",
         lambda v: None,
     )
-    assert ok is False and reason == "no_secure_custody"
+    # Slice 103: decisions are closed, so a registered available
+    # backend lets begin() through; custody itself is the backend's.
+    assert ok is True and reason == "ok" and rid
 
 
 # -- pairing link -------------------------------------------------------------
@@ -372,7 +381,9 @@ def test_durable_submit_stores_via_custody_put_slice95():
         assert backend.get(handle) == "test-secret-95"
     finally:
         restore()
-    assert durable_allowed(reg) is False
+    # Slice 103: restore returns to the shipped CLOSED decisions,
+    # so the registered backend now satisfies durable_allowed.
+    assert durable_allowed(reg) is True
 
 
 def test_durable_submit_put_failure_never_calls_consumer_slice95():
