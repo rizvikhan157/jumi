@@ -72,6 +72,22 @@ def validate_relay_endpoint(endpoint: Any) -> str:
     return text
 
 
+def validate_relay_config(endpoint: Any) -> dict[str, Any]:
+    """Dry-run validation of an owner relay endpoint (Slice 108).
+
+    Reports shape validity only: it configures nothing, stores
+    nothing and makes no network call, so a settings surface can
+    preview an endpoint before the owner saves it. The transport
+    itself stays fail-closed until ``configure`` succeeds.
+    """
+    try:
+        validate_relay_endpoint(endpoint)
+    except ValueError:
+        return {"ok": False, "valid": False, "configured": False,
+                "reason": "relay_endpoint_refused"}
+    return {"ok": True, "valid": True, "configured": False, "reason": "ok"}
+
+
 def validate_opaque_envelope(packet: Any) -> dict[str, Any]:
     """Return a clean packet dict or raise ValueError.
 
@@ -177,5 +193,6 @@ __all__ = [
     "RelayTransport",
     "urllib_poster",
     "validate_opaque_envelope",
+    "validate_relay_config",
     "validate_relay_endpoint",
 ]

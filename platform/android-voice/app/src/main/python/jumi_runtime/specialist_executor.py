@@ -36,8 +36,11 @@ Execution bounds, enforced here and in the roster:
     browser open-link -> validated https opener (Slice 105); photo
     find-photo -> confined photo metadata (Slice 106: list the
     confined folder, or metadata for one named confined photo).
-    describe-photo and browser search-web still have no tool
-    (honest tool_unmapped) - no vision/search tool is faked.
+    Slice 108: browser search-web maps to the owner-configured
+    search tool ONLY when the orchestrator actually carries a
+    configured provider; unconfigured it stays honest
+    tool_unmapped - no search tool is faked. describe-photo still
+    has no tool (honest tool_unmapped, typed contract below).
   * Arguments come from structured descriptor fields first
     (``filename`` / ``url``); fallbacks are validated downstream by
     the tool itself (bare .txt name / https URL only). word_count
@@ -90,17 +93,63 @@ TASK_TOOL: dict[str, str] = {
 #: Routing only - the reader re-validates the bare name itself.
 _PHOTO_EXTENSIONS = (".jpg", ".jpeg", ".png", ".webp", ".gif")
 
-#: Tasks deliberately still unmapped, with the exact decision each
+#: Tasks still unmapped BY DEFAULT, with the exact decision each
 #: one waits on (Slice 106). The executor still returns the fixed
 #: ``tool_unmapped`` token for compatibility; this map is the
 #: honest in-code record of WHY: describe-photo needs a vision
 #: tool (Jumi2/vision scope, later by owner lock), and search-web
-#: needs the owner to choose a search provider/URL template -
+#: needs the owner to configure a search provider/URL template -
 #: mapping it to bare-URL opening would duplicate open-link.
+#: Slice 108 supersede: when the orchestrator carries a configured
+#: search provider, search-web maps dynamically (see __call__) and
+#: this entry remains only as the unconfigured reason.
 UNMAPPED_TASK_REASONS: dict[str, str] = {
     "describe-photo": "vision_tool_not_available",
     "search-web": "search_provider_not_selected",
 }
+
+#: Slice 108 typed ready contract for describe-photo. The executor
+#: stays fail-closed ``vision_tool_not_available`` until the owner
+#: approves a vision provider wired as a gated tool; this contract
+#: only fixes the shape that future tool must satisfy. Photo
+#: metadata (name/format/bytes/hash from the confined reader) is
+#: NEVER a description and must never be presented as one.
+DESCRIBE_PHOTO_CONTRACT: dict[str, Any] = {
+    "task": "describe-photo",
+    "input": "one bare image filename in the confined photos folder",
+    "output": "a vision description of what the photo shows",
+    "status": "vision_tool_not_available",
+    "metadata_is_description": False,
+    "requires": (
+        "owner-approved vision provider wired as a gated tool "
+        "(Jumi2/vision scope, later by owner lock)"
+    ),
+}
+
+
+def describe_photo_contract() -> dict[str, Any]:
+    """Copy of the typed describe-photo contract (still fail-closed)."""
+    return dict(DESCRIBE_PHOTO_CONTRACT)
+
+
+def _search_provider_configured(orchestrator: Any) -> bool:
+    """True only when this orchestrator carries a live search tool.
+
+    Checks the registered tool names when a registry is visible, so
+    a hand-built fake with a stray attribute cannot enable search;
+    falls back to the provider attribute for minimal test doubles.
+    """
+    if orchestrator is None:
+        return False
+    registry = getattr(orchestrator, "registry", None)
+    names_fn = getattr(registry, "names", None)
+    if callable(names_fn):
+        try:
+            return "browser_search_web" in names_fn()
+        except Exception:  # noqa: BLE001 - fault fails closed
+            return False
+    provider = getattr(orchestrator, "search_provider", None)
+    return provider is not None and bool(getattr(provider, "configured", True))
 
 # Role -> tools that role may reach at all. A task whose mapped tool
 # is not in its role set is refused even if the descriptor was
@@ -111,7 +160,10 @@ ROLE_TOOLS: dict[str, frozenset[str]] = {
     "chat": frozenset({"word_count", "send_note"}),
     "file": frozenset({"local_file_note_read", "local_file_note_list"}),
     "photo": frozenset({"local_photo_list", "local_photo_info"}),
-    "browser": frozenset({"browser_open_url"}),
+    # Slice 108 supersede: browser_search_web joins when the owner
+    # configures a search provider; the executor still checks the
+    # live orchestrator before mapping search-web (see __call__).
+    "browser": frozenset({"browser_open_url", "browser_search_web"}),
 }
 
 # Outcome status -> (returned status, verified, ok, fixed reason).
@@ -167,6 +219,7 @@ def default_orchestrator(
     local_note_writer: Any = None,
     browser_opener: Any = None,
     local_photo_reader: Any = None,
+    search_provider: Any = None,
 ) -> Orchestrator | None:
     """Fresh Orchestrator over installed books, or None fail-closed.
 
@@ -196,6 +249,7 @@ def default_orchestrator(
         local_note_writer=local_note_writer,
         browser_opener=browser_opener,
         local_photo_reader=local_photo_reader,
+        search_provider=search_provider,
     )
 
 
@@ -231,6 +285,15 @@ class SpecialistExecutor:
             role = str(descriptor.get("role") or "").strip().lower()
             task = str(descriptor.get("task") or "").strip().lower()
             tool = TASK_TOOL.get(task, "")
+            orchestrator_cache: Any = None
+            if task == "search-web" and role == "browser":
+                # Slice 108: dynamic mapping only with a configured
+                # provider on the live orchestrator. Unconfigured,
+                # search-web keeps the exact Slice 106 behaviour
+                # (tool_unmapped, nothing runs, no network).
+                orchestrator_cache = self._get_orchestrator()
+                if _search_provider_configured(orchestrator_cache):
+                    tool = "browser_search_web"
             if not tool or tool not in ROLE_TOOLS.get(role, frozenset()):
                 return _unmapped(tool)
             text = descriptor.get("instruction")
@@ -271,6 +334,17 @@ class SpecialistExecutor:
                     args = {"filename": candidate}
                 else:
                     args = {}
+            elif tool == "browser_search_web":
+                # Structured query field wins; the owner's instruction
+                # text is the fallback. The provider re-validates
+                # (bounded, no control characters) downstream.
+                query = descriptor.get("query")
+                query = query.strip() if isinstance(query, str) else ""
+                if not query:
+                    query = text
+                if not query:
+                    return _unmapped(tool)
+                args = {"query": query}
             elif tool == "browser_open_url":
                 url = descriptor.get("url")
                 url = url.strip() if isinstance(url, str) else ""
@@ -283,7 +357,11 @@ class SpecialistExecutor:
                 if not text:
                     return _unmapped(tool)
                 args = {"text": text}
-            orchestrator = self._get_orchestrator()
+            orchestrator = (
+                orchestrator_cache
+                if orchestrator_cache is not None
+                else self._get_orchestrator()
+            )
             if orchestrator is None:
                 return _unavailable(tool)
             outcome = orchestrator.execute_verified(tool, args)

@@ -111,6 +111,8 @@ from .pairing_link import (
 from .learning_schedule import SHIPPED_SCHEDULE as _SHIPPED_SCHEDULE
 from .learning_schedule import schedule_status as _schedule_status
 from .relay_transport import RelayTransport as _RelayTransport
+from .relay_transport import validate_relay_config as _validate_relay_config
+from .search_web import SearchWebProvider as _SearchWebProvider
 from .agent_roster import AgentRosterService
 from .iteration_budget import IterationBudget
 from .specialist_executor import SpecialistExecutor, default_orchestrator
@@ -217,6 +219,10 @@ _BROWSER_OPENER: Any = None
 # No MediaStore/library access is requested anywhere.
 _LOCAL_PHOTO_READER: Any = None
 _RELAY_TRANSPORT = _RelayTransport()
+# Slice 108: owner-configured web search provider. Always an object,
+# configured only by a validated https template from the owner/host;
+# unconfigured it registers no tool and makes no network call.
+_SEARCH_PROVIDER = _SearchWebProvider()
 # Slice 100: pairing ids whose SAS was verified through the secure
 # sheet in this session. RAM-only pairing-id metadata (never a code
 # or secret); cleared with the box on reset / book drop, and not a
@@ -298,6 +304,7 @@ def _roster_orchestrator() -> Orchestrator | None:
         local_note_writer=_LOCAL_NOTE_WRITER,
         browser_opener=_BROWSER_OPENER,
     local_photo_reader=_LOCAL_PHOTO_READER,
+        search_provider=_SEARCH_PROVIDER,
     )
 
 
@@ -861,6 +868,7 @@ def configure_storage(
     relay_endpoint: Any = "",
     local_photos_dir: Any = None,
     *,
+    search_web_template: Any = "",
     shared_scoped_memory: Any = None,
     shared_network_ledger: Any = None,
     shared_project_flow: Any = None,
@@ -880,6 +888,7 @@ def configure_storage(
     """
     global _MEMORY, _VAULT, _SHADOW, _OWNER, _CURRENT, _LOCAL_NOTE_WRITER
     global _BROWSER_OPENER, _RELAY_TRANSPORT, _LOCAL_PHOTO_READER
+    global _SEARCH_PROVIDER
     close_storage()
     try:
         resolved_owner = str(owner) if str(owner) else "local"
@@ -928,6 +937,14 @@ def configure_storage(
             _RELAY_TRANSPORT = _RelayTransport(str(relay_endpoint or ""))
         except Exception:  # noqa: BLE001 - bad relay endpoint refuses closed
             _RELAY_TRANSPORT = _RelayTransport()
+        try:
+            # Slice 108: keyword-only, so every Slice 105/106
+            # positional index is unchanged. An invalid template
+            # leaves the provider unconfigured (fail-closed).
+            _SEARCH_PROVIDER = _SearchWebProvider(
+                str(search_web_template or ""))
+        except Exception:  # noqa: BLE001 - bad template refuses closed
+            _SEARCH_PROVIDER = _SearchWebProvider()
         if custody_bridge is not None:
             # Slice 104: register the Kotlin Keystore/BiometricPrompt
             # bridge. Registration itself fails closed (cleared,
@@ -976,6 +993,7 @@ def close_storage() -> None:
     """
     global _MEMORY, _VAULT, _SHADOW, _CURRENT, _LOCAL_NOTE_WRITER
     global _BROWSER_OPENER, _RELAY_TRANSPORT, _LOCAL_PHOTO_READER
+    global _SEARCH_PROVIDER
     _stop_lan_server()
     persist_shared_books()
     for store in (_MEMORY, _VAULT):
@@ -992,6 +1010,7 @@ def close_storage() -> None:
     _BROWSER_OPENER = None
     _LOCAL_PHOTO_READER = None
     _RELAY_TRANSPORT = _RelayTransport()
+    _SEARCH_PROVIDER = _SearchWebProvider()
     try:
         _SHIPPED_CUSTODY.clear()
     except Exception:  # noqa: BLE001 - close must never raise into host
@@ -1440,6 +1459,7 @@ def _shared_lifecycle_orchestrator() -> Orchestrator | None:
         local_note_writer=_LOCAL_NOTE_WRITER,
         browser_opener=_BROWSER_OPENER,
     local_photo_reader=_LOCAL_PHOTO_READER,
+        search_provider=_SEARCH_PROVIDER,
     )
 
 
@@ -2731,6 +2751,7 @@ def handle(command: Any, locked: Any = False) -> dict[str, Any]:
             local_note_writer=_LOCAL_NOTE_WRITER,
             browser_opener=_BROWSER_OPENER,
         local_photo_reader=_LOCAL_PHOTO_READER,
+            search_provider=_SEARCH_PROVIDER,
         )
         turn = _CURRENT.handle(command, bool(locked))
         _LAST = turn
@@ -3626,6 +3647,34 @@ def relay_send_envelope(packet_json: Any) -> dict[str, Any]:
     except Exception:  # noqa: BLE001
         ok, reason = False, "relay_send_failed"
     return {"ok": bool(ok), "reason": reason}
+
+
+def relay_validate_endpoint(endpoint: Any) -> dict[str, Any]:
+    """Slice 108: dry-run relay endpoint validation (configures nothing)."""
+    try:
+        return {"ok": True, **_validate_relay_config(endpoint)}
+    except Exception:  # noqa: BLE001
+        return {"ok": False, "valid": False, "configured": False,
+                "reason": "relay_endpoint_refused"}
+
+
+def configure_search_web(template: Any) -> dict[str, Any]:
+    """Slice 108: set the owner search template (validated https)."""
+    try:
+        ok, reason = _SEARCH_PROVIDER.configure(template)
+    except Exception:  # noqa: BLE001
+        ok, reason = False, "search_template_refused"
+    return {"ok": bool(ok), "reason": reason, **_SEARCH_PROVIDER.status()}
+
+
+def search_web_status() -> dict[str, Any]:
+    """Slice 108: honest search state (template value never echoed)."""
+    try:
+        return {"ok": True, "reason": "ok", **_SEARCH_PROVIDER.status()}
+    except Exception:  # noqa: BLE001
+        return {"ok": False, "reason": "failed", "configured": False,
+                "template_set": False, "fetcher_injected": False,
+                "envelope": "owner_configured_https_template_only"}
 
 
 # -- slice 71: bounded manual Import memory (host-invoked only) --------

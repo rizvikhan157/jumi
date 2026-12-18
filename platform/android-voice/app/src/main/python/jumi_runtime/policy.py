@@ -178,6 +178,11 @@ _ARCHITECTURE_POLICIES = (
                "Reads metadata only for one photo in the host-confined photos folder; no writes."),
     ToolPolicy("browser_open_url", CONFIRM, EXTERNAL,
                "Opens one validated public https link externally; the user must approve it."),
+    # Slice 108 owner-configured search: external and confirm-gated
+    # like the opener, and registered only when the owner configured
+    # a validated https template (no template, no tool, no network).
+    ToolPolicy("browser_search_web", CONFIRM, EXTERNAL,
+               "Searches the web through the owner-configured provider; the user must approve it."),
 )
 
 _BUILTIN_POLICIES = _SHIPPED_POLICIES + _ARCHITECTURE_POLICIES

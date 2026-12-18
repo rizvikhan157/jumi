@@ -350,19 +350,26 @@ def default_skills(allowed_tools: list[str]) -> list[Skill]:
             )
         )
 
-    if {"browser_open_url"} <= available:
+    _browser_tools = tuple(
+        t for t in ("browser_open_url", "browser_search_web")
+        if t in available
+    )
+    if _browser_tools:
         # Slice 105 (Jumi Flow-style outcome link, permission-gated):
-        # Sense/Flow wording is reference only; this declares the one
-        # validated-opener tool and its exact browser.open need.
+        # Sense/Flow wording is reference only; this declares the
+        # validated browser tools the host actually registered and
+        # their one exact browser.open need. Slice 108 adds the
+        # owner-configured web search tool to the same skill when
+        # (and only when) a provider was configured.
         out.append(
             Skill(
                 name="browser_open",
                 version="1.0",
-                description="Open one validated public https link in the device browser. Requires the user's confirmation.",
-                tools=("browser_open_url",),
+                description="Open one validated public https link in the device browser, and search the web when the owner configured a search provider. Requires the user's confirmation.",
+                tools=_browser_tools,
                 bangla_first=True,
                 enabled=True,
-                examples=("link ta kholo", "open this link"),
+                examples=("link ta kholo", "open this link", "web khujo", "search web"),
                 permissions=("browser.open",),
             )
         )

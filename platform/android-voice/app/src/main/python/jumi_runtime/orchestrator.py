@@ -150,6 +150,7 @@ class Orchestrator:
         local_note_writer: Any = None,
         browser_opener: Any = None,
         local_photo_reader: Any = None,
+        search_provider: Any = None,
     ) -> None:
         self.owner = owner
         self.notes = notes or NoteStore()
@@ -271,11 +272,13 @@ class Orchestrator:
         self.local_note_writer = local_note_writer
         self.browser_opener = browser_opener
         self.local_photo_reader = local_photo_reader
+        self.search_provider = search_provider
         self.registry = build_typed_registry(
             self.notes,
             local_note_writer=local_note_writer,
             browser_opener=browser_opener,
             local_photo_reader=local_photo_reader,
+            search_provider=search_provider,
         )
         for tool in extra_tools or []:
             self.registry.add(tool)
@@ -634,6 +637,19 @@ class Orchestrator:
             except Exception:  # noqa: BLE001 - malformed URL fails closed
                 return ""
 
+        def _arg_search_host() -> str:
+            # Slice 108: configured provider hostname only; an
+            # unconfigured/foreign provider shape fails closed to "".
+            host_fn = getattr(
+                getattr(self, "search_provider", None), "host", None)
+            if not callable(host_fn):
+                return ""
+            try:
+                value = host_fn()
+            except Exception:  # noqa: BLE001 - provider fault fails closed
+                return ""
+            return value[:200] if isinstance(value, str) else ""
+
         kwargs: dict[str, Any] = {}
         if name in ("send_note", "create_note", "note_create"):
             resource, capability = "memory", "write"
@@ -668,6 +684,12 @@ class Orchestrator:
         elif name == "browser_open_url":
             resource, capability = "browser", "execute"
             kwargs = {"resource_id": _arg_host()}
+        elif name == "browser_search_web":
+            # Slice 108: same gated browser/execute resource; the
+            # scope id is the configured provider hostname only,
+            # never the query or the full template/URL.
+            resource, capability = "browser", "execute"
+            kwargs = {"resource_id": _arg_search_host()}
         elif name in ("file_list", "list_files"):
             resource, capability = "folder", "read"
             kwargs = {"resource_id": _arg_path()}
@@ -719,6 +741,19 @@ class Orchestrator:
             except Exception:  # noqa: BLE001 - malformed URL fails closed
                 return ""
 
+        def _arg_search_host() -> str:
+            # Slice 108: configured provider hostname only; an
+            # unconfigured/foreign provider shape fails closed to "".
+            host_fn = getattr(
+                getattr(self, "search_provider", None), "host", None)
+            if not callable(host_fn):
+                return ""
+            try:
+                value = host_fn()
+            except Exception:  # noqa: BLE001 - provider fault fails closed
+                return ""
+            return value[:200] if isinstance(value, str) else ""
+
         project_id = safe_args.get("project_id") if isinstance(safe_args.get("project_id"), str) else ""
         scope: dict[str, Any] = {
             "tool": name,
@@ -759,6 +794,9 @@ class Orchestrator:
         elif name == "browser_open_url":
             scope["resource"], scope["capability"] = "browser", "execute"
             scope["resource_id"] = _arg_host()
+        elif name == "browser_search_web":
+            scope["resource"], scope["capability"] = "browser", "execute"
+            scope["resource_id"] = _arg_search_host()
         elif name in ("file_list", "list_files"):
             scope["resource"], scope["capability"] = "folder", "read"
             scope["resource_id"] = _arg_path()

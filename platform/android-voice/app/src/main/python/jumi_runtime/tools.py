@@ -4,7 +4,8 @@ Every tool is deliberately narrow. No shell. Filesystem access exists
 only as the host-confined local-notes tools below (bare ``.txt`` names
 inside one host-chosen directory); network access exists only as the
 validated https link opener below, and only when the host supplies an
-opener. Photo access exists only as the confined-photo metadata
+opener, plus the Slice 108 owner-configured web search (validated
+https template only, registered only when a provider is configured). Photo access exists only as the confined-photo metadata
 tools below (bare image names inside one separate host-chosen
 directory; metadata only, never image bytes, no media-library
 scan). `word_count` is safe. `send_note` is risky (simulated side
@@ -490,6 +491,7 @@ def build_registry(
     local_note_writer: LocalNoteWriter | None = None,
     browser_opener: Any = None,
     local_photo_reader: ConfinedPhotoReader | None = None,
+    search_provider: Any = None,
 ) -> tuple[list[ToolSpec], dict[str, Callable[..., Any]]]:
     """Return (specs, handlers) wired consistently.
 
@@ -502,6 +504,7 @@ def build_registry(
     reg = build_typed_registry(
         notes, local_note_writer=local_note_writer,
         browser_opener=browser_opener, local_photo_reader=local_photo_reader,
+        search_provider=search_provider,
     )
     return reg.specs(), reg.handlers()
 
@@ -532,6 +535,7 @@ _DECLARED_PARAMS: dict[str, tuple[frozenset[str], frozenset[str]]] = {
     ),
     "local_file_note_list": (frozenset(), frozenset()),
     "browser_open_url": (frozenset({"url"}), frozenset({"url"})),
+    "browser_search_web": (frozenset({"query"}), frozenset({"query"})),
     "local_photo_list": (frozenset(), frozenset()),
     "local_photo_info": (
         frozenset({"filename"}),

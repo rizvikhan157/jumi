@@ -73,6 +73,9 @@ _REQUIRED_PERMISSION: dict[str, str | None] = {
     "local_file_note_read": "notes.read",
     "local_file_note_list": "notes.read",
     "browser_open_url": "browser.open",
+    # Slice 108: same bounded browser permission; the tool exists
+    # only with an owner-configured validated https template.
+    "browser_search_web": "browser.open",
     # Slice 106: confined-folder metadata only. The broad
     # library permission "photos.read" stays sensitive/denied.
     "local_photo_list": "confined_photos.read",

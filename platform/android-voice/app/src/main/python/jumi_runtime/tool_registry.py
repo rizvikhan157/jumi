@@ -213,6 +213,38 @@ class ToolRegistryImpl:
 
             checks["browser_open_url"] = check_open
 
+        search_handler = handlers.get("browser_search_web")
+        search_provider_obj = getattr(search_handler, "__self__", None)
+        if (
+            search_provider_obj is not None
+            and hasattr(search_provider_obj, "search")
+            and hasattr(search_provider_obj, "cached")
+            and hasattr(search_provider_obj, "audit")
+        ):
+            def check_search(args: dict[str, Any], outcome: Outcome) -> Outcome:
+                # Evidence never re-fetches: the provider's in-memory
+                # cache must hold exactly this payload for this query,
+                # and its audit tail must carry that query's digest.
+                # No cache entry means no observable search happened.
+                from .search_web import query_digest, validate_search_query
+
+                try:
+                    clean_query = validate_search_query(args.get("query"))
+                    expected = search_provider_obj.cached(clean_query)
+                except Exception:  # noqa: BLE001 - bad query cannot verify
+                    return Outcome(Status.FAILED, "verification_mismatch")
+                if expected is None or outcome.payload != expected:
+                    return Outcome(Status.FAILED, "verification_mismatch")
+                try:
+                    rows = search_provider_obj.audit()
+                except Exception:  # noqa: BLE001 - no record, no blessing
+                    return Outcome(Status.UNKNOWN, "unverified_tool")
+                if not rows or rows[-1].get("query_sha256") != query_digest(clean_query):
+                    return Outcome(Status.FAILED, "verification_mismatch")
+                return outcome
+
+            checks["browser_search_web"] = check_search
+
         photo_reader = None
         for tool_name in ("local_photo_list", "local_photo_info"):
             candidate = getattr(handlers.get(tool_name), "__self__", None)
@@ -285,6 +317,7 @@ def build_typed_registry(
     local_note_writer: LocalNoteWriter | None = None,
     browser_opener: Any = None,
     local_photo_reader: ConfinedPhotoReader | None = None,
+    search_provider: Any = None,
 ) -> ToolRegistryImpl:
     store = notes or NoteStore()
     reg = ToolRegistryImpl()
@@ -373,6 +406,29 @@ def build_typed_registry(
                 ),
                 params=(Param("url", "string", "One public https URL."),),
                 handler=make_browser_open(browser_opener),
+            )
+        )
+    if search_provider is not None and getattr(
+        search_provider, "configured", True
+    ):
+        # Gated owner-configured web search (Slice 108): registered
+        # ONLY when the host supplies a configured provider. An
+        # unconfigured provider object (the bridge always holds one)
+        # registers nothing, exactly like no provider at all. Without
+        # one the tool does not exist and search-web stays honestly
+        # unmapped - no provider, template or key is invented here.
+        # Risky/external, so the gate demands confirmation.
+        reg.add(
+            TypedTool(
+                spec=ToolSpec(
+                    "browser_search_web",
+                    True,
+                    "Search the web with the owner-configured search "
+                    "provider and return bounded result titles/links. "
+                    "Requires the user's confirmation.",
+                ),
+                params=(Param("query", "string", "The search query, max 200 chars."),),
+                handler=search_provider.search,
             )
         )
     if local_photo_reader is not None:

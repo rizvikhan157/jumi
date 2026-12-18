@@ -199,7 +199,9 @@ def test_allowlist_maps_tasks_and_refuses_unmapped_slice94():
     # metadata tools (list + info); no library/vision tool is faked.
     assert ROLE_TOOLS["file"] == frozenset({"local_file_note_read", "local_file_note_list"})
     assert ROLE_TOOLS["photo"] == frozenset({"local_photo_list", "local_photo_info"})
-    assert ROLE_TOOLS["browser"] == frozenset({"browser_open_url"})
+    # Slice 108 supersede: owner-configured search joins the role.
+    assert ROLE_TOOLS["browser"] == frozenset(
+        {"browser_open_url", "browser_search_web"})
     assert TASK_TOOL["listen"] == "word_count"
 
 
