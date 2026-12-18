@@ -6,7 +6,10 @@ handler. The registry is the single source of truth for what exists.
 Hard rules enforced here, not in the model:
   * No shell tool. Filesystem access exists only as the host-confined
     local-notes tools (registered only when the host supplies a writer
-    confined to its own notes folder). Network access exists only as
+    confined to its own notes folder) and the confined-photo
+    metadata tools (registered only when the host supplies a reader
+    confined to its own photos folder; metadata only, never image
+    bytes). Network access exists only as
     the validated https link opener (registered only when the host
     supplies an opener), never as a general network tool.
   * Every tool declares its parameters; a call with an unexpected argument is
@@ -26,6 +29,7 @@ from typing import Any, Callable
 
 from .security import Outcome, PermissionDenied, Status, ToolSpec
 from .tools import (
+    ConfinedPhotoReader,
     LocalNoteWriter,
     NoteStore,
     forbidden_action,
@@ -208,6 +212,45 @@ class ToolRegistryImpl:
                 return outcome
 
             checks["browser_open_url"] = check_open
+
+        photo_reader = None
+        for tool_name in ("local_photo_list", "local_photo_info"):
+            candidate = getattr(handlers.get(tool_name), "__self__", None)
+            if candidate is not None:
+                photo_reader = candidate
+                break
+        if (
+            photo_reader is not None
+            and hasattr(photo_reader, "audit")
+            and hasattr(photo_reader, "list_photos")
+            and hasattr(photo_reader, "photo_info")
+        ):
+            def check_photo_list(args: dict[str, Any], outcome: Outcome) -> Outcome:
+                try:
+                    expected = photo_reader.list_photos()
+                except Exception:  # noqa: BLE001 - re-list failure fails closed
+                    return Outcome(Status.FAILED, "verification_mismatch")
+                if outcome.payload != expected:
+                    return Outcome(Status.FAILED, "verification_mismatch")
+                return outcome
+
+            def check_photo_info(args: dict[str, Any], outcome: Outcome) -> Outcome:
+                filename = args.get("filename")
+                if not isinstance(filename, str) or not isinstance(outcome.payload, str):
+                    return Outcome(Status.FAILED, "verification_mismatch")
+                try:
+                    # Fresh confined re-derivation: the same reader
+                    # re-computes the metadata from disk; a fabricated
+                    # or stale payload cannot match it.
+                    expected = photo_reader.photo_info(filename)
+                except Exception:  # noqa: BLE001 - re-derivation failure fails closed
+                    return Outcome(Status.FAILED, "verification_mismatch")
+                if expected != outcome.payload:
+                    return Outcome(Status.FAILED, "verification_mismatch")
+                return outcome
+
+            checks["local_photo_list"] = check_photo_list
+            checks["local_photo_info"] = check_photo_info
         return checks
 
 
@@ -241,6 +284,7 @@ def build_typed_registry(
     notes: NoteStore | None = None,
     local_note_writer: LocalNoteWriter | None = None,
     browser_opener: Any = None,
+    local_photo_reader: ConfinedPhotoReader | None = None,
 ) -> ToolRegistryImpl:
     store = notes or NoteStore()
     reg = ToolRegistryImpl()
@@ -329,6 +373,38 @@ def build_typed_registry(
                 ),
                 params=(Param("url", "string", "One public https URL."),),
                 handler=make_browser_open(browser_opener),
+            )
+        )
+    if local_photo_reader is not None:
+        # Gated confined photo metadata (Slice 106): registered ONLY
+        # when the host supplies a reader confined to its own photos
+        # folder. Metadata only (name/format/bytes/sha prefix) - never
+        # image bytes, no MediaStore access, no library scan, no photo
+        # permission. Routine policy reads, still through the gateway
+        # + skill gates. Without a reader they do not exist.
+        reg.add(
+            TypedTool(
+                spec=ToolSpec(
+                    "local_photo_list",
+                    False,
+                    "List the image filenames in the app's own confined "
+                    "photos folder (names only, never image bytes).",
+                ),
+                params=(),
+                handler=local_photo_reader.list_photos,
+            )
+        )
+        reg.add(
+            TypedTool(
+                spec=ToolSpec(
+                    "local_photo_info",
+                    False,
+                    "Read metadata (format, size, sha256 prefix) for one "
+                    "photo in the app's own confined photos folder. "
+                    "Never returns image bytes.",
+                ),
+                params=(Param("filename", "string", "Bare image filename only."),),
+                handler=local_photo_reader.photo_info,
             )
         )
     reg.add(

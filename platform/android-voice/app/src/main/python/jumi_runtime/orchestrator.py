@@ -149,6 +149,7 @@ class Orchestrator:
         permission_gateway: Any = None,
         local_note_writer: Any = None,
         browser_opener: Any = None,
+        local_photo_reader: Any = None,
     ) -> None:
         self.owner = owner
         self.notes = notes or NoteStore()
@@ -269,10 +270,12 @@ class Orchestrator:
 
         self.local_note_writer = local_note_writer
         self.browser_opener = browser_opener
+        self.local_photo_reader = local_photo_reader
         self.registry = build_typed_registry(
             self.notes,
             local_note_writer=local_note_writer,
             browser_opener=browser_opener,
+            local_photo_reader=local_photo_reader,
         )
         for tool in extra_tools or []:
             self.registry.add(tool)
@@ -653,6 +656,15 @@ class Orchestrator:
         elif name == "local_file_note_list":
             resource, capability = "folder", "read"
             kwargs = {"resource_id": _arg_path()}
+        elif name == "local_photo_info":
+            # Slice 106: confined photo metadata rides the same
+            # file/read gateway resource as confined notes; the
+            # broad media library has no gateway resource at all.
+            resource, capability = "file", "read"
+            kwargs = {"resource_id": _arg_path()}
+        elif name == "local_photo_list":
+            resource, capability = "folder", "read"
+            kwargs = {"resource_id": _arg_path()}
         elif name == "browser_open_url":
             resource, capability = "browser", "execute"
             kwargs = {"resource_id": _arg_host()}
@@ -736,6 +748,12 @@ class Orchestrator:
             scope["resource"], scope["capability"] = "file", "read"
             scope["resource_id"] = _arg_path()
         elif name == "local_file_note_list":
+            scope["resource"], scope["capability"] = "folder", "read"
+            scope["resource_id"] = _arg_path()
+        elif name == "local_photo_info":
+            scope["resource"], scope["capability"] = "file", "read"
+            scope["resource_id"] = _arg_path()
+        elif name == "local_photo_list":
             scope["resource"], scope["capability"] = "folder", "read"
             scope["resource_id"] = _arg_path()
         elif name == "browser_open_url":

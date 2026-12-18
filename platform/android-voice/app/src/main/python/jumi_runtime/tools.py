@@ -4,7 +4,10 @@ Every tool is deliberately narrow. No shell. Filesystem access exists
 only as the host-confined local-notes tools below (bare ``.txt`` names
 inside one host-chosen directory); network access exists only as the
 validated https link opener below, and only when the host supplies an
-opener. `word_count` is safe. `send_note` is risky (simulated side
+opener. Photo access exists only as the confined-photo metadata
+tools below (bare image names inside one separate host-chosen
+directory; metadata only, never image bytes, no media-library
+scan). `word_count` is safe. `send_note` is risky (simulated side
 effect) and requires a human approval. `forbidden_action` always
 refuses, proving REFUSED survives.
 
@@ -217,6 +220,174 @@ class LocalNoteWriter:
         return f"stored local note ({len(data)} bytes)"
 
 
+
+#: Confined photo filename: a bare image name only (no directories,
+#: no traversal, no absolute paths, no backslashes, no NUL, no leading
+#: dot). The reader below enforces this before any disk touch.
+_LOCAL_PHOTO_NAME_RE = re.compile(
+    r"^[A-Za-z0-9][A-Za-z0-9._-]*\.(jpg|jpeg|png|webp|gif)$", re.IGNORECASE
+)
+_LOCAL_PHOTO_MAX_NAME = 80
+_LOCAL_PHOTO_MAX_BYTES = 32 * 1024 * 1024
+_LOCAL_PHOTO_EXT_FORMAT = {
+    ".jpg": "jpeg",
+    ".jpeg": "jpeg",
+    ".png": "png",
+    ".webp": "webp",
+    ".gif": "gif",
+}
+
+
+def _sniff_photo_format(head: bytes) -> str | None:
+    if head[:3] == b"\xff\xd8\xff":
+        return "jpeg"
+    if head[:8] == b"\x89PNG\r\n\x1a\n":
+        return "png"
+    if head[:6] in (b"GIF87a", b"GIF89a"):
+        return "gif"
+    if len(head) >= 12 and head[:4] == b"RIFF" and head[8:12] == b"WEBP":
+        return "webp"
+    return None
+
+
+class ConfinedPhotoReader:
+    """Metadata-only reads inside one host-supplied photos directory.
+
+    Original Jumi code (Slice 106, 18 Dec 2026), mirroring the
+    ``LocalNoteWriter`` discipline for the photo role's find task:
+    the host alone chooses the directory (the app-private
+    ``jumi-photos`` folder on device, separate from ``jumi-notes``);
+    a tool call may only name a bare image filename. There is NO
+    MediaStore access, NO broad media-library scan and NO Android
+    photo permission: files enter this folder only by a host/owner
+    act, and this reader never returns image bytes or any image
+    content - only metadata (filename, sniffed format, byte count,
+    SHA-256 prefix) in both the returned string and the audit row.
+    The extension must agree with the file's magic bytes, symlinks
+    and traversals refuse, and oversize files refuse metadata.
+    Registration is the caller's choice: a registry built without a
+    reader has no photo tools at all. Describing what a photo shows
+    is NOT done here - no vision tool exists yet (the executor keeps
+    ``describe-photo`` honestly unmapped).
+    """
+
+    def __init__(self, root: Any) -> None:
+        text = str(root) if root is not None else ""
+        if not text or "\x00" in text:
+            raise PermissionDenied("local photos directory is required")
+        self._root = Path(text)
+        self._audit: list[dict[str, Any]] = []
+
+    @property
+    def root(self) -> Path:
+        return self._root
+
+    def audit(self) -> list[dict[str, Any]]:
+        return [dict(row) for row in self._audit]
+
+    @staticmethod
+    def _validate_name(filename: Any) -> str:
+        if not isinstance(filename, str):
+            raise PermissionDenied("filename must be a string")
+        if (
+            not filename
+            or len(filename) > _LOCAL_PHOTO_MAX_NAME
+            or "/" in filename
+            or "\\" in filename
+            or "\x00" in filename
+            or ".." in filename
+            or not _LOCAL_PHOTO_NAME_RE.match(filename)
+        ):
+            raise PermissionDenied("photo filename must be a bare image name")
+        return filename
+
+    def _resolved_target(self, filename: str) -> Path:
+        root = self._root.resolve()
+        target = root / filename
+        if target.parent != root:
+            raise PermissionDenied("photo must stay inside the photos directory")
+        return target
+
+    @staticmethod
+    def _header(target: Path) -> bytes:
+        try:
+            with open(target, "rb") as fh:
+                return fh.read(12)
+        except OSError:
+            raise PermissionDenied("local photo not found") from None
+
+    def photo_info(self, filename: str) -> str:
+        """Metadata for one confined photo; never image bytes/content."""
+        name = self._validate_name(filename)
+        target = self._resolved_target(name)
+        if target.is_symlink() or not target.is_file():
+            raise PermissionDenied("local photo not found")
+        # Re-resolve after the existence checks so a swapped-in link
+        # can never widen the read outside the photos root.
+        if target.resolve().parent != self._root.resolve():
+            raise PermissionDenied("photo must stay inside the photos directory")
+        try:
+            size = target.stat().st_size
+        except OSError:
+            raise PermissionDenied("local photo not found") from None
+        if size > _LOCAL_PHOTO_MAX_BYTES:
+            raise PermissionDenied("local photo exceeds the metadata limit")
+        fmt = _sniff_photo_format(self._header(target))
+        ext = "." + name.rsplit(".", 1)[-1].lower()
+        if fmt is None or _LOCAL_PHOTO_EXT_FORMAT.get(ext) != fmt:
+            raise PermissionDenied("local photo is not a supported image")
+        try:
+            data = target.read_bytes()
+        except OSError:
+            raise PermissionDenied("local photo not found") from None
+        if len(data) > _LOCAL_PHOTO_MAX_BYTES:
+            raise PermissionDenied("local photo exceeds the metadata limit")
+        digest = hashlib.sha256(data).hexdigest()
+        self._audit.append(
+            {"filename": name, "format": fmt, "bytes": len(data),
+             "sha256": digest[:12]}
+        )
+        return "%s (%s, %d bytes, sha256:%s)" % (
+            name, fmt, len(data), digest[:12])
+
+    def list_photos(self) -> str:
+        """List confined photo filenames only (never content/bytes).
+
+        Sorted bare image names whose magic bytes are a supported
+        image matching the extension; symlinks and non-images are
+        skipped, capped. A missing photos directory is an honest
+        empty list, not an error. Only 12 header bytes per candidate
+        are read - never whole images.
+        """
+        root = self._root.resolve()
+        try:
+            entries = sorted(root.iterdir()) if root.is_dir() else []
+        except OSError:
+            entries = []
+        names: list[str] = []
+        for entry in entries:
+            if entry.is_symlink() or not entry.is_file():
+                continue
+            if ".." in entry.name or not _LOCAL_PHOTO_NAME_RE.match(entry.name):
+                continue
+            if entry.resolve().parent != root:
+                continue
+            try:
+                fmt = _sniff_photo_format(self._header(entry))
+            except PermissionDenied:
+                continue
+            ext = "." + entry.name.rsplit(".", 1)[-1].lower()
+            if fmt is None or _LOCAL_PHOTO_EXT_FORMAT.get(ext) != fmt:
+                continue
+            names.append(entry.name)
+            if len(names) >= 50:
+                break
+        self._audit.append({"count": len(names)})
+        if not names:
+            return "0 local photos"
+        return "%d local photo(s): %s" % (len(names), ", ".join(names))
+
+
 #: Hostname labels for the https opener: plain DNS labels only.
 _HOST_LABEL_RE = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$")
 _MAX_URL_CHARS = 2048
@@ -318,6 +489,7 @@ def build_registry(
     notes: NoteStore | None = None,
     local_note_writer: LocalNoteWriter | None = None,
     browser_opener: Any = None,
+    local_photo_reader: ConfinedPhotoReader | None = None,
 ) -> tuple[list[ToolSpec], dict[str, Callable[..., Any]]]:
     """Return (specs, handlers) wired consistently.
 
@@ -328,7 +500,8 @@ def build_registry(
     from .tool_registry import build_typed_registry
 
     reg = build_typed_registry(
-        notes, local_note_writer=local_note_writer, browser_opener=browser_opener
+        notes, local_note_writer=local_note_writer,
+        browser_opener=browser_opener, local_photo_reader=local_photo_reader,
     )
     return reg.specs(), reg.handlers()
 
@@ -359,6 +532,11 @@ _DECLARED_PARAMS: dict[str, tuple[frozenset[str], frozenset[str]]] = {
     ),
     "local_file_note_list": (frozenset(), frozenset()),
     "browser_open_url": (frozenset({"url"}), frozenset({"url"})),
+    "local_photo_list": (frozenset(), frozenset()),
+    "local_photo_info": (
+        frozenset({"filename"}),
+        frozenset({"filename"}),
+    ),
 }
 
 

@@ -63,6 +63,12 @@ KNOWN_PERMISSIONS = frozenset({
     # is CONFIRM/EXTERNAL in policy and browser/execute at the
     # gateway. It still grants nothing until those gates pass.
     "browser.open",
+    # Slice 106: metadata reads inside the host-confined photos
+    # folder only. Explicitly distinct from the sensitive
+    # "photos.read" below, which is the broad media library and
+    # stays denied at registration. Declaring the confined
+    # permission still grants nothing until the gates pass.
+    "confined_photos.read",
 })
 
 #: Sensitive permissions denied by default (slice 50). Declaring any of
@@ -318,6 +324,29 @@ def default_skills(allowed_tools: list[str]) -> list[Skill]:
                 enabled=True,
                 examples=("note file-e likhe rakho", "write a local note", "note pore dekhao"),
                 permissions=tuple(_ordered),
+            )
+        )
+
+    # Slice 106: the confined_photos skill is dynamic like
+    # local_notes - it claims exactly the confined photo metadata
+    # tools the host actually registered, with their one exact
+    # permission. This is NOT the sensitive broad-library
+    # "photos.read"; that stays denied at registration.
+    _photo_tools = tuple(
+        t for t in ("local_photo_list", "local_photo_info")
+        if t in available
+    )
+    if _photo_tools:
+        out.append(
+            Skill(
+                name="confined_photos",
+                version="1.0",
+                description="List photos and read metadata in the app's own confined photos folder. Metadata only; never image bytes.",
+                tools=_photo_tools,
+                bangla_first=True,
+                enabled=True,
+                examples=("photo khujo", "find photo"),
+                permissions=("confined_photos.read",),
             )
         )
 

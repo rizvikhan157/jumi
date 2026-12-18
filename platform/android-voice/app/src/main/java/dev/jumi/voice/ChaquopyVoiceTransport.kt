@@ -134,6 +134,9 @@ class ChaquopyVoiceTransport : JumiCoreBridge.VoiceTransport,
                 // (10th/11th positional; custody stays 9th).
                 browserOpener,
                 relayEndpoint,
+                // Slice 106: app-private confined photos folder
+                // (12th positional; metadata only, no library access).
+                "$base/jumi-photos",
             ) ?: return false
             // PyObject has no asBoolean() in Chaquopy 16; the Python bool
             // stringifies to "True"/"False".

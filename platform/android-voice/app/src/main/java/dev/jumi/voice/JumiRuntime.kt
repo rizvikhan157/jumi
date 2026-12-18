@@ -200,6 +200,9 @@ object JumiRuntime {
                         // endpoint (10th/11th positional).
                         browserOpener,
                         relayEndpoint,
+                        // Slice 106: app-private confined photos
+                        // folder (12th positional; metadata only).
+                        "$base/jumi-photos",
                     ),
                 )
                 true

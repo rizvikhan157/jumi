@@ -16,7 +16,8 @@ core + host alarm wiring, and the opaque-envelope relay transport
 Honest limits kept: no Pixel/second-phone proof (later by owner);
 no live cloud relay server exists - the owner supplies an https
 endpoint; Jumi2 model/LiteRT-LM/MCP/rust-libp2p/licensed EN ASR stay
-later candidates; photo/search-web tasks stay unmapped; Copilot
+later candidates; describe-photo/search-web stay unmapped (the
+photo find-photo mapping arrives in Slice 106); Copilot
 Sense/Flow/Vault/Network wording is reference only (no Actions SDK,
 marketplace, or continuous surveillance). Grok-level remains an
 ambition bar, not a parity claim.
@@ -324,7 +325,8 @@ def test_specialist_executor_mapping_slice105():
     assert ROLE_TOOLS["file"] == frozenset(
         {"local_file_note_read", "local_file_note_list"})
     assert ROLE_TOOLS["browser"] == frozenset({"browser_open_url"})
-    assert ROLE_TOOLS["photo"] == frozenset()
+    assert ROLE_TOOLS["photo"] == frozenset(
+        {"local_photo_list", "local_photo_info"})  # Slice 106 supersede
 
     fake = _FakeOrchestrator()
     ex = SpecialistExecutor(orchestrator=fake)
@@ -335,9 +337,12 @@ def test_specialist_executor_mapping_slice105():
               "url": "https://example.com/"})
     assert out["tool"] == "browser_open_url" and out["status"] == "succeeded", out
     assert fake.calls[-1] == ("browser_open_url", {"url": "https://example.com/"})
+    # Slice 106 supersede: find-photo maps to the confined list.
+    out = ex({"role": "photo", "task": "find-photo", "instruction": "cat"})
+    assert out["tool"] == "local_photo_list" and out["status"] == "succeeded", out
+    assert fake.calls[-1] == ("local_photo_list", {})
     calls_before = list(fake.calls)
     for desc in (
-        {"role": "photo", "task": "find-photo", "instruction": "cat"},
         {"role": "browser", "task": "search-web", "instruction": "cats"},
         {"role": "browser", "task": "open-link", "instruction": "no url here"},
     ):

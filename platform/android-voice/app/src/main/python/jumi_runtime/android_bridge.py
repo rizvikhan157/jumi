@@ -101,7 +101,7 @@ from .secure_input import SecureInputBox
 from .secure_custody import SHIPPED_CUSTODY as _SHIPPED_CUSTODY
 from .secure_custody import custody_status as _custody_status
 from .secure_custody import register_host_custody_backend as _register_host_custody
-from .tools import LocalNoteWriter
+from .tools import ConfinedPhotoReader, LocalNoteWriter
 from .pairing_link import (
     decode_pairing_link as _decode_pairing_link,
     encode_pairing_link as _encode_pairing_link,
@@ -211,6 +211,11 @@ _LOCAL_NOTE_WRITER: Any = None
 # owner-configured opaque relay. Both stay absent (tools unregistered,
 # relay refused) until the Kotlin host supplies them at configure.
 _BROWSER_OPENER: Any = None
+# Slice 106: confined photos reader for the gated photo metadata
+# tools. Installed only by configure_storage when the host passes
+# its app-private photos dir; None means no photo tool exists.
+# No MediaStore/library access is requested anywhere.
+_LOCAL_PHOTO_READER: Any = None
 _RELAY_TRANSPORT = _RelayTransport()
 # Slice 100: pairing ids whose SAS was verified through the secure
 # sheet in this session. RAM-only pairing-id metadata (never a code
@@ -252,8 +257,10 @@ _MANUAL_IMPORT_SERVICE = ManualImportService(
 # auto-wire inversion); executor_wired is true only because this
 # host wiring is real, for the allowlisted gated tasks in
 # specialist_executor (voice/memory/chat text tools over
-# Orchestrator.execute_verified). File/photo/browser roles remain
-# unavailable per task, and with no installed books the executor
+# Orchestrator.execute_verified). File roles reach the confined
+# note tools and photo find-photo reaches the confined metadata
+# tools (Slice 106); describe-photo/search-web remain unavailable
+# per task, and with no installed books the executor
 # honestly returns unavailable - never a RAM-default Orchestrator.
 def _roster_gateway() -> Any:
     return _PERMISSION_GATEWAY
@@ -290,6 +297,7 @@ def _roster_orchestrator() -> Orchestrator | None:
         permission_gateway=(False if _GATEWAY_OPT_OUT else _PERMISSION_GATEWAY),
         local_note_writer=_LOCAL_NOTE_WRITER,
         browser_opener=_BROWSER_OPENER,
+    local_photo_reader=_LOCAL_PHOTO_READER,
     )
 
 
@@ -851,6 +859,7 @@ def configure_storage(
     custody_bridge: Any = None,
     browser_opener: Any = None,
     relay_endpoint: Any = "",
+    local_photos_dir: Any = None,
     *,
     shared_scoped_memory: Any = None,
     shared_network_ledger: Any = None,
@@ -870,7 +879,7 @@ def configure_storage(
     replaces the backends and closes the previous ones.
     """
     global _MEMORY, _VAULT, _SHADOW, _OWNER, _CURRENT, _LOCAL_NOTE_WRITER
-    global _BROWSER_OPENER, _RELAY_TRANSPORT
+    global _BROWSER_OPENER, _RELAY_TRANSPORT, _LOCAL_PHOTO_READER
     close_storage()
     try:
         resolved_owner = str(owner) if str(owner) else "local"
@@ -909,6 +918,12 @@ def configure_storage(
         if local_notes_dir:
             _LOCAL_NOTE_WRITER = LocalNoteWriter(str(local_notes_dir))
         _BROWSER_OPENER = browser_opener
+        if local_photos_dir:
+            # Slice 106: confined photos folder (app-private,
+            # separate from jumi-notes), appended after
+            # relay_endpoint so every Slice 105 positional index
+            # is unchanged. No picker/MediaStore access.
+            _LOCAL_PHOTO_READER = ConfinedPhotoReader(str(local_photos_dir))
         try:
             _RELAY_TRANSPORT = _RelayTransport(str(relay_endpoint or ""))
         except Exception:  # noqa: BLE001 - bad relay endpoint refuses closed
@@ -960,7 +975,7 @@ def close_storage() -> None:
     are the host's - only the bridge's references are dropped.
     """
     global _MEMORY, _VAULT, _SHADOW, _CURRENT, _LOCAL_NOTE_WRITER
-    global _BROWSER_OPENER, _RELAY_TRANSPORT
+    global _BROWSER_OPENER, _RELAY_TRANSPORT, _LOCAL_PHOTO_READER
     _stop_lan_server()
     persist_shared_books()
     for store in (_MEMORY, _VAULT):
@@ -975,6 +990,7 @@ def close_storage() -> None:
     _CURRENT = None
     _LOCAL_NOTE_WRITER = None
     _BROWSER_OPENER = None
+    _LOCAL_PHOTO_READER = None
     _RELAY_TRANSPORT = _RelayTransport()
     try:
         _SHIPPED_CUSTODY.clear()
@@ -1423,6 +1439,7 @@ def _shared_lifecycle_orchestrator() -> Orchestrator | None:
         permission_gateway=(False if _GATEWAY_OPT_OUT else _PERMISSION_GATEWAY),
         local_note_writer=_LOCAL_NOTE_WRITER,
         browser_opener=_BROWSER_OPENER,
+    local_photo_reader=_LOCAL_PHOTO_READER,
     )
 
 
@@ -2713,6 +2730,7 @@ def handle(command: Any, locked: Any = False) -> dict[str, Any]:
             permission_gateway=(False if _GATEWAY_OPT_OUT else _PERMISSION_GATEWAY),
             local_note_writer=_LOCAL_NOTE_WRITER,
             browser_opener=_BROWSER_OPENER,
+        local_photo_reader=_LOCAL_PHOTO_READER,
         )
         turn = _CURRENT.handle(command, bool(locked))
         _LAST = turn
@@ -3888,7 +3906,8 @@ def agent_roster_execute(
     Always confirmed=False. Slice 94: the host explicitly wires the
     specialist executor, so a gateway-allowed allowlisted task runs
     only through main Jumi's execute_verified path and executed=True
-    only on verified success; unmapped tasks (file/photo/browser)
+    only on verified success; still-unmapped tasks
+    (describe-photo/search-web)
     and book-absent installs honestly return executed=False. The
     descriptor/instruction never crosses to Kotlin.
     """

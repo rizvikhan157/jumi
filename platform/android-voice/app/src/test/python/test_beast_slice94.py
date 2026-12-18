@@ -155,8 +155,10 @@ def test_allowlist_maps_tasks_and_refuses_unmapped_slice94():
 
     # Slice 105 supersede: read-file/organize-files now map to the
     # confined note tools (fake proves mapping + args below); they
-    # were unmapped in Slice 94. open-link without a url field and
-    # all photo/search-web tasks stay honestly unmapped.
+    # were unmapped in Slice 94. Slice 106 supersede: photo
+    # find-photo now maps to the confined photo metadata tools.
+    # open-link without a url field, describe-photo and
+    # search-web stay honestly unmapped.
     out = ex(_descriptor(role="file", task="read-file", instruction="a.txt"))
     assert out["tool"] == "local_file_note_read" and out["status"] == "succeeded", out
     assert fake.calls[-1] == ("local_file_note_read", {"filename": "a.txt"})
@@ -167,9 +169,16 @@ def test_allowlist_maps_tasks_and_refuses_unmapped_slice94():
               "url": "https://example.com/"})
     assert out["tool"] == "browser_open_url" and out["status"] == "succeeded", out
     assert fake.calls[-1] == ("browser_open_url", {"url": "https://example.com/"})
+    # Slice 106 supersede: find-photo lists the confined folder,
+    # or reports metadata for one named confined photo.
+    out = ex(_descriptor(role="photo", task="find-photo", instruction="one two"))
+    assert out["tool"] == "local_photo_list" and out["status"] == "succeeded", out
+    assert fake.calls[-1] == ("local_photo_list", {})
+    out = ex(_descriptor(role="photo", task="find-photo", instruction="cat.jpg"))
+    assert out["tool"] == "local_photo_info" and out["status"] == "succeeded", out
+    assert fake.calls[-1] == ("local_photo_info", {"filename": "cat.jpg"})
     calls_before = list(fake.calls)
     for desc in (
-        _descriptor(role="photo", task="find-photo"),
         _descriptor(role="photo", task="describe-photo"),
         _descriptor(role="browser", task="search-web"),
         _descriptor(role="browser", task="open-link"),
@@ -186,9 +195,10 @@ def test_allowlist_maps_tasks_and_refuses_unmapped_slice94():
         assert out["reason"] in ("tool_unmapped", "executor_unavailable")
     assert fake.calls == calls_before  # orchestrator never approached
     # Slice 105 supersede: file/browser roles now reach their one gated
-    # tool each; photo stays empty (no photo tool is faked).
+    # tool each. Slice 106 supersede: photo reaches the confined
+    # metadata tools (list + info); no library/vision tool is faked.
     assert ROLE_TOOLS["file"] == frozenset({"local_file_note_read", "local_file_note_list"})
-    assert ROLE_TOOLS["photo"] == frozenset()
+    assert ROLE_TOOLS["photo"] == frozenset({"local_photo_list", "local_photo_info"})
     assert ROLE_TOOLS["browser"] == frozenset({"browser_open_url"})
     assert TASK_TOOL["listen"] == "word_count"
 

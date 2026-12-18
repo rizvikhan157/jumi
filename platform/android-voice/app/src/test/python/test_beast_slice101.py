@@ -159,9 +159,10 @@ def test_guards_unchanged_slice101():
     assert custody["available"] is False
     assert custody["reason"] == "no_secure_custody"
     # Slice 105 supersede: confined file read/list + validated https
-    # open-link mappings added; photo/search-web stay unmapped.
+    # open-link mappings added. Slice 106 supersede: find-photo ->
+    # local_photo_list; describe-photo/search-web stay unmapped.
     assert set(TASK_TOOL.values()) == {"word_count", "send_note", "local_file_note_read",
-        "local_file_note_list", "browser_open_url"}
+        "local_file_note_list", "browser_open_url", "local_photo_list"}
     main_kt = _kt("MainActivity.kt").read_text()
     assert main_kt.count(".handle(") == 1
     assert main_kt.count("MotionFeel.") == 7

@@ -7,10 +7,12 @@ AgentRosterService's constructor default stays executor=None =
 nothing runs. There is deliberately NO auto-wire default inversion:
 None must never silently mean "runs". ``executor_wired`` is true
 only because the host truly wired this executor, and it is honest
-for the allowlisted gated tasks below - photo tasks and browser
-search-web remain unavailable per task (tool_unmapped,
-executed=False); Slice 105 adds confined file read/list and the
-validated https open-link mapping.
+for the allowlisted gated tasks below - ``describe-photo`` and
+browser ``search-web`` remain unavailable per task (tool_unmapped,
+executed=False, with the exact waiting decision recorded in
+``UNMAPPED_TASK_REASONS``); Slice 105 adds confined file read/list
+and the validated https open-link mapping, and Slice 106 adds
+the confined photo find mapping (metadata only).
 
 Adapted-original provenance: this module is original Jumi-native
 code written for slice 94 after a read-only review of an external
@@ -31,9 +33,11 @@ Execution bounds, enforced here and in the roster:
     filesystem and no network surface.
   * Allowlist: voice tasks -> word_count; memory/chat tasks ->
     word_count or send_note; file tasks -> confined note read/list;
-    browser open-link -> validated https opener (Slice 105). Photo
-    tasks and browser search-web still have no tool (honest
-    tool_unmapped) - no photo tool is faked.
+    browser open-link -> validated https opener (Slice 105); photo
+    find-photo -> confined photo metadata (Slice 106: list the
+    confined folder, or metadata for one named confined photo).
+    describe-photo and browser search-web still have no tool
+    (honest tool_unmapped) - no vision/search tool is faked.
   * Arguments come from structured descriptor fields first
     (``filename`` / ``url``); fallbacks are validated downstream by
     the tool itself (bare .txt name / https URL only). word_count
@@ -63,8 +67,10 @@ from typing import Any, Callable
 from .orchestrator import Orchestrator
 
 # Task -> the ONE existing gated tool a specialist task may reach.
-# Tasks absent here (photo and browser search-web tasks) have no
-# mapping and can never execute through this executor.
+# Tasks absent here (describe-photo and browser search-web) have no
+# mapping and can never execute through this executor. find-photo's
+# primary tool is the confined list; a named bare image filename
+# routes to local_photo_info in __call__ below (Slice 106).
 TASK_TOOL: dict[str, str] = {
     "listen": "word_count",
     "speak": "word_count",
@@ -76,6 +82,24 @@ TASK_TOOL: dict[str, str] = {
     "read-file": "local_file_note_read",
     "organize-files": "local_file_note_list",
     "open-link": "browser_open_url",
+    "find-photo": "local_photo_list",
+}
+
+#: Image suffixes that turn a find-photo request for one named
+#: confined photo into a metadata lookup instead of a listing.
+#: Routing only - the reader re-validates the bare name itself.
+_PHOTO_EXTENSIONS = (".jpg", ".jpeg", ".png", ".webp", ".gif")
+
+#: Tasks deliberately still unmapped, with the exact decision each
+#: one waits on (Slice 106). The executor still returns the fixed
+#: ``tool_unmapped`` token for compatibility; this map is the
+#: honest in-code record of WHY: describe-photo needs a vision
+#: tool (Jumi2/vision scope, later by owner lock), and search-web
+#: needs the owner to choose a search provider/URL template -
+#: mapping it to bare-URL opening would duplicate open-link.
+UNMAPPED_TASK_REASONS: dict[str, str] = {
+    "describe-photo": "vision_tool_not_available",
+    "search-web": "search_provider_not_selected",
 }
 
 # Role -> tools that role may reach at all. A task whose mapped tool
@@ -86,7 +110,7 @@ ROLE_TOOLS: dict[str, frozenset[str]] = {
     "memory": frozenset({"word_count", "send_note"}),
     "chat": frozenset({"word_count", "send_note"}),
     "file": frozenset({"local_file_note_read", "local_file_note_list"}),
-    "photo": frozenset(),
+    "photo": frozenset({"local_photo_list", "local_photo_info"}),
     "browser": frozenset({"browser_open_url"}),
 }
 
@@ -142,6 +166,7 @@ def default_orchestrator(
     permission_gateway: Any = None,
     local_note_writer: Any = None,
     browser_opener: Any = None,
+    local_photo_reader: Any = None,
 ) -> Orchestrator | None:
     """Fresh Orchestrator over installed books, or None fail-closed.
 
@@ -170,6 +195,7 @@ def default_orchestrator(
         permission_gateway=permission_gateway,
         local_note_writer=local_note_writer,
         browser_opener=browser_opener,
+        local_photo_reader=local_photo_reader,
     )
 
 
@@ -223,6 +249,28 @@ class SpecialistExecutor:
                 args: dict[str, Any] = {"filename": fname}
             elif tool == "local_file_note_list":
                 args = {}
+            elif tool == "local_photo_list":
+                # Slice 106: find-photo lists the confined photos
+                # folder, or reports metadata for one named confined
+                # photo when a bare image filename arrives via the
+                # filename / resource_id descriptor fields or the
+                # instruction text. The reader re-validates the name
+                # downstream (traversal/symlink/format refuse there);
+                # anything without an image suffix is an honest
+                # listing - never a media-library scan.
+                candidate = ""
+                for _src in (descriptor.get("filename"),
+                             descriptor.get("resource_id")):
+                    if isinstance(_src, str) and _src.strip():
+                        candidate = _src.strip()
+                        break
+                if not candidate:
+                    candidate = text
+                if candidate.lower().endswith(_PHOTO_EXTENSIONS):
+                    tool = "local_photo_info"
+                    args = {"filename": candidate}
+                else:
+                    args = {}
             elif tool == "browser_open_url":
                 url = descriptor.get("url")
                 url = url.strip() if isinstance(url, str) else ""

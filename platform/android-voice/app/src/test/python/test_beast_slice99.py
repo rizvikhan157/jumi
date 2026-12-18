@@ -348,9 +348,11 @@ def test_guards_unchanged_slice99():
     assert main.count(".handle(") == 1
     assert main.count("MotionFeel.") == 7
     # Slice 105 supersede: confined file read/list + validated https
-    # open-link mappings added; photo/search-web/open-file stay unmapped.
+    # open-link mappings added. Slice 106 supersede: confined photo
+    # find-photo -> local_photo_list added; describe-photo/
+    # search-web/open-file stay unmapped.
     assert set(TASK_TOOL.values()) <= {"word_count", "send_note", "local_file_note_read",
-        "local_file_note_list", "browser_open_url"}
+        "local_file_note_list", "browser_open_url", "local_photo_list"}
     for task in ("open-file", "read-photo", "browse-web", "file", "photo",
                  "browser"):
         assert task not in TASK_TOOL

@@ -169,6 +169,13 @@ _ARCHITECTURE_POLICIES = (
                "Reads one note from the host-confined notes folder; no writes."),
     ToolPolicy("local_file_note_list", ALLOW, ROUTINE,
                "Lists filenames in the host-confined notes folder; no writes."),
+    # Slice 106 confined photo metadata: routine reads over the
+    # same confinement discipline, metadata only. The broad
+    # media library stays out entirely (no tool, no policy row).
+    ToolPolicy("local_photo_list", ALLOW, ROUTINE,
+               "Lists filenames in the host-confined photos folder; no writes."),
+    ToolPolicy("local_photo_info", ALLOW, ROUTINE,
+               "Reads metadata only for one photo in the host-confined photos folder; no writes."),
     ToolPolicy("browser_open_url", CONFIRM, EXTERNAL,
                "Opens one validated public https link externally; the user must approve it."),
 )

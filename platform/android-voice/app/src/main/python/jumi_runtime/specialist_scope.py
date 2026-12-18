@@ -43,10 +43,12 @@ Honest bounds, stated in code rather than implied:
     With no scope registered for an agent, the roster keeps its
     pre-Slice-98 behaviour (gateway-only), so nothing that worked
     before is broken by this file.
-  * ``file``/``photo``/``browser`` resources are NOT in the default
-    scope vocabulary: a scope can only name resources the gateway
-    already knows, and the roster's tool map still leaves those roles
-    ``tool_unmapped``. No new tool surface is created here.
+  * ``photo``/``browser`` resources are NOT in the default scope
+    vocabulary: a scope can only name resources the gateway already
+    knows. The confined file tools ride ``file``/``folder`` and the
+    Slice 106 confined photo-find metadata tools ride the same
+    resources; describe-photo/search-web stay ``tool_unmapped``.
+    No new tool surface is created here.
   * No device/Pixel/two-phone claim is made or implied.
 
 Pattern sources (Slice 98 audit, see docs/OPEN_SOURCE_REUSE_AUDIT.md):
