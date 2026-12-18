@@ -108,3 +108,59 @@ encrypted. No two-phone/device claim without real devices.
 - Learning decision confirmed at the same closure: `session_time`
   only; `background_daily` stays owner_approval_required /
   scheduler_not_shipped.
+
+
+## Slice 104 update (18 Dec 2026) — Keystore custody registered behind BiometricPrompt
+
+- Owner order: finish every remaining problem from the Wabi side.
+  The BiometricPrompt flow that Slice 103 left missing is now built
+  and registered, under the already-closed recommended decisions
+  (per-use biometric-bound unlock; backup loss accepted with a loud
+  warning and no recovery passphrase in v1; site-bound service
+  login + API key only).
+- Kotlin `KeystoreCustody.kt` (original Jumi code, framework APIs
+  only, no new dependency): AES-256-GCM AndroidKeyStore key with
+  `setUserAuthenticationRequired(true)` and
+  `setInvalidatedByBiometricEnrollment(true)`; framework
+  `BiometricPrompt` with a CryptoObject around a prepared cipher;
+  a one-shot authenticated-cipher stash (60s freshness, consumed
+  on first use, wrong mode refused); and an app-private JSON
+  ciphertext store (`jumi-custody-store.json` in filesDir).
+  `custodyEncrypt`/`custodyDecrypt` throw
+  `custody_not_authenticated` without that fresh stash.
+- Python `HostKeystoreCustodyBackend` in `secure_custody.py` adapts
+  the Kotlin bridge (custodyKeystoreBacked /
+  custodyBiometricAvailable / custodyEncrypt / custodyDecrypt /
+  custodyStore / custodyLoad / custodyDelete), validating kind,
+  site and value length and refusing bank / non-Google mail /
+  tax-social sites even if a caller bypasses the box classifier.
+  `register_host_custody_backend` clears then registers into the
+  shipped registry; `CustodyRegistry.clear()` supports
+  reconfigure/close. Status gains `registered` and
+  `biometric_bound` booleans (no secret, no handle).
+- Bridge wiring: `_SECURE_INPUT_BOX = SecureInputBox(custody=
+  _SHIPPED_CUSTODY)`; `configure_storage` gains `custody_bridge`
+  as the 9th positional argument after `local_notes_dir`;
+  `close_storage()` clears the shipped registry. Both Kotlin hosts
+  pass the `KeystoreCustodyHolder` singleton. Host test installs
+  without a bridge keep the honest refusal
+  (`available=False`, `no_secure_custody`, `keystore_backed=False`).
+- Secure sheet: MainActivity stores the reply kind and, for
+  `durable_secret` submits only, runs `authenticateForEncrypt`
+  first; biometric success submits through the existing box (which
+  stores via custody before the consumer), error/cancel cancels
+  the pending request and stores nothing. The manifest declares
+  `USE_BIOMETRIC` and fingerprint `required=false`. The prompt
+  subtitle carries the loud backup-loss warning.
+- Honest limits kept: no device/Pixel proof yet (later, by the
+  owner); no shipped UI step currently begins a `durable_secret`
+  request (only the `pairing_sas` one-time-code target exists), so
+  the capability is wired through the box API plus this sheet gate,
+  not a new product step; `backend.get()` fails closed unless a
+  host UI first authenticates a decrypt cipher for that payload,
+  and no retrieval UI step exists yet; encrypt uses the
+  just-authenticated cipher promptly after biometric success.
+- Unchanged: learning stays `session_time` only (no scheduler
+  shipped); pairing stays `plain_handoff`, `encrypted=False`,
+  `e2e=0`, no relay; bank / non-Google email password / SSN still
+  refused; THIRD_PARTY_NOTICES.md unchanged.

@@ -315,8 +315,11 @@ def test_keystore_helper_present_unregistered_slice99():
     kt = _kt("KeystoreCustody.kt").read_text()
     assert "AndroidKeyStore" in kt
     assert "AES/GCM/NoPadding" in kt
-    assert "NOT registered" in kt
-    assert "no_secure_custody" in kt
+    # Slice 104 supersedes the Slice 99 "NOT registered" state: the
+    # helper now carries the BiometricPrompt flow and is registered
+    # by the hosts; unauthenticated use refuses custody_not_authenticated.
+    assert "BiometricPrompt" in kt
+    assert "custody_not_authenticated" in kt
 
 
 # -- Kotlin transport callers (both hosts) ------------------------------------

@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.Log
 import com.chaquo.python.PyObject
 import com.chaquo.python.Python
+import java.io.File
 
 /**
  * The real on-device transport: Kotlin -> embedded CPython -> jumi_runtime.
@@ -77,6 +78,15 @@ class ChaquopyVoiceTransport : JumiCoreBridge.VoiceTransport,
     fun configure(context: Context): Boolean {
         val mod = module ?: return false
         val base = context.filesDir.absolutePath
+        val custodyBridge = try {
+            KeystoreCustodyHolder.getOrCreate(
+                File(base, "jumi-custody"),
+                context.applicationContext,
+            )
+        } catch (t: Throwable) {
+            Log.w(TAG, "keystore custody bridge unavailable", t)
+            null
+        }
         val stored = try {
             val result = mod.callAttr(
                 "configure_storage",
@@ -105,6 +115,10 @@ class ChaquopyVoiceTransport : JumiCoreBridge.VoiceTransport,
                 // the gated first file tool. The bridge registers
                 // the tool only when this directory is supplied.
                 "$base/jumi-notes",
+                // Slice 104: Kotlin Keystore/BiometricPrompt custody
+                // bridge. The Python adapter registers it honestly;
+                // without a usable biometric it fails closed.
+                custodyBridge,
             ) ?: return false
             // PyObject has no asBoolean() in Chaquopy 16; the Python bool
             // stringifies to "True"/"False".
@@ -489,8 +503,8 @@ class ChaquopyVoiceTransport : JumiCoreBridge.VoiceTransport,
     override fun secureInputStatus(): JumiCoreBridge.SecureInputReply =
         secureCall("secure_input_status")
 
-    // Slice 99: honest durable-custody state (available=false until a
-    // real Keystore backend is registered; never a fake custody claim).
+    // Slice 104: honest durable-custody state from the registered
+    // Kotlin Keystore bridge; never a fake custody claim.
     override fun secureCustodyStatus(): JumiCoreBridge.CustodyStatusReply =
         custodyCall("secure_custody_status")
 

@@ -14470,3 +14470,38 @@ OpenBot rejected for copy and OpenMausBot pattern-only
 (Slice 100); Slice 101 pairing-link wiring and Slice 103
 local-note writer original Jumi code. MCP, rust-libp2p and
 LiteRT-LM remain candidates only, not integrated.
+
+
+## Slice 104
+
+Owner order (18 Dec 2026): finish every remaining problem from the
+Wabi side. The missing BiometricPrompt custody registration is now
+built as original Jumi code on framework Android APIs only
+(`BiometricPrompt`, `BiometricManager`, AndroidKeyStore) - no
+upstream code copied and no new dependency added, so
+THIRD_PARTY_NOTICES.md is unchanged. No AndroidX biometric library
+was taken; the framework prompt keeps the APK closure identical.
+
+- Python: `HostKeystoreCustodyBackend` adapts the Kotlin custody
+  bridge fail-closed (registered only when Keystore-backed and a
+  strong biometric is usable); `register_host_custody_backend` and
+  `CustodyRegistry.clear()` complete the registry lifecycle.
+- Kotlin: one-shot authenticated-cipher stash behind
+  `BiometricPrompt` CryptoObject, app-private ciphertext store,
+  `KeystoreCustodyHolder` singleton passed by both hosts as the
+  9th `configure_storage` argument; MainActivity gates
+  `durable_secret` submits behind `authenticateForEncrypt`.
+- Honest limits stand: host installs without a bridge still refuse
+  `no_secure_custody`; `backend.get()` fails closed without a
+  host-authenticated decrypt; no retrieval UI step exists yet; no
+  device/Pixel proof is claimed (later, by the owner).
+- Learning stays `session_time` only; pairing stays
+  `plain_handoff` (`encrypted=False`, `e2e=0`); MCP, rust-libp2p
+  and LiteRT-LM remain candidates only, not integrated.
+
+Settled verdicts stand: Hermes `bounded_cache` (Slice 98) and
+`iteration_budget` (Slice 99) really integrated; LangGraph /
+OpenManus rejected for copy; OpenClaw / Goose pattern-only;
+OpenBot rejected for copy and OpenMausBot pattern-only
+(Slice 100); Slice 101 pairing-link wiring, Slice 103 local-note
+writer and Slice 104 Keystore custody original Jumi code.

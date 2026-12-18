@@ -206,6 +206,9 @@
     <string name="custody_status_unavailable">Durable password storage: not available (%1$s). Passwords are not saved yet; the one-time secure box still works for codes.</string>
     <string name="custody_status_available">Durable password storage: available. Keystore backed: %1$s (%2$s).</string>
     <string name="custody_status_failed">Secure password storage check failed (%1$s).</string>
+    <string name="custody_biometric_title">Unlock secure password storage</string>
+    <string name="custody_biometric_subtitle">Confirm it is you to save this password on this phone. Backup loss warning: if this phone storage is lost, saved passwords cannot be recovered.</string>
+    <string name="custody_biometric_cancel">Cancel</string>
     <string name="home_ready_suffix">Your Jumi is ready.</string>
     <string name="home_ready_subtitle">Private. Local. Yours.</string>
     <string name="privacy_pulse_local">\u25CF Local</string>

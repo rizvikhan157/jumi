@@ -280,8 +280,11 @@ def test_keystore_spec_biometric_bound_but_still_not_registered_slice103():
     kt = _kt("KeystoreCustody.kt").read_text()
     assert "setUserAuthenticationRequired(true)" in kt
     assert "setInvalidatedByBiometricEnrollment(true)" in kt
-    assert "NOT registered" in kt
-    assert "no_secure_custody" in kt
+    # Slice 104 supersedes the Slice 103 "still NOT registered" state:
+    # the BiometricPrompt flow now exists and both hosts register the
+    # singleton bridge; unauthenticated use fails closed.
+    assert "BiometricPrompt" in kt
+    assert "custody_not_authenticated" in kt
     assert "CLOSED on 18 Dec 2026" in kt
 
 

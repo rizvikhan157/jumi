@@ -535,16 +535,24 @@ def test_guards_unchanged_slice100():
         assert "_SECURE_INPUT_BOX.begin" not in py.read_text(), py.name
     bridge = (_runtime() / "android_bridge.py").read_text()
     assert "begin_secure" not in bridge
-    assert bridge.count("SecureInputBox()") == 1
+    # Slice 104: the shipped box now holds the custody registry.
+    assert bridge.count("SecureInputBox(custody=_SHIPPED_CUSTODY)") == 1
     assert "request_one_time_code" in bridge
     for host in ("MainActivity.kt", "ChaquopyVoiceTransport.kt",
                  "JumiRuntime.kt", "JumiCoreBridge.kt",
                  "SharedProjectsActivity.kt"):
         assert "beginSecure" not in _kt(host).read_text(), host
-    # KeystoreCustody helper still present but never instantiated.
+    # Slice 104: KeystoreCustody is now instantiated as the singleton
+    # host bridge by exactly the two transports and the secure sheet.
     voice = _root() / "platform/android-voice/app/src/main/java/dev/jumi/voice"
+    custody_hosts = {
+        "KeystoreCustody.kt",
+        "ChaquopyVoiceTransport.kt",
+        "JumiRuntime.kt",
+        "MainActivity.kt",
+    }
     for kt in sorted(voice.glob("*.kt")):
-        if kt.name == "KeystoreCustody.kt":
+        if kt.name in custody_hosts:
             continue
         assert "KeystoreCustody" not in kt.read_text(), kt.name
     # Allowlist NOT widened by this slice.

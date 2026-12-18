@@ -59,7 +59,7 @@ object JumiRuntime {
 
         val transport = EmbeddedPythonTransport()
         return if (transport.isReady()) {
-            val stored = transport.configure(context.filesDir.absolutePath)
+            val stored = transport.configure(context)
             Log.i(TAG, "embedded jumi_runtime available (reflective transport, persistent storage=$stored)")
             transport
         } else {
@@ -142,36 +142,50 @@ object JumiRuntime {
          * transport, reached reflectively. Best effort; a failure leaves
          * the bridge RAM-only and is reported by the returned false.
          */
-        fun configure(filesPath: String): Boolean {
+        fun configure(context: Context): Boolean {
             val m = callAttr ?: return false
             val mod = module ?: return false
+            val base = context.filesDir.absolutePath
+            val custodyBridge = try {
+                KeystoreCustodyHolder.getOrCreate(
+                    java.io.File(base, "jumi-custody"),
+                    context.applicationContext,
+                )
+            } catch (t: Throwable) {
+                Log.w(TAG, "keystore custody bridge unavailable", t)
+                null
+            }
             return try {
                 m.invoke(
                     mod, "configure_storage",
-                    arrayOf<Any>(
-                        "$filesPath/jumi-memory.db",
-                        "$filesPath/jumi-vault.db",
+                    arrayOf<Any?>(
+                        "$base/jumi-memory.db",
+                        "$base/jumi-vault.db",
                         "local", 500,
                         // Slice 52: host-chosen shared-books snapshot
                         // beside the legacy files (app-private filesDir).
-                        "$filesPath/jumi-shared-books.db",
+                        "$base/jumi-shared-books.db",
                         // Slice 64: host-held snapshot encryption key
                         // file beside the snapshot (app-private). The
                         // Chaquopy cryptography wheel ships in the APK
                         // closure now, activating the slice-63 seam;
                         // the bridge probe degrades to plain honestly
                         // if it cannot load. Gateway stays always-on.
-                        "$filesPath/jumi-shared-books.key",
+                        "$base/jumi-shared-books.key",
                         // Slice 84: host-held peer-E2E identity key
                         // file beside the snapshot (app-private,
                         // 0600, created by the bridge). Lands with
                         // the pin surface; zero pins fails syncs
                         // closed (peer_key_missing), panel says
                         // pin first, never plaintext-labelled.
-                        "$filesPath/jumi-peer-e2e.key",
+                        "$base/jumi-peer-e2e.key",
                         // Slice 103: app-private local-notes
                         // directory beside the other host files.
-                        "$filesPath/jumi-notes",
+                        "$base/jumi-notes",
+                        // Slice 104: Kotlin Keystore/BiometricPrompt
+                        // custody bridge (same singleton as the
+                        // direct host).
+                        custodyBridge,
                     ),
                 )
                 true
@@ -522,8 +536,8 @@ object JumiRuntime {
         override fun secureInputStatus(): JumiCoreBridge.SecureInputReply =
             secureCall("secure_input_status")
 
-        // Slice 99: honest durable-custody state (available=false until
-        // a real Keystore backend is registered; never fake custody).
+        // Slice 104: honest durable-custody state from the registered
+        // Kotlin Keystore bridge; never fake custody.
         override fun secureCustodyStatus(): JumiCoreBridge.CustodyStatusReply =
             custodyCall("secure_custody_status")
 

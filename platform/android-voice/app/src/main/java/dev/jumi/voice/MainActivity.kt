@@ -105,6 +105,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var secureInputSubmit: Button
     private var secureInputRequestId: String = ""
     private var secureInputShown: Boolean = false
+    private var secureInputKind: String = ""
     // Slice 67: in-chat Home section (session view only, no persistence).
     private lateinit var homeSectionBody: LinearLayout
     private lateinit var homeToggleButton: Button
@@ -1117,6 +1118,7 @@ class MainActivity : AppCompatActivity() {
         val sameRequest =
             secureInputShown && secureInputRequestId == reply.requestId
         secureInputRequestId = reply.requestId
+        secureInputKind = reply.kind
         if (sameRequest) return
         val heading = listOf(reply.fieldLabel, reply.destination)
             .filter { it.isNotBlank() }
@@ -1155,6 +1157,7 @@ class MainActivity : AppCompatActivity() {
         secureInputBar.visibility = View.GONE
         secureInputShown = false
         secureInputRequestId = ""
+        secureInputKind = ""
     }
 
     private fun submitSecureInputFromSheet() {
@@ -1166,6 +1169,43 @@ class MainActivity : AppCompatActivity() {
         val value = secureInputField.text.toString()
         secureInputField.text.clear()
         if (value.isBlank()) return
+        // Slice 104: a durable secret needs a fresh per-use biometric
+        // unlock before Python custody is asked to store it. The
+        // prompt's CryptoObject cipher is stashed host-side and used
+        // by the very next custodyEncrypt call inside submit; without
+        // a successful prompt this path cancels instead of storing.
+        if (secureInputKind == "durable_secret") {
+            val custody = KeystoreCustodyHolder.instance()
+            if (custody != null) {
+                custody.authenticateForEncrypt(
+                    this,
+                    getString(R.string.custody_biometric_title),
+                    getString(R.string.custody_biometric_subtitle),
+                    onSuccess = {
+                        Thread {
+                            val reply = secureInputTransport()
+                                ?.submitSecureInput(requestId, value)
+                            runOnUiThread {
+                                hideSecureInputSheet()
+                                if (reply?.ok != true) refreshSecureInputSheet()
+                            }
+                        }.start()
+                    },
+                    onError = {
+                        Thread {
+                            secureInputTransport()?.cancelSecureInput(requestId)
+                            runOnUiThread {
+                                hideSecureInputSheet()
+                                refreshSecureInputSheet()
+                            }
+                        }.start()
+                    },
+                )
+                return
+            }
+            // No custody instance: fall through to the normal submit,
+            // where Python honestly refuses no_secure_custody.
+        }
         Thread {
             val reply = secureInputTransport()?.submitSecureInput(requestId, value)
             runOnUiThread {
@@ -1185,11 +1225,10 @@ class MainActivity : AppCompatActivity() {
         }.start()
     }
 
-    // Slice 102: durable-custody state check. Owner tap only in
+    // Slice 104: durable-custody state check. Owner tap only in
     // the details panel; the reply carries booleans/reason only
-    // (no secret, no handle). Shipped installs honestly report
-    // not available until a real Keystore backend is registered
-    // and the owner decisions are closed - never fake custody.
+    // (no secret, no handle). Reports available only when the
+    // registered Kotlin Keystore bridge is biometric-usable.
     private fun loadCustodyStatus() {
         Thread {
             val reply = secureInputTransport()?.secureCustodyStatus()

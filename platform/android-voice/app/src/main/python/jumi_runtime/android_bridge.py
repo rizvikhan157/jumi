@@ -98,7 +98,9 @@ from .permission_gateway import PermissionGateway
 from .pairing import PairingBook
 from .peer_e2e import PeerE2EBook
 from .secure_input import SecureInputBox
+from .secure_custody import SHIPPED_CUSTODY as _SHIPPED_CUSTODY
 from .secure_custody import custody_status as _custody_status
+from .secure_custody import register_host_custody_backend as _register_host_custody
 from .tools import LocalNoteWriter
 from .pairing_link import (
     decode_pairing_link as _decode_pairing_link,
@@ -194,7 +196,11 @@ _LAN_SERVER: Any | None = None
 # an entered value. Resetting the session or dropping the shared
 # books drops any pending request without calling its consumer,
 # and a pending request expires after its TTL (slice 82).
-_SECURE_INPUT_BOX = SecureInputBox()
+# Slice 104: the box keeps the shipped custody registry object;
+# the Android host registers its Kotlin Keystore bridge into it
+# at configure time. Without a bridge the registry stays empty
+# and durable secrets stay refused.
+_SECURE_INPUT_BOX = SecureInputBox(custody=_SHIPPED_CUSTODY)
 # Local-notes writer for the gated first file tool. Installed only by
 # configure_storage when the host passes its app-private notes dir;
 # None means the tool is not registered at all. Cleared with storage.
@@ -833,6 +839,7 @@ def configure_storage(
     shared_encryption_key_path: Any = None,
     shared_peer_e2e_key_path: Any = None,
     local_notes_dir: Any = None,
+    custody_bridge: Any = None,
     *,
     shared_scoped_memory: Any = None,
     shared_network_ledger: Any = None,
@@ -889,6 +896,12 @@ def configure_storage(
             )
         if local_notes_dir:
             _LOCAL_NOTE_WRITER = LocalNoteWriter(str(local_notes_dir))
+        if custody_bridge is not None:
+            # Slice 104: register the Kotlin Keystore/BiometricPrompt
+            # bridge. Registration itself fails closed (cleared,
+            # empty registry) for a non-Keystore-backed bridge;
+            # storage above still succeeds honestly without custody.
+            _register_host_custody(custody_bridge)
         _SHADOW = ShadowMode()
         _CURRENT = None
     except Exception:  # noqa: BLE001 - bad storage must never break startup
@@ -943,6 +956,10 @@ def close_storage() -> None:
     _SHADOW = None
     _CURRENT = None
     _LOCAL_NOTE_WRITER = None
+    try:
+        _SHIPPED_CUSTODY.clear()
+    except Exception:  # noqa: BLE001 - close must never raise into host
+        pass
     _drop_shared_books()
 
 
@@ -3208,11 +3225,13 @@ def cancel_secure_input(request_id: Any) -> dict[str, Any]:
 
 
 def secure_custody_status() -> dict[str, Any]:
-    """Slice 95: honest durable-custody state (no secret, no handle).
+    """Slice 104: honest durable-custody state (no secret, no handle).
 
-    Shipped installs report available=False / no_secure_custody until
-    a real Keystore-backed backend is registered and the owner closes
-    the three open decisions. Never claims custody it does not have.
+    Host installs with the Kotlin Keystore bridge registered report
+    available only when that backend is Keystore-backed and a strong
+    biometric is usable. Host test installs without a bridge report
+    available=False / no_secure_custody. Never claims custody it
+    does not have.
     """
     try:
         return {"ok": True, "reason": "ok", **_custody_status()}

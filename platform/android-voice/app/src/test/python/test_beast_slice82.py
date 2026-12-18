@@ -201,7 +201,8 @@ def test_no_shipped_active_step_registers_secure_begin():
         if py.name != "secure_input.py":
             assert "SecureInputBox(" not in text or py.name == "android_bridge.py", py.name
     bridge = (main_py / "android_bridge.py").read_text()
-    assert bridge.count("SecureInputBox()") == 1
+    # Slice 104: the shipped box now holds the custody registry.
+    assert bridge.count("SecureInputBox(custody=_SHIPPED_CUSTODY)") == 1
     assert "begin_secure" not in bridge
     assert "def secure_input_status" in bridge
     assert "def submit_secure_input" in bridge
