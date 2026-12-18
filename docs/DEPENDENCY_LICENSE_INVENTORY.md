@@ -3886,3 +3886,22 @@ dependency (stdlib `math` + `threading` only). Hermes
 `async_utils` (asyncio, no Jumi caller) and `battery` (`psutil`)
 rejected for copy with code evidence in the Slice 99 audit section;
 LangGraph/OpenManus/OpenClaw/Goose Slice 98 verdicts stand.
+
+
+**Slice 101 record (2026-12-18, no new dependency, nothing
+copied):** pairing-link phone wiring only (Kotlin transports +
+SharedProjectsActivity buttons over the existing Jumi-original
+Slice 95/96 `pairing_link.py` / bridge surfaces). No package,
+wheel or native dependency was added; THIRD_PARTY_NOTICES.md
+unchanged at 330095 bytes, sha256
+`5028f2066e074d4cefea90a02cb7a68547e73be5cfd02492724acfd1ae49e374`
+(root == APK asset). Base HEAD
+`69b43d8c424080178f41ea95b04bd410ec1f72d0` (Slice 100, CI
+`50125400578` success); main
+`5b5c83bf4427126755d8756a6f1edcd2cde2b079` untouched. Gated
+owner proposals with recommended defaults (Keystore unlock,
+backup/recovery, allowed secret types, SAS gating, first tool
+`local_file_note_write`, cloud relay options, `background_daily`)
+are recorded in the Slice 101 section of
+docs/OPEN_SOURCE_REUSE_AUDIT.md; none is implemented here, and
+durable custody remains refused `no_secure_custody`.

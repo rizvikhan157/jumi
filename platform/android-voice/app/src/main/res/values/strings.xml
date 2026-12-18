@@ -77,6 +77,9 @@
     <string name="shared_pairing_invite_button">Create pairing invite</string>
     <string name="shared_pairing_accept_button">Accept pairing invite</string>
     <string name="shared_pairing_confirm_button">Confirm pairing</string>
+    <string name="shared_pairing_link_encode_button">Make pairing link from envelope</string>
+    <string name="shared_pairing_link_validate_button">Check pairing link</string>
+    <string name="shared_pairing_link_checked_hint">Link checked. The envelope is in the envelope field now - tap Accept, Confirm or Import; checking alone grants nothing.</string>
     <string name="shared_pairing_sas_show_button">Show pairing code</string>
     <string name="shared_pairing_sas_verify_button">Verify pairing code</string>
     <string name="shared_pairing_sas_status_button">Pairing code status</string>

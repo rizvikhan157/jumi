@@ -3316,6 +3316,9 @@ def pairing_link_encode(envelope_text: Any) -> dict[str, Any]:
 
     Manual handoff only (QR/copy/file). The link is never labelled
     encrypted: kind=plain_handoff, encrypted=False, e2e=0.
+    Slice 101 adds the Kotlin transport caller
+    (pairingLinkEncode in both hosts) and the SharedProjectsActivity
+    make-link button.
     """
     try:
         link, reason = _encode_pairing_link(envelope_text)
@@ -3331,6 +3334,9 @@ def pairing_link_decode(link: Any) -> dict[str, Any]:
 
     Strict: bad scheme/encoding/envelope fails closed with a fixed
     token. Returns the envelope text only (never a secret).
+    Slice 101 adds the Kotlin transport caller
+    (pairingLinkDecode in both hosts); the phone UI itself uses
+    validate (below), which is strict decode plus envelope checks.
     """
     try:
         envelope_text, reason = _decode_pairing_link(link)
@@ -3352,8 +3358,10 @@ def pairing_link_validate(link: Any) -> dict[str, Any]:
     ``verify_envelope`` check remains downstream. Still
     plain_handoff / encrypted=False / e2e=0. Slice 99 adds the
     Kotlin transport caller (pairingLinkValidate in both transports);
-    the envelope crosses back only as this flat scalar reply for the
-    owner's own pairing flow. Never raises.
+    Slice 101 adds the SharedProjectsActivity check-link button,
+    which on success fills the envelope field only (Accept/Confirm/
+    Import gates unchanged). The envelope crosses back only as this
+    flat scalar reply for the owner's own pairing flow. Never raises.
     """
     try:
         envelope_text, reason = _validate_pairing_link(link, _PAIRING_BOOK)

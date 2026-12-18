@@ -14237,3 +14237,126 @@ device/Pixel/two-phone claim. Settled verdicts stand: Hermes
 `bounded_cache` (Slice 98) and `iteration_budget` (Slice 99)
 really integrated; LangGraph/OpenManus rejected for copy;
 OpenClaw/Goose pattern-only.
+
+
+## Slice 101 — pairing-link phone wiring + gated proposals (18 Dec 2026)
+
+Base: feat/jumi-beast-architecture HEAD
+`69b43d8c424080178f41ea95b04bd410ec1f72d0` (Slice 100, CI
+`50125400578` attempt 1, success at exact HEAD, live-re-verified
+before editing); main
+`5b5c83bf4427126755d8756a6f1edcd2cde2b079` untouched. No device /
+Pixel / two-phone claim.
+
+Audit before coding (127 public bridge functions enumerated;
+bridge functions with no Kotlin mention were each classified
+before any new surface was added): most are internal/host-init
+helpers already reached through other surfaces (for example
+`beast_status` and `storage_status` inside `ui_home_status`,
+`register_peer_e2e_key` behind the wired `peer_e2e_pin_key`
+delegate) or redundant aliases (`manual_import_cancel` returns
+`manual_import_deny`, already wired) — those were deliberately
+NOT duplicated. The genuine unwired pairing gap was the Slice 95
+`pairing_link_encode` / `pairing_link_decode` bridge surfaces
+(no Kotlin caller at all) plus Slice 99's `pairingLinkValidate`
+transports, which had a caller in neither Activity. The phone
+pairing-link flow was therefore impossible on-device even
+though the Python was tested since Slice 95/96.
+
+Built this slice (original Jumi code only — the pairing-link
+logic itself is the existing Jumi-original Slice 95/96
+`pairing_link.py`; no upstream code was read-copied or added,
+so THIRD_PARTY_NOTICES.md is unchanged at 330095 bytes, sha256
+`5028f2066e074d4cefea90a02cb7a68547e73be5cfd02492724acfd1ae49e374`):
+
+- `JumiCoreBridge.PairingLinkReply` gains the flat `link` scalar;
+  `SharedProjectTransport` gains `pairingLinkEncode` /
+  `pairingLinkDecode` defaults beside the Slice 99 validate
+  default. Both hosts (Chaquopy reflective and Chaquopy-direct)
+  implement all three against the existing bridge functions,
+  never raising into Kotlin.
+- `SharedProjectsActivity` gains two buttons on the existing
+  envelope field: "Make pairing link from envelope" (encode;
+  the `jumi://pair?...` link is shown in the selectable result
+  for copy/QR handoff, envelope field untouched) and "Check
+  pairing link" (validate; on success ONLY, the decoded envelope
+  is filled back into the envelope field). Filling the field
+  grants nothing — Accept, Confirm and Import still run their
+  existing Python pairing/gateway gates on that envelope.
+- The phone UI deliberately has no separate Decode button:
+  validate is strict decode plus full envelope checks, so a
+  second button would be a redundant alias surface (the same
+  reason `manual_import_cancel` was not duplicated). The decode
+  transport caller exists for host completeness.
+- Honest labelling unchanged everywhere: kind=`plain_handoff`,
+  encrypted=False, e2e=0. A signed envelope inside a link is
+  never labelled encrypted; peer E2E stays the separate
+  configured+pinned path.
+
+SAS hard-gate analysis (no behaviour changed): hard-gating the
+initiator's `confirm_pairing` on the SAS code is logically
+impossible — the initiator has no SAS code before confirmation,
+because `PairingBook.confirm_local` derives the pairing secret
+(and therefore the SAS) inside `confirm_pairing` itself. Gating
+is only possible responder-side, before importing the
+initiator's `pair_confirm`. That is a policy/flow choice, so it
+is recorded below as a gated proposal instead of being silently
+shipped.
+
+Gated proposals (new current section; recommended defaults are
+recommendations only — none is implemented or chosen here):
+
+- Keystore unlock policy — recommended default: per-use /
+  biometric-bound unlock (a stored secret is usable only while
+  the owner is present). Session unlock is the rejected-for-now
+  alternative: more convenient, wider exposure window.
+- Backup / recovery — recommended default: accept loss of
+  durable secrets on device loss, with a loud warning at save
+  time. A recovery passphrase is the alternative; it survives
+  device loss but can be forgotten, phished or coerced, and is
+  not recommended for v1.
+- Allowed durable secret types — recommended default: the
+  already-proposed list only, site-bound service login + API
+  key (`PROPOSED_DURABLE_TYPES` in `secure_custody.py`). Bank
+  logins, non-Google email passwords and SSN/ITIN/tax numbers
+  stay refused permanently.
+- SAS gating — recommended default: keep the Slice 100 status
+  quo (SAS display/verify as session metadata, owner compares
+  codes before confirming) until the owner explicitly chooses
+  responder-side gating of `pair_confirm` import. If chosen
+  later, it must be a separate slice with LAN/manual flow tests.
+- First tool surface — recommended approval candidate (unchanged
+  from Slice 99, still a proposal only, allowlist NOT widened):
+  `local_file_note_write`, confined to the app-private notes
+  directory, gateway resource `local_note` / capability
+  `write`, postcondition = exact bytes and sha256 match, else
+  executed=false. Shipped allowlist remains exactly
+  `word_count` / `send_note`; file/photo/browser stay
+  `tool_unmapped`.
+- Cloud relay — options only, nothing built: (a) no relay
+  (current LAN/manual `plain_handoff`), recommended until the
+  owner picks a trust model; (b) owner-hosted relay carrying
+  only signed envelopes (relay sees metadata, never plaintext
+  pairing secrets); (c) third-party hosted relay (operator
+  trust + account/server costs are the owner's decision).
+- Daily/background learning — design only, unchanged:
+  `background_daily` stays owner_approval_required with no
+  scheduler shipped; recommended default is session_time only
+  (preview / Allow once / allow session / Deny, Deny stores
+  nothing) until the owner approves a bounded design.
+
+Guards held: durable Keystore custody NOT registered
+(`secure_custody_status` still `no_secure_custody` refused),
+tool allowlist unchanged (`word_count`/`send_note` only), no
+cloud relay, `background_daily` not shipped, MainActivity still
+exactly one `.handle(` call and MotionFeel. count 7 (untouched
+this slice), no motion added on any permission/secure surface,
+main unchanged, no device/Pixel/two-phone claim. Settled
+verdicts stand: Hermes `bounded_cache` (Slice 98) and
+`iteration_budget` (Slice 99) really integrated; LangGraph /
+OpenManus rejected for copy; OpenClaw / Goose pattern-only;
+OpenBot rejected for copy and OpenMausBot pattern-only
+(Slice 100). Remaining known unwired host surfaces
+(`lan_pairing_peer_status`, `learning_schedule_status`,
+delegate-chain/budget-reset/secure-custody Kotlin UI callers)
+are separate bounded wiring slices, not owner decisions.

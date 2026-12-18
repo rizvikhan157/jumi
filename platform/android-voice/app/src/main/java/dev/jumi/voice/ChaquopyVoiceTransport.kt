@@ -276,16 +276,31 @@ class ChaquopyVoiceTransport : JumiCoreBridge.VoiceTransport,
         sharedCall("confirm_pairing", envelopeText)
 
     // Slice 99: pairing-link validate caller (Slice 96 bridge surface).
-    // plain_handoff only; the envelope comes back solely for the
-    // owner's own pairing flow.
+    // Slice 101 adds the encode/decode callers (Slice 95 surfaces).
+    // plain_handoff only; the envelope/link comes back solely for
+    // the owner's own pairing flow.
     override fun pairingLinkValidate(
         link: String,
-    ): JumiCoreBridge.PairingLinkReply = pairingLinkCall(link)
+    ): JumiCoreBridge.PairingLinkReply =
+        pairingLinkCall("pairing_link_validate", link)
 
-    private fun pairingLinkCall(link: String): JumiCoreBridge.PairingLinkReply {
+    override fun pairingLinkEncode(
+        envelopeText: String,
+    ): JumiCoreBridge.PairingLinkReply =
+        pairingLinkCall("pairing_link_encode", envelopeText)
+
+    override fun pairingLinkDecode(
+        link: String,
+    ): JumiCoreBridge.PairingLinkReply =
+        pairingLinkCall("pairing_link_decode", link)
+
+    private fun pairingLinkCall(
+        attr: String,
+        argument: String,
+    ): JumiCoreBridge.PairingLinkReply {
         val mod = module ?: return pairingLinkFailure("runtime_not_loaded")
         return try {
-            val result = mod.callAttr("pairing_link_validate", link)
+            val result = mod.callAttr(attr, argument)
                 ?: return pairingLinkFailure("null_result")
             val raw = result.asMap() ?: return pairingLinkFailure("not_a_dict")
             val map = raw.entries.associate { it.key.toString() to it.value }
@@ -293,6 +308,7 @@ class ChaquopyVoiceTransport : JumiCoreBridge.VoiceTransport,
                 ok = map["ok"]?.toString().equals("true", ignoreCase = true),
                 reason = map["reason"]?.toString().orEmpty(),
                 envelope = map["envelope"]?.toString().orEmpty(),
+                link = map["link"]?.toString().orEmpty(),
                 kind = map["kind"]?.toString().orEmpty().ifBlank { "plain_handoff" },
                 encrypted = map["encrypted"]?.toString().equals("true", ignoreCase = true),
                 e2e = map["e2e"]?.toString()?.toIntOrNull() ?: 0,

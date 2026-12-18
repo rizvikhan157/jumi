@@ -268,6 +268,23 @@ class SharedProjectsActivity : AppCompatActivity() {
         root.addView(button(R.string.shared_pairing_confirm_button) {
             it.confirmPairing(textOrNull(envelopeEdit))
         })
+        // Slice 101: pairing-link handoff. Make-link wraps the
+        // envelope field text in a jumi://pair link shown in the
+        // selectable result (plain_handoff, never encrypted).
+        // Check-link takes a pasted jumi://pair link, validates it
+        // and, on success only, fills the envelope field with the
+        // decoded envelope. Filling the field grants nothing:
+        // Accept/Confirm/Import below still run their own gates.
+        root.addView(pairingLinkButton(
+            R.string.shared_pairing_link_encode_button, false
+        ) { transport ->
+            transport.pairingLinkEncode(envelopeValue().orEmpty())
+        })
+        root.addView(pairingLinkButton(
+            R.string.shared_pairing_link_validate_button, true
+        ) { transport ->
+            transport.pairingLinkValidate(textValue(envelopeEdit))
+        })
         // Slice 100: pairing SAS. Show reads this Jumi's own code;
         // Verify registers the secure-sheet step on the chat screen
         // (type the code shown on the other Jumi there); Status
@@ -610,6 +627,62 @@ class SharedProjectsActivity : AppCompatActivity() {
             "secure_sheet_pending=${reply.hasPending}",
             if (reply.hasPending) {
                 getString(R.string.shared_pairing_sas_open_chat_hint)
+            } else {
+                ""
+            },
+        ).filter { it.isNotBlank() }.joinToString("\n")
+    }
+
+    // -- Slice 101: pairing-link encode/validate ----------------------
+
+    private fun pairingLinkButton(
+        labelRes: Int,
+        fillEnvelope: Boolean,
+        call: (JumiCoreBridge.SharedProjectTransport) ->
+            JumiCoreBridge.PairingLinkReply,
+    ): Button = Button(this).apply {
+        text = getString(labelRes)
+        setOnClickListener { runPairingLink(call, fillEnvelope) }
+    }
+
+    private fun runPairingLink(
+        call: (JumiCoreBridge.SharedProjectTransport) ->
+            JumiCoreBridge.PairingLinkReply,
+        fillEnvelope: Boolean,
+    ) {
+        val transport = sharedTransport
+        if (transport == null) {
+            resultText.text = getString(R.string.shared_unavailable)
+            return
+        }
+        Thread {
+            val reply = try {
+                call(transport)
+            } catch (t: Throwable) {
+                JumiCoreBridge.PairingLinkReply(ok = false, reason = "caller_error")
+            }
+            runOnUiThread { showPairingLinkReply(reply, fillEnvelope) }
+        }.start()
+    }
+
+    private fun showPairingLinkReply(
+        reply: JumiCoreBridge.PairingLinkReply,
+        fillEnvelope: Boolean,
+    ) {
+        // Check-link success puts the decoded envelope back into the
+        // envelope field so the existing Accept/Confirm/Import
+        // buttons operate on it. Encode instead shows the link in
+        // the selectable result for manual copy/QR handoff and
+        // leaves the envelope field untouched.
+        if (fillEnvelope && reply.ok && reply.envelope.isNotBlank()) {
+            envelopeEdit.setText(reply.envelope)
+        }
+        resultText.text = listOf(
+            "ok=${reply.ok} reason=${reply.reason}",
+            "kind=${reply.kind} encrypted=${reply.encrypted} e2e=${reply.e2e}",
+            if (reply.link.isNotBlank()) "link=${reply.link}" else "",
+            if (fillEnvelope && reply.ok && reply.envelope.isNotBlank()) {
+                getString(R.string.shared_pairing_link_checked_hint)
             } else {
                 ""
             },

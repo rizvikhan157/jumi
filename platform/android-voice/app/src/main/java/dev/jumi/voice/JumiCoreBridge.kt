@@ -130,14 +130,17 @@ class JumiCoreBridge(private val context: Context) {
      */
     /**
      * Slice 99: pairing-link validate reply (Slice 96 bridge surface).
-     * Flat scalars only; [envelope] is the signed pairing payload for
-     * the owner's own pairing flow, never a secret. The link itself
-     * stays plain_handoff / encrypted=false / e2e=0, honestly.
+     * Slice 101 adds [link] for the encode reply. Flat scalars only;
+     * [envelope] is the signed pairing payload for the owner's own
+     * pairing flow, never a secret, and [link] is the plain
+     * jumi://pair wrap of that same envelope. The link itself stays
+     * plain_handoff / encrypted=false / e2e=0, honestly.
      */
     data class PairingLinkReply(
         val ok: Boolean,
         val reason: String = "",
         val envelope: String = "",
+        val link: String = "",
         val kind: String = "plain_handoff",
         val encrypted: Boolean = false,
         val e2e: Int = 0,
@@ -216,6 +219,14 @@ class JumiCoreBridge(private val context: Context) {
         fun confirmPairing(envelopeText: String? = null): SharedProjectReply
 
         fun pairingLinkValidate(link: String): PairingLinkReply =
+            PairingLinkReply(ok = false, reason = "unavailable")
+
+        // Slice 101: encode/decode callers for the Slice 95 bridge
+        // surfaces, matching the Slice 99 validate caller above.
+        fun pairingLinkEncode(envelopeText: String): PairingLinkReply =
+            PairingLinkReply(ok = false, reason = "unavailable")
+
+        fun pairingLinkDecode(link: String): PairingLinkReply =
             PairingLinkReply(ok = false, reason = "unavailable")
 
         fun exportSharedEnvelope(
