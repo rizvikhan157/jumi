@@ -230,7 +230,7 @@
     <string name="search_status_none">Web search not checked yet. Off until you save a template.</string>
     <string name="search_status_line">Web search: configured %1$s (%2$s). Off until a valid template is saved; a saved template sends your search words only to that address.</string>
     <string name="photo_picker_button">Add a photo (you pick)</string>
-    <string name="photo_picker_none">No photo added yet. Picking one copies it into Jumi's private photo folder only.</string>
+    <string name="photo_picker_none">No photo added yet. Picking one copies it into Jumi\'s private photo folder only.</string>
     <string name="photo_picker_saved">Photo saved privately as %1$s. Jumi can list its name and details; it cannot describe the image yet.</string>
     <string name="photo_picker_failed">Photo not added (%1$s). Nothing was saved.</string>
     <string name="learning_daily_on_button">Turn on daily learning (once a day)</string>
