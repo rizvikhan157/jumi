@@ -111,6 +111,7 @@ object JumiRuntime {
         JumiCoreBridge.AgentRosterTransport,
         JumiCoreBridge.DailyLearningTransport,
         JumiCoreBridge.RelayTransport,
+        JumiCoreBridge.SearchWebTransport,
         JumiCoreBridge.PeerE2ePanelTransport {
 
         @Volatile private var ready = false
@@ -165,6 +166,15 @@ object JumiRuntime {
             } catch (t: Throwable) {
                 ""
             }
+            // Slice 109: owner search template from prefs
+            // (empty = unconfigured, fail-closed); restored
+            // reflectively below after configure_storage.
+            val searchTemplate = try {
+                context.getSharedPreferences("jumi_search", Context.MODE_PRIVATE)
+                    .getString("template", "").orEmpty()
+            } catch (t: Throwable) {
+                ""
+            }
             return try {
                 m.invoke(
                     mod, "configure_storage",
@@ -205,6 +215,19 @@ object JumiRuntime {
                         "$base/jumi-photos",
                     ),
                 )
+                // Slice 109: restore the owner search template
+                // (best effort; Python validation refuses an
+                // invalid stored value and search stays off).
+                if (searchTemplate.isNotBlank()) {
+                    try {
+                        m.invoke(
+                            mod, "configure_search_web",
+                            arrayOf<Any?>(searchTemplate),
+                        )
+                    } catch (t: Throwable) {
+                        Log.w(TAG, "stored search template not restored; search stays off", t)
+                    }
+                }
                 true
             } catch (t: Throwable) {
                 Log.w(TAG, "persistent storage not configured; staying RAM-only", t)
@@ -811,6 +834,48 @@ object JumiRuntime {
         private fun relayFailure(reason: String) =
             JumiCoreBridge.RelayReply(ok = false, reason = reason).also {
                 Log.w(TAG, "relay failure: $reason")
+            }
+
+        // Slice 109: owner-configured web search (reflective
+        // host). Same seam as the direct host: template in,
+        // value-free status back, unconfigured refuses closed.
+        override fun searchWebStatus(): JumiCoreBridge.SearchWebReply =
+            searchCall("search_web_status")
+
+        override fun configureSearchWeb(
+            template: String,
+        ): JumiCoreBridge.SearchWebReply =
+            searchCall("configure_search_web", template)
+
+        private fun searchCall(
+            fn: String,
+            vararg args: Any?,
+        ): JumiCoreBridge.SearchWebReply {
+            val m = callAttr ?: return searchFailure("runtime_not_ready")
+            val mod = module ?: return searchFailure("runtime_not_ready")
+            return try {
+                val result = m.invoke(mod, fn, args)
+                    ?: return searchFailure("null_result")
+                @Suppress("UNCHECKED_CAST")
+                val map = (asMap?.invoke(result) as? Map<String, Any?>)
+                    ?: return searchFailure("not_a_dict")
+                JumiCoreBridge.SearchWebReply(
+                    ok = map["ok"]?.toString().equals("true", ignoreCase = true),
+                    reason = map["reason"]?.toString().orEmpty(),
+                    configured = map["configured"]?.toString().equals("true", ignoreCase = true),
+                    templateSet = map["template_set"]?.toString().equals("true", ignoreCase = true),
+                    fetcherInjected = map["fetcher_injected"]?.toString().equals("true", ignoreCase = true),
+                    envelope = map["envelope"]?.toString().orEmpty(),
+                )
+            } catch (t: Throwable) {
+                Log.e(TAG, "reflective search-web call '$fn' failed", t)
+                searchFailure("python_error")
+            }
+        }
+
+        private fun searchFailure(reason: String) =
+            JumiCoreBridge.SearchWebReply(ok = false, reason = reason).also {
+                Log.w(TAG, "search-web failure: $reason")
             }
 
         // Slice 71: bounded manual Import memory (reflective host).

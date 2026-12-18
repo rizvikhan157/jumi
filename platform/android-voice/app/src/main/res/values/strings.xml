@@ -225,6 +225,14 @@
     <string name="relay_save_button">Save relay address</string>
     <string name="relay_status_none">Relay not checked yet. No server is set up by the app.</string>
     <string name="relay_status_line">Relay: configured %1$s (%2$s). Only already-encrypted peer envelopes can cross it.</string>
+    <string name="search_template_hint">Search template (optional, https with {query})</string>
+    <string name="search_save_button">Save search template</string>
+    <string name="search_status_none">Web search not checked yet. Off until you save a template.</string>
+    <string name="search_status_line">Web search: configured %1$s (%2$s). Off until a valid template is saved; a saved template sends your search words only to that address.</string>
+    <string name="photo_picker_button">Add a photo (you pick)</string>
+    <string name="photo_picker_none">No photo added yet. Picking one copies it into Jumi's private photo folder only.</string>
+    <string name="photo_picker_saved">Photo saved privately as %1$s. Jumi can list its name and details; it cannot describe the image yet.</string>
+    <string name="photo_picker_failed">Photo not added (%1$s). Nothing was saved.</string>
     <string name="learning_daily_on_button">Turn on daily learning (once a day)</string>
     <string name="learning_daily_due_line">Daily learning check due. Next run: %1$s. Open a preview below to save anything - nothing is saved automatically.</string>
     <string name="home_ready_suffix">Your Jumi is ready.</string>

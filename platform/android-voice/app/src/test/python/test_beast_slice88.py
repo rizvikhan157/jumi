@@ -566,6 +566,8 @@ def test_muted_token_unchanged_inventory_slice88():
     # 32 -> 35.
     # Slice 105 disclosed bump: 38 + 4 new custody/relay panel
     # muted usages in MainActivity = 42; MainActivity 35 -> 39.
+    # Slice 109 disclosed bump: 42 + 3 new search/photo panel
+    # muted usages in MainActivity = 45; MainActivity 39 -> 42.
     # Token value unchanged (#FF8D8D9A).
     per_file = {}
     total = 0
@@ -576,8 +578,8 @@ def test_muted_token_unchanged_inventory_slice88():
         if n:
             per_file[path.name] = n
             total += n
-    assert total == 42
-    assert per_file == {"MainActivity.kt": 39,
+    assert total == 45
+    assert per_file == {"MainActivity.kt": 42,
                         "SharedProjectsActivity.kt": 2,
                         "QrScanActivity.kt": 1}
 

@@ -485,6 +485,21 @@ class JumiCoreBridge(private val context: Context) {
     )
 
     /**
+     * Slice 109: owner-configured web-search state. Mirrors the
+     * Python `search_web_status` / `configure_search_web` dicts;
+     * the template value itself never crosses back into Kotlin
+     * status surfaces (configured flag + reason only).
+     */
+    data class SearchWebReply(
+        val ok: Boolean,
+        val reason: String = "",
+        val configured: Boolean = false,
+        val templateSet: Boolean = false,
+        val fetcherInjected: Boolean = false,
+        val envelope: String = "",
+    )
+
+    /**
      * Slice 100: pairing SAS (short authentication string) reply.
      * [code] is the owner's own 6-digit display value, set only by
      * pairingSasDisplay; the request/verified replies never carry
@@ -557,6 +572,23 @@ class JumiCoreBridge(private val context: Context) {
 
         fun relaySendEnvelope(packetJson: String): RelayReply =
             RelayReply(ok = false, reason = "unavailable")
+    }
+
+    /**
+     * Slice 109: web-search seam missing since Slice 108. The
+     * Python provider, validation and gated tool already exist;
+     * this host seam is how the owner actually configures it on
+     * the phone (details panel -> validated https template ->
+     * prefs -> Python). Host-invoked only; unconfigured (the
+     * default, empty template) refuses closed with no tool and
+     * no network call. No provider/URL/key is invented here.
+     */
+    interface SearchWebTransport {
+        fun searchWebStatus(): SearchWebReply =
+            SearchWebReply(ok = false, reason = "unavailable")
+
+        fun configureSearchWeb(template: String): SearchWebReply =
+            SearchWebReply(ok = false, reason = "unavailable")
     }
 
     /**

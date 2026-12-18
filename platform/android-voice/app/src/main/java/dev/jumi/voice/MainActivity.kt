@@ -167,6 +167,10 @@ class MainActivity : AppCompatActivity() {
     private lateinit var custodyEntriesText: TextView
     private lateinit var custodyRetrievedText: TextView
     private lateinit var relayStatusText: TextView
+    // Slice 109: owner search-template status + photo-picker
+    // status (details panel only).
+    private lateinit var searchStatusText: TextView
+    private lateinit var photoStatusText: TextView
     // Slice 84: Jumi Network peer-E2E panel controls (details
     // panel, Jumi Network section). Shows this Jumi's own PUBLIC
     // key for sharing/pinning and pinned peer fingerprints;
@@ -207,6 +211,19 @@ class MainActivity : AppCompatActivity() {
         registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
             if (uri != null) {
                 Thread { readImportFile(uri) }.start()
+            }
+        }
+
+    // Slice 109: user-action-only system Photo Picker. The
+    // system picker needs NO photo permission and grants this
+    // app access to the single chosen item only; the copy into
+    // the confined jumi-photos folder happens in
+    // importPickedPhoto below. No MediaStore scan, no broad
+    // library access, and nothing opens until the owner taps.
+    private val photoPicker =
+        registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+            if (uri != null) {
+                Thread { importPickedPhoto(uri) }.start()
             }
         }
 
@@ -1288,6 +1305,13 @@ class MainActivity : AppCompatActivity() {
         JumiRuntime.install(applicationContext)
             as? JumiCoreBridge.RelayTransport
 
+    // Slice 109: web-search seam (owner taps only). The
+    // template is the owner's own saved value; status replies
+    // never echo it back.
+    private fun searchWebTransport(): JumiCoreBridge.SearchWebTransport? =
+        JumiRuntime.install(applicationContext)
+            as? JumiCoreBridge.SearchWebTransport
+
     private fun loadCustodyEntries() {
         Thread {
             val reply = secureInputTransport()?.secureCustodyEntries()
@@ -1407,6 +1431,147 @@ class MainActivity : AppCompatActivity() {
             val reply = relayTransport()?.configureRelayEndpoint(trimmed)
             runOnUiThread { renderRelayStatus(reply) }
         }.start()
+    }
+
+    // Slice 109: owner search template, mirroring the relay
+    // endpoint save exactly (prefs first, then the Python
+    // configure call validates; a refused template keeps
+    // search unconfigured and the status line says so).
+    private fun loadSearchStatus() {
+        Thread {
+            val reply = searchWebTransport()?.searchWebStatus()
+            runOnUiThread { renderSearchStatus(reply) }
+        }.start()
+    }
+
+    private fun renderSearchStatus(reply: JumiCoreBridge.SearchWebReply?) {
+        if (!::searchStatusText.isInitialized) return
+        searchStatusText.text = if (reply == null) {
+            getString(
+                R.string.search_status_line,
+                getString(R.string.agent_no),
+                "unavailable"
+            )
+        } else {
+            getString(
+                R.string.search_status_line,
+                getString(
+                    if (reply.configured) R.string.agent_yes
+                    else R.string.agent_no
+                ),
+                reply.reason.ifBlank { "ok" }
+            )
+        }
+    }
+
+    private fun saveSearchTemplate(template: String) {
+        val trimmed = template.trim()
+        getSharedPreferences("jumi_search", Context.MODE_PRIVATE)
+            .edit().putString("template", trimmed).apply()
+        Thread {
+            val reply = searchWebTransport()?.configureSearchWeb(trimmed)
+            runOnUiThread { renderSearchStatus(reply) }
+        }.start()
+    }
+
+    // Slice 109: copy the one user-picked photo into the
+    // confined jumi-photos folder the Python reader already
+    // serves metadata from. Capped copy, magic-byte extension
+    // (mirrors the Python sniffer exactly), generated bare
+    // name, no overwrite. The bytes never leave the phone and
+    // no description is inferred from them.
+    private fun importPickedPhoto(uri: android.net.Uri) {
+        var savedName = ""
+        var failure = "read_failed"
+        val incoming = java.io.File(filesDir, "jumi-photos/.picked-incoming")
+        try {
+            val dir = java.io.File(filesDir, "jumi-photos")
+            if (!dir.exists()) dir.mkdirs()
+            var total = 0L
+            val limit = 8L * 1024 * 1024
+            contentResolver.openInputStream(uri)?.use { input ->
+                incoming.outputStream().use { out ->
+                    val buffer = ByteArray(8192)
+                    while (true) {
+                        val read = input.read(buffer)
+                        if (read <= 0) break
+                        total += read
+                        if (total > limit) {
+                            throw IllegalStateException("too_large")
+                        }
+                        out.write(buffer, 0, read)
+                    }
+                }
+            } ?: throw IllegalStateException("no_stream")
+            val ext = pickedPhotoExtension(incoming)
+            if (ext == null) {
+                incoming.delete()
+                failure = "unsupported_image"
+            } else {
+                var candidate = java.io.File(
+                    dir, "picked-${System.currentTimeMillis()}.$ext"
+                )
+                var suffix = 1
+                while (candidate.exists()) {
+                    candidate = java.io.File(
+                        dir,
+                        "picked-${System.currentTimeMillis()}-$suffix.$ext"
+                    )
+                    suffix++
+                }
+                if (incoming.renameTo(candidate)) {
+                    savedName = candidate.name
+                } else {
+                    incoming.delete()
+                    failure = "save_failed"
+                }
+            }
+        } catch (t: Throwable) {
+            failure = if (t.message == "too_large") "too_large" else "read_failed"
+            try {
+                incoming.delete()
+            } catch (_: Throwable) {
+            }
+        }
+        runOnUiThread {
+            if (::photoStatusText.isInitialized) {
+                photoStatusText.text = if (savedName.isNotBlank()) {
+                    getString(R.string.photo_picker_saved, savedName)
+                } else {
+                    getString(R.string.photo_picker_failed, failure)
+                }
+            }
+        }
+    }
+
+    // Magic-byte sniff mirroring ConfinedPhotoReader in
+    // tools.py (jpeg/png/gif/webp first bytes). Returns the
+    // file extension the Python reader will accept, or null.
+    private fun pickedPhotoExtension(file: java.io.File): String? {
+        val head = ByteArray(12)
+        var readTotal = 0
+        file.inputStream().use { input ->
+            while (readTotal < head.size) {
+                val read = input.read(head, readTotal, head.size - readTotal)
+                if (read <= 0) break
+                readTotal += read
+            }
+        }
+        fun b(index: Int): Int = head[index].toInt() and 0xFF
+        return when {
+            readTotal >= 3 && b(0) == 0xFF && b(1) == 0xD8 && b(2) == 0xFF ->
+                "jpg"
+            readTotal >= 8 && b(0) == 137 && b(1) == 0x50 && b(2) == 0x4E &&
+                b(3) == 0x47 && b(4) == 0x0D && b(5) == 0x0A &&
+                b(6) == 0x1A && b(7) == 0x0A -> "png"
+            readTotal >= 6 && b(0) == 0x47 && b(1) == 0x49 && b(2) == 0x46 &&
+                b(3) == 0x38 && (b(4) == 0x37 || b(4) == 0x39) && b(5) == 0x61 ->
+                "gif"
+            readTotal >= 12 && b(0) == 0x52 && b(1) == 0x49 && b(2) == 0x46 &&
+                b(3) == 0x46 && b(8) == 0x57 && b(9) == 0x45 &&
+                b(10) == 0x42 && b(11) == 0x50 -> "webp"
+            else -> null
+        }
     }
 
     // Slice 71: manual-import seam + handlers. Preview item text
@@ -3410,6 +3575,10 @@ class MainActivity : AppCompatActivity() {
         loadLearningStatus()
         loadLearnedItems()
         loadPeerE2eStatus()
+        // Slice 109: honest relay/search configured state on
+        // open (both default unconfigured, fail-closed).
+        loadRelayStatus()
+        loadSearchStatus()
     }
 
     private fun hideDetails() {
@@ -3779,6 +3948,28 @@ class MainActivity : AppCompatActivity() {
                 )
             }
         }
+        // Slice 109: user-action system Photo Picker (no photo
+        // permission, single chosen item). The copy lands in
+        // the confined jumi-photos folder; metadata tools only,
+        // still no vision capability.
+        val photoPickerButton = Button(this).apply {
+            text = getString(R.string.photo_picker_button)
+            contentDescription = getString(R.string.photo_picker_button)
+            minimumHeight = dp(48)
+            setOnClickListener {
+                photoPicker.launch(
+                    ActivityResultContracts.PickVisualMediaRequest(
+                        ActivityResultContracts.PickVisualMedia.ImageOnly
+                    )
+                )
+            }
+        }
+        photoStatusText = TextView(this).apply {
+            text = getString(R.string.photo_picker_none)
+            textSize = 13f
+            setTextColor(ContextCompat.getColor(context, R.color.jumi_text_muted))
+            setPadding(0, dp(8), 0, dp(8))
+        }
         importPasteInput = EditText(this).apply {
             hint = getString(R.string.import_paste_hint)
             contentDescription = getString(R.string.import_paste_hint)
@@ -4034,6 +4225,40 @@ class MainActivity : AppCompatActivity() {
         }
         relayStatusText = TextView(this).apply {
             text = getString(R.string.relay_status_none)
+            textSize = 13f
+            setTextColor(ContextCompat.getColor(context, R.color.jumi_text_muted))
+            setPadding(0, dp(8), 0, dp(8))
+        }
+        // Slice 109: owner search template, under the relay
+        // controls. Empty = search off (fail-closed default);
+        // saving validates in Python and nothing is searched
+        // until a valid template yields the gated tool.
+        val searchTemplateInput = EditText(this).apply {
+            hint = getString(R.string.search_template_hint)
+            contentDescription = getString(R.string.search_template_hint)
+            setSingleLine(true)
+            inputType = android.text.InputType.TYPE_CLASS_TEXT
+            textSize = 14f
+            setTextColor(ContextCompat.getColor(context, R.color.jumi_text))
+            setHintTextColor(
+                ContextCompat.getColor(context, R.color.jumi_text_muted)
+            )
+            minHeight = dp(48)
+            setText(
+                getSharedPreferences("jumi_search", Context.MODE_PRIVATE)
+                    .getString("template", "").orEmpty()
+            )
+        }
+        val searchSaveButton = Button(this).apply {
+            text = getString(R.string.search_save_button)
+            contentDescription = getString(R.string.search_save_button)
+            minimumHeight = dp(48)
+            setOnClickListener {
+                saveSearchTemplate(searchTemplateInput.text.toString())
+            }
+        }
+        searchStatusText = TextView(this).apply {
+            text = getString(R.string.search_status_none)
             textSize = 13f
             setTextColor(ContextCompat.getColor(context, R.color.jumi_text_muted))
             setPadding(0, dp(8), 0, dp(8))
@@ -4490,6 +4715,8 @@ class MainActivity : AppCompatActivity() {
         rows.addView(detailsPermissionsButton)
         rows.addView(detailsMemoryButton)
         rows.addView(importMemoryButton)
+        rows.addView(photoPickerButton)
+        rows.addView(photoStatusText)
         rows.addView(importPasteInput)
         rows.addView(importPastePreviewButton)
         rows.addView(importItemsHeader)
@@ -4519,6 +4746,9 @@ class MainActivity : AppCompatActivity() {
         rows.addView(relayEndpointInput)
         rows.addView(relaySaveButton)
         rows.addView(relayStatusText)
+        rows.addView(searchTemplateInput)
+        rows.addView(searchSaveButton)
+        rows.addView(searchStatusText)
         rows.addView(learningIntroText)
         rows.addView(learningPreviewButton)
         rows.addView(learningScheduleButton)

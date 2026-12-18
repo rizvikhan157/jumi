@@ -50,6 +50,7 @@ class ChaquopyVoiceTransport : JumiCoreBridge.VoiceTransport,
     JumiCoreBridge.AgentRosterTransport,
     JumiCoreBridge.DailyLearningTransport,
     JumiCoreBridge.RelayTransport,
+    JumiCoreBridge.SearchWebTransport,
     JumiCoreBridge.PeerE2ePanelTransport {
 
     private val module: PyObject? = try {
@@ -95,6 +96,17 @@ class ChaquopyVoiceTransport : JumiCoreBridge.VoiceTransport,
         val relayEndpoint = try {
             context.getSharedPreferences("jumi_relay", Context.MODE_PRIVATE)
                 .getString("endpoint", "").orEmpty()
+        } catch (t: Throwable) {
+            ""
+        }
+        // Slice 109: owner search template from prefs (empty =
+        // unconfigured, fail-closed). Restored onto the Python
+        // provider right after configure_storage below via the
+        // existing configure_search_web bridge function; the
+        // template value is never logged.
+        val searchTemplate = try {
+            context.getSharedPreferences("jumi_search", Context.MODE_PRIVATE)
+                .getString("template", "").orEmpty()
         } catch (t: Throwable) {
             ""
         }
@@ -144,6 +156,17 @@ class ChaquopyVoiceTransport : JumiCoreBridge.VoiceTransport,
         } catch (t: Throwable) {
             Log.w(TAG, "persistent storage not configured; staying RAM-only", t)
             false
+        }
+        // Slice 109: restore the owner search template (best
+        // effort, separately caught; an invalid stored template
+        // is refused by Python validation and the provider
+        // stays unconfigured - storage above is unaffected).
+        if (stored && searchTemplate.isNotBlank()) {
+            try {
+                mod.callAttr("configure_search_web", searchTemplate)
+            } catch (t: Throwable) {
+                Log.w(TAG, "stored search template not restored; search stays off", t)
+            }
         }
         // Slice 4: install the on-device slot before any turn. Best effort,
         // separately caught so a slot failure can never flip the storage
@@ -765,6 +788,46 @@ class ChaquopyVoiceTransport : JumiCoreBridge.VoiceTransport,
     private fun relayFailure(reason: String) =
         JumiCoreBridge.RelayReply(ok = false, reason = reason).also {
             Log.w(TAG, "relay failure: $reason")
+        }
+
+    // Slice 109: owner-configured web search (direct host).
+    // Python owns template validation and the gated tool; this
+    // seam only carries the owner's own template in and the
+    // value-free status back. Unconfigured refuses closed.
+    override fun searchWebStatus(): JumiCoreBridge.SearchWebReply =
+        searchCall("search_web_status")
+
+    override fun configureSearchWeb(
+        template: String,
+    ): JumiCoreBridge.SearchWebReply =
+        searchCall("configure_search_web", template)
+
+    private fun searchCall(
+        fn: String,
+        vararg args: Any?,
+    ): JumiCoreBridge.SearchWebReply {
+        val mod = module ?: return searchFailure("runtime_not_loaded")
+        return try {
+            val result = mod.callAttr(fn, *args) ?: return searchFailure("null_result")
+            val raw = result.asMap() ?: return searchFailure("not_a_dict")
+            val map = raw.entries.associate { it.key.toString() to it.value }
+            JumiCoreBridge.SearchWebReply(
+                ok = map["ok"]?.toString().equals("true", ignoreCase = true),
+                reason = map["reason"]?.toString().orEmpty(),
+                configured = map["configured"]?.toString().equals("true", ignoreCase = true),
+                templateSet = map["template_set"]?.toString().equals("true", ignoreCase = true),
+                fetcherInjected = map["fetcher_injected"]?.toString().equals("true", ignoreCase = true),
+                envelope = map["envelope"]?.toString().orEmpty(),
+            )
+        } catch (t: Throwable) {
+            Log.e(TAG, "python search-web call '$fn' failed", t)
+            searchFailure("python_error")
+        }
+    }
+
+    private fun searchFailure(reason: String) =
+        JumiCoreBridge.SearchWebReply(ok = false, reason = reason).also {
+            Log.w(TAG, "search-web failure: $reason")
         }
 
     // Slice 71: bounded manual Import memory. Host-invoked only
