@@ -22,6 +22,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
@@ -3958,7 +3959,7 @@ class MainActivity : AppCompatActivity() {
             minimumHeight = dp(48)
             setOnClickListener {
                 photoPicker.launch(
-                    ActivityResultContracts.PickVisualMediaRequest(
+                    PickVisualMediaRequest(
                         ActivityResultContracts.PickVisualMedia.ImageOnly
                     )
                 )
