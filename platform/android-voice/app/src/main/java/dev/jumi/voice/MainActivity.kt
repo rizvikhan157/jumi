@@ -163,6 +163,10 @@ class MainActivity : AppCompatActivity() {
     private lateinit var learningEditInput: EditText
     private lateinit var learningManagedText: TextView
     private lateinit var custodyStatusText: TextView
+    // Slice 105: vault panel + relay status (details panel only).
+    private lateinit var custodyEntriesText: TextView
+    private lateinit var custodyRetrievedText: TextView
+    private lateinit var relayStatusText: TextView
     // Slice 84: Jumi Network peer-E2E panel controls (details
     // panel, Jumi Network section). Shows this Jumi's own PUBLIC
     // key for sharing/pinning and pinned peer fingerprints;
@@ -209,6 +213,9 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         prefs = JumiPrefs(this)
+        // Slice 105: re-arm the daily learning alarm if the owner
+        // already turned it on in a previous session.
+        DailyLearningScheduler.scheduleIfArmed(this)
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -1259,6 +1266,134 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    // Slice 105: vault panel, daily-on and relay host actions.
+    // Owner taps only; retrieved values render solely into the
+    // dedicated non-selectable panel views, never bubbles/logs.
+    private fun relayTransport(): JumiCoreBridge.RelayTransport? =
+        JumiRuntime.install(applicationContext)
+            as? JumiCoreBridge.RelayTransport
+
+    private fun loadCustodyEntries() {
+        Thread {
+            val reply = secureInputTransport()?.secureCustodyEntries()
+            runOnUiThread {
+                if (::custodyEntriesText.isInitialized) {
+                    custodyEntriesText.text = when {
+                        reply == null -> getString(R.string.custody_retrieve_failed)
+                        reply.entriesText.isNotBlank() -> reply.entriesText
+                        else -> getString(R.string.custody_entries_empty)
+                    }
+                }
+            }
+        }.start()
+    }
+
+    private fun requestDurableSecretFromPanel(kind: String, site: String) {
+        Thread {
+            val reply = secureInputTransport()?.requestDurableSecret(kind, site)
+            runOnUiThread {
+                if (reply?.ok != true && ::custodyStatusText.isInitialized) {
+                    custodyStatusText.text = getString(
+                        R.string.custody_status_unavailable,
+                        reply?.reason?.ifBlank { "no_secure_custody" } ?: "unavailable"
+                    )
+                }
+                refreshSecureInputSheet()
+                loadCustodyStatus()
+            }
+        }.start()
+    }
+
+    private fun retrieveCustodyEntry(handle: String) {
+        val trimmed = handle.trim()
+        if (trimmed.isBlank()) return
+        val custody = KeystoreCustodyHolder.instance()
+        val ciphertext = custody?.custodyLoad(trimmed)
+        if (custody == null || ciphertext.isNullOrBlank()) {
+            if (::custodyRetrievedText.isInitialized) {
+                custodyRetrievedText.text = getString(R.string.custody_retrieve_failed)
+            }
+            return
+        }
+        custody.authenticateForDecrypt(
+            this,
+            getString(R.string.custody_biometric_title),
+            getString(R.string.custody_retrieve_subtitle),
+            ciphertext,
+            onSuccess = {
+                Thread {
+                    val reply = secureInputTransport()
+                        ?.secureCustodyRetrieve(trimmed)
+                    runOnUiThread {
+                        if (::custodyRetrievedText.isInitialized) {
+                            custodyRetrievedText.text =
+                                if (reply?.ok == true) reply.value
+                                else getString(R.string.custody_retrieve_failed)
+                        }
+                    }
+                }.start()
+            },
+            onError = {
+                runOnUiThread {
+                    if (::custodyRetrievedText.isInitialized) {
+                        custodyRetrievedText.text =
+                            getString(R.string.custody_retrieve_failed)
+                    }
+                }
+            },
+        )
+    }
+
+    private fun turnDailyLearningOn() {
+        Thread {
+            val reply = dailyLearningTransport()
+                ?.learningScheduleRequestMode("background_daily", "true")
+            runOnUiThread {
+                if (reply?.ok == true) {
+                    DailyLearningScheduler.schedule(this@MainActivity)
+                }
+                renderLearningSchedule(reply)
+            }
+        }.start()
+    }
+
+    private fun loadRelayStatus() {
+        Thread {
+            val reply = relayTransport()?.relayStatus()
+            runOnUiThread { renderRelayStatus(reply) }
+        }.start()
+    }
+
+    private fun renderRelayStatus(reply: JumiCoreBridge.RelayReply?) {
+        if (!::relayStatusText.isInitialized) return
+        relayStatusText.text = if (reply == null) {
+            getString(
+                R.string.relay_status_line,
+                getString(R.string.agent_no),
+                "unavailable"
+            )
+        } else {
+            getString(
+                R.string.relay_status_line,
+                getString(
+                    if (reply.configured) R.string.agent_yes
+                    else R.string.agent_no
+                ),
+                reply.reason.ifBlank { "ok" }
+            )
+        }
+    }
+
+    private fun saveRelayEndpoint(endpoint: String) {
+        val trimmed = endpoint.trim()
+        getSharedPreferences("jumi_relay", Context.MODE_PRIVATE)
+            .edit().putString("endpoint", trimmed).apply()
+        Thread {
+            val reply = relayTransport()?.configureRelayEndpoint(trimmed)
+            runOnUiThread { renderRelayStatus(reply) }
+        }.start()
+    }
+
     // Slice 71: manual-import seam + handlers. Preview item text
     // renders only into the dedicated non-selectable details view;
     // it is never added as a chat bubble, so it cannot reach chat
@@ -1496,6 +1631,22 @@ class MainActivity : AppCompatActivity() {
     private fun loadLearningScheduleStatus() {
         Thread {
             val reply = dailyLearningTransport()?.learningScheduleStatus()
+            // Slice 105: an armed morning alarm leaves a due flag;
+            // consume it here through Python's once-per-day rule.
+            if (DailyLearningScheduler.consumeDue(this@MainActivity)) {
+                val dueReply = dailyLearningTransport()?.dailyLearningCheckDue()
+                if (dueReply?.due == true) {
+                    runOnUiThread {
+                        if (::learningStatusText.isInitialized) {
+                            learningStatusText.text = getString(
+                                R.string.learning_daily_due_line,
+                                dueReply.nextRunAt.ifBlank { "-" }
+                            )
+                        }
+                    }
+                    return@Thread
+                }
+            }
             runOnUiThread { renderLearningSchedule(reply) }
         }.start()
     }
@@ -3745,6 +3896,112 @@ class MainActivity : AppCompatActivity() {
             setTextColor(ContextCompat.getColor(context, R.color.jumi_text))
             setPadding(0, dp(8), 0, dp(8))
         }
+        // Slice 105: vault save/list/retrieve + relay endpoint,
+        // inside Privacy & ownership under the custody check.
+        // Save opens the existing secure sheet; retrieve needs a
+        // fresh fingerprint prompt in retrieveCustodyEntry.
+        val custodySiteInput = EditText(this).apply {
+            hint = getString(R.string.custody_site_hint)
+            contentDescription = getString(R.string.custody_site_hint)
+            setSingleLine(true)
+            inputType = android.text.InputType.TYPE_CLASS_TEXT
+            textSize = 14f
+            setTextColor(ContextCompat.getColor(context, R.color.jumi_text))
+            setHintTextColor(
+                ContextCompat.getColor(context, R.color.jumi_text_muted)
+            )
+            minHeight = dp(48)
+        }
+        val custodySaveLoginButton = Button(this).apply {
+            text = getString(R.string.custody_save_login_button)
+            contentDescription = getString(R.string.custody_save_login_button)
+            minimumHeight = dp(48)
+            setOnClickListener {
+                requestDurableSecretFromPanel(
+                    "site_bound_service_login",
+                    custodySiteInput.text.toString()
+                )
+            }
+        }
+        val custodySaveApiButton = Button(this).apply {
+            text = getString(R.string.custody_save_api_button)
+            contentDescription = getString(R.string.custody_save_api_button)
+            minimumHeight = dp(48)
+            setOnClickListener {
+                requestDurableSecretFromPanel(
+                    "api_key",
+                    custodySiteInput.text.toString()
+                )
+            }
+        }
+        val custodyEntriesButton = Button(this).apply {
+            text = getString(R.string.custody_entries_button)
+            contentDescription = getString(R.string.custody_entries_button)
+            minimumHeight = dp(48)
+            setOnClickListener { loadCustodyEntries() }
+        }
+        custodyEntriesText = TextView(this).apply {
+            textSize = 13f
+            setTextColor(ContextCompat.getColor(context, R.color.jumi_text))
+            setTextIsSelectable(false)
+            setPadding(0, dp(4), 0, dp(8))
+        }
+        val custodyHandleInput = EditText(this).apply {
+            hint = getString(R.string.custody_retrieve_hint)
+            contentDescription = getString(R.string.custody_retrieve_hint)
+            setSingleLine(true)
+            inputType = android.text.InputType.TYPE_CLASS_TEXT
+            textSize = 14f
+            setTextColor(ContextCompat.getColor(context, R.color.jumi_text))
+            setHintTextColor(
+                ContextCompat.getColor(context, R.color.jumi_text_muted)
+            )
+            minHeight = dp(48)
+        }
+        val custodyRetrieveButton = Button(this).apply {
+            text = getString(R.string.custody_retrieve_button)
+            contentDescription = getString(R.string.custody_retrieve_button)
+            minimumHeight = dp(48)
+            setOnClickListener {
+                retrieveCustodyEntry(custodyHandleInput.text.toString())
+            }
+        }
+        custodyRetrievedText = TextView(this).apply {
+            textSize = 13f
+            setTextColor(ContextCompat.getColor(context, R.color.jumi_text))
+            setTextIsSelectable(false)
+            setPadding(0, dp(4), 0, dp(8))
+        }
+        val relayEndpointInput = EditText(this).apply {
+            hint = getString(R.string.relay_endpoint_hint)
+            contentDescription = getString(R.string.relay_endpoint_hint)
+            setSingleLine(true)
+            inputType = android.text.InputType.TYPE_CLASS_TEXT
+            textSize = 14f
+            setTextColor(ContextCompat.getColor(context, R.color.jumi_text))
+            setHintTextColor(
+                ContextCompat.getColor(context, R.color.jumi_text_muted)
+            )
+            minHeight = dp(48)
+            setText(
+                getSharedPreferences("jumi_relay", Context.MODE_PRIVATE)
+                    .getString("endpoint", "").orEmpty()
+            )
+        }
+        val relaySaveButton = Button(this).apply {
+            text = getString(R.string.relay_save_button)
+            contentDescription = getString(R.string.relay_save_button)
+            minimumHeight = dp(48)
+            setOnClickListener {
+                saveRelayEndpoint(relayEndpointInput.text.toString())
+            }
+        }
+        relayStatusText = TextView(this).apply {
+            text = getString(R.string.relay_status_none)
+            textSize = 13f
+            setTextColor(ContextCompat.getColor(context, R.color.jumi_text_muted))
+            setPadding(0, dp(8), 0, dp(8))
+        }
         // Slice 81: bounded session-time learning, inside Privacy
         // & ownership. Preview shows the retained verified
         // completion first and stores nothing; only the explicit
@@ -3767,6 +4024,15 @@ class MainActivity : AppCompatActivity() {
             contentDescription = getString(R.string.learning_schedule_button)
             minimumHeight = dp(48)
             setOnClickListener { loadLearningScheduleStatus() }
+        }
+        // Slice 105: owner-tap approval for background_daily.
+        // Arms Python mode + the daily alarm together; a due
+        // morning check still saves nothing by itself.
+        val learningDailyOnButton = Button(this).apply {
+            text = getString(R.string.learning_daily_on_button)
+            contentDescription = getString(R.string.learning_daily_on_button)
+            minimumHeight = dp(48)
+            setOnClickListener { turnDailyLearningOn() }
         }
         learningItemsText = TextView(this).apply {
             textSize = 13f
@@ -4206,9 +4472,21 @@ class MainActivity : AppCompatActivity() {
         rows.addView(importStatusText)
         rows.addView(custodyButton)
         rows.addView(custodyStatusText)
+        rows.addView(custodySiteInput)
+        rows.addView(custodySaveLoginButton)
+        rows.addView(custodySaveApiButton)
+        rows.addView(custodyEntriesButton)
+        rows.addView(custodyEntriesText)
+        rows.addView(custodyHandleInput)
+        rows.addView(custodyRetrieveButton)
+        rows.addView(custodyRetrievedText)
+        rows.addView(relayEndpointInput)
+        rows.addView(relaySaveButton)
+        rows.addView(relayStatusText)
         rows.addView(learningIntroText)
         rows.addView(learningPreviewButton)
         rows.addView(learningScheduleButton)
+        rows.addView(learningDailyOnButton)
         rows.addView(learningItemsText)
         rows.addView(learningSaveLabel)
         rows.addView(learningPersonalButton)

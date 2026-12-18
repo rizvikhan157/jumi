@@ -233,14 +233,15 @@ def test_learning_schedule_never_leaves_session_time_slice96():
         assert ok is False
         assert reason in ("owner_approval_required", "unknown_mode")
         assert sched.mode == MODE_SESSION_TIME
+    # Slice 105 supersede: approved mode now installs the daily schedule.
     ok, reason = sched.request_mode(MODE_BACKGROUND_DAILY, owner_approved=True)
-    assert ok is False and reason == "scheduler_not_shipped"
-    assert sched.mode == MODE_SESSION_TIME
-    assert sched.background_available() is False
+    assert ok is True and reason == "ok"
+    assert sched.mode == MODE_BACKGROUND_DAILY
+    assert sched.background_available() is True
     status = sched.status()
-    assert status["mode"] == MODE_SESSION_TIME
-    assert status["background_available"] is False
-    assert status["background_design"]["scheduler_shipped"] is False
+    assert status["mode"] == MODE_BACKGROUND_DAILY
+    assert status["background_available"] is True
+    assert status["background_design"]["scheduler_shipped"] is True
 
 
 def test_status_surfaces_never_claim_encrypted_slice96():

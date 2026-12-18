@@ -60,6 +60,9 @@ _KINDS = (KIND_ONE_TIME_CODE, KIND_DURABLE_SECRET)
 _TOUCH_TARGET_DP = 48
 _MAX_META_CHARS = 200
 _MAX_VALUE_CHARS = 512
+# Slice 105: durable values follow the custody backend limit (4096);
+# one-time codes keep the tight 512 cap.
+_MAX_DURABLE_VALUE_CHARS = 4096
 
 # Slice 82: a pending request lives at most this long. Checked
 # lazily at every box entry point, so no timer thread is needed
@@ -110,6 +113,25 @@ _NON_GOOGLE_MAIL_MARKERS = (
 # so transcript text can never aim the secure sheet at a new
 # destination. Durable secrets have no target here and stay refused
 # `no_secure_custody`.
+#: Slice 105 durable-secret catalog. Kind is the authority; the
+#: destination is the owner-typed site (validated by classify_refusal
+#: + the custody backend: bank/non-Google-mail/tax-social sites are
+#: refused before any entry surface opens). Only the two closed
+#: owner-decision types exist here - nothing else can be saved.
+DURABLE_SECRET_TARGETS: dict[str, dict[str, str]] = {
+    "site_bound_service_login": {
+        "field_label": "Service password",
+        "purpose": "Save this site login in the phone's secure vault (Keystore, fingerprint to unlock).",
+        "submit_label": "Save login securely",
+    },
+    "api_key": {
+        "field_label": "API key",
+        "purpose": "Save this API key in the phone's secure vault (Keystore, fingerprint to unlock).",
+        "submit_label": "Save API key securely",
+    },
+}
+
+
 ONE_TIME_CODE_TARGETS: dict[str, dict[str, str]] = {
     "pairing_sas": {
         "field_label": "Pairing code",
@@ -339,6 +361,34 @@ class SecureInputBox:
             consumer,
         )
 
+    def request_durable_secret(
+        self, kind: Any, site: Any, consumer: Any
+    ) -> tuple[bool, str, str]:
+        """Register a pending durable-secret request (Slice 105).
+
+        ``kind`` must be a catalog id (site_bound_service_login /
+        api_key); anything else refuses ``unknown_durable_kind``.
+        ``site`` is the owner-typed destination, still refused by
+        classify_refusal for bank/non-Google-mail/tax-social sites,
+        and by begin() with ``no_secure_custody`` until a real
+        Keystore backend is registered. On submit the value is
+        stored via the backend BEFORE the consumer runs (existing
+        durable path); this box still retains nothing.
+        """
+        target = DURABLE_SECRET_TARGETS.get(str(kind or ""))
+        if target is None:
+            return False, "unknown_durable_kind", ""
+        if not isinstance(site, str) or not site.strip():
+            return False, "invalid_request", ""
+        return self.begin(
+            KIND_DURABLE_SECRET,
+            target["field_label"],
+            site.strip(),
+            target["purpose"],
+            target["submit_label"],
+            consumer,
+        )
+
     # -- status ------------------------------------------------------------
 
     def status_dict(self) -> dict[str, Any]:
@@ -403,7 +453,12 @@ class SecureInputBox:
             return False, "request_id_mismatch", pending.request_id
         if not isinstance(value, str) or not value.strip():
             return False, "empty_value", pending.request_id
-        if len(value) > _MAX_VALUE_CHARS:
+        _cap = (
+            _MAX_DURABLE_VALUE_CHARS
+            if pending.kind == KIND_DURABLE_SECRET
+            else _MAX_VALUE_CHARS
+        )
+        if len(value) > _cap:
             return False, "value_too_long", pending.request_id
         self._pending = None
         consumer = pending.consumer

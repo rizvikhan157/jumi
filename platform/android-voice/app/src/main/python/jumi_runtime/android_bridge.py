@@ -108,7 +108,9 @@ from .pairing_link import (
     link_descriptor as _link_descriptor,
     validate_pairing_link as _validate_pairing_link,
 )
+from .learning_schedule import SHIPPED_SCHEDULE as _SHIPPED_SCHEDULE
 from .learning_schedule import schedule_status as _schedule_status
+from .relay_transport import RelayTransport as _RelayTransport
 from .agent_roster import AgentRosterService
 from .iteration_budget import IterationBudget
 from .specialist_executor import SpecialistExecutor, default_orchestrator
@@ -205,6 +207,11 @@ _SECURE_INPUT_BOX = SecureInputBox(custody=_SHIPPED_CUSTODY)
 # configure_storage when the host passes its app-private notes dir;
 # None means the tool is not registered at all. Cleared with storage.
 _LOCAL_NOTE_WRITER: Any = None
+# Slice 105: host browser opener for the gated https link tool and the
+# owner-configured opaque relay. Both stay absent (tools unregistered,
+# relay refused) until the Kotlin host supplies them at configure.
+_BROWSER_OPENER: Any = None
+_RELAY_TRANSPORT = _RelayTransport()
 # Slice 100: pairing ids whose SAS was verified through the secure
 # sheet in this session. RAM-only pairing-id metadata (never a code
 # or secret); cleared with the box on reset / book drop, and not a
@@ -281,6 +288,8 @@ def _roster_orchestrator() -> Orchestrator | None:
         pairing_book=_PAIRING_BOOK,
         peer_e2e_book=_PEER_E2E_BOOK,
         permission_gateway=(False if _GATEWAY_OPT_OUT else _PERMISSION_GATEWAY),
+        local_note_writer=_LOCAL_NOTE_WRITER,
+        browser_opener=_BROWSER_OPENER,
     )
 
 
@@ -840,6 +849,8 @@ def configure_storage(
     shared_peer_e2e_key_path: Any = None,
     local_notes_dir: Any = None,
     custody_bridge: Any = None,
+    browser_opener: Any = None,
+    relay_endpoint: Any = "",
     *,
     shared_scoped_memory: Any = None,
     shared_network_ledger: Any = None,
@@ -859,6 +870,7 @@ def configure_storage(
     replaces the backends and closes the previous ones.
     """
     global _MEMORY, _VAULT, _SHADOW, _OWNER, _CURRENT, _LOCAL_NOTE_WRITER
+    global _BROWSER_OPENER, _RELAY_TRANSPORT
     close_storage()
     try:
         resolved_owner = str(owner) if str(owner) else "local"
@@ -896,6 +908,11 @@ def configure_storage(
             )
         if local_notes_dir:
             _LOCAL_NOTE_WRITER = LocalNoteWriter(str(local_notes_dir))
+        _BROWSER_OPENER = browser_opener
+        try:
+            _RELAY_TRANSPORT = _RelayTransport(str(relay_endpoint or ""))
+        except Exception:  # noqa: BLE001 - bad relay endpoint refuses closed
+            _RELAY_TRANSPORT = _RelayTransport()
         if custody_bridge is not None:
             # Slice 104: register the Kotlin Keystore/BiometricPrompt
             # bridge. Registration itself fails closed (cleared,
@@ -943,6 +960,7 @@ def close_storage() -> None:
     are the host's - only the bridge's references are dropped.
     """
     global _MEMORY, _VAULT, _SHADOW, _CURRENT, _LOCAL_NOTE_WRITER
+    global _BROWSER_OPENER, _RELAY_TRANSPORT
     _stop_lan_server()
     persist_shared_books()
     for store in (_MEMORY, _VAULT):
@@ -956,6 +974,8 @@ def close_storage() -> None:
     _SHADOW = None
     _CURRENT = None
     _LOCAL_NOTE_WRITER = None
+    _BROWSER_OPENER = None
+    _RELAY_TRANSPORT = _RelayTransport()
     try:
         _SHIPPED_CUSTODY.clear()
     except Exception:  # noqa: BLE001 - close must never raise into host
@@ -1402,6 +1422,7 @@ def _shared_lifecycle_orchestrator() -> Orchestrator | None:
         peer_e2e_book=_PEER_E2E_BOOK,
         permission_gateway=(False if _GATEWAY_OPT_OUT else _PERMISSION_GATEWAY),
         local_note_writer=_LOCAL_NOTE_WRITER,
+        browser_opener=_BROWSER_OPENER,
     )
 
 
@@ -2691,6 +2712,7 @@ def handle(command: Any, locked: Any = False) -> dict[str, Any]:
             peer_e2e_book=_PEER_E2E_BOOK,
             permission_gateway=(False if _GATEWAY_OPT_OUT else _PERMISSION_GATEWAY),
             local_note_writer=_LOCAL_NOTE_WRITER,
+            browser_opener=_BROWSER_OPENER,
         )
         turn = _CURRENT.handle(command, bool(locked))
         _LAST = turn
@@ -3240,6 +3262,73 @@ def secure_custody_status() -> dict[str, Any]:
                 "keystore_backed": False}
 
 
+def secure_input_request_durable_secret(kind: Any, site: Any) -> dict[str, Any]:
+    """Slice 105: open the secure sheet for one durable-secret save.
+
+    Kind must be a catalog id (site_bound_service_login / api_key);
+    the site is owner-typed and still refused for bank /
+    non-Google-mail / tax-social destinations, and with
+    no_secure_custody until the host Keystore bridge is registered.
+    The consumer is a no-op success: the box stores the value
+    through custody put BEFORE the consumer runs. Returns metadata
+    only (ok/reason/request_id/has_pending) - never a value.
+    """
+    def _consumer(value: Any) -> bool:
+        return True
+
+    try:
+        ok, reason, rid = _SECURE_INPUT_BOX.request_durable_secret(
+            kind, site, _consumer)
+    except Exception:  # noqa: BLE001 - boundary never raises into Kotlin
+        ok, reason, rid = False, "failed", ""
+    try:
+        has_pending = bool(_SECURE_INPUT_BOX.status_dict().get("has_pending"))
+    except Exception:  # noqa: BLE001
+        has_pending = False
+    return {"ok": bool(ok), "reason": reason, "request_id": rid,
+            "has_pending": has_pending}
+
+
+def secure_custody_entries() -> dict[str, Any]:
+    """Slice 105: vault metadata rows (handle/kind/site, no ciphertext).
+
+    For the owner's own custody panel. Empty (not an error) when no
+    backend is registered. Never returns ciphertext or secret text.
+    """
+    try:
+        rows = _SHIPPED_CUSTODY.list_entries()
+    except Exception:  # noqa: BLE001 - boundary never raises into Kotlin
+        rows = []
+    lines = [
+        "%s \u00b7 %s \u00b7 %s" % (r.get("handle", ""), r.get("kind", ""), r.get("site", ""))
+        for r in rows
+    ]
+    return {"ok": True, "reason": "ok", "count": len(rows),
+            "entries": rows, "entries_text": "\n".join(lines)}
+
+
+def secure_custody_retrieve(handle: Any) -> dict[str, Any]:
+    """Slice 105: retrieve one vault entry to the owner panel only.
+
+    The Kotlin host calls this ONLY after a fresh biometric prompt
+    authenticated the decrypt cipher (KeystoreCustody
+    authenticateForDecrypt); without that stash the host decrypt
+    refuses and backend.get fails closed to None here. The value
+    leaves Python only in this flat reply for the owner's own
+    panel - it never enters chat, audit, status or memory.
+    """
+    backend = _SHIPPED_CUSTODY.backend()
+    if backend is None:
+        return {"ok": False, "reason": "no_secure_custody", "value": ""}
+    try:
+        value = backend.get(str(handle or "").strip())
+    except Exception:  # noqa: BLE001 - unauthenticated/faulty read fails closed
+        value = None
+    if not isinstance(value, str) or not value:
+        return {"ok": False, "reason": "custody_retrieve_failed", "value": ""}
+    return {"ok": True, "reason": "ok", "value": value}
+
+
 def _pairing_sas_lookup(peer_jumi: Any) -> tuple[str, str, str]:
     """(pairing_id, code, reason) for the local<->peer pairing.
 
@@ -3436,6 +3525,90 @@ def learning_schedule_status() -> dict[str, Any]:
                 "invariants_text": (
                     "shared_never_silent,personal_never_widened,"
                     "deny_stores_nothing,preview_confirm_only_write_path")}
+
+def learning_schedule_request_mode(mode_text: Any, approved_text: Any) -> dict[str, Any]:
+    """Slice 105: owner-tap switch to background_daily (approved only).
+
+    ``approved_text`` must be the string "true" (the Kotlin owner
+    button); anything else is unapproved and refuses
+    owner_approval_required. Returns the same flat schedule scalars
+    as learning_schedule_status so hosts parse one shape. Switching
+    mode never writes learning data by itself.
+    """
+    mode = str(mode_text or "").strip()
+    approved = str(approved_text or "").strip().lower() == "true"
+    try:
+        ok, reason = _SHIPPED_SCHEDULE.request_mode(mode, owner_approved=approved)
+    except Exception:  # noqa: BLE001 - boundary never raises into Kotlin
+        ok, reason = False, "failed"
+    base = learning_schedule_status()
+    return {**base, "ok": bool(ok) and bool(base.get("ok")), "reason": reason}
+
+
+def daily_learning_check_due() -> dict[str, Any]:
+    """Slice 105: is the approved daily learning check due now?
+
+    Host-invoked only (owner tap / app open). When due, marks today
+    checked (once per calendar day, max 1 run/day) and reports
+    due=True with the next run time. This NEVER writes learning
+    records and never guesses a destination: the existing
+    preview/confirm path with an explicit destination stays the
+    only write path.
+    """
+    try:
+        due = bool(_SHIPPED_SCHEDULE.due())
+        next_run = ""
+        if due:
+            next_run = _SHIPPED_SCHEDULE.mark_checked()
+        status = _schedule_status()
+        if not next_run:
+            next_run = str(status.get("next_run_at") or "")
+        return {"ok": True, "reason": "ok", "due": due,
+                "next_run_at": next_run,
+                "mode": str(status.get("mode") or "session_time"),
+                "background_available": bool(status.get("background_available"))}
+    except Exception:  # noqa: BLE001 - boundary never raises into Kotlin
+        return {"ok": False, "reason": "failed", "due": False,
+                "next_run_at": "", "mode": "session_time",
+                "background_available": False}
+
+
+def configure_relay_endpoint(endpoint: Any) -> dict[str, Any]:
+    """Slice 105: set the owner relay endpoint (https, validated)."""
+    try:
+        ok, reason = _RELAY_TRANSPORT.configure(endpoint)
+    except Exception:  # noqa: BLE001
+        ok, reason = False, "relay_endpoint_refused"
+    return {"ok": bool(ok), "reason": reason, **_RELAY_TRANSPORT.status()}
+
+
+def relay_status() -> dict[str, Any]:
+    """Slice 105: honest relay state (no server is provisioned here)."""
+    try:
+        return {"ok": True, "reason": "ok", **_RELAY_TRANSPORT.status()}
+    except Exception:  # noqa: BLE001
+        return {"ok": False, "reason": "failed", "configured": False,
+                "endpoint_set": False, "poster_configured": False,
+                "envelope": "jumi_e2e_opaque_only"}
+
+
+def relay_send_envelope(packet_json: Any) -> dict[str, Any]:
+    """Slice 105: forward one opaque E2E packet via the relay.
+
+    The packet JSON is validated allowlist-only first; any
+    plaintext-shaped extra key refuses envelope_not_opaque before
+    any network call. Unconfigured relay refuses closed.
+    """
+    try:
+        packet = json.loads(str(packet_json or ""))
+    except Exception:  # noqa: BLE001 - malformed JSON fails closed
+        return {"ok": False, "reason": "envelope_not_opaque"}
+    try:
+        ok, reason = _RELAY_TRANSPORT.send_envelope(packet)
+    except Exception:  # noqa: BLE001
+        ok, reason = False, "relay_send_failed"
+    return {"ok": bool(ok), "reason": reason}
+
 
 # -- slice 71: bounded manual Import memory (host-invoked only) --------
 # Flat scalar dicts, never reachable from transcript text; the frozen

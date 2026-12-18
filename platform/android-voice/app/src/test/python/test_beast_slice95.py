@@ -277,9 +277,12 @@ def test_learning_schedule_ships_session_time_only_slice95():
     ok, reason = sched.request_mode(MODE_BACKGROUND_DAILY)
     assert ok is False and reason == "owner_approval_required"
     assert sched.mode == MODE_SESSION_TIME
+    # Slice 105 supersede: approved background_daily now runs (scheduler
+    # core shipped); unapproved still refuses above.
     ok, reason = sched.request_mode(MODE_BACKGROUND_DAILY, owner_approved=True)
-    assert ok is False and reason == "scheduler_not_shipped"
-    assert sched.background_available() is False
+    assert ok is True and reason == "ok"
+    assert sched.mode == MODE_BACKGROUND_DAILY
+    assert sched.background_available() is True
     ok, reason = sched.request_mode("hourly")
     assert ok is False and reason == "unknown_mode"
     ok, reason = sched.request_mode(MODE_SESSION_TIME)
@@ -291,8 +294,9 @@ def test_learning_schedule_invariants_and_bridge_slice95():
         "shared_never_silent", "personal_never_widened",
         "deny_stores_nothing", "preview_confirm_only_write_path",
     }
-    assert BACKGROUND_DESIGN["shipped"] is False
-    assert BACKGROUND_DESIGN["scheduler_shipped"] is False
+    # Slice 105 supersede: scheduler core shipped (host alarm in Kotlin).
+    assert BACKGROUND_DESIGN["shipped"] is True
+    assert BACKGROUND_DESIGN["scheduler_shipped"] is True
     assert BACKGROUND_DESIGN["requires_owner_approval"] is True
     status = android_bridge.learning_schedule_status()
     assert status["ok"] is True

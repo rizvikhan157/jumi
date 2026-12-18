@@ -317,7 +317,8 @@ def test_learning_and_pairing_unchanged_slice104():
     fresh = LearningSchedule().status()
     assert fresh["mode"] == "session_time"
     assert fresh["background_available"] is False
-    assert fresh["background_design"]["shipped"] is False
+    # Slice 105 supersede: scheduler core shipped.
+    assert fresh["background_design"]["shipped"] is True
 
     book = PairingBook()
     rec, reason = book.begin_invite(

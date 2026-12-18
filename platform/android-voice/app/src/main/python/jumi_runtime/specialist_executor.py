@@ -7,8 +7,10 @@ AgentRosterService's constructor default stays executor=None =
 nothing runs. There is deliberately NO auto-wire default inversion:
 None must never silently mean "runs". ``executor_wired`` is true
 only because the host truly wired this executor, and it is honest
-for the allowlisted gated tasks below - file/photo/browser roles
-remain unavailable per task (tool_unmapped, executed=False).
+for the allowlisted gated tasks below - photo tasks and browser
+search-web remain unavailable per task (tool_unmapped,
+executed=False); Slice 105 adds confined file read/list and the
+validated https open-link mapping.
 
 Adapted-original provenance: this module is original Jumi-native
 code written for slice 94 after a read-only review of an external
@@ -28,12 +30,15 @@ Execution bounds, enforced here and in the roster:
     This module adds no tool handler, no shell, no socket, no
     filesystem and no network surface.
   * Allowlist: voice tasks -> word_count; memory/chat tasks ->
-    word_count or send_note (per-task map below); file/photo/
-    browser tasks -> nothing (honest tool_unmapped).
-  * The mapped tool's ``text`` argument is the owner-chosen agent
-    instruction carried in the roster descriptor after the gateway
-    allowed the request. No instruction text -> no mapped input ->
-    tool_unmapped, nothing runs.
+    word_count or send_note; file tasks -> confined note read/list;
+    browser open-link -> validated https opener (Slice 105). Photo
+    tasks and browser search-web still have no tool (honest
+    tool_unmapped) - no photo tool is faked.
+  * Arguments come from structured descriptor fields first
+    (``filename`` / ``url``); fallbacks are validated downstream by
+    the tool itself (bare .txt name / https URL only). word_count
+    and send_note keep the owner-chosen instruction as ``text``.
+    No instruction/structured input -> tool_unmapped, nothing runs.
   * send_note is CONFIRM in policy: execute_verified returns
     NEEDS_CONFIRMATION without an owner session allow, and this
     executor never auto-confirms.
@@ -58,8 +63,8 @@ from typing import Any, Callable
 from .orchestrator import Orchestrator
 
 # Task -> the ONE existing gated tool a specialist task may reach.
-# Tasks absent here (every file/photo/browser task) have no mapping
-# and can never execute through this executor.
+# Tasks absent here (photo and browser search-web tasks) have no
+# mapping and can never execute through this executor.
 TASK_TOOL: dict[str, str] = {
     "listen": "word_count",
     "speak": "word_count",
@@ -68,6 +73,9 @@ TASK_TOOL: dict[str, str] = {
     "forget": "word_count",
     "draft-message": "send_note",
     "summarize-chat": "word_count",
+    "read-file": "local_file_note_read",
+    "organize-files": "local_file_note_list",
+    "open-link": "browser_open_url",
 }
 
 # Role -> tools that role may reach at all. A task whose mapped tool
@@ -77,9 +85,9 @@ ROLE_TOOLS: dict[str, frozenset[str]] = {
     "voice": frozenset({"word_count"}),
     "memory": frozenset({"word_count", "send_note"}),
     "chat": frozenset({"word_count", "send_note"}),
-    "file": frozenset(),
+    "file": frozenset({"local_file_note_read", "local_file_note_list"}),
     "photo": frozenset(),
-    "browser": frozenset(),
+    "browser": frozenset({"browser_open_url"}),
 }
 
 # Outcome status -> (returned status, verified, ok, fixed reason).
@@ -132,6 +140,8 @@ def default_orchestrator(
     pairing_book: Any = None,
     peer_e2e_book: Any = None,
     permission_gateway: Any = None,
+    local_note_writer: Any = None,
+    browser_opener: Any = None,
 ) -> Orchestrator | None:
     """Fresh Orchestrator over installed books, or None fail-closed.
 
@@ -158,6 +168,8 @@ def default_orchestrator(
         pairing_book=pairing_book,
         peer_e2e_book=peer_e2e_book,
         permission_gateway=permission_gateway,
+        local_note_writer=local_note_writer,
+        browser_opener=browser_opener,
     )
 
 
@@ -197,12 +209,36 @@ class SpecialistExecutor:
                 return _unmapped(tool)
             text = descriptor.get("instruction")
             text = text.strip() if isinstance(text, str) else ""
-            if not text:
-                return _unmapped(tool)
+            # Per-tool args (Slice 105): structured descriptor fields
+            # win; validated fallbacks keep old descriptors working.
+            # The downstream tool re-validates everything (bare .txt
+            # name / public https URL), so a bad fallback refuses there.
+            if tool == "local_file_note_read":
+                fname = descriptor.get("filename")
+                fname = fname.strip() if isinstance(fname, str) else ""
+                if not fname:
+                    fname = text
+                if not fname:
+                    return _unmapped(tool)
+                args: dict[str, Any] = {"filename": fname}
+            elif tool == "local_file_note_list":
+                args = {}
+            elif tool == "browser_open_url":
+                url = descriptor.get("url")
+                url = url.strip() if isinstance(url, str) else ""
+                if not url and text.startswith("https://"):
+                    url = text
+                if not url:
+                    return _unmapped(tool)
+                args = {"url": url}
+            else:
+                if not text:
+                    return _unmapped(tool)
+                args = {"text": text}
             orchestrator = self._get_orchestrator()
             if orchestrator is None:
                 return _unavailable(tool)
-            outcome = orchestrator.execute_verified(tool, {"text": text})
+            outcome = orchestrator.execute_verified(tool, args)
         except Exception:  # noqa: BLE001 - fault fails closed, no leak
             return {"status": "failed", "verified": False, "ok": False,
                     "reason": "executor_error", "tool": tool}

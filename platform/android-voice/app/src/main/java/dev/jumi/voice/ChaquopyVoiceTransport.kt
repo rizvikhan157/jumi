@@ -49,6 +49,7 @@ class ChaquopyVoiceTransport : JumiCoreBridge.VoiceTransport,
     JumiCoreBridge.SecureInputTransport, JumiCoreBridge.ManualImportTransport,
     JumiCoreBridge.AgentRosterTransport,
     JumiCoreBridge.DailyLearningTransport,
+    JumiCoreBridge.RelayTransport,
     JumiCoreBridge.PeerE2ePanelTransport {
 
     private val module: PyObject? = try {
@@ -87,6 +88,16 @@ class ChaquopyVoiceTransport : JumiCoreBridge.VoiceTransport,
             Log.w(TAG, "keystore custody bridge unavailable", t)
             null
         }
+        // Slice 105: validated-link opener for the gated browser
+        // tool + owner-configured relay endpoint (prefs only;
+        // empty stays unconfigured and refuses closed).
+        val browserOpener = AndroidHttpsOpener(context.applicationContext)
+        val relayEndpoint = try {
+            context.getSharedPreferences("jumi_relay", Context.MODE_PRIVATE)
+                .getString("endpoint", "").orEmpty()
+        } catch (t: Throwable) {
+            ""
+        }
         val stored = try {
             val result = mod.callAttr(
                 "configure_storage",
@@ -119,6 +130,10 @@ class ChaquopyVoiceTransport : JumiCoreBridge.VoiceTransport,
                 // bridge. The Python adapter registers it honestly;
                 // without a usable biometric it fails closed.
                 custodyBridge,
+                // Slice 105: browser opener + relay endpoint
+                // (10th/11th positional; custody stays 9th).
+                browserOpener,
+                relayEndpoint,
             ) ?: return false
             // PyObject has no asBoolean() in Chaquopy 16; the Python bool
             // stringifies to "True"/"False".
@@ -508,6 +523,23 @@ class ChaquopyVoiceTransport : JumiCoreBridge.VoiceTransport,
     override fun secureCustodyStatus(): JumiCoreBridge.CustodyStatusReply =
         custodyCall("secure_custody_status")
 
+    // Slice 105: durable-secret save request opens the existing
+    // secure sheet; vault entries/retrieve serve the custody
+    // panel only and never carry a value into chat or logs.
+    override fun requestDurableSecret(
+        kind: String,
+        site: String,
+    ): JumiCoreBridge.SecureInputReply =
+        secureCall("secure_input_request_durable_secret", kind, site)
+
+    override fun secureCustodyEntries(): JumiCoreBridge.CustodyEntriesReply =
+        custodyEntriesCall("secure_custody_entries")
+
+    override fun secureCustodyRetrieve(
+        handle: String,
+    ): JumiCoreBridge.CustodyRetrieveReply =
+        custodyRetrieveCall("secure_custody_retrieve", handle)
+
     private fun custodyCall(
         fn: String,
         vararg args: Any?,
@@ -536,6 +568,60 @@ class ChaquopyVoiceTransport : JumiCoreBridge.VoiceTransport,
     private fun custodyFailure(reason: String) =
         JumiCoreBridge.CustodyStatusReply(ok = false, reason = reason).also {
             Log.w(TAG, "custody failure: $reason")
+        }
+
+    // Slice 105: vault metadata/retrieve calls (direct host). The
+    // retrieve value is mapped for the owner panel only; failure
+    // logs carry the reason string, never a value.
+    private fun custodyEntriesCall(
+        fn: String,
+        vararg args: Any?,
+    ): JumiCoreBridge.CustodyEntriesReply {
+        val mod = module ?: return custodyEntriesFailure("runtime_not_loaded")
+        return try {
+            val result = mod.callAttr(fn, *args) ?: return custodyEntriesFailure("null_result")
+            val raw = result.asMap() ?: return custodyEntriesFailure("not_a_dict")
+            val map = raw.entries.associate { it.key.toString() to it.value }
+            JumiCoreBridge.CustodyEntriesReply(
+                ok = map["ok"]?.toString().equals("true", ignoreCase = true),
+                reason = map["reason"]?.toString().orEmpty(),
+                count = map["count"]?.toString()?.toIntOrNull() ?: 0,
+                entriesText = map["entries_text"]?.toString().orEmpty(),
+            )
+        } catch (t: Throwable) {
+            Log.e(TAG, "python custody-entries call '$fn' failed", t)
+            custodyEntriesFailure("python_error")
+        }
+    }
+
+    private fun custodyEntriesFailure(reason: String) =
+        JumiCoreBridge.CustodyEntriesReply(ok = false, reason = reason).also {
+            Log.w(TAG, "custody-entries failure: $reason")
+        }
+
+    private fun custodyRetrieveCall(
+        fn: String,
+        vararg args: Any?,
+    ): JumiCoreBridge.CustodyRetrieveReply {
+        val mod = module ?: return custodyRetrieveFailure("runtime_not_loaded")
+        return try {
+            val result = mod.callAttr(fn, *args) ?: return custodyRetrieveFailure("null_result")
+            val raw = result.asMap() ?: return custodyRetrieveFailure("not_a_dict")
+            val map = raw.entries.associate { it.key.toString() to it.value }
+            JumiCoreBridge.CustodyRetrieveReply(
+                ok = map["ok"]?.toString().equals("true", ignoreCase = true),
+                reason = map["reason"]?.toString().orEmpty(),
+                value = map["value"]?.toString().orEmpty(),
+            )
+        } catch (t: Throwable) {
+            Log.e(TAG, "python custody-retrieve call '$fn' failed", t)
+            custodyRetrieveFailure("python_error")
+        }
+    }
+
+    private fun custodyRetrieveFailure(reason: String) =
+        JumiCoreBridge.CustodyRetrieveReply(ok = false, reason = reason).also {
+            Log.w(TAG, "custody-retrieve failure: $reason")
         }
 
     // Slice 100: pairing SAS. pairingSasDisplay is the only reply
@@ -632,6 +718,50 @@ class ChaquopyVoiceTransport : JumiCoreBridge.VoiceTransport,
     private fun secureFailure(reason: String) =
         JumiCoreBridge.SecureInputReply(ok = false, reason = reason).also {
             Log.w(TAG, "secure-input failure: $reason")
+        }
+
+    // Slice 105: opaque relay (direct host). Python validates the
+    // envelope allowlist before any network call; unconfigured
+    // refuses closed. Packet bodies are never logged here.
+    override fun relayStatus(): JumiCoreBridge.RelayReply =
+        relayCall("relay_status")
+
+    override fun configureRelayEndpoint(
+        endpoint: String,
+    ): JumiCoreBridge.RelayReply =
+        relayCall("configure_relay_endpoint", endpoint)
+
+    override fun relaySendEnvelope(
+        packetJson: String,
+    ): JumiCoreBridge.RelayReply =
+        relayCall("relay_send_envelope", packetJson)
+
+    private fun relayCall(
+        fn: String,
+        vararg args: Any?,
+    ): JumiCoreBridge.RelayReply {
+        val mod = module ?: return relayFailure("runtime_not_loaded")
+        return try {
+            val result = mod.callAttr(fn, *args) ?: return relayFailure("null_result")
+            val raw = result.asMap() ?: return relayFailure("not_a_dict")
+            val map = raw.entries.associate { it.key.toString() to it.value }
+            JumiCoreBridge.RelayReply(
+                ok = map["ok"]?.toString().equals("true", ignoreCase = true),
+                reason = map["reason"]?.toString().orEmpty(),
+                configured = map["configured"]?.toString().equals("true", ignoreCase = true),
+                endpointSet = map["endpoint_set"]?.toString().equals("true", ignoreCase = true),
+                posterConfigured = map["poster_configured"]?.toString().equals("true", ignoreCase = true),
+                envelope = map["envelope"]?.toString().orEmpty(),
+            )
+        } catch (t: Throwable) {
+            Log.e(TAG, "python relay call '$fn' failed", t)
+            relayFailure("python_error")
+        }
+    }
+
+    private fun relayFailure(reason: String) =
+        JumiCoreBridge.RelayReply(ok = false, reason = reason).also {
+            Log.w(TAG, "relay failure: $reason")
         }
 
     // Slice 71: bounded manual Import memory. Host-invoked only
@@ -829,6 +959,16 @@ class ChaquopyVoiceTransport : JumiCoreBridge.VoiceTransport,
     override fun learningScheduleStatus(): JumiCoreBridge.DailyLearningReply =
         dailyLearningCall("learning_schedule_status")
 
+    // Slice 105: owner-tap background_daily approval + due check.
+    override fun learningScheduleRequestMode(
+        mode: String,
+        approvedText: String,
+    ): JumiCoreBridge.DailyLearningReply =
+        dailyLearningCall("learning_schedule_request_mode", mode, approvedText)
+
+    override fun dailyLearningCheckDue(): JumiCoreBridge.DailyLearningReply =
+        dailyLearningCall("daily_learning_check_due")
+
     override fun dailyLearningPreviewLast(
         destination: String, projectId: String, sharedWithText: String,
         participantsText: String, ttlText: String,
@@ -926,6 +1066,8 @@ class ChaquopyVoiceTransport : JumiCoreBridge.VoiceTransport,
             backgroundRequiresApproval = map["background_requires_owner_approval"]?.toString().equals("true", ignoreCase = true),
             modesText = map["modes_text"]?.toString().orEmpty(),
             invariantsText = map["invariants_text"]?.toString().orEmpty(),
+            due = map["due"]?.toString().equals("true", ignoreCase = true),
+            nextRunAt = map["next_run_at"]?.toString().orEmpty(),
         )
 
     private fun dailyLearningFailure(reason: String) =

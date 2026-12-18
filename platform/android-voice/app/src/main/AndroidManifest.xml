@@ -114,5 +114,12 @@
             android:exported="false"
             android:foregroundServiceType="microphone" />
 
+        <!-- Slice 105: daily learning check alarm. Not exported;
+             the receiver only flags a pending due-check for the
+             next app open, it never writes learning data. -->
+        <receiver
+            android:name=".DailyLearningReceiver"
+            android:exported="false" />
+
     </application>
 </manifest>

@@ -447,6 +447,44 @@ class JumiCoreBridge(private val context: Context) {
     )
 
     /**
+     * Slice 105: vault metadata list for the owner's own custody
+     * panel. [entriesText] carries handle/kind/site lines only -
+     * never ciphertext and never a secret value.
+     */
+    data class CustodyEntriesReply(
+        val ok: Boolean,
+        val reason: String = "",
+        val count: Int = 0,
+        val entriesText: String = "",
+    )
+
+    /**
+     * Slice 105: one retrieved vault value, for the owner's own
+     * panel only, returned solely after a fresh biometric prompt
+     * authenticated the decrypt cipher on this host. The value is
+     * never logged, audited or put in a chat bubble.
+     */
+    data class CustodyRetrieveReply(
+        val ok: Boolean,
+        val reason: String = "",
+        val value: String = "",
+    )
+
+    /**
+     * Slice 105: opaque-envelope relay state. [envelope] names the
+     * only accepted shape (already-encrypted peer packets); no
+     * plaintext ever crosses this seam.
+     */
+    data class RelayReply(
+        val ok: Boolean,
+        val reason: String = "",
+        val configured: Boolean = false,
+        val endpointSet: Boolean = false,
+        val posterConfigured: Boolean = false,
+        val envelope: String = "",
+    )
+
+    /**
      * Slice 100: pairing SAS (short authentication string) reply.
      * [code] is the owner's own 6-digit display value, set only by
      * pairingSasDisplay; the request/verified replies never carry
@@ -486,6 +524,39 @@ class JumiCoreBridge(private val context: Context) {
             SecureInputReply(ok = false, reason = "unavailable")
         fun cancelSecureInput(requestId: String): SecureInputReply =
             SecureInputReply(ok = false, reason = "unavailable")
+
+        // Slice 105: durable-secret save request from the custody
+        // panel (catalog kinds only: site_bound_service_login /
+        // api_key). Opens the existing secure sheet; the entered
+        // value still travels Kotlin -> Python exactly once.
+        fun requestDurableSecret(
+            kind: String,
+            site: String,
+        ): SecureInputReply =
+            SecureInputReply(ok = false, reason = "unavailable")
+
+        // Slice 105: vault metadata rows + biometric-gated retrieve.
+        fun secureCustodyEntries(): CustodyEntriesReply =
+            CustodyEntriesReply(ok = false, reason = "unavailable")
+
+        fun secureCustodyRetrieve(handle: String): CustodyRetrieveReply =
+            CustodyRetrieveReply(ok = false, reason = "unavailable")
+    }
+
+    /**
+     * Slice 105: relay seam for already-encrypted peer envelopes.
+     * Host-invoked only from the owner's relay panel; unconfigured
+     * refuses closed and no server is provisioned by the app.
+     */
+    interface RelayTransport {
+        fun relayStatus(): RelayReply =
+            RelayReply(ok = false, reason = "unavailable")
+
+        fun configureRelayEndpoint(endpoint: String): RelayReply =
+            RelayReply(ok = false, reason = "unavailable")
+
+        fun relaySendEnvelope(packetJson: String): RelayReply =
+            RelayReply(ok = false, reason = "unavailable")
     }
 
     /**
@@ -685,6 +756,10 @@ class JumiCoreBridge(private val context: Context) {
         val backgroundRequiresApproval: Boolean = false,
         val modesText: String = "",
         val invariantsText: String = "",
+        // Slice 105: approved background_daily due-check scalars,
+        // set only by dailyLearningCheckDue replies.
+        val due: Boolean = false,
+        val nextRunAt: String = "",
     )
 
     /**
@@ -745,6 +820,18 @@ class JumiCoreBridge(private val context: Context) {
             DailyLearningReply(ok = false, reason = "unavailable")
 
         fun dailyLearnedDelete(entryId: Int): DailyLearningReply =
+            DailyLearningReply(ok = false, reason = "unavailable")
+
+        // Slice 105: owner-tap approval for background_daily and
+        // the once-per-day due check. Approval is the owner's tap
+        // on the panel button only; a due check never writes.
+        fun learningScheduleRequestMode(
+            mode: String,
+            approvedText: String,
+        ): DailyLearningReply =
+            DailyLearningReply(ok = false, reason = "unavailable")
+
+        fun dailyLearningCheckDue(): DailyLearningReply =
             DailyLearningReply(ok = false, reason = "unavailable")
     }
 

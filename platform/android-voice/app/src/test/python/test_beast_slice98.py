@@ -356,9 +356,15 @@ def test_audit_records_scope_denials_without_content_slice98():
 def test_learning_gate_default_stays_off_slice98():
     ok, reason = SHIPPED_SCHEDULE.request_mode(MODE_BACKGROUND_DAILY)
     assert ok is False and reason == "owner_approval_required"
+    # Slice 105 supersede: approved installs daily mode; immediately
+    # restore session_time so the shipped singleton stays honest for
+    # every later bridge-status assertion in this process.
     ok, reason = SHIPPED_SCHEDULE.request_mode(MODE_BACKGROUND_DAILY,
                                                owner_approved=True)
-    assert ok is False and reason == "scheduler_not_shipped"
+    assert ok is True and reason == "ok"
+    assert SHIPPED_SCHEDULE.background_available() is True
+    ok, reason = SHIPPED_SCHEDULE.request_mode("session_time")
+    assert ok is True and reason == "ok"
     assert SHIPPED_SCHEDULE.background_available() is False
     assert SHIPPED_SCHEDULE.mode == "session_time"
 

@@ -153,10 +153,22 @@ def test_allowlist_maps_tasks_and_refuses_unmapped_slice94():
     out = ex(_descriptor(role="memory", task="remember"))
     assert out["tool"] == "send_note" and out["status"] == "succeeded"
 
+    # Slice 105 supersede: read-file/organize-files now map to the
+    # confined note tools (fake proves mapping + args below); they
+    # were unmapped in Slice 94. open-link without a url field and
+    # all photo/search-web tasks stay honestly unmapped.
+    out = ex(_descriptor(role="file", task="read-file", instruction="a.txt"))
+    assert out["tool"] == "local_file_note_read" and out["status"] == "succeeded", out
+    assert fake.calls[-1] == ("local_file_note_read", {"filename": "a.txt"})
+    out = ex(_descriptor(role="file", task="organize-files"))
+    assert out["tool"] == "local_file_note_list" and out["status"] == "succeeded", out
+    assert fake.calls[-1] == ("local_file_note_list", {})
+    out = ex({"role": "browser", "task": "open-link", "instruction": "x",
+              "url": "https://example.com/"})
+    assert out["tool"] == "browser_open_url" and out["status"] == "succeeded", out
+    assert fake.calls[-1] == ("browser_open_url", {"url": "https://example.com/"})
     calls_before = list(fake.calls)
     for desc in (
-        _descriptor(role="file", task="read-file"),
-        _descriptor(role="file", task="organize-files"),
         _descriptor(role="photo", task="find-photo"),
         _descriptor(role="photo", task="describe-photo"),
         _descriptor(role="browser", task="search-web"),
@@ -173,7 +185,11 @@ def test_allowlist_maps_tasks_and_refuses_unmapped_slice94():
         assert out["verified"] is False and out["ok"] is False
         assert out["reason"] in ("tool_unmapped", "executor_unavailable")
     assert fake.calls == calls_before  # orchestrator never approached
-    assert ROLE_TOOLS["file"] == ROLE_TOOLS["photo"] == ROLE_TOOLS["browser"] == frozenset()
+    # Slice 105 supersede: file/browser roles now reach their one gated
+    # tool each; photo stays empty (no photo tool is faked).
+    assert ROLE_TOOLS["file"] == frozenset({"local_file_note_read", "local_file_note_list"})
+    assert ROLE_TOOLS["photo"] == frozenset()
+    assert ROLE_TOOLS["browser"] == frozenset({"browser_open_url"})
     assert TASK_TOOL["listen"] == "word_count"
 
 
@@ -393,7 +409,9 @@ def test_bridge_configured_books_execute_allowlisted_slice94():
             assert out["reason"] == "ok", out
             assert out["executor_wired"] is True
             assert "descriptor" not in out
-            # File role stays unavailable even though host is wired.
+            # File role is mapped (Slice 105) but this host install has
+            # no notes writer configured, so the tool is absent from the
+            # registry and execution still fails closed, never executed.
             added_f = android_bridge.agent_roster_add(
                 "Fila94", "file", "sparklet-dot", "read-file", "some text")
             assert added_f["ok"] is True, added_f
@@ -404,7 +422,7 @@ def test_bridge_configured_books_execute_allowlisted_slice94():
                                                        "file", "read")
             assert fout["allowed"] is True, fout
             assert fout["executed"] is False
-            assert fout["reason"] == "tool_unmapped"
+            assert fout["reason"] in ("tool_unmapped", "executor_blocked")
     finally:
         _reset()
 

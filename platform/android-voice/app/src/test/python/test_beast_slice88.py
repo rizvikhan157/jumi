@@ -402,8 +402,17 @@ def test_kotlin_learning_picker_surface_slice88():
     save_at = seg.index("val learningSaveLabel")
     assert seg.index("val learningProjectButton") > save_at
     assert seg.index("val learningSharedButton") > save_at
-    # Session-time honesty in the panel copy source.
-    assert "background" not in seg.lower()
+    # Slice 105 supersede: the panel now carries the owner-tap daily
+    # approval (background_daily mode + turnDailyLearningOn) - a
+    # daily run happens only after that tap and nothing saves
+    # automatically. No WorkManager/AlarmManager surface in this
+    # segment; the alarm lives in DailyLearningScheduler.kt.
+    assert "background_daily" in seg
+    assert "turnDailyLearningOn" in seg
+    assert "R.string.learning_daily_on_button" in seg
+    assert seg.lower().count("background") == seg.count("background_daily")
+    assert "workmanager" not in seg.lower()
+    assert "alarmmanager" not in seg.lower()
 
     # Import panel unchanged: exactly its Slice 85 buttons/inputs.
     imp_start = main.index("val importMemoryButton")
@@ -509,14 +518,26 @@ def test_session_time_wording_slice88():
     strings = (
         _root() / "platform/android-voice/app/src/main/res/values/strings.xml"
     ).read_text()
-    values = re.findall(r'name="learning_[^"]*">([^<]*)</string>', strings)
-    assert values, "learning strings present"
-    for value in values:
+    named = re.findall(r'name="(learning_[^"]*)">([^<]*)</string>', strings)
+    assert named, "learning strings present"
+    # Slice 105 supersede: the approved daily-learning strings may
+    # say "daily" (exactly the on-button and the due line, which
+    # states nothing is saved automatically). Every other learning
+    # string stays session-time wording: no background, end-of-day
+    # or while-charging claim anywhere.
+    daily_allowed = {"learning_daily_on_button", "learning_daily_due_line"}
+    for name, value in named:
         low = value.lower()
         assert "background" not in low, value
         assert "end of day" not in low, value
         assert "while charging" not in low, value
-        assert "daily" not in low, value
+        if name in daily_allowed:
+            assert "daily" in low, value
+        else:
+            assert "daily" not in low, value
+    due_value = re.search(
+        r'name="learning_daily_due_line">([^<]*)</string>', strings)
+    assert due_value and "nothing is saved automatically" in due_value.group(1)
     preview_value = re.search(
         r'name="learning_status_preview">([^<]*)</string>', strings)
     assert preview_value and "(session time)" in preview_value.group(1)
@@ -542,7 +563,10 @@ def test_muted_token_unchanged_inventory_slice88():
     # inputs reusing jumi_text_muted = 35; MainActivity 29 -> 32.
     # Slice 93 disclosed bump: 35 + 3 new learned-manage panel
     # text colours reusing jumi_text_muted = 38; MainActivity
-    # 32 -> 35. Token value unchanged (#FF8D8D9A).
+    # 32 -> 35.
+    # Slice 105 disclosed bump: 38 + 4 new custody/relay panel
+    # muted usages in MainActivity = 42; MainActivity 35 -> 39.
+    # Token value unchanged (#FF8D8D9A).
     per_file = {}
     total = 0
     for path in sorted(_voice().glob("*.kt")):
@@ -552,8 +576,8 @@ def test_muted_token_unchanged_inventory_slice88():
         if n:
             per_file[path.name] = n
             total += n
-    assert total == 38
-    assert per_file == {"MainActivity.kt": 35,
+    assert total == 42
+    assert per_file == {"MainActivity.kt": 39,
                         "SharedProjectsActivity.kt": 2,
                         "QrScanActivity.kt": 1}
 

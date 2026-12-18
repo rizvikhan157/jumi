@@ -347,8 +347,10 @@ def test_guards_unchanged_slice99():
     main = _kt("MainActivity.kt").read_text()
     assert main.count(".handle(") == 1
     assert main.count("MotionFeel.") == 7
-    # First-tool surface NOT widened: file/photo/browser stay unmapped.
-    assert set(TASK_TOOL.values()) <= {"word_count", "send_note"}
+    # Slice 105 supersede: confined file read/list + validated https
+    # open-link mappings added; photo/search-web/open-file stay unmapped.
+    assert set(TASK_TOOL.values()) <= {"word_count", "send_note", "local_file_note_read",
+        "local_file_note_list", "browser_open_url"}
     for task in ("open-file", "read-photo", "browse-web", "file", "photo",
                  "browser"):
         assert task not in TASK_TOOL

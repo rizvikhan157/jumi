@@ -35,7 +35,7 @@ import time
 from dataclasses import dataclass, field
 from typing import Any, Callable
 
-RESOURCES = ("file", "folder", "memory", "project", "microphone", "contacts", "calendar")
+RESOURCES = ("file", "folder", "memory", "project", "microphone", "contacts", "calendar", "browser")
 CAPABILITIES = ("read", "write", "execute", "share", "delete")
 SUBJECT_KINDS = ("local", "peer", "project")
 DURATIONS = ("once", "session", "timed", "persistent")

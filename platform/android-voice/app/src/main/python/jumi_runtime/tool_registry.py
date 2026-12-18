@@ -4,8 +4,11 @@ A tool is a `ToolSpec` (name, risk, description, typed parameters) plus a
 handler. The registry is the single source of truth for what exists.
 
 Hard rules enforced here, not in the model:
-  * No shell tool. No filesystem tool. No network tool. None are registered,
-    so none can be proposed into existence.
+  * No shell tool. Filesystem access exists only as the host-confined
+    local-notes tools (registered only when the host supplies a writer
+    confined to its own notes folder). Network access exists only as
+    the validated https link opener (registered only when the host
+    supplies an opener), never as a general network tool.
   * Every tool declares its parameters; a call with an unexpected argument is
     rejected by the gate rather than passed through to Python's **kwargs.
   * `risk=True` means the permission layer will demand a human approval.
@@ -17,11 +20,19 @@ it goes through the same gate and the same verifier as everything else.
 
 from __future__ import annotations
 
+import hashlib
 from dataclasses import dataclass, field
 from typing import Any, Callable
 
-from .security import PermissionDenied, ToolSpec
-from .tools import LocalNoteWriter, NoteStore, forbidden_action, word_count
+from .security import Outcome, PermissionDenied, Status, ToolSpec
+from .tools import (
+    LocalNoteWriter,
+    NoteStore,
+    forbidden_action,
+    make_browser_open,
+    validate_https_url,
+    word_count,
+)
 
 
 @dataclass(frozen=True)
@@ -101,6 +112,104 @@ class ToolRegistryImpl:
             return f"missing_args:{sorted(missing)}"
         return None
 
+    def verifiers(self) -> dict[str, Callable[[dict[str, Any], Outcome], Outcome]]:
+        """Evidence-backed checkers for the host-backed shipped tools.
+
+        Same runtime-registration contract as
+        ``PlatformToolAdapter.verifier_for``: a checker never blesses a
+        payload on its own say-so. Confined-note checkers re-derive the
+        result from the writer's audit trail and a fresh confined read or
+        listing; the browser checker requires the opener handler's audit
+        tail to name the independently validated host. Without the host
+        objects no checker is produced, so the tool stays unverifiable
+        (UNKNOWN) exactly as before.
+        """
+        handlers = self.handlers()
+        checks: dict[str, Callable[[dict[str, Any], Outcome], Outcome]] = {}
+
+        writer = None
+        for tool_name in (
+            "local_file_note_write",
+            "local_file_note_read",
+            "local_file_note_list",
+        ):
+            candidate = getattr(handlers.get(tool_name), "__self__", None)
+            if candidate is not None:
+                writer = candidate
+                break
+        if (
+            writer is not None
+            and hasattr(writer, "audit")
+            and hasattr(writer, "read")
+            and hasattr(writer, "list_notes")
+        ):
+            def check_write(args: dict[str, Any], outcome: Outcome) -> Outcome:
+                filename = args.get("filename")
+                text = args.get("text")
+                if not isinstance(filename, str) or not isinstance(text, str):
+                    return Outcome(Status.FAILED, "verification_mismatch")
+                data = text.encode("utf-8")
+                if outcome.payload != f"stored local note ({len(data)} bytes)":
+                    return Outcome(Status.FAILED, "verification_mismatch")
+                digest = hashlib.sha256(data).hexdigest()[:12]
+                try:
+                    rows = writer.audit()
+                except Exception:  # noqa: BLE001 - no observable record, no blessing
+                    return Outcome(Status.UNKNOWN, "unverified_tool")
+                if not any(
+                    row.get("filename") == filename
+                    and row.get("bytes") == len(data)
+                    and row.get("sha256") == digest
+                    for row in rows
+                ):
+                    return Outcome(Status.FAILED, "verification_mismatch")
+                return outcome
+
+            def check_read(args: dict[str, Any], outcome: Outcome) -> Outcome:
+                filename = args.get("filename")
+                if not isinstance(filename, str) or not isinstance(outcome.payload, str):
+                    return Outcome(Status.FAILED, "verification_mismatch")
+                try:
+                    # Fresh confined re-read: the same writer re-derives the
+                    # current file content; a fabricated or stale payload
+                    # cannot match it.
+                    expected = writer.read(filename)
+                except Exception:  # noqa: BLE001 - re-read failure fails closed
+                    return Outcome(Status.FAILED, "verification_mismatch")
+                if expected != outcome.payload:
+                    return Outcome(Status.FAILED, "verification_mismatch")
+                return outcome
+
+            def check_list(args: dict[str, Any], outcome: Outcome) -> Outcome:
+                try:
+                    expected = writer.list_notes()
+                except Exception:  # noqa: BLE001 - re-list failure fails closed
+                    return Outcome(Status.FAILED, "verification_mismatch")
+                if outcome.payload != expected:
+                    return Outcome(Status.FAILED, "verification_mismatch")
+                return outcome
+
+            checks["local_file_note_write"] = check_write
+            checks["local_file_note_read"] = check_read
+            checks["local_file_note_list"] = check_list
+
+        browser_handler = handlers.get("browser_open_url")
+        browser_audit = getattr(browser_handler, "audit", None)
+        if isinstance(browser_audit, list):
+            def check_open(args: dict[str, Any], outcome: Outcome) -> Outcome:
+                try:
+                    host = validate_https_url(args.get("url"))
+                except Exception:  # noqa: BLE001 - invalid URL cannot verify
+                    return Outcome(Status.FAILED, "verification_mismatch")
+                if outcome.payload != f"opened https link ({host})":
+                    return Outcome(Status.FAILED, "verification_mismatch")
+                if not browser_audit or browser_audit[-1].get("host") != host:
+                    return Outcome(Status.FAILED, "verification_mismatch")
+                return outcome
+
+            checks["browser_open_url"] = check_open
+        return checks
+
 
 # ---------------------------------------------------------------------------
 # The shipped tool set. Deliberately tiny and side-effect-free except notes.
@@ -131,6 +240,7 @@ def _forbidden(text: str = "") -> str:
 def build_typed_registry(
     notes: NoteStore | None = None,
     local_note_writer: LocalNoteWriter | None = None,
+    browser_opener: Any = None,
 ) -> ToolRegistryImpl:
     store = notes or NoteStore()
     reg = ToolRegistryImpl()
@@ -174,6 +284,51 @@ def build_typed_registry(
                     Param("text", "string", "The note body, max 2000 chars."),
                 ),
                 handler=local_note_writer.write,
+            )
+        )
+    if local_note_writer is not None:
+        # Gated confined reads (Slice 105): same writer, same confined
+        # folder. Read/list are routine policy reads, still through
+        # the gateway + skill gates. Without a writer they do not exist.
+        reg.add(
+            TypedTool(
+                spec=ToolSpec(
+                    "local_file_note_read",
+                    False,
+                    "Read one small text note from the app's own notes "
+                    "folder under a bare .txt filename.",
+                ),
+                params=(Param("filename", "string", "Bare .txt filename only."),),
+                handler=local_note_writer.read,
+            )
+        )
+        reg.add(
+            TypedTool(
+                spec=ToolSpec(
+                    "local_file_note_list",
+                    False,
+                    "List the filenames in the app's own notes folder "
+                    "(names only, never content).",
+                ),
+                params=(),
+                handler=local_note_writer.list_notes,
+            )
+        )
+    if browser_opener is not None:
+        # Gated link opener (Slice 105): registered only when the host
+        # supplies an opener. Python validates the https URL first;
+        # the host only opens validated links. Risky/external, so the
+        # gate demands confirmation.
+        reg.add(
+            TypedTool(
+                spec=ToolSpec(
+                    "browser_open_url",
+                    True,
+                    "Open one validated public https link in the "
+                    "device browser. Requires the user's confirmation.",
+                ),
+                params=(Param("url", "string", "One public https URL."),),
+                handler=make_browser_open(browser_opener),
             )
         )
     reg.add(

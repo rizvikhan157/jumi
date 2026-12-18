@@ -58,6 +58,11 @@ KNOWN_PERMISSIONS = frozenset({
     "calendar.write",
     "project_folder.read",
     "project_folder.write",
+    # Slice 105: opening one validated public https link. Explicitly
+    # NOT sensitive-by-default: the tool validates the URL in Python,
+    # is CONFIRM/EXTERNAL in policy and browser/execute at the
+    # gateway. It still grants nothing until those gates pass.
+    "browser.open",
 })
 
 #: Sensitive permissions denied by default (slice 50). Declaring any of
@@ -281,17 +286,55 @@ def default_skills(allowed_tools: list[str]) -> list[Skill]:
             )
         )
 
-    if {"local_file_note_write"} <= available:
+    # Slice 105: the local_notes skill is dynamic - it claims exactly
+    # the confined note tools the host actually registered, with the
+    # exact permission union those tools require (manifest gate
+    # refuses missing/extra permissions).
+    _note_tools = tuple(
+        t for t in ("local_file_note_write", "local_file_note_read", "local_file_note_list")
+        if t in available
+    )
+    if _note_tools:
+        _note_perms: tuple[str, ...] = ()
+        if "local_file_note_write" in _note_tools:
+            _note_perms += ("notes.write",)
+        if "local_file_note_read" in _note_tools or "local_file_note_list" in _note_tools:
+            if "notes.read" not in _note_perms:
+                _note_perms += ("notes.read",)
+        # Manifest union must match required order: write->notes.write,
+        # read/list->notes.read. Rebuild in tool order.
+        _ordered: list[str] = []
+        for _t in _note_tools:
+            _p = "notes.write" if _t == "local_file_note_write" else "notes.read"
+            if _p not in _ordered:
+                _ordered.append(_p)
         out.append(
             Skill(
                 name="local_notes",
                 version="1.0",
-                description="Write a small text note into the app's own notes folder. Requires the user's confirmation.",
-                tools=("local_file_note_write",),
+                description="Read, list and write small text notes in the app's own notes folder. Writes require the user's confirmation.",
+                tools=_note_tools,
                 bangla_first=True,
                 enabled=True,
-                examples=("note file-e likhe rakho", "write a local note"),
-                permissions=("notes.write",),
+                examples=("note file-e likhe rakho", "write a local note", "note pore dekhao"),
+                permissions=tuple(_ordered),
+            )
+        )
+
+    if {"browser_open_url"} <= available:
+        # Slice 105 (Jumi Flow-style outcome link, permission-gated):
+        # Sense/Flow wording is reference only; this declares the one
+        # validated-opener tool and its exact browser.open need.
+        out.append(
+            Skill(
+                name="browser_open",
+                version="1.0",
+                description="Open one validated public https link in the device browser. Requires the user's confirmation.",
+                tools=("browser_open_url",),
+                bangla_first=True,
+                enabled=True,
+                examples=("link ta kholo", "open this link"),
+                permissions=("browser.open",),
             )
         )
 

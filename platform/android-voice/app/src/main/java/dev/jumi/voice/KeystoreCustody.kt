@@ -10,6 +10,7 @@ import android.os.CancellationSignal
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.security.KeyStore
@@ -413,6 +414,27 @@ class KeystoreCustody(
             val entry = entries.optJSONObject(handle) ?: return null
             val ciphertext = entry.optString("ciphertext", "")
             return ciphertext.ifBlank { null }
+        }
+    }
+
+    // Slice 105: metadata-only vault listing for the owner's
+    // custody panel. Returns a JSON array of handle/kind/site
+    // rows; ciphertext is never included.
+    fun custodyListEntriesJson(): String {
+        synchronized(storeLock) {
+            val entries = loadStore().optJSONObject("entries") ?: JSONObject()
+            val rows = JSONArray()
+            val keys = entries.keys()
+            while (keys.hasNext()) {
+                val handle = keys.next()
+                val entry = entries.optJSONObject(handle) ?: continue
+                val row = JSONObject()
+                row.put("handle", handle)
+                row.put("kind", entry.optString("kind", ""))
+                row.put("site", entry.optString("site", ""))
+                rows.put(row)
+            }
+            return rows.toString()
         }
     }
 

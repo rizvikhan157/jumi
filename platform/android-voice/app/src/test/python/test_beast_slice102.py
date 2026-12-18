@@ -104,8 +104,9 @@ def test_bridge_learning_schedule_flat_slice102():
     assert status["mode"] == "session_time"
     assert status["background_available"] is False
     assert status["background_approved"] is False
-    assert status["background_shipped"] is False
-    assert status["scheduler_shipped"] is False
+    # Slice 105 supersede: scheduler core shipped (still owner-approved).
+    assert status["background_shipped"] is True
+    assert status["scheduler_shipped"] is True
     assert status["background_requires_owner_approval"] is True
     assert "session_time" in status["modes_text"]
     assert "background_daily" in status["modes_text"]
@@ -117,8 +118,8 @@ def test_bridge_learning_schedule_flat_slice102():
     ):
         assert token in status["invariants_text"], token
     # The nested design dict is unchanged for existing callers.
-    assert status["background_design"]["shipped"] is False
-    assert status["background_design"]["scheduler_shipped"] is False
+    assert status["background_design"]["shipped"] is True
+    assert status["background_design"]["scheduler_shipped"] is True
     assert status["background_design"]["requires_owner_approval"] is True
 
 
@@ -206,7 +207,10 @@ def test_guards_unchanged_slice102():
     assert custody["reason"] == "no_secure_custody"
     # Slice 103: closed 18 Dec 2026 by the owner completion order.
     assert custody["owner_decisions_open"] == []
-    assert set(TASK_TOOL.values()) == {"word_count", "send_note"}
+    assert set(TASK_TOOL.values()) == {
+        "word_count", "send_note", "local_file_note_read",
+        "local_file_note_list", "browser_open_url",
+    }  # Slice 105 supersede
     main_kt = _kt("MainActivity.kt").read_text()
     assert main_kt.count(".handle(") == 1
     assert main_kt.count("MotionFeel.") == 7

@@ -96,6 +96,7 @@ from .security import (
 )
 from .skills import SkillRegistry, default_skills
 from .tool_registry import NoteStore, build_typed_registry
+from .tools import validate_https_url
 from .tone import casual_line
 from .voice import detect_language, normalize, reply_language
 
@@ -147,6 +148,7 @@ class Orchestrator:
         peer_e2e_book: PeerE2EBook | None = None,
         permission_gateway: Any = None,
         local_note_writer: Any = None,
+        browser_opener: Any = None,
     ) -> None:
         self.owner = owner
         self.notes = notes or NoteStore()
@@ -266,8 +268,11 @@ class Orchestrator:
         self.tracer = Tracer(sink=self.sink, run_id=f"turn-{id(self):x}")
 
         self.local_note_writer = local_note_writer
+        self.browser_opener = browser_opener
         self.registry = build_typed_registry(
-            self.notes, local_note_writer=local_note_writer
+            self.notes,
+            local_note_writer=local_note_writer,
+            browser_opener=browser_opener,
         )
         for tool in extra_tools or []:
             self.registry.add(tool)
@@ -283,7 +288,12 @@ class Orchestrator:
             # malformed risky call is BLOCKED and never spends a grant.
             validator=self.registry.validate_args,
         )
-        self.verifier = Verifier(extra_verifiers)
+        # Slice 105: host-backed shipped tools (confined notes, https
+        # opener) get evidence-backed registry verifiers; a caller-supplied
+        # checker for the same tool still wins.
+        merged_verifiers = dict(self.registry.verifiers())
+        merged_verifiers.update(extra_verifiers or {})
+        self.verifier = Verifier(merged_verifiers)
         # M5.1: same shared core as AgentRuntime. One approval path, one
         # verification path, one set of denial sentences.
         self._core = VerifiedExecutor(self.executor, self.verifier)
@@ -608,6 +618,19 @@ class Orchestrator:
                     return value.strip()
             return ""
 
+        def _arg_host() -> str:
+            # Hostname only - the full URL (query/fragment) never
+            # enters a gateway scope, receipt or audit surface.
+            # Slice 105: reuse the browser tool's own https validator;
+            # invalid links fail closed to "".
+            raw = safe_args.get("url")
+            if not isinstance(raw, str) or not raw.strip():
+                return ""
+            try:
+                return validate_https_url(raw)[:200]
+            except Exception:  # noqa: BLE001 - malformed URL fails closed
+                return ""
+
         kwargs: dict[str, Any] = {}
         if name in ("send_note", "create_note", "note_create"):
             resource, capability = "memory", "write"
@@ -624,6 +647,15 @@ class Orchestrator:
         elif name == "local_file_note_write":
             resource, capability = "file", "write"
             kwargs = {"resource_id": _arg_path()}
+        elif name == "local_file_note_read":
+            resource, capability = "file", "read"
+            kwargs = {"resource_id": _arg_path()}
+        elif name == "local_file_note_list":
+            resource, capability = "folder", "read"
+            kwargs = {"resource_id": _arg_path()}
+        elif name == "browser_open_url":
+            resource, capability = "browser", "execute"
+            kwargs = {"resource_id": _arg_host()}
         elif name in ("file_list", "list_files"):
             resource, capability = "folder", "read"
             kwargs = {"resource_id": _arg_path()}
@@ -664,6 +696,17 @@ class Orchestrator:
                     return value.strip()
             return ""
 
+        def _arg_host() -> str:
+            # Slice 105: reuse the browser tool's own https validator;
+            # invalid links fail closed to "".
+            raw = safe_args.get("url")
+            if not isinstance(raw, str) or not raw.strip():
+                return ""
+            try:
+                return validate_https_url(raw)[:200]
+            except Exception:  # noqa: BLE001 - malformed URL fails closed
+                return ""
+
         project_id = safe_args.get("project_id") if isinstance(safe_args.get("project_id"), str) else ""
         scope: dict[str, Any] = {
             "tool": name,
@@ -689,6 +732,15 @@ class Orchestrator:
         elif name == "local_file_note_write":
             scope["resource"], scope["capability"] = "file", "write"
             scope["resource_id"] = _arg_path()
+        elif name == "local_file_note_read":
+            scope["resource"], scope["capability"] = "file", "read"
+            scope["resource_id"] = _arg_path()
+        elif name == "local_file_note_list":
+            scope["resource"], scope["capability"] = "folder", "read"
+            scope["resource_id"] = _arg_path()
+        elif name == "browser_open_url":
+            scope["resource"], scope["capability"] = "browser", "execute"
+            scope["resource_id"] = _arg_host()
         elif name in ("file_list", "list_files"):
             scope["resource"], scope["capability"] = "folder", "read"
             scope["resource_id"] = _arg_path()

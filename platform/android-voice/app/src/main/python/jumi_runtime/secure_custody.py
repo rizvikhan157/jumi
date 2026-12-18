@@ -103,6 +103,10 @@ class CustodyBackend(Protocol):
     def delete(self, handle: str) -> bool:  # pragma: no cover
         ...
 
+    def list_entries(self) -> list[dict[str, str]]:  # pragma: no cover
+        """Metadata only: handle/kind/site rows, never ciphertext."""
+        ...
+
 
 class CustodyRegistry:
     """At most one custody backend; refuses anything not Keystore-backed."""
@@ -148,6 +152,21 @@ class CustodyRegistry:
             return bool(backend.available())
         except Exception:  # noqa: BLE001 - fault fails closed
             return False
+
+    def list_entries(self) -> list[dict[str, str]]:
+        """Sanitized metadata rows from the backend, or [].
+
+        Only handle/kind/site survive: any ciphertext or extra field
+        a backend returns is dropped here, and any fault is [].
+        """
+        backend = self._backend
+        if backend is None:
+            return []
+        try:
+            rows = backend.list_entries()  # type: ignore[attr-defined]
+        except Exception:  # noqa: BLE001 - fault fails closed
+            return []
+        return _sanitize_custody_rows(rows)
 
     def status(self) -> dict[str, Any]:
         """Honest custody state. Shipped installs report unavailable."""
@@ -221,6 +240,34 @@ _REFUSED_CUSTODY_MARKERS = (
     "proton",
     "zoho",
 )
+
+
+def _sanitize_custody_rows(rows: Any) -> list[dict[str, str]]:
+    """Keep only handle/kind/site strings; drop everything else."""
+    if not isinstance(rows, (list, tuple)):
+        return []
+    out: list[dict[str, str]] = []
+    for row in rows[:200]:
+        if not isinstance(row, dict):
+            continue
+        handle = row.get("handle")
+        kind = row.get("kind")
+        site = row.get("site")
+        if not isinstance(handle, str) or not handle.startswith("custody_"):
+            continue
+        if len(handle) > 80:
+            continue
+        if kind not in ("durable_secret", *APPROVED_DURABLE_TYPES):
+            continue
+        if not isinstance(site, str):
+            continue
+        site_text = site.strip()
+        if not site_text or len(site_text) > _MAX_CUSTODY_SITE_CHARS:
+            continue
+        if any(m in site_text.lower() for m in _REFUSED_CUSTODY_MARKERS):
+            continue
+        out.append({"handle": handle, "kind": str(kind), "site": site_text})
+    return out
 
 
 class HostKeystoreCustodyBackend:
@@ -318,6 +365,24 @@ class HostKeystoreCustodyBackend:
             return bool(self._bridge_call("custodyDelete", handle.strip()))
         except Exception:  # noqa: BLE001 - fault fails closed
             return False
+
+    def list_entries(self) -> list[dict[str, str]]:
+        """Metadata rows via host custodyListEntriesJson, or [].
+
+        The host JSON carries handle/kind/site only; this adapter
+        re-validates and drops any ciphertext-shaped extra field.
+        Never raises.
+        """
+        try:
+            raw = self._bridge_call("custodyListEntriesJson")
+            if not isinstance(raw, str) or not raw.strip():
+                return []
+            import json
+
+            parsed = json.loads(raw)
+        except Exception:  # noqa: BLE001 - fault fails closed
+            return []
+        return _sanitize_custody_rows(parsed)
 
 
 def register_host_custody_backend(

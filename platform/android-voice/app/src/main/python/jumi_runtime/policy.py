@@ -159,6 +159,18 @@ _ARCHITECTURE_POLICIES = (
     # ``deny`` entry would silently reclassify it as BLOCKED.
     ToolPolicy("forbidden_action", ALLOW, ROUTINE,
                "Permanently disabled action; the tool body refuses unconditionally."),
+    # Slice 105 confined note tools + validated link opener. The write
+    # was registered in Slice 103 without a policy row (latent gate
+    # bug); it now confirms like send_note. Reads/list are routine
+    # confined reads. The opener is external and must confirm.
+    ToolPolicy("local_file_note_write", CONFIRM, ROUTINE,
+               "Writes one note into the host-confined notes folder; the user must approve it."),
+    ToolPolicy("local_file_note_read", ALLOW, ROUTINE,
+               "Reads one note from the host-confined notes folder; no writes."),
+    ToolPolicy("local_file_note_list", ALLOW, ROUTINE,
+               "Lists filenames in the host-confined notes folder; no writes."),
+    ToolPolicy("browser_open_url", CONFIRM, EXTERNAL,
+               "Opens one validated public https link externally; the user must approve it."),
 )
 
 _BUILTIN_POLICIES = _SHIPPED_POLICIES + _ARCHITECTURE_POLICIES

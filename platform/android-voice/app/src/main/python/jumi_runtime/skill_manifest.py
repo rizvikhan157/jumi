@@ -69,6 +69,10 @@ _REQUIRED_PERMISSION: dict[str, str | None] = {
     "reminder_create": "notes.write",
     "file_list": "project_folder.read",
     "file_read": "project_folder.read",
+    "local_file_note_write": "notes.write",
+    "local_file_note_read": "notes.read",
+    "local_file_note_list": "notes.read",
+    "browser_open_url": "browser.open",
     "forbidden_action": None,
 }
 

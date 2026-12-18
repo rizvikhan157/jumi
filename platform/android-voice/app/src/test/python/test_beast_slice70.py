@@ -427,12 +427,18 @@ def test_kotlin_secure_sheet_surface_and_no_bubble_path():
         _root()
         / "platform/android-voice/app/src/main/java/dev/jumi/voice/JumiCoreBridge.kt"
     ).read_text()
+    # Slice 105: the segment ends at the next reply type
+    # (CustodyStatusReply). CustodyRetrieveReply, further below, is a
+    # separate owner-panel reply whose value goes only into that
+    # panel after a fresh biometric prompt; it is not part of the
+    # one-time secure-input reply wire type checked here.
     reply_segment = bridge_kt[
         bridge_kt.index("data class SecureInputReply"):
-        bridge_kt.index("interface SecureInputTransport")
+        bridge_kt.index("data class CustodyStatusReply")
     ]
-    # No value field on the reply wire type, by construction.
+    # No value field on the one-time secure-input reply wire type.
     assert "val value" not in reply_segment
+    assert "data class CustodyRetrieveReply" in bridge_kt
     assert "fun submitSecureInput" in bridge_kt
     assert "fun cancelSecureInput" in bridge_kt
 

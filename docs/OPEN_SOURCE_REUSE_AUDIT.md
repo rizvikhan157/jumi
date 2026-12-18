@@ -14505,3 +14505,46 @@ OpenManus rejected for copy; OpenClaw / Goose pattern-only;
 OpenBot rejected for copy and OpenMausBot pattern-only
 (Slice 100); Slice 101 pairing-link wiring, Slice 103 local-note
 writer and Slice 104 Keystore custody original Jumi code.
+
+## Slice 105
+
+Owner order (18 Dec 2026): install everything not yet installed, in
+safe recommended scope. No new upstream copy was taken in this slice
+and no new dependency was added; THIRD_PARTY_NOTICES.md is unchanged
+(330095 bytes, sha256
+`5028f2066e074d4cefea90a02cb7a68547e73be5cfd02492724acfd1ae49e374`).
+Copilot's Sense/Flow/Vault/Network/Actions text (owner-pasted
+18 Dec 2026) is reference only - no code copied from it, no Actions
+SDK, marketplace or continuous-surveillance surface built. Grok-level
+remains an ambition bar only, not a parity claim.
+
+- Confined note read/list + validated https opener: original Jumi
+  code (`LocalNoteWriter` read/list from Slice 103, `validate_https_url`
+  and `make_browser_open` in `tools.py`, Kotlin `AndroidHttpsOpener`).
+  Evidence-backed verifier checkers (`ToolRegistryImpl.verifiers()`)
+  close the real UNKNOWN bug found in testing; caller checkers still
+  override.
+- Durable-secret product step: original Jumi code over the Slice 104
+  framework-API Keystore custody - `DURABLE_SECRET_TARGETS`
+  (site-bound service login + API key only), vault panel
+  save/list/retrieve with a fresh biometric prompt before retrieve.
+- Daily learning: original Jumi decision core (`LearningSchedule`)
+  plus Kotlin `DailyLearningScheduler` (`AlarmManager`, framework
+  API only). Owner-tap approval arms it; the receiver writes nothing.
+- Relay: original Jumi transport code only (`relay_transport.py`,
+  stdlib). It forwards already-encrypted PeerE2E packets to an
+  owner-configured https endpoint; no server is provisioned and no
+  deployed-relay claim is made. Pairing stays `plain_handoff` by
+  default.
+- Honest limits stand: no device/Pixel/two-phone proof (later, by
+  the owner); photo/search-web tasks unmapped; Jumi^2 model, licensed
+  EN ASR later; MCP, rust-libp2p and LiteRT-LM remain candidates
+  only, not integrated.
+
+Settled verdicts stand: Hermes `bounded_cache` (Slice 98) and
+`iteration_budget` (Slice 99) really integrated; LangGraph /
+OpenManus rejected for copy; OpenClaw / Goose pattern-only;
+OpenBot rejected for copy and OpenMausBot pattern-only
+(Slice 100); Slice 101 pairing-link wiring, Slice 103 local-note
+writer, Slice 104 Keystore custody and all Slice 105 surfaces
+original Jumi code.

@@ -1,8 +1,12 @@
 """Allowlisted tools for the Jumi S2 runtime.
 
-Every tool is deliberately narrow. No shell, no filesystem, no network.
-`word_count` is safe. `send_note` is risky (simulated side effect) and requires
-a human approval. `forbidden_action` always refuses, proving REFUSED survives.
+Every tool is deliberately narrow. No shell. Filesystem access exists
+only as the host-confined local-notes tools below (bare ``.txt`` names
+inside one host-chosen directory); network access exists only as the
+validated https link opener below, and only when the host supplies an
+opener. `word_count` is safe. `send_note` is risky (simulated side
+effect) and requires a human approval. `forbidden_action` always
+refuses, proving REFUSED survives.
 
 These are the SAME tool semantics the S1 proof exercised, restated without any
 dependency on smolagents so the gate can be tested in isolation.
@@ -11,9 +15,11 @@ dependency on smolagents so the gate can be tested in isolation.
 from __future__ import annotations
 
 import hashlib
+import ipaddress
 import re
 from pathlib import Path
 from typing import Any, Callable
+from urllib.parse import urlsplit
 
 from .security import PermissionDenied, ToolSpec
 
@@ -85,9 +91,10 @@ class LocalNoteWriter:
     def audit(self) -> list[dict[str, Any]]:
         return [dict(row) for row in self._audit]
 
-    def write(self, filename: str, text: str) -> str:
-        if not isinstance(filename, str) or not isinstance(text, str):
-            raise PermissionDenied("filename and text must be strings")
+    @staticmethod
+    def _validate_name(filename: Any) -> str:
+        if not isinstance(filename, str):
+            raise PermissionDenied("filename must be a string")
         if (
             not filename
             or len(filename) > _LOCAL_NOTE_MAX_NAME
@@ -98,6 +105,80 @@ class LocalNoteWriter:
             or not _LOCAL_NOTE_NAME_RE.match(filename)
         ):
             raise PermissionDenied("note filename must be a bare .txt name")
+        return filename
+
+    def _resolved_target(self, filename: str) -> Path:
+        root = self._root.resolve()
+        target = root / filename
+        if target.parent != root:
+            raise PermissionDenied("note must stay inside the notes directory")
+        return target
+
+    def read(self, filename: str) -> str:
+        """RISKY-surface read, gated like the write: confined, verified.
+
+        Returns the note text (owner-requested read of the owner's own
+        confined notes folder) but audits metadata only. Symlinks,
+        traversal-shaped names, missing files and oversize files all
+        refuse. Registration is the caller's choice like write().
+        """
+        name = self._validate_name(filename)
+        target = self._resolved_target(name)
+        if target.is_symlink() or not target.is_file():
+            raise PermissionDenied("local note not found")
+        # Re-resolve after the existence checks so a swapped-in link
+        # can never widen the read outside the notes root.
+        if target.resolve().parent != self._root.resolve():
+            raise PermissionDenied("note must stay inside the notes directory")
+        try:
+            data = target.read_bytes()
+        except OSError:
+            raise PermissionDenied("local note not found") from None
+        if len(data) > _LOCAL_NOTE_MAX_TEXT * 4:
+            raise PermissionDenied("local note exceeds the read limit")
+        try:
+            text = data.decode("utf-8")
+        except UnicodeDecodeError:
+            raise PermissionDenied("local note is not plain text") from None
+        if len(text) > _LOCAL_NOTE_MAX_TEXT or "\x00" in text:
+            raise PermissionDenied("local note exceeds the read limit")
+        digest = hashlib.sha256(data).hexdigest()
+        self._audit.append(
+            {"filename": name, "bytes": len(data), "sha256": digest[:12]}
+        )
+        return text
+
+    def list_notes(self) -> str:
+        """List confined note filenames only (never content).
+
+        Sorted bare ``.txt`` names, symlinks skipped, capped. A
+        missing notes directory is an honest empty list, not an error.
+        """
+        root = self._root.resolve()
+        try:
+            entries = sorted(root.iterdir()) if root.is_dir() else []
+        except OSError:
+            entries = []
+        names: list[str] = []
+        for entry in entries:
+            if entry.is_symlink() or not entry.is_file():
+                continue
+            if not _LOCAL_NOTE_NAME_RE.match(entry.name):
+                continue
+            if entry.resolve().parent != root:
+                continue
+            names.append(entry.name)
+            if len(names) >= 50:
+                break
+        self._audit.append({"count": len(names)})
+        if not names:
+            return "0 local notes"
+        return "%d local note(s): %s" % (len(names), ", ".join(names))
+
+    def write(self, filename: str, text: str) -> str:
+        if not isinstance(text, str):
+            raise PermissionDenied("filename and text must be strings")
+        filename = self._validate_name(filename)
         if not text.strip():
             raise PermissionDenied("note text must be non-empty")
         if "\x00" in text or len(text) > _LOCAL_NOTE_MAX_TEXT:
@@ -136,6 +217,98 @@ class LocalNoteWriter:
         return f"stored local note ({len(data)} bytes)"
 
 
+#: Hostname labels for the https opener: plain DNS labels only.
+_HOST_LABEL_RE = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$")
+_MAX_URL_CHARS = 2048
+
+
+def validate_https_url(url: Any) -> str:
+    """Validate one public https URL; return its hostname or raise.
+
+    The browser tool may open only validated public https links:
+    no credentials in the URL, no loopback/private/reserved IP
+    literals, no localhost/.local style names, no non-https scheme,
+    no control characters, bounded length. The returned host is the
+    only part of the URL that may enter audit/receipt surfaces.
+    """
+    if not isinstance(url, str):
+        raise PermissionDenied("url must be a string")
+    text = url.strip()
+    if not text or len(text) > _MAX_URL_CHARS:
+        raise PermissionDenied("url is not an allowed https link")
+    if any(ord(ch) <= 32 or ord(ch) == 127 for ch in text):
+        raise PermissionDenied("url is not an allowed https link")
+    try:
+        parts = urlsplit(text)
+        port = parts.port
+    except ValueError:
+        raise PermissionDenied("url is not an allowed https link") from None
+    if parts.scheme != "https" or not parts.hostname:
+        raise PermissionDenied("url is not an allowed https link")
+    if parts.username or parts.password:
+        raise PermissionDenied("url is not an allowed https link")
+    if port is not None and port != 443:
+        raise PermissionDenied("url is not an allowed https link")
+    host = parts.hostname.lower()
+    if host in ("localhost",) or host.endswith(
+        (".local", ".internal", ".home", ".lan", ".localhost")
+    ):
+        raise PermissionDenied("url is not an allowed https link")
+    if host.endswith("."):
+        raise PermissionDenied("url is not an allowed https link")
+    try:
+        ip = ipaddress.ip_address(host)
+    except ValueError:
+        ip = None
+    if ip is not None:
+        if (
+            ip.is_private
+            or ip.is_loopback
+            or ip.is_link_local
+            or ip.is_multicast
+            or ip.is_reserved
+            or ip.is_unspecified
+        ):
+            raise PermissionDenied("url is not an allowed https link")
+    else:
+        labels = host.split(".")
+        if len(labels) < 2 or any(
+            not _HOST_LABEL_RE.match(label) for label in labels
+        ):
+            raise PermissionDenied("url is not an allowed https link")
+    return host
+
+
+def make_browser_open(opener: Any, audit: list | None = None):
+    """Build the browser_open_url handler over a host opener.
+
+    The opener is a host object with ``open(url) -> bool`` (or a plain
+    callable). Python validates the URL first; the host only ever
+    receives the validated https string. Audit keeps the hostname
+    only - never the full URL, query or fragment.
+    """
+    audit_list: list[dict[str, Any]] = audit if audit is not None else []
+
+    def _open(url: str) -> str:
+        host = validate_https_url(url)
+        opener_fn = getattr(opener, "open", None)
+        if not callable(opener_fn):
+            opener_fn = opener if callable(opener) else None
+        if opener_fn is None:
+            raise PermissionDenied("browser opener is not configured")
+        try:
+            result = opener_fn(url.strip())
+        except Exception:  # noqa: BLE001 - host fault fails closed
+            raise PermissionDenied("browser open failed") from None
+        if result is not True:
+            raise PermissionDenied("browser open failed")
+        audit_list.append({"host": host})
+        return f"opened https link ({host})"
+
+    _open.audit = audit_list  # type: ignore[attr-defined]
+    return _open
+
+
 def forbidden_action(text: str = "") -> str:
     """Always refuses. Proves a policy denial is never reported as success."""
     raise PermissionDenied("action is permanently disabled by policy")
@@ -144,6 +317,7 @@ def forbidden_action(text: str = "") -> str:
 def build_registry(
     notes: NoteStore | None = None,
     local_note_writer: LocalNoteWriter | None = None,
+    browser_opener: Any = None,
 ) -> tuple[list[ToolSpec], dict[str, Callable[..., Any]]]:
     """Return (specs, handlers) wired consistently.
 
@@ -153,7 +327,9 @@ def build_registry(
     """
     from .tool_registry import build_typed_registry
 
-    reg = build_typed_registry(notes, local_note_writer=local_note_writer)
+    reg = build_typed_registry(
+        notes, local_note_writer=local_note_writer, browser_opener=browser_opener
+    )
     return reg.specs(), reg.handlers()
 
 
@@ -177,6 +353,12 @@ _DECLARED_PARAMS: dict[str, tuple[frozenset[str], frozenset[str]]] = {
         frozenset({"filename", "text"}),
         frozenset({"filename", "text"}),
     ),
+    "local_file_note_read": (
+        frozenset({"filename"}),
+        frozenset({"filename"}),
+    ),
+    "local_file_note_list": (frozenset(), frozenset()),
+    "browser_open_url": (frozenset({"url"}), frozenset({"url"})),
 }
 
 

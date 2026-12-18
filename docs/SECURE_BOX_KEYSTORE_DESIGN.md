@@ -164,3 +164,35 @@ encrypted. No two-phone/device claim without real devices.
   shipped); pairing stays `plain_handoff`, `encrypted=False`,
   `e2e=0`, no relay; bank / non-Google email password / SSN still
   refused; THIRD_PARTY_NOTICES.md unchanged.
+
+## Slice 105 update (18 Dec 2026) — durable-secret product step shipped over Slice 104 custody
+
+- Owner order: install everything not yet installed, in safe
+  recommended scope. The capability Slice 104 wired through the box
+  API now has its product step: `DURABLE_SECRET_TARGETS` in
+  `secure_input.py` registers exactly `site_bound_service_login`
+  ("Service password") and `api_key` ("API key"), and
+  `SecureInputBox.request_durable_secret(kind, site)` begins a
+  `durable_secret` request for those kinds only - anything else
+  refuses `unknown_durable_kind`. Values are bounded to 4096
+  characters, aligned with the custody backend limit.
+- The bridge gains `secure_input_request_durable_secret`,
+  `secure_custody_entries` (metadata list: handle/kind/site lines
+  only, carried by the separate `CustodyEntriesReply`) and
+  `secure_custody_retrieve` (the value in the separate
+  `CustodyRetrieveReply`, flat reply for the owner's own panel only
+  - it never enters chat, audit, status or memory).
+- MainActivity gains the owner vault panel: save goes through the
+  existing secure sheet behind the Slice 104 `authenticateForEncrypt`
+  gate; retrieve runs `authenticateForDecrypt` first and only then
+  calls the retrieve seam, so `backend.get()` still fails closed
+  (`custody_retrieve_failed` / `no_secure_custody`) whenever no
+  fresh biometric-authenticated cipher is stashed.
+- Refusal classes are unchanged at both layers: bank, non-Google
+  email password and tax/social sites stay refused by the box
+  classifier and by the custody backend; hosts without a custody
+  bridge keep the honest `no_secure_custody` refusal.
+- Unchanged by this slice: per-use biometric-bound unlock and the
+  loud backup-loss warning from the closed owner decisions; no
+  device/Pixel proof is claimed (later, by the owner);
+  THIRD_PARTY_NOTICES.md unchanged.

@@ -124,7 +124,8 @@ def test_learning_stays_session_time_only_slice103():
     assert fresh["mode"] == "session_time"
     assert fresh["background_available"] is False
     assert fresh["background_approved"] is False
-    assert fresh["background_design"]["shipped"] is False
+    # Slice 105 supersede: design shipped as scheduler core.
+    assert fresh["background_design"]["shipped"] is True
 
 
 # -- local note writer --------------------------------------------------------
@@ -208,8 +209,12 @@ def test_default_registry_unchanged_without_writer_slice103():
     assert sorted(s.name for s in specs) == [
         "forbidden_action", "send_note", "word_count"
     ]
-    # Specialist execution mapping is untouched by this slice.
-    assert set(TASK_TOOL.values()) == {"word_count", "send_note"}
+    # Slice 103 mapping held then; Slice 105 adds confined file/browser
+    # task mappings (photo/search-web stay unmapped there).
+    assert set(TASK_TOOL.values()) == {
+        "word_count", "send_note", "local_file_note_read",
+        "local_file_note_list", "browser_open_url",
+    }
     # No local_notes skill without the tool.
     skill_names = [s.name for s in default_skills(reg.names())]
     assert "local_notes" not in skill_names

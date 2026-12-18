@@ -555,8 +555,10 @@ def test_guards_unchanged_slice100():
         if kt.name in custody_hosts:
             continue
         assert "KeystoreCustody" not in kt.read_text(), kt.name
-    # Allowlist NOT widened by this slice.
-    assert set(TASK_TOOL.values()) <= {"word_count", "send_note"}
+    # Slice 105 supersede: confined file read/list + validated https
+    # open-link mappings added; photo/search-web/open-file stay unmapped.
+    assert set(TASK_TOOL.values()) <= {"word_count", "send_note", "local_file_note_read",
+        "local_file_note_list", "browser_open_url"}
     for task in ("open-file", "read-photo", "browse-web", "file", "photo",
                  "browser"):
         assert task not in TASK_TOOL
