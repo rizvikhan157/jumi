@@ -158,12 +158,15 @@
     <string name="chat_hint">Message Jumi</string>
     <string name="chat_send">Send</string>
     <string name="chat_plus_desc">Start voice</string>
+    <string name="chat_call">Call</string>
+    <string name="chat_call_desc">Start a voice session with Jumi</string>
     <string name="chat_chip_today">Today</string>
     <string name="chat_chip_permissions">Permissions</string>
     <string name="chat_chip_memory">Memory</string>
     <string name="chat_confirm">Confirm</string>
     <string name="chat_decline">Deny</string>
     <string name="chat_working">Jumi is working…</string>
+    <string name="chat_failed">Sorry, something went wrong. Nothing was changed.</string>
     <string name="chat_copied">Copied</string>
     <string name="chat_reply">Reply</string>
     <string name="chat_copy">Copy</string>

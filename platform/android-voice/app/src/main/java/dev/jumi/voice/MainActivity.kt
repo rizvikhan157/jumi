@@ -114,7 +114,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var homePermissionsPanelText: TextView
     private lateinit var homeMemoryPanelText: TextView
     private var todayCardButtonRef: Button? = null
-    private var homeCollapsed = false
+    private var homeCollapsed = true
     // Slice 67: details surface over the same chat (no new activity).
     private lateinit var detailsPanel: ScrollView
     private lateinit var detailsStatusText: TextView
@@ -771,9 +771,24 @@ class MainActivity : AppCompatActivity() {
             background = pillBackground(R.color.jumi_primary, null, 28)
             setOnClickListener { sendChat() }
         }
+        // Slice 107: Call beside Send opens the same existing
+        // on-device voice session as the + button; no telephony
+        // is invented here.
+        val callButton = Button(this).apply {
+            text = getString(R.string.chat_call)
+            contentDescription = getString(R.string.chat_call_desc)
+            setTextColor(ContextCompat.getColor(context, R.color.jumi_text))
+            background = pillBackground(R.color.jumi_surface_raised, R.color.jumi_border, 28)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { marginEnd = dp(10) }
+            setOnClickListener { onTestVoice() }
+        }
         composerBar = composer
         composer.addView(plusButton)
         composer.addView(chatInput)
+        composer.addView(callButton)
         composer.addView(sendButton)
         screenRoot.addView(quoteBar)
         screenRoot.addView(secureInputBar)
@@ -2589,23 +2604,41 @@ class MainActivity : AppCompatActivity() {
         clearQuote()
         showWorkingIndicator()
         Thread {
-            // Foreground UI typing: the device is unlocked here; the
-            // runtime still owns every permission/execution gate.
-            val result = chatBridgeOrNull().handle(text, false)
-            runOnUiThread { renderChatResult(result) }
+            try {
+                // Foreground UI typing: the device is unlocked here; the
+                // runtime still owns every permission/execution gate.
+                val result = chatBridgeOrNull().handle(text, false)
+                runOnUiThread { renderChatResult(result) }
+            } catch (_: Throwable) {
+                // Slice 107: bridge creation failure must never leave
+                // the working indicator spinning with no reply.
+                runOnUiThread {
+                    hideWorkingIndicator()
+                    addChatBubble(getString(R.string.chat_failed))
+                }
+            }
         }.start()
     }
 
     private fun runChatContinuation(confirmed: Boolean, token: String) {
         showWorkingIndicator()
         Thread {
-            val bridge = chatBridgeOrNull()
-            val result = if (confirmed) bridge.confirm(token, false) else bridge.decline(token)
-            runOnUiThread {
-                pendingChatToken = null
-                renderChatResult(result)
-                loadHomeStatus()
-                loadPermissionPanel()
+            try {
+                val bridge = chatBridgeOrNull()
+                val result = if (confirmed) bridge.confirm(token, false) else bridge.decline(token)
+                runOnUiThread {
+                    pendingChatToken = null
+                    renderChatResult(result)
+                    loadHomeStatus()
+                    loadPermissionPanel()
+                }
+            } catch (_: Throwable) {
+                // Slice 107: same fail-visible path as sendChat; the
+                // pending token stays, because confirm never ran.
+                runOnUiThread {
+                    hideWorkingIndicator()
+                    addChatBubble(getString(R.string.chat_failed))
+                }
             }
         }.start()
     }
@@ -3254,7 +3287,7 @@ class MainActivity : AppCompatActivity() {
             setPadding(0, 0, 0, dp(4))
         }
         homeToggleButton = Button(this).apply {
-            text = getString(R.string.chat_home_hide)
+            text = getString(R.string.chat_home_show)
             setTextColor(ContextCompat.getColor(context, R.color.jumi_text))
             background = pillBackground(
                 R.color.jumi_surface_raised, R.color.jumi_border, 16
@@ -3263,6 +3296,9 @@ class MainActivity : AppCompatActivity() {
         }
         homeSectionBody = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
+            // Slice 107: chat opens clean - the Home tiles/panels
+            // start collapsed and expand only on the owner's tap.
+            visibility = View.GONE
         }
         homeTodayPanelText = homePanelText(getString(R.string.home_empty))
         homePermissionsPanelText =
