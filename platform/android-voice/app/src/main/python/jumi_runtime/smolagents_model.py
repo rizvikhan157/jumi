@@ -37,6 +37,25 @@ def available() -> bool:
     return _SMOLAGENTS_AVAILABLE
 
 
+def is_llm(candidate: Any) -> bool:
+    """True when `candidate` can actually drive a smolagents ToolCallingAgent.
+
+    A raw LLM must be a smolagents Model (or at least expose the `generate`
+    method the agent calls). Without this check any object was accepted, and a
+    failed install silently replaced an explicitly-set model with a broken
+    adapter - the bridge then answered nothing.
+    """
+    if candidate is None or not _SMOLAGENTS_AVAILABLE:
+        return False
+    try:
+        from smolagents import Model as _Model
+    except Exception:  # noqa: BLE001
+        return False
+    if isinstance(candidate, _Model):
+        return True
+    return callable(getattr(candidate, "generate", None))
+
+
 class _RecordingTool(Tool):  # type: ignore[misc,valid-type]
     """A smolagents Tool that records the call and executes NOTHING.
 
