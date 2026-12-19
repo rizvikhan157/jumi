@@ -69,6 +69,12 @@ KNOWN_PERMISSIONS = frozenset({
     # stays denied at registration. Declaring the confined
     # permission still grants nothing until the gates pass.
     "confined_photos.read",
+    # Personal Algorithm rules (owner item #7): the user's own
+    # validated rules store. read = list/evaluate, write = set/remove
+    # an app limit. Declaring either still grants nothing: the
+    # manifest gate, policy and confirmation decide downstream.
+    "personal_rules.read",
+    "personal_rules.write",
 })
 
 #: Sensitive permissions denied by default (slice 50). Declaring any of
@@ -246,6 +252,18 @@ class SkillRegistry:
         )
         return True
 
+    def unregister(self, name: str) -> bool:
+        """Remove one skill entirely (plugin removal). False if absent.
+
+        Removal is a registry mutation only; the skill-manifest gate
+        reads this same registry object, so a removed skill's tools
+        stop being claimable immediately.
+        """
+        if name in self._skills:
+            del self._skills[name]
+            return True
+        return False
+
     def active(self) -> list[Skill]:
         return [s for s in self._skills.values() if s.enabled]
 
@@ -371,6 +389,56 @@ def default_skills(allowed_tools: list[str]) -> list[Skill]:
                 enabled=True,
                 examples=("link ta kholo", "open this link", "web khujo", "search web"),
                 permissions=("browser.open",),
+            )
+        )
+
+    # Owner item #1: SEO/AEO/GEO audit over one validated public
+    # https page. Dynamic like the tools above - registered only when
+    # the host actually wired the auditor. browser.open is its one
+    # permission (the same class as the validated link opener).
+    if "seo_audit_url" in available:
+        out.append(
+            Skill(
+                name="seo_audit",
+                version="1.0",
+                description="Audit one public https page for SEO, AEO and local/geo signals and return a report with a fix list. Ranking position and AI-search citation are reported only as not checked without a live provider.",
+                tools=("seo_audit_url",),
+                bangla_first=True,
+                enabled=True,
+                examples=("site audit koro", "seo audit this page"),
+                permissions=("browser.open",),
+            )
+        )
+
+    # Owner item #7: the user's own Personal Algorithm rules. Dynamic:
+    # claims exactly the personal-rule tools the host registered, in
+    # tool order, with the exact permission union (write tools first,
+    # then reads) the manifest gate requires.
+    _rule_tool_order = (
+        "personal_rule_set_app_limit",
+        "personal_rule_remove",
+        "personal_rule_list",
+        "personal_rule_evaluate",
+    )
+    _rule_tools = tuple(t for t in _rule_tool_order if t in available)
+    if _rule_tools:
+        _rule_perms: list[str] = []
+        for _t in _rule_tools:
+            _p = ("personal_rules.write"
+                  if _t in ("personal_rule_set_app_limit", "personal_rule_remove")
+                  else "personal_rules.read")
+            if _p not in _rule_perms:
+                _rule_perms.append(_p)
+        out.append(
+            Skill(
+                name="personal_algorithm",
+                version="1.0",
+                description="Build and use the user's own rules instead of a social-media algorithm: per-app daily limits, focus windows and daily automation. Writes require confirmation.",
+                tools=_rule_tools,
+                bangla_first=True,
+                enabled=True,
+                examples=("instagram 20 min limit dao", "amar rules dekhao"),
+                permissions=tuple(_rule_perms),
             )
         )
 

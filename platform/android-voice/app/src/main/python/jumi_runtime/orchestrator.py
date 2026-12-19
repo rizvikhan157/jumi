@@ -81,6 +81,7 @@ from .pairing import (
 )
 from .peer_e2e import PeerE2EBook
 from .policy import CONFIRM, DENY, ToolPolicyTable
+from .plugins import PluginManager
 from .router import JumiRouter, RouteDecision, RouteIntent
 from .shadow_mode import ShadowMode
 from .skill_manifest import SkillDecision, SkillManifestGate
@@ -152,6 +153,9 @@ class Orchestrator:
         browser_opener: Any = None,
         local_photo_reader: Any = None,
         search_provider: Any = None,
+        seo_auditor: Any = None,
+        personal_rule_store: Any = None,
+        plugin_store_path: Any = None,
     ) -> None:
         self.owner = owner
         self.notes = notes or NoteStore()
@@ -275,12 +279,17 @@ class Orchestrator:
         self.browser_opener = browser_opener
         self.local_photo_reader = local_photo_reader
         self.search_provider = search_provider
+        self.seo_auditor = seo_auditor
+        self.personal_rule_store = personal_rule_store
+        self.plugin_store_path = plugin_store_path
         self.registry = build_typed_registry(
             self.notes,
             local_note_writer=local_note_writer,
             browser_opener=browser_opener,
             local_photo_reader=local_photo_reader,
             search_provider=search_provider,
+            seo_auditor=seo_auditor,
+            personal_rule_store=personal_rule_store,
         )
         for tool in extra_tools or []:
             self.registry.add(tool)
@@ -319,6 +328,15 @@ class Orchestrator:
         # ones the gate judges. It checks; the GatedExecutor below still
         # executes, verifies and can only be narrowed by the gate.
         self.skill_gate = SkillManifestGate(self.skills, clock=clock)
+        # Owner item #4: declarative plugin library over the same
+        # skill registry the gate judges. Persisted plugins reload
+        # here; execution still goes only through execute_verified.
+        self.plugins = PluginManager(
+            self.skills,
+            self.registry.names(),
+            store_path=plugin_store_path,
+            runner=self,
+        )
 
         self.providers = ProviderRegistry()
         if provider is not None:
@@ -1970,6 +1988,22 @@ class Orchestrator:
 
     def _defer(self, tool: str, args: dict[str, Any]) -> str:
         return self._approvals.mint(tool, args)
+
+    def defer_call(self, tool: str, args: dict[str, Any]) -> str:
+        """Public defer seam for the plugin runner (same mint path)."""
+        return self._defer(tool, args)
+
+    def install_plugin(self, spec: Any, source: Any = None) -> dict[str, Any]:
+        return self.plugins.install(spec, source=source)
+
+    def run_plugin(self, name: Any, inputs: Any = None) -> dict[str, Any]:
+        return self.plugins.run(name, inputs)
+
+    def resume_plugin(self) -> dict[str, Any]:
+        return self.plugins.resume()
+
+    def plugins_status(self) -> dict[str, Any]:
+        return self.plugins.status()
 
     def _remember(self, text: str) -> None:
         self.memory.remember(self.owner, text, source="turn")

@@ -20,6 +20,9 @@ from ..phone_control import PermissionState, VoiceEntryRequest
 from ..phone_control.bridge import PhoneControlBridge
 from ..pocket_runtime.service import PocketRuntimeService
 from ..pocket_runtime.transport import HttpsRepoTransport
+from ..personal_rules import PersonalRulesStore
+from ..security import PermissionDenied
+from ..seo_audit import SeoAuditor
 
 _URL_RE = re.compile(r"https://[^\s;&|`$<>]+")
 _LIMIT_MINUTES_RE = re.compile(r"(\d{1,3})\s*(?:min|mins|minute|minutes|মিনিট)", re.IGNORECASE)
@@ -85,6 +88,9 @@ def parse_jumi_command(text: str) -> ParsedIntent:
         return ParsedIntent(intent="open_settings_toggle", params={"target": target}, raw_text=raw)
 
     url_match = _URL_RE.search(raw)
+    if url_match and any(k in low for k in ("seo", "audit", "ranking", "rank kor", "rank check", "এসইও", "অডিট")):
+        return ParsedIntent(intent="seo_audit", params={"url": url_match.group(0)}, raw_text=raw)
+
     if url_match and any(k in low for k in ("repo", "github", "clone", "inspect", "check", "রিপো")):
         return ParsedIntent(intent="pocket_inspect_repo", params={"url": url_match.group(0)}, raw_text=raw)
 
@@ -118,6 +124,8 @@ class JumiHub:
         owner_peer_id: str = "owner_local",
         repo_transport: HttpsRepoTransport | None = None,
         initial_permissions: PermissionState | None = None,
+        seo_auditor: SeoAuditor | None = None,
+        personal_rules_store: PersonalRulesStore | None = None,
     ) -> None:
         self.root = app_private_root.resolve()
         self.root.mkdir(parents=True, exist_ok=True)
@@ -136,6 +144,13 @@ class JumiHub:
             owner_peer_id=owner_peer_id,
         )
         self.transport = repo_transport or HttpsRepoTransport()
+        # Owner items #1/#7: the SEO auditor (https-only, fail-closed)
+        # and the persisted Personal Algorithm rules store, both under
+        # the same app-private root as the rest of the hub state.
+        self.seo = seo_auditor or SeoAuditor()
+        self.personal_rules = personal_rules_store or PersonalRulesStore(
+            self.root / "personal_rules.json"
+        )
         self.pocket = PocketRuntimeService(
             self.root / "pocket_workspaces",
             cloner=self.transport.fetch_and_extract,
@@ -194,12 +209,70 @@ class JumiHub:
                 title=f"Limit {parsed.params['package_name']}",
                 mode=CopilotMode.BACKGROUND,
             )
+            # Owner item #7: the personal rules store is the persisted
+            # authority. This hub utterance is an explicit "set limit"
+            # command, so it replaces any prior enabled limit for the
+            # same package (the pre-existing hub update semantics);
+            # the store's own add still refuses silent conflicts.
+            # A phone-side refusal rolls the rules write back.
+            rule_record: dict[str, Any] | None = None
+            replaced_record: dict[str, Any] | None = None
+            if self.personal_rules is not None:
+                for _existing in self.personal_rules.app_limits():
+                    if _existing.get("package_name") == parsed.params["package_name"]:
+                        replaced_record = _existing
+                        break
+                try:
+                    if replaced_record is not None:
+                        self.personal_rules.remove_rule(replaced_record["id"])
+                    rule_record = self.personal_rules.add_app_limit(
+                        parsed.params["package_name"],
+                        parsed.params["daily_limit_minutes"],
+                        hard_block=True,
+                    )
+                except PermissionDenied:
+                    if replaced_record is not None and rule_record is None:
+                        try:
+                            self.personal_rules.add_rule(replaced_record)
+                        except Exception:  # noqa: BLE001 - restore is best-effort
+                            pass
+                    res = {"configured": False, "reason": "personal_rule_conflict"}
+                    self.copilot.record_step(
+                        ws.workspace_id,
+                        label="Apply distraction limit rule",
+                        status="blocked",
+                        permission_detail="local_distraction_policy",
+                        activity_receipt=res,
+                    )
+                    return CommandResult(
+                        intent=parsed.intent,
+                        status="blocked:personal_rule_conflict",
+                        workspace_id=ws.workspace_id,
+                        detail=res,
+                        audit_chain_ok=self.phone.verify_audit_integrity()[0],
+                    )
             res = self.phone.configure_distraction_rule(
                 package_name=parsed.params["package_name"],
                 daily_limit_minutes=parsed.params["daily_limit_minutes"],
                 hard_block=True,
                 enabled=True,
             )
+            if res.get("configured"):
+                if self.personal_rules is not None:
+                    try:
+                        self.personal_rules.apply_app_limits_to(self.phone.distraction)
+                    except Exception:  # noqa: BLE001 - phone configure already set the same rule
+                        pass
+            elif rule_record is not None and self.personal_rules is not None:
+                try:
+                    self.personal_rules.remove_rule(rule_record["id"])
+                except Exception:  # noqa: BLE001 - rollback is best-effort
+                    pass
+                if replaced_record is not None:
+                    try:
+                        self.personal_rules.add_rule(replaced_record)
+                    except Exception:  # noqa: BLE001 - rollback is best-effort
+                        pass
             status = "configured" if res.get("configured") else f"blocked:{res.get('reason')}"
             self.copilot.record_step(
                 ws.workspace_id,
@@ -213,6 +286,90 @@ class JumiHub:
                 status=status,
                 workspace_id=ws.workspace_id,
                 detail=res,
+                audit_chain_ok=self.phone.verify_audit_integrity()[0],
+            )
+
+        if parsed.intent == "seo_audit":
+            ws = self.copilot.create_workspace(
+                title="SEO audit",
+                mode=CopilotMode.BACKGROUND,
+                allow_personal_memory=False,
+            )
+            url = str(parsed.params.get("url") or "")
+            self.copilot.record_step(
+                ws.workspace_id,
+                label="Fetch and audit page",
+                status="active",
+                permission_detail="public_https_only_no_personal_memory",
+                activity_receipt={"url": url},
+            )
+            try:
+                report = self.seo.audit_url_report(url)
+            except PermissionDenied as exc:
+                self.copilot.record_step(
+                    ws.workspace_id,
+                    label="SEO audit blocked",
+                    status="blocked",
+                    permission_detail="public_https_only_fail_closed",
+                    activity_receipt={"error": str(exc)},
+                )
+                return CommandResult(
+                    intent=parsed.intent,
+                    status="blocked",
+                    workspace_id=ws.workspace_id,
+                    detail={"error": str(exc)},
+                    audit_chain_ok=self.phone.verify_audit_integrity()[0],
+                )
+            except Exception as exc:  # noqa: BLE001 - any auditor fault fails closed
+                self.copilot.record_step(
+                    ws.workspace_id,
+                    label="SEO audit blocked",
+                    status="blocked",
+                    permission_detail="public_https_only_fail_closed",
+                    activity_receipt={"error": type(exc).__name__},
+                )
+                return CommandResult(
+                    intent=parsed.intent,
+                    status="blocked",
+                    workspace_id=ws.workspace_id,
+                    detail={"error": type(exc).__name__},
+                    audit_chain_ok=self.phone.verify_audit_integrity()[0],
+                )
+            counts = {"critical": 0, "major": 0, "minor": 0, "info": 0}
+            for finding in report.get("findings") or []:
+                sev = str(finding.get("severity") or "")
+                if sev in counts:
+                    counts[sev] += 1
+            detail = {
+                "score": report.get("page_quality_score"),
+                "host": report.get("url_host", ""),
+                "title": report.get("title", ""),
+                "critical": counts["critical"],
+                "major": counts["major"],
+                "minor": counts["minor"],
+                "info": counts["info"],
+                "fix_list": list(report.get("fix_list") or [])[:10],
+                "unverifiable_without_provider": list(
+                    report.get("unverifiable_without_provider") or []
+                ),
+                "html_bytes": report.get("html_bytes"),
+            }
+            self.copilot.record_step(
+                ws.workspace_id,
+                label="SEO audit report ready",
+                status="completed",
+                permission_detail="observed_signals_only_not_a_ranking_claim",
+                activity_receipt={
+                    "score": detail["score"],
+                    "critical": detail["critical"],
+                    "major": detail["major"],
+                },
+            )
+            return CommandResult(
+                intent=parsed.intent,
+                status="audited",
+                workspace_id=ws.workspace_id,
+                detail=detail,
                 audit_chain_ok=self.phone.verify_audit_integrity()[0],
             )
 

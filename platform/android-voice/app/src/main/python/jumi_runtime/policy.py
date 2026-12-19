@@ -187,6 +187,21 @@ _ARCHITECTURE_POLICIES = (
     # a validated https template (no template, no tool, no network).
     ToolPolicy("browser_search_web", CONFIRM, EXTERNAL,
                "Searches the web through the owner-configured provider; the user must approve it."),
+    # Owner item #1: SEO audit fetches one validated public https
+    # page externally; the user approves before any fetch happens.
+    ToolPolicy("seo_audit_url", CONFIRM, EXTERNAL,
+               "Fetches and audits one validated public https page; the user must approve it."),
+    # Owner item #7: writing the user's own rules is a local write
+    # the user must approve (routine category, confirm decision);
+    # listing/evaluating them is a read of their own store.
+    ToolPolicy("personal_rule_set_app_limit", CONFIRM, ROUTINE,
+               "Writes one app-limit rule into the user's own rules store; the user must approve it."),
+    ToolPolicy("personal_rule_remove", CONFIRM, ROUTINE,
+               "Removes one of the user's own rules; the user must approve it."),
+    ToolPolicy("personal_rule_list", ALLOW, ROUTINE,
+               "Lists the user's own rules; no state change."),
+    ToolPolicy("personal_rule_evaluate", ALLOW, ROUTINE,
+               "Evaluates the user's own rules for one app; no state change."),
 )
 
 _BUILTIN_POLICIES = _SHIPPED_POLICIES + _ARCHITECTURE_POLICIES

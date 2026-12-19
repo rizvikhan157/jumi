@@ -412,6 +412,128 @@ class ToolRegistryImpl:
             checks["local_photo_list"] = check_photo_list
             checks["local_photo_search"] = check_photo_search
             checks["local_photo_info"] = check_photo_info
+
+        # Owner item #1: SEO audit checker - never re-fetches. The
+        # auditor's cache must hold exactly this payload for this URL
+        # and its audit tail must carry this URL's digest + host.
+        seo_handler = handlers.get("seo_audit_url")
+        seo_obj = getattr(seo_handler, "__self__", None)
+        if (
+            seo_obj is not None
+            and hasattr(seo_obj, "cached")
+            and hasattr(seo_obj, "audit")
+        ):
+            def check_seo(args: dict[str, Any], outcome: Outcome) -> Outcome:
+                from .seo_audit import url_digest
+
+                url = args.get("url") if isinstance(args.get("url"), str) else ""
+                try:
+                    host = validate_https_url(url)
+                    expected = seo_obj.cached(url.strip())
+                except Exception:  # noqa: BLE001 - bad URL cannot verify
+                    return Outcome(Status.FAILED, "verification_mismatch")
+                if expected is None or outcome.payload != expected:
+                    return Outcome(Status.FAILED, "verification_mismatch")
+                try:
+                    rows = seo_obj.audit()
+                except Exception:  # noqa: BLE001
+                    return Outcome(Status.UNKNOWN, "unverified_tool")
+                if (
+                    not rows
+                    or rows[-1].get("url_sha256") != url_digest(url.strip())
+                    or rows[-1].get("host") != host
+                ):
+                    return Outcome(Status.FAILED, "verification_mismatch")
+                return outcome
+
+            checks["seo_audit_url"] = check_seo
+
+        # Owner item #7: rules checkers reload the store from disk and
+        # re-derive the exact expected state/payload. A payload the
+        # persisted store cannot reproduce is never blessed.
+        rules_store = None
+        for _tool_name in (
+            "personal_rule_set_app_limit",
+            "personal_rule_list",
+            "personal_rule_evaluate",
+        ):
+            _candidate = getattr(handlers.get(_tool_name), "__self__", None)
+            if _candidate is not None and hasattr(_candidate, "list_rules"):
+                rules_store = _candidate
+                break
+        if rules_store is not None:
+            def _reload_rules() -> bool:
+                try:
+                    rules_store.reload_from_disk()
+                    return True
+                except Exception:  # noqa: BLE001
+                    return False
+
+            def check_rule_set(args: dict[str, Any], outcome: Outcome) -> Outcome:
+                if not _reload_rules():
+                    return Outcome(Status.FAILED, "verification_mismatch")
+                pkg = args.get("package_name")
+                if isinstance(pkg, str):
+                    # The store may have resolved a display-name alias.
+                    from .personal_rules import APP_ALIASES
+
+                    pkg = APP_ALIASES.get(pkg.strip().lower(), pkg.strip().lower())
+                match = [
+                    r for r in rules_store.list_rules()
+                    if r.get("kind") == "app_limit" and r.get("package_name") == pkg
+                ]
+                if len(match) != 1:
+                    return Outcome(Status.FAILED, "verification_mismatch")
+                record = match[0]
+                expected = (
+                    "personal app limit set: %s %d min/day (rule %s)"
+                    % (record["package_name"], record["daily_limit_minutes"], record["id"])
+                )
+                if outcome.payload != expected:
+                    return Outcome(Status.FAILED, "verification_mismatch")
+                return outcome
+
+            def check_rule_remove(args: dict[str, Any], outcome: Outcome) -> Outcome:
+                if not _reload_rules():
+                    return Outcome(Status.FAILED, "verification_mismatch")
+                rid = args.get("rule_id")
+                if not isinstance(rid, str) or outcome.payload != "personal rule removed: %s" % rid.strip():
+                    return Outcome(Status.FAILED, "verification_mismatch")
+                if any(r.get("id") == rid.strip() for r in rules_store.list_rules()):
+                    return Outcome(Status.FAILED, "verification_mismatch")
+                return outcome
+
+            def check_rule_list(args: dict[str, Any], outcome: Outcome) -> Outcome:
+                if not _reload_rules():
+                    return Outcome(Status.FAILED, "verification_mismatch")
+                try:
+                    expected = rules_store.list_text()
+                except Exception:  # noqa: BLE001
+                    return Outcome(Status.FAILED, "verification_mismatch")
+                if outcome.payload != expected:
+                    return Outcome(Status.FAILED, "verification_mismatch")
+                return outcome
+
+            def check_rule_evaluate(args: dict[str, Any], outcome: Outcome) -> Outcome:
+                if not _reload_rules():
+                    return Outcome(Status.FAILED, "verification_mismatch")
+                try:
+                    expected = rules_store.evaluate_text(
+                        args.get("package_name"),
+                        args.get("used_minutes_today"),
+                        args.get("current_time") or "",
+                        args.get("weekday") or "",
+                    )
+                except Exception:  # noqa: BLE001
+                    return Outcome(Status.FAILED, "verification_mismatch")
+                if outcome.payload != expected:
+                    return Outcome(Status.FAILED, "verification_mismatch")
+                return outcome
+
+            checks["personal_rule_set_app_limit"] = check_rule_set
+            checks["personal_rule_remove"] = check_rule_remove
+            checks["personal_rule_list"] = check_rule_list
+            checks["personal_rule_evaluate"] = check_rule_evaluate
         return checks
 
 
@@ -447,6 +569,8 @@ def build_typed_registry(
     browser_opener: Any = None,
     local_photo_reader: ConfinedPhotoReader | None = None,
     search_provider: Any = None,
+    seo_auditor: Any = None,
+    personal_rule_store: Any = None,
 ) -> ToolRegistryImpl:
     store = notes or NoteStore()
     reg = ToolRegistryImpl()
@@ -619,6 +743,83 @@ def build_typed_registry(
                     Param("format", "string", "Optional sniffed format: jpeg, png, webp or gif.", required=False),
                 ),
                 handler=local_photo_reader.search_photos,
+            )
+        )
+    if seo_auditor is not None:
+        # Owner item #1: SEO/AEO/GEO audit. Registered only when the
+        # host wires an auditor; without one the tool does not exist
+        # and no fetch can happen. Risky/external: the gate demands
+        # confirmation before the one validated https fetch.
+        reg.add(
+            TypedTool(
+                spec=ToolSpec(
+                    "seo_audit_url",
+                    True,
+                    "Audit one public https page for SEO, AEO and local/geo signals; returns a report and fix list. Ranking claims are never made. Requires the user's confirmation.",
+                ),
+                params=(
+                    Param("url", "string", "One public https URL."),
+                    Param("keywords", "string", "Optional comma-separated focus keywords.", required=False),
+                ),
+                handler=seo_auditor.audit_url,
+            )
+        )
+    if personal_rule_store is not None:
+        # Owner item #7: the user's own rules store. Registered only
+        # when the host supplies the store (persisted under the
+        # app-private root in the shipped bridge). Writes are risky
+        # and confirm-gated; list/evaluate are own-store reads.
+        reg.add(
+            TypedTool(
+                spec=ToolSpec(
+                    "personal_rule_set_app_limit",
+                    True,
+                    "Set one per-app daily limit in the user's own Personal Algorithm rules. Requires the user's confirmation.",
+                ),
+                params=(
+                    Param("package_name", "string", "Android package or known app name."),
+                    Param("daily_limit_minutes", "integer", "Daily limit in minutes, 1-1440."),
+                    Param("hard_block", "boolean", "Block (true) or only warn (false) at the limit.", required=False),
+                ),
+                handler=personal_rule_store.set_app_limit,
+            )
+        )
+        reg.add(
+            TypedTool(
+                spec=ToolSpec(
+                    "personal_rule_remove",
+                    True,
+                    "Remove one personal rule by id. Requires the user's confirmation.",
+                ),
+                params=(Param("rule_id", "string", "The rule id from personal_rule_list."),),
+                handler=personal_rule_store.remove,
+            )
+        )
+        reg.add(
+            TypedTool(
+                spec=ToolSpec(
+                    "personal_rule_list",
+                    False,
+                    "List the user's own Personal Algorithm rules.",
+                ),
+                params=(),
+                handler=personal_rule_store.list_text,
+            )
+        )
+        reg.add(
+            TypedTool(
+                spec=ToolSpec(
+                    "personal_rule_evaluate",
+                    False,
+                    "Evaluate the user's own rules for one app and minutes used today.",
+                ),
+                params=(
+                    Param("package_name", "string", "Android package or known app name."),
+                    Param("used_minutes_today", "integer", "Minutes used today."),
+                    Param("current_time", "string", "Optional HH:MM for focus windows.", required=False),
+                    Param("weekday", "string", "Optional weekday (Mon..Sun) for focus windows.", required=False),
+                ),
+                handler=personal_rule_store.evaluate_text,
             )
         )
     reg.add(

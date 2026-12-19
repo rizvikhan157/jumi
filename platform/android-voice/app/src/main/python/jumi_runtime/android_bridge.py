@@ -124,6 +124,9 @@ from .phone_invite import invite_capabilities as _invite_capabilities
 from .phone_invite import search_contacts as _search_contacts
 from .group_projects import GroupBook as _GroupBook
 from .search_web import SearchWebProvider as _SearchWebProvider
+from .personal_rules import PersonalRulesStore as _PersonalRulesStore
+from .seo_audit import SeoAuditor as _SeoAuditor
+from .seo_audit import UNVERIFIABLE as _SEO_UNVERIFIABLE
 from .agent_roster import AgentRosterService
 from .agent_team import AgentTeamService
 from .specialist_scope import SpecialistScopeRegistry
@@ -245,6 +248,14 @@ _RELAY_TRANSPORT = _RelayTransport()
 _SEARCH_PROVIDER = _SearchWebProvider()
 _HUB = None
 _HUB_ROOT = None
+# Owner items #1/#7/#4: SEO auditor, Personal Algorithm rules store
+# and the declarative plugin store path. Installed only by
+# configure_storage under the same app-private root derived from
+# memory_path/shared_books_path; None means those tools are not
+# registered at all. Cleared with storage like every other backend.
+_SEO_AUDITOR: Any = None
+_PERSONAL_RULES: Any = None
+_PLUGIN_STORE_PATH: Any = None
 # Slice 100: pairing ids whose SAS was verified through the secure
 # sheet in this session. RAM-only pairing-id metadata (never a code
 # or secret); cleared with the box on reset / book drop, and not a
@@ -327,6 +338,9 @@ def _roster_orchestrator() -> Orchestrator | None:
         browser_opener=_BROWSER_OPENER,
     local_photo_reader=_LOCAL_PHOTO_READER,
         search_provider=_SEARCH_PROVIDER,
+        seo_auditor=_SEO_AUDITOR,
+        personal_rule_store=_PERSONAL_RULES,
+        plugin_store_path=_PLUGIN_STORE_PATH,
     )
 
 
@@ -947,6 +961,7 @@ def configure_storage(
     global _MEMORY, _VAULT, _SHADOW, _OWNER, _CURRENT, _LOCAL_NOTE_WRITER
     global _BROWSER_OPENER, _RELAY_TRANSPORT, _LOCAL_PHOTO_READER
     global _SEARCH_PROVIDER, _HUB, _HUB_ROOT
+    global _SEO_AUDITOR, _PERSONAL_RULES, _PLUGIN_STORE_PATH
     close_storage()
     try:
         _HUB = None
@@ -1005,6 +1020,21 @@ def configure_storage(
                 str(search_web_template or ""))
         except Exception:  # noqa: BLE001 - bad template refuses closed
             _SEARCH_PROVIDER = _SearchWebProvider()
+        try:
+            # Owner items #1/#7/#4: same app-private root the hub uses
+            # (derived above from memory_path, else shared_books_path).
+            # No new configure_storage parameters: the root already
+            # exists for every configured install. Any fault here
+            # degrades to "tools unregistered", never breaks storage.
+            if _HUB_ROOT:
+                _root = _Path(_HUB_ROOT)
+                _SEO_AUDITOR = _SeoAuditor()
+                _PERSONAL_RULES = _PersonalRulesStore(_root / "personal_rules.json")
+                _PLUGIN_STORE_PATH = str(_root / "jumi_plugins.json")
+        except Exception:  # noqa: BLE001 - seo/rules/plugins stay unregistered
+            _SEO_AUDITOR = None
+            _PERSONAL_RULES = None
+            _PLUGIN_STORE_PATH = None
         if custody_bridge is not None:
             # Slice 104: register the Kotlin Keystore/BiometricPrompt
             # bridge. Registration itself fails closed (cleared,
@@ -1053,7 +1083,7 @@ def close_storage() -> None:
     """
     global _MEMORY, _VAULT, _SHADOW, _CURRENT, _LOCAL_NOTE_WRITER
     global _BROWSER_OPENER, _RELAY_TRANSPORT, _LOCAL_PHOTO_READER
-    global _SEARCH_PROVIDER
+    global _SEARCH_PROVIDER, _SEO_AUDITOR, _PERSONAL_RULES, _PLUGIN_STORE_PATH
     _stop_lan_server()
     persist_shared_books()
     for store in (_MEMORY, _VAULT):
@@ -1071,6 +1101,9 @@ def close_storage() -> None:
     _LOCAL_PHOTO_READER = None
     _RELAY_TRANSPORT = _RelayTransport()
     _SEARCH_PROVIDER = _SearchWebProvider()
+    _SEO_AUDITOR = None
+    _PERSONAL_RULES = None
+    _PLUGIN_STORE_PATH = None
     try:
         globals()["_HUB"] = None
     except Exception:  # noqa: BLE001
@@ -1524,6 +1557,9 @@ def _shared_lifecycle_orchestrator() -> Orchestrator | None:
         browser_opener=_BROWSER_OPENER,
     local_photo_reader=_LOCAL_PHOTO_READER,
         search_provider=_SEARCH_PROVIDER,
+        seo_auditor=_SEO_AUDITOR,
+        personal_rule_store=_PERSONAL_RULES,
+        plugin_store_path=_PLUGIN_STORE_PATH,
     )
 
 
@@ -2900,6 +2936,9 @@ def handle(command: Any, locked: Any = False) -> dict[str, Any]:
             browser_opener=_BROWSER_OPENER,
         local_photo_reader=_LOCAL_PHOTO_READER,
             search_provider=_SEARCH_PROVIDER,
+        seo_auditor=_SEO_AUDITOR,
+        personal_rule_store=_PERSONAL_RULES,
+        plugin_store_path=_PLUGIN_STORE_PATH,
         )
         turn = _CURRENT.handle(command, bool(locked))
         _LAST = turn
@@ -4208,6 +4247,85 @@ def search_web_status() -> dict[str, Any]:
                 "envelope": "owner_configured_https_template_only"}
 
 
+def seo_audit_status() -> dict[str, Any]:
+    """Owner item #1: honest SEO audit state. Never fetches a page."""
+    try:
+        if _SEO_AUDITOR is None:
+            return {
+                "ok": False, "reason": "not_configured", "configured": False,
+                "fetcher_injected": False, "audits_run": 0,
+                "envelope": "public_https_only_fail_closed",
+                "ranking_claims": False,
+                "unverifiable_without_provider": list(_SEO_UNVERIFIABLE),
+            }
+        return {"ok": True, "reason": "ok", "configured": True, **_SEO_AUDITOR.status()}
+    except Exception:  # noqa: BLE001 - boundary never raises into Kotlin
+        return {
+            "ok": False, "reason": "failed", "configured": False,
+            "fetcher_injected": False, "audits_run": 0,
+            "envelope": "public_https_only_fail_closed",
+            "ranking_claims": False,
+            "unverifiable_without_provider": list(_SEO_UNVERIFIABLE),
+        }
+
+
+def personal_rules_status() -> dict[str, Any]:
+    """Owner item #7: honest Personal Algorithm rules state."""
+    try:
+        if _PERSONAL_RULES is None:
+            return {
+                "ok": False, "reason": "not_configured", "configured": False,
+                "persisted": False, "load_error": "", "rule_count": 0,
+                "enabled_count": 0, "kinds": [],
+            }
+        return {"ok": True, "reason": "ok", "configured": True, **_PERSONAL_RULES.status()}
+    except Exception:  # noqa: BLE001 - boundary never raises into Kotlin
+        return {
+            "ok": False, "reason": "failed", "configured": False,
+            "persisted": False, "load_error": "failed", "rule_count": 0,
+            "enabled_count": 0, "kinds": [],
+        }
+
+
+def skills_plugins_status() -> dict[str, Any]:
+    """Owner item #4: declarative plugin library state (fresh gated
+    Orchestrator over the live backends; installs/runs nothing)."""
+    try:
+        orch = Orchestrator(
+            provider=_MODEL,
+            memory=_MEMORY,
+            vault=_VAULT,
+            shadow=_shared_shadow(),
+            owner=_OWNER,
+            scoped_memory=_SCOPED_MEMORY,
+            network_ledger=_NETWORK_LEDGER,
+            shared_project_flow=_SHARED_FLOW,
+            pairing_book=_PAIRING_BOOK,
+            peer_e2e_book=_PEER_E2E_BOOK,
+            permission_gateway=(False if _GATEWAY_OPT_OUT else _PERMISSION_GATEWAY),
+            local_note_writer=_LOCAL_NOTE_WRITER,
+            browser_opener=_BROWSER_OPENER,
+            local_photo_reader=_LOCAL_PHOTO_READER,
+            search_provider=_SEARCH_PROVIDER,
+            seo_auditor=_SEO_AUDITOR,
+            personal_rule_store=_PERSONAL_RULES,
+            plugin_store_path=_PLUGIN_STORE_PATH,
+        )
+        return {
+            "ok": True, "reason": "ok",
+            "configured": _PLUGIN_STORE_PATH is not None,
+            **orch.plugins_status(),
+        }
+    except Exception:  # noqa: BLE001 - boundary never raises into Kotlin
+        return {
+            "ok": False, "reason": "failed",
+            "configured": _PLUGIN_STORE_PATH is not None,
+            "persisted": False, "load_error": "failed", "load_skipped": 0,
+            "installed": 0, "enabled": 0, "pending_confirmation": False,
+            "code_loading": False, "envelope": "declarative_manifest_only",
+        }
+
+
 # -- slice 71: bounded manual Import memory (host-invoked only) --------
 # Flat scalar dicts, never reachable from transcript text; the frozen
 # three-key wire dict is unchanged. Preview parses on-device and
@@ -5126,7 +5244,15 @@ def _ensure_hub():
     if _HUB is None:
         from .jumi_hub.hub import JumiHub
 
-        _HUB = JumiHub(_hub_root(), owner_peer_id=str(_OWNER or "local"))
+        _HUB = JumiHub(
+            _hub_root(),
+            owner_peer_id=str(_OWNER or "local"),
+            # Owner items #1/#7: the hub must share the configured
+            # bridge instances (same objects, same files) - separate
+            # objects over one file would split RAM authority.
+            seo_auditor=_SEO_AUDITOR,
+            personal_rules_store=_PERSONAL_RULES,
+        )
     return _HUB
 
 
@@ -5432,6 +5558,13 @@ def _hub_spoken(result):
             return (f"Repo inspect sesh ({detail.get('category')}/{detail.get('support_level')}, "
                     f"risk {detail.get('security_overall_severity')}). Run korte approval lagbe.")
         return f"Repo inspect blocked: {detail.get('error', status)}"
+    if intent == "seo_audit":
+        if status == "audited":
+            fixes = detail.get("fix_list") or []
+            first = fixes[0] if fixes else "Observed signals-e boro kono fix nai."
+            return (f"SEO audit sesh ({detail.get('host', '')}, score {detail.get('score', '?')}/100). "
+                    f"Prothom fix: {first} Ranking claim kori ni - live provider chara ranking/AI citation verify kora jay na.")
+        return f"SEO audit blocked: {detail.get('error', status)}"
     if intent == "set_distraction_rule":
         if status == "configured":
             return f"Limit bosiye dilam: {detail.get('rule', {}).get('package_name', '')} {detail.get('rule', {}).get('daily_limit_minutes', '')} min/day."
@@ -5467,7 +5600,7 @@ def hub_execute(text, workspace_id=""):
 
 
 _HUB_VOICE_INTENTS = frozenset({
-    "revoke_all", "pocket_inspect_repo", "set_distraction_rule",
+    "revoke_all", "pocket_inspect_repo", "set_distraction_rule", "seo_audit",
     "open_settings_toggle", "copilot_pause", "copilot_resume",
     "copilot_take_control", "copilot_continue_bg",
 })
@@ -5485,7 +5618,7 @@ def _hub_voice_reply(command, locked=False):
                 "pending_token": None}
     res = hub_execute(str(command), "")
     status = str(res.get("status") or "")
-    if status in ("configured", "revoked_all", "settings_deep_link",
+    if status in ("configured", "audited", "revoked_all", "settings_deep_link",
                   "running", "paused", "user_control"):
         wire = Status.SUCCEEDED.value
     elif status == "awaiting_user_approval":

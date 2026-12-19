@@ -593,6 +593,8 @@ def build_registry(
     browser_opener: Any = None,
     local_photo_reader: ConfinedPhotoReader | None = None,
     search_provider: Any = None,
+    seo_auditor: Any = None,
+    personal_rule_store: Any = None,
 ) -> tuple[list[ToolSpec], dict[str, Callable[..., Any]]]:
     """Return (specs, handlers) wired consistently.
 
@@ -606,6 +608,7 @@ def build_registry(
         notes, local_note_writer=local_note_writer,
         browser_opener=browser_opener, local_photo_reader=local_photo_reader,
         search_provider=search_provider,
+        seo_auditor=seo_auditor, personal_rule_store=personal_rule_store,
     )
     return reg.specs(), reg.handlers()
 

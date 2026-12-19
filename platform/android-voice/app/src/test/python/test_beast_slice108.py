@@ -481,7 +481,7 @@ def test_bridge_search_and_relay_preview_surface():
         assert refused_preview["valid"] is False
         # Every bridge Orchestrator site passes the live provider.
         source = Path(android_bridge.__file__).read_text(encoding="utf-8")
-        assert source.count("search_provider=_SEARCH_PROVIDER") == 3
+        assert source.count("search_provider=_SEARCH_PROVIDER") == 4
     finally:
         android_bridge.close_storage()
     assert android_bridge.search_web_status()["configured"] is False

@@ -81,6 +81,15 @@ _REQUIRED_PERMISSION: dict[str, str | None] = {
     "local_photo_list": "confined_photos.read",
     "local_photo_info": "confined_photos.read",
     "forbidden_action": None,
+    # Owner item #1: the SEO auditor fetches one validated public
+    # https page - the same bounded class as browser.open.
+    "seo_audit_url": "browser.open",
+    # Owner item #7: the user's own rules store, split read/write so
+    # a manifest can never silently gain write access.
+    "personal_rule_set_app_limit": "personal_rules.write",
+    "personal_rule_remove": "personal_rules.write",
+    "personal_rule_list": "personal_rules.read",
+    "personal_rule_evaluate": "personal_rules.read",
 }
 
 
