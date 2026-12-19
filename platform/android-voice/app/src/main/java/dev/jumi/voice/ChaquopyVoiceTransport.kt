@@ -90,14 +90,15 @@ class ChaquopyVoiceTransport : JumiCoreBridge.VoiceTransport,
             null
         }
         // Slice 105: validated-link opener for the gated browser
-        // tool + owner-configured relay endpoint (prefs only;
-        // empty stays unconfigured and refuses closed).
+        // tool + relay endpoint. Owner prefs override; blank
+        // prefs fall back to the built-in default relay, and
+        // Python validation still refuses invalid values.
         val browserOpener = AndroidHttpsOpener(context.applicationContext)
         val relayEndpoint = try {
             context.getSharedPreferences("jumi_relay", Context.MODE_PRIVATE)
-                .getString("endpoint", "").orEmpty()
+                .getString("endpoint", "").orEmpty().ifBlank { DEFAULT_RELAY_ENDPOINT }
         } catch (t: Throwable) {
-            ""
+            DEFAULT_RELAY_ENDPOINT
         }
         // Slice 109: owner search template from prefs (empty =
         // unconfigured, fail-closed). Restored onto the Python

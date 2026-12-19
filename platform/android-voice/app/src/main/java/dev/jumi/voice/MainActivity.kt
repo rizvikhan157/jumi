@@ -1456,10 +1456,15 @@ class MainActivity : AppCompatActivity() {
 
     private fun saveRelayEndpoint(endpoint: String) {
         val trimmed = endpoint.trim()
-        getSharedPreferences("jumi_relay", Context.MODE_PRIVATE)
-            .edit().putString("endpoint", trimmed).apply()
+        val prefs = getSharedPreferences("jumi_relay", Context.MODE_PRIVATE)
+        val effective = trimmed.ifBlank { DEFAULT_RELAY_ENDPOINT }
+        if (trimmed.isBlank()) {
+            prefs.edit().remove("endpoint").apply()
+        } else {
+            prefs.edit().putString("endpoint", trimmed).apply()
+        }
         Thread {
-            val reply = relayTransport()?.configureRelayEndpoint(trimmed)
+            val reply = relayTransport()?.configureRelayEndpoint(effective)
             runOnUiThread { renderRelayStatus(reply) }
         }.start()
     }

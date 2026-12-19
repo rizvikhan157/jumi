@@ -4,6 +4,9 @@ import android.content.Context
 import android.util.Log
 import java.io.File
 
+/** Built-in default relay: free Cloudflare Worker forwarding opaque packets only. Owner prefs override; Python validates and refuses invalid values. */
+const val DEFAULT_RELAY_ENDPOINT = "https://jumi-relay.rizvikhan157.workers.dev"
+
 /**
  * Bridge from the voice session to the local jumi_core plan pipeline.
  *
@@ -560,8 +563,10 @@ class JumiCoreBridge(private val context: Context) {
 
     /**
      * Slice 105: relay seam for already-encrypted peer envelopes.
-     * Host-invoked only from the owner's relay panel; unconfigured
-     * refuses closed and no server is provisioned by the app.
+     * Host-invoked only from the owner's relay panel. The app's
+     * built-in default relay endpoint is used unless the owner
+     * saves their own; Python validation still refuses invalid
+     * endpoints and unconfigured transports fail closed.
      */
     interface RelayTransport {
         fun relayStatus(): RelayReply =

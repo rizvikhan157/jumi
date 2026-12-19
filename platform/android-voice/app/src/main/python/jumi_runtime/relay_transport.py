@@ -125,7 +125,7 @@ def urllib_poster(endpoint: str, payload: dict[str, Any]) -> int:
     request = urllib.request.Request(
         endpoint,
         data=body,
-        headers={"Content-Type": "application/json"},
+        headers={"Content-Type": "application/json", "User-Agent": "JumiRelay/1.0"},
         method="POST",
     )
     with urllib.request.urlopen(request, timeout=10) as response:  # noqa: S310

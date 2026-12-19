@@ -157,14 +157,16 @@ object JumiRuntime {
                 Log.w(TAG, "keystore custody bridge unavailable", t)
                 null
             }
-            // Slice 105: validated-link opener + owner relay
-            // endpoint from prefs (empty = unconfigured).
+            // Slice 105: validated-link opener + relay endpoint.
+            // Owner prefs override; blank prefs fall back to the
+            // built-in default relay, Python validation still
+            // refuses invalid values.
             val browserOpener = AndroidHttpsOpener(context.applicationContext)
             val relayEndpoint = try {
                 context.getSharedPreferences("jumi_relay", Context.MODE_PRIVATE)
-                    .getString("endpoint", "").orEmpty()
+                    .getString("endpoint", "").orEmpty().ifBlank { DEFAULT_RELAY_ENDPOINT }
             } catch (t: Throwable) {
-                ""
+                DEFAULT_RELAY_ENDPOINT
             }
             // Slice 109: owner search template from prefs
             // (empty = unconfigured, fail-closed); restored
