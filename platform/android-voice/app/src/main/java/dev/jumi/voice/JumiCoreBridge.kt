@@ -672,6 +672,13 @@ class JumiCoreBridge(private val context: Context) {
         val agentsText: String = "",
         val agentsJson: String = "[]",
         val touchTargetDp: Int = 48,
+        // Slice 110: per-specialist least-privilege scope (flat scalars).
+        val scopeEnforced: Boolean = false,
+        val scopeRevoked: Boolean = false,
+        val scopeResources: String = "",
+        val scopeCapabilities: String = "",
+        val scopeMemoryScopes: String = "",
+        val scopeProjectId: String = "",
     )
 
     /**
@@ -738,6 +745,22 @@ class JumiCoreBridge(private val context: Context) {
             capability: String,
             resourceId: String,
         ): AgentRosterReply =
+            AgentRosterReply(ok = false, reason = "unavailable")
+
+        // Slice 110: owner scope acts. A scope can only NARROW the
+        // default-deny gateway; revoke is instant. Host-invoked only
+        // from owner taps, never reachable from transcript text.
+        fun agentScopeGrant(
+            agentId: String,
+            resource: String,
+            action: String,
+        ): AgentRosterReply =
+            AgentRosterReply(ok = false, reason = "unavailable")
+
+        fun agentScopeRevoke(agentId: String): AgentRosterReply =
+            AgentRosterReply(ok = false, reason = "unavailable")
+
+        fun agentScopeStatus(agentId: String): AgentRosterReply =
             AgentRosterReply(ok = false, reason = "unavailable")
     }
 

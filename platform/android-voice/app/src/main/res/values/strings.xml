@@ -364,6 +364,10 @@
     <string name="agent_status_check">%1$s %2$s: allowed %3$s, executed %4$s (%5$s)</string>
     <string name="agent_status_failed">Multi-agent setup failed (%1$s).</string>
     <string name="agent_list_empty">No specialists yet. Add one above; new agents start disabled.</string>
+    <string name="agent_scope_grant_button">Grant scope (file read)</string>
+    <string name="agent_scope_revoke_button">Revoke scope</string>
+    <string name="agent_scope_status_button">Scope status</string>
+    <string name="agent_scope_status_line">Scope: enforced %1$s, revoked %2$s, resources %3$s, actions %4$s (%5$s)</string>
     <string name="agent_yes">yes</string>
     <string name="agent_no">no</string>
     <string name="peere2e_intro">Encrypted Network: pin the other Jumi by its public key below. With no peer pinned, sync stays fail-closed and nothing is sent as encrypted. Local chat on this phone is not E2E.</string>

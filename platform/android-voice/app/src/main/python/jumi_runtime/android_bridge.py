@@ -114,6 +114,7 @@ from .relay_transport import RelayTransport as _RelayTransport
 from .relay_transport import validate_relay_config as _validate_relay_config
 from .search_web import SearchWebProvider as _SearchWebProvider
 from .agent_roster import AgentRosterService
+from .specialist_scope import SpecialistScopeRegistry
 from .iteration_budget import IterationBudget
 from .specialist_executor import SpecialistExecutor, default_orchestrator
 from .manual_import import ManualImportService
@@ -317,11 +318,21 @@ def _roster_orchestrator() -> Orchestrator | None:
 _ROSTER_ITERATION_BUDGET_MAX = 64
 
 
+# Slice 110: one module-level least-privilege scope book, shared by
+# every roster instance this bridge builds. Without it the roster's
+# scope check is skipped ("no opinion") and a specialist could reach
+# anything the gateway allowed. The registry is rebuilt together with
+# the roster on _drop_shared_books()/reset(), so a dropped session
+# never leaves a stale grant behind.
+_SCOPE_REGISTRY: SpecialistScopeRegistry = SpecialistScopeRegistry()
+
+
 def _new_roster_service() -> AgentRosterService:
     return AgentRosterService(
         gateway_getter=_roster_gateway,
         owner_getter=_roster_owner,
         executor=SpecialistExecutor(orchestrator_getter=_roster_orchestrator),
+        scope_registry=_SCOPE_REGISTRY,
         iteration_budget=IterationBudget(_ROSTER_ITERATION_BUDGET_MAX),
     )
 
@@ -423,9 +434,15 @@ def set_agent(llm: Any) -> bool:
     CodeAgent, and this function cannot change that.
     """
     global _AGENT, _MODEL
-    from .smolagents_model import SmolagentsModel, available
+    from .smolagents_model import SmolagentsModel, available, is_llm
 
     if not available():
+        return False
+    # Slice 110: reject anything that cannot actually drive a
+    # ToolCallingAgent. Without this check a non-LLM object was
+    # accepted and a failed install silently replaced an explicitly
+    # set model with a broken adapter.
+    if not is_llm(llm):
         return False
     try:
         agent = SmolagentsModel(llm)
@@ -451,13 +468,14 @@ def _drop_shared_books() -> None:
     global _PAIRING_BOOK, _PERMISSION_GATEWAY, _GATEWAY_OPT_OUT
     global _PEER_E2E_BOOK
     global _SNAPSHOT_ENCRYPTED, _GATEWAY_SOURCE
-    global _AGENT_ROSTER, _DAILY_LEARNING
+    global _AGENT_ROSTER, _DAILY_LEARNING, _SCOPE_REGISTRY
     _MIRRORED_GRANTS.clear()
     _MANUAL_IMPORT_SERVICE.reset()
     # Slice 82: a pending secure request belongs to the books/session
     # being dropped; its consumer closure must never survive them.
     _SECURE_INPUT_BOX.reset()
     _PAIRING_SAS_VERIFIED.clear()
+    _SCOPE_REGISTRY = SpecialistScopeRegistry()
     _AGENT_ROSTER = _new_roster_service()
     _DAILY_LEARNING = _new_daily_learning_service()
     _LEARNING_LAST_RECORDS.clear()
@@ -2838,12 +2856,18 @@ def reset() -> None:
     NOT cleared: like the model, they are startup configuration, not
     per-invocation state. `set_model(None)` / `close_storage()` clear them.
     """
-    global _CURRENT, _LAST, _DAILY_LEARNING
+    global _CURRENT, _LAST, _DAILY_LEARNING, _AGENT_ROSTER, _SCOPE_REGISTRY
     _CURRENT = None
     _LAST = None
     _SECURE_INPUT_BOX.reset()
     _PAIRING_SAS_VERIFIED.clear()
     _MANUAL_IMPORT_SERVICE.reset()
+    # Slice 110: a reset session gets a fresh scope book, and the live
+    # roster is re-pointed at it. The roster's own agent list is kept
+    # (reset is session teardown, not a storage close), so a restored
+    # roster never loses its specialists - only stale grants die.
+    _SCOPE_REGISTRY = SpecialistScopeRegistry()
+    _AGENT_ROSTER._scope_registry = _SCOPE_REGISTRY
     _DAILY_LEARNING = _new_daily_learning_service()
     _LEARNING_LAST_RECORDS.clear()
 
@@ -4031,6 +4055,76 @@ def agent_roster_route(text: Any, task: Any = "") -> dict[str, Any]:
         return _agent_roster_flat(False, "failed")
     return _agent_roster_flat(
         bool(routed.get("routed")), routed.get("reason", ""), routed=routed)
+
+
+# -- slice 110: per-specialist least-privilege scope (owner acts) -----------
+# Flat-scalar, never-raising, content-free. A scope can only NARROW the
+# default-deny gateway: the roster refuses an out-of-scope or revoked
+# specialist BEFORE the gateway and BEFORE any executor. Unknown agent
+# ids are refused, never crashed. Host-invoked only from owner taps;
+# never reachable from transcript text.
+
+
+def _scope_flat(ok: bool, reason: str, agent_id: Any = "",
+                enforced: bool = True, revoked: bool = False,
+                scope: Any = None) -> dict[str, Any]:
+    scope = scope if isinstance(scope, dict) else {}
+    return {
+        "ok": bool(ok),
+        "reason": str(reason or ""),
+        "agent_id": str(agent_id or ""),
+        "scope_enforced": bool(enforced),
+        "scope_revoked": bool(revoked),
+        "resources": ",".join(str(x) for x in (scope.get("resources") or [])),
+        "capabilities": ",".join(str(x) for x in (scope.get("capabilities") or [])),
+        "memory_scopes": ",".join(str(x) for x in (scope.get("memory_scopes") or [])),
+        "project_id": str(scope.get("project_id") or ""),
+        "gate_required": True,
+    }
+
+
+def agent_scope_grant(
+    agent_id: Any, resource: Any = "file", action: Any = "read",
+) -> dict[str, Any]:
+    """Owner grants one specialist a narrow scope (resource + action)."""
+    try:
+        result = _AGENT_ROSTER.grant_scope(
+            agent_id,
+            resources=[str(resource or "").strip().lower()],
+            capabilities=[str(action or "").strip().lower()],
+        )
+    except Exception:  # noqa: BLE001 - boundary never raises into Kotlin
+        return _scope_flat(False, "failed", agent_id)
+    if result.get("ok"):
+        persist_shared_books()
+    return _scope_flat(
+        bool(result.get("ok")), result.get("reason", ""), agent_id)
+
+
+def agent_scope_revoke(agent_id: Any) -> dict[str, Any]:
+    """Owner revokes a specialist's scope; the next request is denied."""
+    try:
+        result = _AGENT_ROSTER.revoke_scope(agent_id)
+    except Exception:  # noqa: BLE001
+        return _scope_flat(False, "failed", agent_id)
+    if result.get("ok"):
+        persist_shared_books()
+    return _scope_flat(
+        bool(result.get("ok")), result.get("reason", ""), agent_id,
+        revoked=bool(result.get("ok")))
+
+
+def agent_scope_status(agent_id: Any) -> dict[str, Any]:
+    """Content-free scope view for the owner's specialist panel."""
+    try:
+        result = _AGENT_ROSTER.scope_status(agent_id)
+    except Exception:  # noqa: BLE001
+        return _scope_flat(False, "failed", agent_id)
+    return _scope_flat(
+        bool(result.get("enforced")), result.get("reason", ""), agent_id,
+        enforced=bool(result.get("enforced")),
+        revoked=bool(result.get("revoked")),
+        scope=result.get("scope"))
 
 
 # -- slice 81: session-time learning phone wiring (host-invoked only) -------

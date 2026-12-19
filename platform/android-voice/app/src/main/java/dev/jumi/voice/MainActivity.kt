@@ -2300,6 +2300,48 @@ class MainActivity : AppCompatActivity() {
         }.start()
     }
 
+    // Slice 110: owner scope acts. A scope can only NARROW the
+    // default-deny gateway; revoke is instant. Host-invoked only
+    // from owner taps, never reachable from transcript text.
+    private fun grantAgentScope(agentId: String) {
+        Thread {
+            val reply = agentRosterTransport()?.agentScopeGrant(
+                agentId, "file", "read"
+            )
+            runOnUiThread { renderAgentScope(reply) }
+        }.start()
+    }
+
+    private fun revokeAgentScope(agentId: String) {
+        Thread {
+            val reply = agentRosterTransport()?.agentScopeRevoke(agentId)
+            runOnUiThread { renderAgentScope(reply) }
+        }.start()
+    }
+
+    private fun showAgentScopeStatus(agentId: String) {
+        Thread {
+            val reply = agentRosterTransport()?.agentScopeStatus(agentId)
+            runOnUiThread { renderAgentScope(reply) }
+        }.start()
+    }
+
+    private fun renderAgentScope(reply: JumiCoreBridge.AgentRosterReply?) {
+        if (!::agentStatusText.isInitialized) return
+        agentStatusText.text = if (reply == null) {
+            getString(R.string.agent_status_failed, "unavailable")
+        } else {
+            getString(
+                R.string.agent_scope_status_line,
+                getString(if (reply.scopeEnforced) R.string.agent_yes else R.string.agent_no),
+                getString(if (reply.scopeRevoked) R.string.agent_yes else R.string.agent_no),
+                reply.scopeResources.ifBlank { "-" },
+                reply.scopeCapabilities.ifBlank { "-" },
+                reply.reason.ifBlank { "ok" }
+            )
+        }
+    }
+
     // Slice 102: bounded delegate-chain check + budget reset.
     // Chain ids/tasks are comma-separated lists of equal length
     // (1..4 hops, enforced in Python); every hop re-runs the full
@@ -2525,6 +2567,18 @@ class MainActivity : AppCompatActivity() {
                 getString(R.string.agent_check_button),
                 getString(R.string.agent_check_button) + " " + name
             ) { checkAgentExecution(agentId, tasks.firstOrNull().orEmpty()) })
+            card.addView(agentButton(
+                getString(R.string.agent_scope_grant_button),
+                getString(R.string.agent_scope_grant_button) + " " + name
+            ) { grantAgentScope(agentId) })
+            card.addView(agentButton(
+                getString(R.string.agent_scope_revoke_button),
+                getString(R.string.agent_scope_revoke_button) + " " + name
+            ) { revokeAgentScope(agentId) })
+            card.addView(agentButton(
+                getString(R.string.agent_scope_status_button),
+                getString(R.string.agent_scope_status_button) + " " + name
+            ) { showAgentScopeStatus(agentId) })
             agentListContainer.addView(card)
         }
     }

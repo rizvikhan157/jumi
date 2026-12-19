@@ -21,7 +21,9 @@ never ran.
 
 Fixed: one module-level `_SCOPE_REGISTRY` is passed to every roster
 instance the bridge builds, and rebuilt on `_drop_shared_books()` with
-it. Three flat-scalar bridge functions expose the owner acts:
+it. `reset()` installs a fresh registry and re-points the live roster
+at it (the roster's agent list is kept, so a restored roster never
+loses its specialists - only stale grants die). Three flat-scalar bridge functions expose the owner acts:
 `agent_scope_grant`, `agent_scope_revoke`, `agent_scope_status`. A
 scope can only NARROW reach — it never widens the gateway — and an
 out-of-scope or revoked specialist is refused BEFORE the gateway and
@@ -46,10 +48,14 @@ Fixed: `smolagents_model.is_llm()` requires a real smolagents `Model`
   `_drop_shared_books()`.
 - `agent_scope_grant` / `agent_scope_revoke` / `agent_scope_status`
   bridge functions (flat scalars, never raising, content-free).
-- `AgentRosterReply` gains `scopeEnforced`, `scopeRevoked`,
-  `scopeJson`; `AgentRosterTransport` gains `agentScopeGrant`,
-  `agentScopeRevoke`, `agentScopeStatus`; implemented in BOTH hosts
-  (direct Chaquopy and reflective).
+- `AgentRosterReply` gains flat scope scalars `scopeEnforced`,
+  `scopeRevoked`, `scopeResources`, `scopeCapabilities`,
+  `scopeMemoryScopes`, `scopeProjectId`; `AgentRosterTransport` gains
+  `agentScopeGrant`, `agentScopeRevoke`, `agentScopeStatus`;
+  implemented in BOTH hosts (direct Chaquopy and reflective).
+- `MainActivity` specialist card gains three owner-tap buttons
+  (Grant scope / Revoke scope / Scope status) wired to those
+  transport calls; strings added in `res/values/strings.xml`.
 - `smolagents_model.is_llm()` + `set_agent()` validation.
 - `test_beast_slice110.py` (8 tests) added to the CI workflow list.
 

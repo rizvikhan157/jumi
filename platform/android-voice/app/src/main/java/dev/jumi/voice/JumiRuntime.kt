@@ -1015,6 +1015,22 @@ object JumiRuntime {
             capability, resourceId
         )
 
+        // Slice 110: owner scope acts (same host-invoked-only rule).
+        override fun agentScopeGrant(
+            agentId: String, resource: String, action: String,
+        ): JumiCoreBridge.AgentRosterReply =
+            agentRosterCall("agent_scope_grant", agentId, resource, action)
+
+        override fun agentScopeRevoke(
+            agentId: String,
+        ): JumiCoreBridge.AgentRosterReply =
+            agentRosterCall("agent_scope_revoke", agentId)
+
+        override fun agentScopeStatus(
+            agentId: String,
+        ): JumiCoreBridge.AgentRosterReply =
+            agentRosterCall("agent_scope_status", agentId)
+
         private fun agentRosterCall(
             fn: String,
             vararg args: Any?,
@@ -1057,6 +1073,12 @@ object JumiRuntime {
                 agentsText = map["agents_text"]?.toString().orEmpty(),
                 agentsJson = map["agents_json"]?.toString().orEmpty().ifBlank { "[]" },
                 touchTargetDp = map["touch_target_dp"]?.toString()?.toIntOrNull() ?: 48,
+                scopeEnforced = map["scope_enforced"]?.toString().equals("true", ignoreCase = true),
+                scopeRevoked = map["scope_revoked"]?.toString().equals("true", ignoreCase = true),
+                scopeResources = map["resources"]?.toString().orEmpty(),
+                scopeCapabilities = map["capabilities"]?.toString().orEmpty(),
+                scopeMemoryScopes = map["memory_scopes"]?.toString().orEmpty(),
+                scopeProjectId = map["project_id"]?.toString().orEmpty(),
             )
 
         private fun agentRosterFailure(reason: String) =
