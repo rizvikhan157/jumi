@@ -1241,6 +1241,15 @@ class ChaquopyVoiceTransport : JumiCoreBridge.VoiceTransport,
     ): JumiCoreBridge.PeerE2ePanelReply =
         peerE2eCall("peer_e2e_revoke_peer_key", peerJumi)
 
+    // Slice 135: QR E2E invite (direct host).
+    override fun peerE2eQrInviteMake(): JumiCoreBridge.PeerE2ePanelReply =
+        peerE2eCall("peer_e2e_qr_invite_make")
+
+    override fun peerE2eQrInviteAccept(
+        link: String,
+    ): JumiCoreBridge.PeerE2ePanelReply =
+        peerE2eCall("peer_e2e_qr_invite_accept", link)
+
     private fun peerE2eCall(
         fn: String,
         vararg args: Any?,
@@ -1272,6 +1281,10 @@ class ChaquopyVoiceTransport : JumiCoreBridge.VoiceTransport,
             peerCount = map["peer_count"]?.toString()?.toIntOrNull() ?: 0,
             peersText = map["peers_text"]?.toString().orEmpty(),
             touchTargetDp = map["touch_target_dp"]?.toString()?.toIntOrNull() ?: 48,
+            qrLink = map["qr_link"]?.toString().orEmpty(),
+            peerJumi = map["peer_jumi"]?.toString().orEmpty(),
+            peerFingerprint = map["peer_fingerprint"]?.toString().orEmpty(),
+            replyLink = map["reply_link"]?.toString().orEmpty(),
         )
 
     private fun peerE2eFailure(reason: String) =

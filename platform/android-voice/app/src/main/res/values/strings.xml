@@ -399,4 +399,12 @@
     <string name="peere2e_status_line">Encrypted channel ready: %1$s. This Jumi: %2$s (%3$s). Pinned peers: %4$d.</string>
     <string name="peere2e_status_pin_first">Pin a peer public key first; until then sync fails closed instead of sending plaintext as encrypted.</string>
     <string name="peere2e_status_failed">Encrypted status failed (%1$s). Nothing was pinned or revoked.</string>
+    <string name="peere2e_qr_make_button">Show my QR invite</string>
+    <string name="peere2e_qr_accept_button">Pin peer from invite link</string>
+    <string name="peere2e_qr_scan_button">Scan peer QR invite</string>
+    <string name="peere2e_qr_link_label">Invite link (public only — the link itself is not encrypted)</string>
+    <string name="peere2e_qr_unavailable">QR invite unavailable for this link.</string>
+    <string name="peere2e_qr_scanned">Scanned invite link is in the field below — tap pin to accept it.</string>
+    <string name="peere2e_qr_status_line">QR invite ready for %1$s (%2$s). Show it, or scan theirs to pin both ways.</string>
+    <string name="peere2e_qr_accepted_line">Pinned %1$s (%2$s). Now show your QR invite so the other phone pins you back.</string>
 </resources>

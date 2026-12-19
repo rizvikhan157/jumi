@@ -960,6 +960,14 @@ class JumiCoreBridge(private val context: Context) {
         val peerCount: Int = 0,
         val peersText: String = "",
         val touchTargetDp: Int = 48,
+        // Slice 135: QR E2E invite fields. [qrLink] is this Jumi's
+        // own invite (PUBLIC key only); [replyLink] is the
+        // acceptor's own invite after a successful accept.
+        // [peerJumi]/[peerFingerprint] name the peer just pinned.
+        val qrLink: String = "",
+        val peerJumi: String = "",
+        val peerFingerprint: String = "",
+        val replyLink: String = "",
     )
 
     /**
@@ -979,6 +987,18 @@ class JumiCoreBridge(private val context: Context) {
 
         fun peerE2eRevokePeerKey(
             peerJumi: String,
+        ): PeerE2ePanelReply =
+            PeerE2ePanelReply(ok = false, reason = "unavailable")
+
+        // Slice 135: QR invite make/accept. The invite carries
+        // only PUBLIC material (id + public key + fingerprint);
+        // accept pins through the shipped register path and
+        // creates no grant by itself. Host-invoked only.
+        fun peerE2eQrInviteMake(): PeerE2ePanelReply =
+            PeerE2ePanelReply(ok = false, reason = "unavailable")
+
+        fun peerE2eQrInviteAccept(
+            link: String,
         ): PeerE2ePanelReply =
             PeerE2ePanelReply(ok = false, reason = "unavailable")
     }

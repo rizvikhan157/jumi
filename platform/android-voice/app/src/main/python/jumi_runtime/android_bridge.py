@@ -108,6 +108,11 @@ from .pairing_link import (
     link_descriptor as _link_descriptor,
     validate_pairing_link as _validate_pairing_link,
 )
+from .qr_e2e_link import (
+    accept_invite_link as _accept_e2e_invite_link,
+    invite_descriptor as _e2e_invite_descriptor,
+    make_invite_link as _make_e2e_invite_link,
+)
 from .learning_schedule import SHIPPED_SCHEDULE as _SHIPPED_SCHEDULE
 from .learning_schedule import schedule_status as _schedule_status
 from .relay_transport import RelayTransport as _RelayTransport
@@ -2406,6 +2411,81 @@ def peer_e2e_revoke_peer_key(peer_jumi: Any) -> dict[str, Any]:
     flat["ok"] = bool(result.get("ok"))
     flat["reason"] = str(result.get("reason") or "failed")
     return flat
+
+
+def _peer_e2e_qr_flat(link: Any = None, reason: str = "failed",
+                      peer_jumi: str = "", peer_fingerprint: str = "",
+                      reply_link: Any = None,
+                      ok: bool = False) -> dict[str, Any]:
+    """Slice 135: flat QR-invite reply = panel shape + QR fields.
+
+    Carries only shareable PUBLIC material: this Jumi's own invite
+    link (public key inside), the pinned peer's id/fingerprint and,
+    on accept, the acceptor's own reply invite link. Never a
+    private key, never packet/content. The link itself is public
+    material and is honestly labelled link_encrypted=False; E2E
+    confidentiality starts with the packets after both pins land.
+    """
+    flat = _peer_e2e_panel_flat()
+    desc = _e2e_invite_descriptor(link or reply_link)
+    flat["ok"] = bool(ok)
+    flat["reason"] = str(reason or "failed")
+    flat["qr_link"] = str(link or "")
+    flat["reply_link"] = str(reply_link or "")
+    flat["peer_jumi"] = str(peer_jumi or "")
+    flat["peer_fingerprint"] = str(peer_fingerprint or "")
+    flat["link_kind"] = str(desc.get("kind") or "")
+    flat["link_encrypted"] = bool(desc.get("link_encrypted"))
+    flat["e2e_invite"] = int(desc.get("e2e_invite") or 0)
+    return flat
+
+
+def peer_e2e_qr_invite_make() -> dict[str, Any]:
+    """Slice 135: make this Jumi's QR E2E invite link (host-invoked).
+
+    The link carries only this Jumi's PUBLIC key/id/fingerprint, so
+    the other phone can scan it and pin without hand-typing. With
+    no E2E book installed this fails closed (no link, no fallback).
+    """
+    if _PEER_E2E_BOOK is None:
+        return _peer_e2e_qr_flat(reason="no_peer_e2e_book")
+    try:
+        link, reason = _make_e2e_invite_link(_PEER_E2E_BOOK)
+    except Exception:  # noqa: BLE001 - boundary never raises into Kotlin
+        return _peer_e2e_qr_flat(reason="failed")
+    return _peer_e2e_qr_flat(
+        link=link, reason=reason, ok=link is not None)
+
+
+def peer_e2e_qr_invite_accept(link: Any) -> dict[str, Any]:
+    """Slice 135: pin the peer in a scanned/pasted QR invite link.
+
+    Delegates to the shipped register_peer rules (first pin wins;
+    a changed key is rejected until revoked). On success the reply
+    carries this Jumi's own invite link in ``reply_link`` for the
+    first phone to pin back, and the new pin is flushed durable
+    exactly like the typed pin path. Accepting creates no grant
+    and enables no sync by itself. Never raises into Kotlin.
+    """
+    if _PEER_E2E_BOOK is None:
+        return _peer_e2e_qr_flat(reason="no_peer_e2e_book")
+    try:
+        reply_link, reason, peer_jumi, peer_fp = _accept_e2e_invite_link(
+            _PEER_E2E_BOOK, link)
+    except Exception:  # noqa: BLE001 - boundary never raises into Kotlin
+        return _peer_e2e_qr_flat(reason="failed")
+    ok = reason == "ok"
+    pinned = bool(ok or str(reason).startswith("pinned_reply_failed:"))
+    if pinned:
+        # Slice 83: a newly pinned PUBLIC key is durable state -
+        # flush best-effort (same as register_peer_e2e_key).
+        try:
+            persist_shared_books()
+        except Exception:  # noqa: BLE001 - flush never fails the call
+            pass
+    return _peer_e2e_qr_flat(
+        reply_link=reply_link, reason=reason, peer_jumi=peer_jumi,
+        peer_fingerprint=peer_fp, ok=ok)
 
 
 

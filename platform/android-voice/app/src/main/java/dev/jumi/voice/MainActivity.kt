@@ -189,6 +189,10 @@ class MainActivity : AppCompatActivity() {
     private lateinit var peerE2eStatusText: TextView
     private lateinit var peerE2ePeerInput: EditText
     private lateinit var peerE2eKeyInput: EditText
+    // Slice 135: QR invite image + link text (details panel,
+    // Jumi Network section). Shows only PUBLIC invite material.
+    private lateinit var peerE2eQrImage: ImageView
+    private lateinit var peerE2eQrLinkText: TextView
     private var learningPreviewId: String = ""
     private var learningDestination: String = ""
     private lateinit var composerBar: LinearLayout
@@ -233,6 +237,24 @@ class MainActivity : AppCompatActivity() {
         registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
             if (uri != null) {
                 Thread { importPickedPhoto(uri) }.start()
+            }
+        }
+
+    // Slice 135: QR scan for the peer E2E invite. The scanner
+    // only returns text; it lands in the key field below and
+    // still has to pass the Python accept gates on owner tap.
+    private val peerE2eQrScan =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            val scanned = result.data
+                ?.getStringExtra(QrScanActivity.EXTRA_TEXT)
+            if (result.resultCode == RESULT_OK && !scanned.isNullOrBlank()
+                && ::peerE2eKeyInput.isInitialized
+            ) {
+                peerE2eKeyInput.setText(scanned.trim())
+                if (::peerE2eStatusText.isInitialized) {
+                    peerE2eStatusText.text =
+                        getString(R.string.peere2e_qr_scanned)
+                }
             }
         }
 
@@ -2195,6 +2217,89 @@ class MainActivity : AppCompatActivity() {
             val reply = peerE2eTransport()?.peerE2eRevokePeerKey(peerJumi)
             runOnUiThread { renderPeerE2e(reply) }
         }.start()
+    }
+
+    // Slice 135: show this Jumi's QR invite. The link carries
+    // only PUBLIC material (id + public key + fingerprint); the
+    // QR bitmap is rendered from the returned link text. Runs
+    // off the UI thread like the other panel handlers.
+    private fun makePeerE2eQrInvite() {
+        Thread {
+            val reply = peerE2eTransport()?.peerE2eQrInviteMake()
+            runOnUiThread { renderPeerE2eQr(reply, isReply = false) }
+        }.start()
+    }
+
+    // Slice 135: pin the peer in a scanned/pasted invite link.
+    // Reading the link field happens here on the owner tap;
+    // accept delegates to the shipped register rules and
+    // creates no grant and no sync permission by itself.
+    private fun acceptPeerE2eQrInvite() {
+        val link = if (::peerE2eKeyInput.isInitialized) {
+            peerE2eKeyInput.text.toString().trim()
+        } else {
+            ""
+        }
+        Thread {
+            val reply = peerE2eTransport()?.peerE2eQrInviteAccept(link)
+            runOnUiThread { renderPeerE2eQr(reply, isReply = true) }
+        }.start()
+    }
+
+    private fun scanPeerE2eQrInvite() {
+        peerE2eQrScan.launch(Intent(this, QrScanActivity::class.java))
+    }
+
+    private fun renderPeerE2eQr(
+        reply: JumiCoreBridge.PeerE2ePanelReply?,
+        isReply: Boolean,
+    ) {
+        renderPeerE2e(reply)
+        if (!::peerE2eQrImage.isInitialized) return
+        val link = if (isReply) {
+            reply?.replyLink.orEmpty()
+        } else {
+            reply?.qrLink.orEmpty()
+        }
+        if (link.isBlank()) {
+            peerE2eQrImage.visibility = View.GONE
+            if (::peerE2eQrLinkText.isInitialized) {
+                peerE2eQrLinkText.text =
+                    getString(R.string.peere2e_qr_unavailable)
+            }
+            return
+        }
+        // QrPairing.encode fails honestly (null) past its cap;
+        // the selectable link text below stays the fallback.
+        val bitmap = QrPairing.encode(link)
+        if (bitmap == null) {
+            peerE2eQrImage.visibility = View.GONE
+            if (::peerE2eStatusText.isInitialized) {
+                peerE2eStatusText.text =
+                    getString(R.string.peere2e_qr_unavailable)
+            }
+        } else {
+            peerE2eQrImage.setImageBitmap(bitmap)
+            peerE2eQrImage.visibility = View.VISIBLE
+        }
+        if (::peerE2eQrLinkText.isInitialized) {
+            peerE2eQrLinkText.text = link
+        }
+        if (::peerE2eStatusText.isInitialized && reply != null && reply.ok) {
+            peerE2eStatusText.text = if (isReply) {
+                getString(
+                    R.string.peere2e_qr_accepted_line,
+                    reply.peerJumi.ifBlank { "-" },
+                    reply.peerFingerprint.ifBlank { "-" },
+                )
+            } else {
+                getString(
+                    R.string.peere2e_qr_status_line,
+                    reply.localJumi.ifBlank { "-" },
+                    reply.localFingerprint.ifBlank { "-" },
+                )
+            }
+        }
     }
 
     private fun renderPeerE2e(reply: JumiCoreBridge.PeerE2ePanelReply?) {
@@ -4858,6 +4963,50 @@ class MainActivity : AppCompatActivity() {
             setTextColor(ContextCompat.getColor(context, R.color.jumi_text_muted))
             setPadding(0, dp(8), 0, dp(8))
         }
+        // Slice 135: QR invite row. Make shows this Jumi's own
+        // invite QR; scan/paste fills the key field above and
+        // Accept pins from it. The link is PUBLIC material only
+        // and is labelled not-encrypted; packets become E2E
+        // only after pins land and existing grants allow them.
+        val peerE2eQrMakeButton = Button(this).apply {
+            text = getString(R.string.peere2e_qr_make_button)
+            contentDescription = getString(R.string.peere2e_qr_make_button)
+            minimumHeight = dp(48)
+            setOnClickListener { makePeerE2eQrInvite() }
+        }
+        peerE2eQrImage = ImageView(this).apply {
+            visibility = View.GONE
+            contentDescription = getString(R.string.peere2e_qr_make_button)
+            setPadding(0, dp(8), 0, dp(8))
+        }
+        val peerE2eQrLinkLabel = TextView(this).apply {
+            text = getString(R.string.peere2e_qr_link_label)
+            textSize = 13f
+            paint.isFakeBoldText = true
+            setTextColor(ContextCompat.getColor(context, R.color.jumi_text))
+            setPadding(0, dp(8), 0, dp(4))
+        }
+        peerE2eQrLinkText = TextView(this).apply {
+            text = ""
+            textSize = 13f
+            setTextColor(ContextCompat.getColor(context, R.color.jumi_text))
+            // Public invite link only: selectable to copy as
+            // the manual fallback when no camera scan is used.
+            setTextIsSelectable(true)
+            setPadding(0, dp(4), 0, dp(8))
+        }
+        val peerE2eQrScanButton = Button(this).apply {
+            text = getString(R.string.peere2e_qr_scan_button)
+            contentDescription = getString(R.string.peere2e_qr_scan_button)
+            minimumHeight = dp(48)
+            setOnClickListener { scanPeerE2eQrInvite() }
+        }
+        val peerE2eQrAcceptButton = Button(this).apply {
+            text = getString(R.string.peere2e_qr_accept_button)
+            contentDescription = getString(R.string.peere2e_qr_accept_button)
+            minimumHeight = dp(48)
+            setOnClickListener { acceptPeerE2eQrInvite() }
+        }
         val connectedPeopleButton = Button(this).apply {
             text = getString(R.string.chat_details_connected_people)
             setOnClickListener { onOpenSharedProjects() }
@@ -5042,6 +5191,12 @@ class MainActivity : AppCompatActivity() {
         rows.addView(peerE2eRevokeButton)
         rows.addView(peerE2eRefreshButton)
         rows.addView(peerE2eStatusText)
+        rows.addView(peerE2eQrMakeButton)
+        rows.addView(peerE2eQrImage)
+        rows.addView(peerE2eQrLinkLabel)
+        rows.addView(peerE2eQrLinkText)
+        rows.addView(peerE2eQrScanButton)
+        rows.addView(peerE2eQrAcceptButton)
         rows.addView(sectionHeader(R.string.chat_details_appearance))
         rows.addView(themeButton)
         rows.addView(widgetsButton)
