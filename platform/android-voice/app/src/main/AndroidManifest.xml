@@ -125,5 +125,23 @@
             android:name=".DailyLearningReceiver"
             android:exported="false" />
 
+
+        <!-- Deep phone control skeleton. Declared but DISABLED until the user
+             explicitly enables Jumi in Android Settings > Accessibility.
+             exported="true" lets the system bind it (same pattern as the voice
+             services above); BIND_ACCESSIBILITY_SERVICE is signature-level, so
+             only the platform can bind. No new uses-permission is declared. -->
+        <service
+            android:name=".phonecontrol.JumiAccessibilityMonitorService"
+            android:exported="true"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/jumi_accessibility_service_config" />
+        </service>
+
     </application>
 </manifest>

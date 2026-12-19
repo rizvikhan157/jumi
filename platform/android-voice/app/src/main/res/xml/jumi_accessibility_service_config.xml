@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Jumi AccessibilityService configuration (DISABLED by default until user enables in Android Settings).
+  Wire into AndroidManifest.xml with android.permission.BIND_ACCESSIBILITY_SERVICE during reconciliation.
+  Never collect passwords; never upload screen context off-device.
+-->
+<accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:accessibilityEventTypes="typeWindowStateChanged|typeWindowContentChanged"
+    android:accessibilityFeedbackType="feedbackGeneric"
+    android:accessibilityFlags="flagDefault"
+    android:canPerformGestures="false"
+    android:canRetrieveWindowContent="true"
+    android:notificationTimeout="150"
+    android:settingsActivity="dev.jumi.voice.MainActivity" />
