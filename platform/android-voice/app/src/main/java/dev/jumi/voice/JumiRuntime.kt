@@ -1351,6 +1351,35 @@ object JumiRuntime {
         override fun phoneInviteStatus(): JumiCoreBridge.PeerE2ePanelReply =
             peerE2eCall("phone_invite_status")
 
+        override fun groupCreate(
+            projectId: String,
+            membersJson: String,
+        ): JumiCoreBridge.PeerE2ePanelReply =
+            peerE2eCall("group_create", projectId, membersJson)
+
+        override fun groupList(): JumiCoreBridge.PeerE2ePanelReply =
+            peerE2eCall("group_list")
+
+        override fun groupAdd(
+            projectId: String,
+            peerJumi: String,
+        ): JumiCoreBridge.PeerE2ePanelReply =
+            peerE2eCall("group_add", projectId, peerJumi)
+
+        override fun groupRemove(
+            projectId: String,
+            peerJumi: String,
+        ): JumiCoreBridge.PeerE2ePanelReply =
+            peerE2eCall("group_remove", projectId, peerJumi)
+
+        override fun groupPublish(
+            projectId: String,
+            text: String,
+            flowId: String,
+            pairingId: String,
+        ): JumiCoreBridge.PeerE2ePanelReply =
+            peerE2eCall("group_publish", projectId, text, flowId, pairingId)
+
         private fun peerE2eCall(
             fn: String,
             vararg args: Any?,
@@ -1394,6 +1423,14 @@ object JumiRuntime {
             localContactsOnly = map["local_contacts_only"]?.toString().equals("true", ignoreCase = true),
             centralLookup = map["central_lookup"]?.toString().equals("true", ignoreCase = true),
             silentSms = map["silent_sms"]?.toString().equals("true", ignoreCase = true),
+            groupsText = map["groups_text"]?.toString().orEmpty(),
+            groupCount = map["group_count"]?.toString()?.toIntOrNull() ?: 0,
+            membersText = map["members_text"]?.toString().orEmpty(),
+            memberCount = map["member_count"]?.toString()?.toIntOrNull() ?: 0,
+            sentCount = map["sent_count"]?.toString()?.toIntOrNull() ?: 0,
+            failedCount = map["failed_count"]?.toString()?.toIntOrNull() ?: 0,
+            resultsText = map["results_text"]?.toString().orEmpty(),
+            packetsJson = map["packets_json"]?.toString().orEmpty(),
             )
 
         private fun peerE2eFailure(reason: String) =

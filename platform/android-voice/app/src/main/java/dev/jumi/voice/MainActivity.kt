@@ -185,6 +185,13 @@ class MainActivity : AppCompatActivity() {
     private lateinit var inviteRows: LinearLayout
     private val inviteContactsData = mutableListOf<Pair<String, String>>()
     private var inviteBusy = false
+    // Slice 139: group panel (details panel only).
+    private lateinit var groupIdInput: EditText
+    private lateinit var groupMemberInput: EditText
+    private lateinit var groupPublishInput: EditText
+    private lateinit var groupStatusText: TextView
+    private lateinit var groupMembersText: TextView
+    private var groupBusy = false
     // Slice 109: owner search-template status + photo-picker
     // status (details panel only).
     private lateinit var searchStatusText: TextView
@@ -2608,6 +2615,132 @@ class MainActivity : AppCompatActivity() {
         )
     }
 
+    // Slice 139: group handlers (details panel only). Every call
+    // runs off the UI thread; groupBusy always resets on the UI
+    // thread. Renders are metadata-only: project/member ids, grant
+    // status words and per-recipient publish reasons - never entry
+    // text, keys or packet bodies.
+    private fun renderGroup(reply: JumiCoreBridge.PeerE2ePanelReply?) {
+        if (::groupMembersText.isInitialized) {
+            groupMembersText.text = reply?.membersText
+                ?.ifBlank { getString(R.string.group_status_none) }
+                ?: getString(R.string.group_status_none)
+        }
+        if (!::groupStatusText.isInitialized) return
+        val projectLabel = reply?.groupsText?.lines()?.firstOrNull()
+            ?.substringBefore("\t")?.ifBlank { "-" } ?: "-"
+        var status = getString(
+            R.string.group_result_line,
+            reply?.reason?.ifBlank { "failed" } ?: "unavailable",
+            projectLabel,
+            reply?.sentCount ?: 0,
+            reply?.failedCount ?: 0,
+        )
+        val results = reply?.resultsText.orEmpty()
+        if (results.isNotBlank()) status += "\n" + results
+        groupStatusText.text = status
+    }
+
+    private fun runGroupCall(
+        call: () -> JumiCoreBridge.PeerE2ePanelReply?,
+    ) {
+        if (groupBusy) return
+        groupBusy = true
+        if (::groupStatusText.isInitialized) {
+            groupStatusText.text = getString(R.string.group_busy)
+        }
+        Thread {
+            val reply = try { call() } catch (t: Throwable) { null }
+            runOnUiThread {
+                groupBusy = false
+                renderGroup(reply)
+            }
+        }.start()
+    }
+
+    private fun groupIdText(): String =
+        if (::groupIdInput.isInitialized) groupIdInput.text.toString().trim()
+        else ""
+
+    private fun createGroupFromInputs() {
+        val members = org.json.JSONArray()
+        if (::groupMemberInput.isInitialized) {
+            groupMemberInput.text.toString().split(",")
+                .map { it.trim() }.filter { it.isNotEmpty() }
+                .forEach { members.put(it) }
+        }
+        val pid = groupIdText()
+        runGroupCall {
+            peerE2eTransport()?.groupCreate(pid, members.toString())
+        }
+    }
+
+    private fun addGroupMemberFromInputs() {
+        val pid = groupIdText()
+        val member = if (::groupMemberInput.isInitialized) {
+            groupMemberInput.text.toString().trim()
+        } else { "" }
+        runGroupCall {
+            peerE2eTransport()?.groupAdd(pid, member)
+        }
+    }
+
+    private fun removeGroupMemberFromInputs() {
+        val pid = groupIdText()
+        val member = if (::groupMemberInput.isInitialized) {
+            groupMemberInput.text.toString().trim()
+        } else { "" }
+        runGroupCall {
+            peerE2eTransport()?.groupRemove(pid, member)
+        }
+    }
+
+    private fun publishGroupToInputs(flowId: String, pairingId: String) {
+        if (groupBusy) return
+        groupBusy = true
+        if (::groupStatusText.isInitialized) {
+            groupStatusText.text = getString(R.string.group_busy)
+        }
+        val pid = groupIdText()
+        val text = if (::groupPublishInput.isInitialized) {
+            groupPublishInput.text.toString()
+        } else { "" }
+        Thread {
+            val reply = try {
+                peerE2eTransport()?.groupPublish(pid, text, flowId, pairingId)
+            } catch (t: Throwable) { null }
+            var relaySent = 0
+            var relayFailed = 0
+            val packetsJson = reply?.packetsJson.orEmpty()
+            if (packetsJson.isNotBlank()) {
+                try {
+                    val arr = org.json.JSONArray(packetsJson)
+                    for (i in 0 until arr.length()) {
+                        val entry = arr.optJSONObject(i) ?: continue
+                        val packet = entry.optJSONObject("packet") ?: continue
+                        val sendReply = relayTransport()
+                            ?.relaySendEnvelope(packet.toString())
+                        if (sendReply != null && sendReply.ok) relaySent++
+                        else relayFailed++
+                    }
+                } catch (t: Throwable) {
+                    relayFailed++
+                }
+            }
+            val relayLine = getString(
+                R.string.group_relay_line, relaySent, relayFailed
+            )
+            runOnUiThread {
+                groupBusy = false
+                renderGroup(reply)
+                if (::groupStatusText.isInitialized) {
+                    groupStatusText.text =
+                        groupStatusText.text.toString() + "\n" + relayLine
+                }
+            }
+        }.start()
+    }
+
     // Slice 79: multi-agent setup handlers. Every call runs off
     // the UI thread; Enable reaches Python with confirmed=true
     // only from the owner's confirm dialog on each agent row.
@@ -4900,6 +5033,59 @@ class MainActivity : AppCompatActivity() {
             setTextColor(ContextCompat.getColor(context, R.color.jumi_text_muted))
             setPadding(0, dp(8), 0, dp(8))
         }
+        // Slice 139: group panel (details panel only, under
+        // Invite). Create comma-separates member ids; every tap
+        // runs through the permission-gated bridge seam.
+        val groupIntroText = TextView(this).apply {
+            text = getString(R.string.group_intro)
+            textSize = 13f
+            setTextColor(ContextCompat.getColor(context, R.color.jumi_text_muted))
+            setPadding(0, dp(8), 0, dp(8))
+        }
+        groupIdInput = agentInput(R.string.group_id_hint)
+        groupMemberInput = agentInput(R.string.group_member_hint)
+        val groupCreateButton = Button(this).apply {
+            text = getString(R.string.group_create_button)
+            contentDescription = getString(R.string.group_create_button)
+            minimumHeight = dp(48)
+            setOnClickListener { createGroupFromInputs() }
+        }
+        val groupAddButton = Button(this).apply {
+            text = getString(R.string.group_add_button)
+            contentDescription = getString(R.string.group_add_button)
+            minimumHeight = dp(48)
+            setOnClickListener { addGroupMemberFromInputs() }
+        }
+        val groupRemoveButton = Button(this).apply {
+            text = getString(R.string.group_remove_button)
+            contentDescription = getString(R.string.group_remove_button)
+            minimumHeight = dp(48)
+            setOnClickListener { removeGroupMemberFromInputs() }
+        }
+        groupPublishInput = agentInput(R.string.group_publish_hint)
+        val groupPublishButton = Button(this).apply {
+            text = getString(R.string.group_publish_button)
+            contentDescription = getString(R.string.group_publish_button)
+            minimumHeight = dp(48)
+            setOnClickListener {
+                publishGroupToInputs(
+                    relayFlowInput.text.toString(),
+                    relayPairingInput.text.toString(),
+                )
+            }
+        }
+        groupMembersText = TextView(this).apply {
+            text = getString(R.string.group_status_none)
+            textSize = 13f
+            setTextColor(ContextCompat.getColor(context, R.color.jumi_text_muted))
+            setPadding(0, dp(8), 0, dp(8))
+        }
+        groupStatusText = TextView(this).apply {
+            text = getString(R.string.group_status_none)
+            textSize = 13f
+            setTextColor(ContextCompat.getColor(context, R.color.jumi_text_muted))
+            setPadding(0, dp(8), 0, dp(8))
+        }
         // Slice 109: owner search template, under the relay
         // controls. Empty = search off (fail-closed default);
         // saving validates in Python and nothing is searched
@@ -5487,6 +5673,16 @@ class MainActivity : AppCompatActivity() {
         rows.addView(inviteManualInput)
         rows.addView(inviteManualButton)
         rows.addView(inviteStatusText)
+        rows.addView(groupIntroText)
+        rows.addView(groupIdInput)
+        rows.addView(groupMemberInput)
+        rows.addView(groupCreateButton)
+        rows.addView(groupAddButton)
+        rows.addView(groupRemoveButton)
+        rows.addView(groupPublishInput)
+        rows.addView(groupPublishButton)
+        rows.addView(groupMembersText)
+        rows.addView(groupStatusText)
         rows.addView(searchTemplateInput)
         rows.addView(searchSaveButton)
         rows.addView(searchStatusText)

@@ -1003,6 +1003,20 @@ class JumiCoreBridge(private val context: Context) {
         val localContactsOnly: Boolean = false,
         val centralLookup: Boolean = false,
         val silentSms: Boolean = false,
+        // Slice 139: group fields on the same flat reply.
+        // [groupsText] lines are project<TAB>active_count;
+        // [membersText] lines are project<TAB>member<TAB>status
+        // <TAB>granted|no_grant; [resultsText] is metadata-only
+        // per-recipient publish lines; [packetsJson] carries only
+        // opaque per-recipient packets for relay/LAN sending.
+        val groupsText: String = "",
+        val groupCount: Int = 0,
+        val membersText: String = "",
+        val memberCount: Int = 0,
+        val sentCount: Int = 0,
+        val failedCount: Int = 0,
+        val resultsText: String = "",
+        val packetsJson: String = "",
     )
 
     /**
@@ -1053,6 +1067,39 @@ class JumiCoreBridge(private val context: Context) {
             PeerE2ePanelReply(ok = false, reason = "unavailable")
 
         fun phoneInviteStatus(): PeerE2ePanelReply =
+            PeerE2ePanelReply(ok = false, reason = "unavailable")
+
+        // Slice 139: group seam. Create/add admit PINNED peers
+        // only and record explicit ledger grants; publish fans
+        // out one separate E2E packet per active member. Host-
+        // invoked only from owner taps in the details panel.
+        fun groupCreate(
+            projectId: String,
+            membersJson: String,
+        ): PeerE2ePanelReply =
+            PeerE2ePanelReply(ok = false, reason = "unavailable")
+
+        fun groupList(): PeerE2ePanelReply =
+            PeerE2ePanelReply(ok = false, reason = "unavailable")
+
+        fun groupAdd(
+            projectId: String,
+            peerJumi: String,
+        ): PeerE2ePanelReply =
+            PeerE2ePanelReply(ok = false, reason = "unavailable")
+
+        fun groupRemove(
+            projectId: String,
+            peerJumi: String,
+        ): PeerE2ePanelReply =
+            PeerE2ePanelReply(ok = false, reason = "unavailable")
+
+        fun groupPublish(
+            projectId: String,
+            text: String,
+            flowId: String,
+            pairingId: String,
+        ): PeerE2ePanelReply =
             PeerE2ePanelReply(ok = false, reason = "unavailable")
     }
 

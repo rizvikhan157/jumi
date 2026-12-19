@@ -570,7 +570,10 @@ def test_muted_token_unchanged_inventory_slice88():
     # muted usages in MainActivity = 45; MainActivity 39 -> 42.
     # Slice 137 disclosed bump: 45 + 1 new relay sync text
     # muted usage in MainActivity = 46; MainActivity 42 -> 43.
-    # Slice 138 disclosed bump: 46 + 4 new invite panel muted
+    # Slice 139 disclosed bump: 50 + 3 new group panel muted
+        # usages in MainActivity (intro, members, status) = 53;
+        # MainActivity 47 -> 50.
+        # Slice 138 disclosed bump: 46 + 4 new invite panel muted
         # usages in MainActivity (intro, status, row number, avatar
         # fill) = 50; MainActivity 43 -> 47.
         # Token value unchanged (#FF8D8D9A).
@@ -583,8 +586,8 @@ def test_muted_token_unchanged_inventory_slice88():
         if n:
             per_file[path.name] = n
             total += n
-    assert total == 50
-    assert per_file == {"MainActivity.kt": 47,
+    assert total == 53
+    assert per_file == {"MainActivity.kt": 50,
                         "SharedProjectsActivity.kt": 2,
                         "QrScanActivity.kt": 1}
 

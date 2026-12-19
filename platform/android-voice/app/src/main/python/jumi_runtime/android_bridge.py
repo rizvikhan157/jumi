@@ -121,6 +121,7 @@ from .phone_invite import build_share_text as _build_invite_share_text
 from .phone_invite import clean_contacts as _clean_contacts
 from .phone_invite import invite_capabilities as _invite_capabilities
 from .phone_invite import search_contacts as _search_contacts
+from .group_projects import GroupBook as _GroupBook
 from .search_web import SearchWebProvider as _SearchWebProvider
 from .agent_roster import AgentRosterService
 from .agent_team import AgentTeamService
@@ -178,6 +179,13 @@ _PAIRING_BOOK: Any | None = None
 # host supplies the book object per install and owns its private
 # key custody. None keeps the shipped plaintext sync behaviour.
 _PEER_E2E_BOOK: Any | None = None
+# Slice 139: owner group book over the network ledger +
+# pinned peers. Membership is RAM-only in this book (grants
+# persist via the ledger snapshot); rebound whenever the
+# ledger object changes, dropped with the shared books.
+_GROUP_BOOK: Any | None = None
+_GROUP_BOOK_LEDGER: Any | None = None
+_GROUP_MSG_SEQ: int = 0
 # Slice 62: enforced permission gateway over the same books.
 # Slice 63: ALWAYS-ON - every successful configure_* installs one by
 # default (supplied wins, else adopted from the host books, else a
@@ -492,6 +500,7 @@ def _drop_shared_books() -> None:
     global _SCOPED_MEMORY, _NETWORK_LEDGER, _SHARED_FLOW, _SHARED_BOOKS_DB
     global _PAIRING_BOOK, _PERMISSION_GATEWAY, _GATEWAY_OPT_OUT
     global _PEER_E2E_BOOK
+    global _GROUP_BOOK, _GROUP_BOOK_LEDGER
     global _SNAPSHOT_ENCRYPTED, _GATEWAY_SOURCE
     global _AGENT_ROSTER, _DAILY_LEARNING, _SCOPE_REGISTRY, _AGENT_TEAM
     _MIRRORED_GRANTS.clear()
@@ -511,6 +520,8 @@ def _drop_shared_books() -> None:
     _SHARED_FLOW = None
     _PAIRING_BOOK = None
     _PEER_E2E_BOOK = None
+    _GROUP_BOOK = None
+    _GROUP_BOOK_LEDGER = None
     _PERMISSION_GATEWAY = None
     _GATEWAY_OPT_OUT = False
     _SNAPSHOT_ENCRYPTED = False
@@ -3870,6 +3881,197 @@ def relay_sync(
     }
     result["messages_json"] = json.dumps(messages)
     return result
+
+
+def _group_book() -> Any | None:
+    """Slice 139: the group book bound to the live ledger, if any."""
+    global _GROUP_BOOK, _GROUP_BOOK_LEDGER
+    if _NETWORK_LEDGER is None:
+        return None
+    if _GROUP_BOOK is None or _GROUP_BOOK_LEDGER is not _NETWORK_LEDGER:
+        _GROUP_BOOK = _GroupBook(_NETWORK_LEDGER)
+        _GROUP_BOOK_LEDGER = _NETWORK_LEDGER
+    return _GROUP_BOOK
+
+
+def _pinned_peer_ids() -> set[str] | None:
+    """Pinned peer ids from the E2E book; None means no book."""
+    if _PEER_E2E_BOOK is None:
+        return None
+    try:
+        peers = _PEER_E2E_BOOK.status_dict().get("peers") or []
+    except Exception:  # noqa: BLE001 - boundary never raises into Kotlin
+        return set()
+    return {
+        entry.get("peer_jumi")
+        for entry in peers
+        if isinstance(entry, dict) and entry.get("peer_jumi")
+    }
+
+
+def _group_flat(ok: bool, reason: str) -> dict[str, Any]:
+    """Slice 139: panel flat shape + group fields (metadata only).
+
+    groups_text lines are project_id<TAB>active_member_count;
+    members_text lines are project_id<TAB>member<TAB>status<
+    TAB>granted|no_grant. Never entry text, keys or packets
+    (packets ride only on the publish reply's packets_json).
+    """
+    flat = _peer_e2e_panel_flat()
+    book = _group_book()
+    groups_text = ""
+    members_text = ""
+    group_count = 0
+    member_lines = 0
+    if book is not None:
+        try:
+            groups = book.list_groups(_OWNER)
+            group_count = len(groups)
+            groups_text = "\n".join(
+                "%s\t%d" % (g["project_id"], g["member_count"])
+                for g in groups
+            )
+            lines: list[str] = []
+            for g in groups:
+                for m in book.members_status(g["project_id"], _OWNER):
+                    lines.append(
+                        "%s\t%s\t%s\t%s" % (
+                            g["project_id"], m["peer_jumi"], m["status"],
+                            "granted" if m["granted"] else "no_grant",
+                        )
+                    )
+            members_text = "\n".join(lines)
+            member_lines = len(lines)
+        except Exception:  # noqa: BLE001 - boundary never raises into Kotlin
+            groups_text = ""
+            members_text = ""
+    flat["ok"] = bool(ok)
+    flat["reason"] = str(reason or "failed")
+    flat["groups_text"] = groups_text
+    flat["group_count"] = group_count
+    flat["members_text"] = members_text
+    flat["member_count"] = member_lines
+    flat["sent_count"] = 0
+    flat["failed_count"] = 0
+    flat["results_text"] = ""
+    flat["packets_json"] = "[]"
+    return flat
+
+
+def group_create(project_id: Any, members_json: Any) -> dict[str, Any]:
+    """Slice 139: create a group for PINNED peers only (host-invoked).
+
+    Grants are recorded in the ledger and flushed best-effort via
+    persist_shared_books; membership itself stays in the group
+    book (RAM) - see group_projects docstring. Never raises.
+    """
+    book = _group_book()
+    if book is None:
+        return _group_flat(False, "no_ledger")
+    pinned = _pinned_peer_ids()
+    if pinned is None:
+        return _group_flat(False, "no_peer_e2e_book")
+    try:
+        members = json.loads(members_json) if isinstance(members_json, str) else None
+    except Exception:  # noqa: BLE001 - malformed input fails closed
+        members = None
+    if not isinstance(members, list):
+        return _group_flat(False, "bad_members")
+    try:
+        ok, reason = book.create(project_id, _OWNER, members, pinned)
+    except Exception:  # noqa: BLE001
+        return _group_flat(False, "failed")
+    if ok:
+        persist_shared_books()
+    return _group_flat(ok, reason)
+
+
+def group_list() -> dict[str, Any]:
+    """Slice 139: list this owner's groups + member statuses."""
+    if _group_book() is None:
+        return _group_flat(False, "no_ledger")
+    return _group_flat(True, "ok")
+
+
+def group_add(project_id: Any, peer_jumi: Any) -> dict[str, Any]:
+    """Slice 139: add one PINNED peer to a group (owner only)."""
+    book = _group_book()
+    if book is None:
+        return _group_flat(False, "no_ledger")
+    pinned = _pinned_peer_ids()
+    if pinned is None:
+        return _group_flat(False, "no_peer_e2e_book")
+    try:
+        ok, reason = book.add_member(project_id, _OWNER, peer_jumi, pinned)
+    except Exception:  # noqa: BLE001
+        return _group_flat(False, "failed")
+    if ok:
+        persist_shared_books()
+    return _group_flat(ok, reason)
+
+
+def group_remove(project_id: Any, peer_jumi: Any) -> dict[str, Any]:
+    """Slice 139: remove a member; owner-made grant revoked.
+
+    The member-made grant to the owner is left to its grantor
+    (shipped grantor-only revoke rule); publish excludes the
+    removed member immediately. See group_projects docstring.
+    """
+    book = _group_book()
+    if book is None:
+        return _group_flat(False, "no_ledger")
+    try:
+        ok, reason = book.remove_member(project_id, _OWNER, peer_jumi)
+    except Exception:  # noqa: BLE001
+        return _group_flat(False, "failed")
+    if ok:
+        persist_shared_books()
+    return _group_flat(ok, reason)
+
+
+def group_publish(project_id: Any, text: Any, flow_id: Any,
+                  pairing_id: Any) -> dict[str, Any]:
+    """Slice 139: per-recipient E2E fan-out (host-invoked only).
+
+    Each active member gets a SEPARATE encrypt_text packet;
+    results are metadata-only and packets_json carries only the
+    opaque packets for the existing relay/LAN send paths. The
+    shipped can_collaborate gate still applies inside
+    encrypt_text, so real-ledger reasons are surfaced verbatim.
+    """
+    global _GROUP_MSG_SEQ
+    book = _group_book()
+    if book is None:
+        return _group_flat(False, "no_ledger")
+    if _PEER_E2E_BOOK is None:
+        return _group_flat(False, "no_peer_e2e_book")
+    _GROUP_MSG_SEQ += 1
+    try:
+        result = book.publish(
+            project_id, _OWNER, text, _PEER_E2E_BOOK.encrypt_text,
+            flow_id=flow_id, pairing_id=pairing_id,
+            msg_prefix="g%d" % _GROUP_MSG_SEQ,
+        )
+    except Exception:  # noqa: BLE001 - boundary never raises into Kotlin
+        return _group_flat(False, "failed")
+    flat = _group_flat(bool(result.get("ok")), str(result.get("reason") or "failed"))
+    flat["sent_count"] = int(result.get("sent") or 0)
+    flat["failed_count"] = int(result.get("failed") or 0)
+    flat["results_text"] = "\n".join(
+        "%s %s %s %s" % (
+            entry.get("peer_jumi", ""),
+            "ok" if entry.get("ok") else "failed",
+            entry.get("reason", ""),
+            entry.get("msg_id", ""),
+        )
+        for entry in (result.get("results") or [])
+        if isinstance(entry, dict)
+    )
+    try:
+        flat["packets_json"] = json.dumps(result.get("packets") or [])
+    except Exception:  # noqa: BLE001
+        flat["packets_json"] = "[]"
+    return flat
 
 
 def phone_invite_status() -> dict[str, Any]:

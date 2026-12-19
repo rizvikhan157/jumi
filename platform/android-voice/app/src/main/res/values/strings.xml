@@ -429,4 +429,16 @@
     <string name="invite_share_failed">Invite link unavailable. Show your QR invite first, then try again.</string>
     <string name="invite_permission_rationale">Jumi needs contacts permission only to show people you can invite. Contacts stay on this phone and are never uploaded. Tap Load contacts again to allow.</string>
     <string name="invite_choosing">Preparing invite...</string>
+    <string name="group_intro">Groups: pin people first, then create one group project. Each member gets a separate permission and a separate encrypted packet. Joining alone gives no access.</string>
+    <string name="group_id_hint">Group project id</string>
+    <string name="group_member_hint">Member id, pinned peer. Comma-separate ids for create</string>
+    <string name="group_create_button">Create group</string>
+    <string name="group_add_button">Add member</string>
+    <string name="group_remove_button">Remove member</string>
+    <string name="group_publish_hint">Group message to send</string>
+    <string name="group_publish_button">Send to group</string>
+    <string name="group_status_none">No group members yet. Pin people first, then create a group.</string>
+    <string name="group_busy">Working...</string>
+    <string name="group_result_line">Group: %1$s (%2$s). Sent %3$d, failed %4$d.</string>
+    <string name="group_relay_line">Relay: sent %1$d, failed %2$d.</string>
 </resources>
