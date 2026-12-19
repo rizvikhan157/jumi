@@ -192,6 +192,17 @@ class MainActivity : AppCompatActivity() {
     private lateinit var groupStatusText: TextView
     private lateinit var groupMembersText: TextView
     private var groupBusy = false
+    // Slice 140: pinned-peer picker + member rows (details panel
+    // only). Picker choices come from the existing peersText
+    // render path; selection is local UI state only and never
+    // grants anything by itself.
+    private lateinit var groupPickerRows: LinearLayout
+    private lateinit var groupPickerStatusText: TextView
+    private lateinit var groupMemberRows: LinearLayout
+    private lateinit var groupCreateButton: Button
+    private val groupPickerSelected = mutableSetOf<String>()
+    private var groupPickerPeers: List<String> = emptyList()
+    private var groupRemoveArmKey: String = ""
     // Slice 109: owner search-template status + photo-picker
     // status (details panel only).
     private lateinit var searchStatusText: TextView
@@ -2386,6 +2397,17 @@ class MainActivity : AppCompatActivity() {
                 getString(R.string.peere2e_peers_none)
             }
         }
+        // Slice 140: pinned peers double as group picker choices.
+        // peerCount guards the empty placeholder text, whose first
+        // word must never be mistaken for a peer id.
+        if (::groupPickerRows.isInitialized) {
+            groupPickerPeers = if (reply.peerCount > 0) {
+                parsePinnedPeers(reply.peersText)
+            } else {
+                emptyList()
+            }
+            rebuildGroupPicker()
+        }
         peerE2eStatusText.text = when {
             !reply.configured -> getString(R.string.peere2e_status_no_book)
             !reply.ok -> getString(
@@ -2620,12 +2642,234 @@ class MainActivity : AppCompatActivity() {
     // thread. Renders are metadata-only: project/member ids, grant
     // status words and per-recipient publish reasons - never entry
     // text, keys or packet bodies.
+    // Slice 140: pinned-peer picker. Choices are parsed from the
+    // shipped peersText lines (peer id, space, fingerprint); the
+    // local selection only fills the existing create/add calls.
+    // Manual comma/single inputs below remain as fallback.
+    private fun parsePinnedPeers(peersText: String): List<String> {
+        val out = mutableListOf<String>()
+        for (line in peersText.lines()) {
+            val peer = line.trim().substringBefore(" ")
+                .substringBefore("\t").trim()
+            if (peer.isNotEmpty() && !out.contains(peer)) out.add(peer)
+        }
+        return out
+    }
+
+    private fun manualGroupMembers(): List<String> {
+        if (!::groupMemberInput.isInitialized) return emptyList()
+        return groupMemberInput.text.toString().split(",")
+            .map { it.trim() }.filter { it.isNotEmpty() }
+    }
+
+    private fun refreshGroupCreateEnabled() {
+        if (!::groupCreateButton.isInitialized) return
+        val pickerCount = groupPickerSelected
+            .count { groupPickerPeers.contains(it) }
+        groupCreateButton.isEnabled =
+            !groupBusy && (pickerCount >= 2 ||
+                manualGroupMembers().size >= 2)
+    }
+
+    private fun rebuildGroupPicker() {
+        if (!::groupPickerRows.isInitialized) return
+        groupPickerRows.removeAllViews()
+        val stale = groupPickerSelected
+            .filter { !groupPickerPeers.contains(it) }
+        groupPickerSelected.removeAll(stale.toSet())
+        for (peer in groupPickerPeers) {
+            groupPickerRows.addView(groupPickerRowView(peer))
+        }
+        if (::groupPickerStatusText.isInitialized) {
+            groupPickerStatusText.text = when {
+                groupPickerPeers.isEmpty() ->
+                    getString(R.string.group_picker_empty)
+                groupPickerSelected.isEmpty() ->
+                    getString(R.string.group_picker_hint)
+                else -> getString(
+                    R.string.group_picker_selected_line,
+                    groupPickerSelected.size,
+                )
+            }
+        }
+        refreshGroupCreateEnabled()
+    }
+
+    private fun groupPickerRowView(peer: String): View {
+        val selected = groupPickerSelected.contains(peer)
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val avatar = TextView(this).apply {
+            text = inviteInitials(peer)
+            textSize = 14f
+            setTextColor(ContextCompat.getColor(context, R.color.jumi_text))
+            gravity = Gravity.CENTER
+            layoutParams = LinearLayout.LayoutParams(dp(48), dp(48))
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(ContextCompat.getColor(context, R.color.jumi_text_muted))
+            }
+            contentDescription = peer
+        }
+        val middle = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        middle.addView(TextView(this).apply {
+            text = peer
+            textSize = 15f
+            setTextColor(ContextCompat.getColor(context, R.color.jumi_text))
+        })
+        middle.addView(TextView(this).apply {
+            text = if (selected) {
+                getString(R.string.group_picker_selected_button)
+            } else {
+                getString(R.string.group_picker_select_button)
+            }
+            textSize = 13f
+            setTextColor(ContextCompat.getColor(context, R.color.jumi_text_muted))
+            setPadding(0, dp(4), 0, dp(4))
+        })
+        val pickButton = Button(this).apply {
+            text = if (selected) {
+                getString(R.string.group_picker_selected_button)
+            } else {
+                getString(R.string.group_picker_select_button)
+            }
+            contentDescription = text.toString() + " " + peer
+            minimumHeight = dp(48)
+            setOnClickListener { toggleGroupPickerPeer(peer) }
+        }
+        row.addView(avatar)
+        row.addView(middle)
+        row.addView(pickButton)
+        return row
+    }
+
+    private fun toggleGroupPickerPeer(peer: String) {
+        if (groupBusy) return
+        if (groupPickerSelected.contains(peer)) {
+            groupPickerSelected.remove(peer)
+        } else {
+            groupPickerSelected.add(peer)
+        }
+        rebuildGroupPicker()
+    }
+
+    // Slice 140: member rows parsed from the shipped membersText
+    // lines (project, member, status, granted|no_grant). Status
+    // is always a word, never colour-only. Remove needs a second
+    // tap on the same row before the gated call runs.
+    private fun rebuildGroupMemberRows(membersText: String) {
+        if (!::groupMemberRows.isInitialized) return
+        groupMemberRows.removeAllViews()
+        var armedStillThere = false
+        for (line in membersText.lines()) {
+            val parts = line.split("\t")
+            if (parts.size < 4) continue
+            val projectId = parts[0].trim()
+            val member = parts[1].trim()
+            val status = parts[2].trim()
+            val granted = parts[3].trim() == "granted"
+            val key = projectId + "\t" + member
+            if (key == groupRemoveArmKey) armedStillThere = true
+            groupMemberRows.addView(
+                groupMemberRowView(projectId, member, status, granted)
+            )
+        }
+        if (!armedStillThere) groupRemoveArmKey = ""
+    }
+
+    private fun groupMemberRowView(
+        projectId: String,
+        member: String,
+        status: String,
+        granted: Boolean,
+    ): View {
+        val key = projectId + "\t" + member
+        val armed = key == groupRemoveArmKey
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val avatar = TextView(this).apply {
+            text = inviteInitials(member)
+            textSize = 14f
+            setTextColor(ContextCompat.getColor(context, R.color.jumi_text))
+            gravity = Gravity.CENTER
+            layoutParams = LinearLayout.LayoutParams(dp(48), dp(48))
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(ContextCompat.getColor(context, R.color.jumi_text_muted))
+            }
+            contentDescription = member
+        }
+        val middle = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        middle.addView(TextView(this).apply {
+            text = member
+            textSize = 15f
+            setTextColor(ContextCompat.getColor(context, R.color.jumi_text))
+        })
+        middle.addView(TextView(this).apply {
+            val grantWord = if (granted) {
+                getString(R.string.group_grant_granted)
+            } else {
+                getString(R.string.group_grant_none)
+            }
+            text = projectId + " \u00b7 " + status + " \u00b7 " + grantWord
+            textSize = 13f
+            setTextColor(ContextCompat.getColor(context, R.color.jumi_text_muted))
+            setPadding(0, dp(4), 0, dp(4))
+        })
+        val removeButton = Button(this).apply {
+            text = if (armed) {
+                getString(R.string.group_remove_confirm_button)
+            } else {
+                getString(R.string.group_remove_button)
+            }
+            contentDescription =
+                getString(R.string.group_remove_button) + " " + member
+            minimumHeight = dp(48)
+            setOnClickListener {
+                onGroupMemberRemoveTapped(projectId, member)
+            }
+        }
+        row.addView(avatar)
+        row.addView(middle)
+        row.addView(removeButton)
+        return row
+    }
+
+    private fun onGroupMemberRemoveTapped(projectId: String, member: String) {
+        if (groupBusy) return
+        val key = projectId + "\t" + member
+        if (groupRemoveArmKey != key) {
+            groupRemoveArmKey = key
+            if (::groupStatusText.isInitialized) {
+                groupStatusText.text =
+                    getString(R.string.group_remove_confirm_line, member)
+            }
+            if (::groupMembersText.isInitialized) {
+                rebuildGroupMemberRows(groupMembersText.text.toString())
+            }
+            return
+        }
+        groupRemoveArmKey = ""
+        runGroupCall {
+            peerE2eTransport()?.groupRemove(projectId, member)
+        }
+    }
+
     private fun renderGroup(reply: JumiCoreBridge.PeerE2ePanelReply?) {
         if (::groupMembersText.isInitialized) {
             groupMembersText.text = reply?.membersText
                 ?.ifBlank { getString(R.string.group_status_none) }
                 ?: getString(R.string.group_status_none)
         }
+        rebuildGroupMemberRows(reply?.membersText.orEmpty())
         if (!::groupStatusText.isInitialized) return
         val projectLabel = reply?.groupsText?.lines()?.firstOrNull()
             ?.substringBefore("\t")?.ifBlank { "-" } ?: "-"
@@ -2637,8 +2881,12 @@ class MainActivity : AppCompatActivity() {
             reply?.failedCount ?: 0,
         )
         val results = reply?.resultsText.orEmpty()
-        if (results.isNotBlank()) status += "\n" + results
+        if (results.isNotBlank()) {
+            status += "\n" + getString(R.string.group_delivery_header)
+            status += "\n" + results
+        }
         groupStatusText.text = status
+        refreshGroupCreateEnabled()
     }
 
     private fun runGroupCall(
@@ -2664,7 +2912,10 @@ class MainActivity : AppCompatActivity() {
 
     private fun createGroupFromInputs() {
         val members = org.json.JSONArray()
-        if (::groupMemberInput.isInitialized) {
+        val picked = groupPickerPeers.filter { groupPickerSelected.contains(it) }
+        if (picked.isNotEmpty()) {
+            picked.forEach { members.put(it) }
+        } else if (::groupMemberInput.isInitialized) {
             groupMemberInput.text.toString().split(",")
                 .map { it.trim() }.filter { it.isNotEmpty() }
                 .forEach { members.put(it) }
@@ -2676,8 +2927,19 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun addGroupMemberFromInputs() {
+        if (groupBusy) return
         val pid = groupIdText()
-        val member = if (::groupMemberInput.isInitialized) {
+        val picked = groupPickerPeers.filter { groupPickerSelected.contains(it) }
+        if (picked.size > 1) {
+            if (::groupStatusText.isInitialized) {
+                groupStatusText.text =
+                    getString(R.string.group_picker_add_one)
+            }
+            return
+        }
+        val member = if (picked.size == 1) {
+            picked[0]
+        } else if (::groupMemberInput.isInitialized) {
             groupMemberInput.text.toString().trim()
         } else { "" }
         runGroupCall {
@@ -5044,10 +5306,30 @@ class MainActivity : AppCompatActivity() {
         }
         groupIdInput = agentInput(R.string.group_id_hint)
         groupMemberInput = agentInput(R.string.group_member_hint)
-        val groupCreateButton = Button(this).apply {
+        groupMemberInput.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                refreshGroupCreateEnabled()
+            }
+            override fun afterTextChanged(s: android.text.Editable?) {}
+        })
+        groupPickerRows = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        groupPickerStatusText = TextView(this).apply {
+            text = getString(R.string.group_status_none)
+            textSize = 13f
+            setTextColor(ContextCompat.getColor(context, R.color.jumi_text_muted))
+            setPadding(0, dp(8), 0, dp(8))
+        }
+        groupMemberRows = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        groupCreateButton = Button(this).apply {
             text = getString(R.string.group_create_button)
             contentDescription = getString(R.string.group_create_button)
             minimumHeight = dp(48)
+            isEnabled = false
             setOnClickListener { createGroupFromInputs() }
         }
         val groupAddButton = Button(this).apply {
@@ -5086,6 +5368,7 @@ class MainActivity : AppCompatActivity() {
             setTextColor(ContextCompat.getColor(context, R.color.jumi_text_muted))
             setPadding(0, dp(8), 0, dp(8))
         }
+        rebuildGroupPicker()
         // Slice 109: owner search template, under the relay
         // controls. Empty = search off (fail-closed default);
         // saving validates in Python and nothing is searched
@@ -5675,6 +5958,9 @@ class MainActivity : AppCompatActivity() {
         rows.addView(inviteStatusText)
         rows.addView(groupIntroText)
         rows.addView(groupIdInput)
+        rows.addView(groupPickerRows)
+        rows.addView(groupPickerStatusText)
+        rows.addView(groupMemberRows)
         rows.addView(groupMemberInput)
         rows.addView(groupCreateButton)
         rows.addView(groupAddButton)

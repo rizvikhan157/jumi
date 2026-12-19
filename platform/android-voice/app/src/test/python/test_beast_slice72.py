@@ -238,8 +238,8 @@ def test_accessibility_320dp_contract_slice72():
     ):
         assert needle in main, needle
     # 48dp fixed squares for the round controls (plus, overflow).
-    # Slice 138 bump: +1 invite avatar 48dp square in inviteRowView -> 3.
-    assert main.count("LinearLayout.LayoutParams(dp(48), dp(48))") == 3
+    # Slice 140 bump: +2 picker/member avatar 48dp squares -> 5 (Slice 138: +1 -> 3).
+    assert main.count("LinearLayout.LayoutParams(dp(48), dp(48))") == 5
     # Shortcut rows and the chat input are weight-based, so nothing
     # clips at 320dp: rows share width, input takes the remainder.
     home = _segment(

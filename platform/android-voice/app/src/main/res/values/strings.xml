@@ -441,4 +441,15 @@
     <string name="group_busy">Working...</string>
     <string name="group_result_line">Group: %1$s (%2$s). Sent %3$d, failed %4$d.</string>
     <string name="group_relay_line">Relay: sent %1$d, failed %2$d.</string>
+    <string name="group_picker_hint">Pick pinned people for a group. At least two picks are needed to create. Manual member ids below still work.</string>
+    <string name="group_picker_empty">No pinned people yet. Pin a person in Jumi Network first, then pick them here. Joining alone gives no access.</string>
+    <string name="group_picker_selected_line">Selected %1$d pinned people.</string>
+    <string name="group_picker_select_button">Select</string>
+    <string name="group_picker_selected_button">Selected</string>
+    <string name="group_picker_add_one">Pick exactly one person to add, or type one member id below.</string>
+    <string name="group_remove_confirm_button">Tap again to remove</string>
+    <string name="group_remove_confirm_line">Tap remove again to remove %1$s from this group.</string>
+    <string name="group_grant_granted">Access granted</string>
+    <string name="group_grant_none">No access yet</string>
+    <string name="group_delivery_header">Delivery per member:</string>
 </resources>

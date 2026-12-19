@@ -153,8 +153,8 @@ def test_muted_usage_inventory_slice86():
                         found = float(m.group(1))
                 if found is not None:
                     sizes.append(found)
-    assert total == 53  # Slice 139 bump: +3 group panel muted usages -> 53 (Slice 138: +4 -> 50)
-    assert per_file == {"MainActivity.kt": 50,  # Slice 139 bump: 47 + 3 group panel muted usages = 50
+    assert total == 58  # Slice 140 bump: +5 picker/member muted usages -> 58 (Slice 139: +3 -> 53)
+    assert per_file == {"MainActivity.kt": 55,  # Slice 140 bump: 50 + 5 picker/member muted usages = 55
                          "SharedProjectsActivity.kt": 2,
                          "QrScanActivity.kt": 1}
     assert hints == 4
