@@ -291,6 +291,14 @@ jobs:
             app/src/test/python/test_beast_slice121.py \
             app/src/test/python/test_beast_slice122.py \
             app/src/test/python/test_beast_slice123.py \
+            app/src/test/python/test_beast_slice124.py \
+            app/src/test/python/test_beast_slice125.py \
+            app/src/test/python/test_beast_slice126.py \
+            app/src/test/python/test_beast_slice127.py \
+            app/src/test/python/test_beast_slice128.py \
+            app/src/test/python/test_beast_slice129.py \
+            app/src/test/python/test_beast_slice130.py \
+            app/src/test/python/test_beast_slice131.py \
             app/src/test/python/test_architecture.py \
             app/src/test/python/test_runtime_s2.py \
             app/src/test/python/tests/test_m5_bridge.py \

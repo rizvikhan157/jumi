@@ -70,6 +70,89 @@ class TypedTool:
         }
 
 
+_JSON_TYPE_MAP = {
+    "string": "string",
+    "text": "string",
+    "int": "integer",
+    "integer": "integer",
+    "number": "number",
+    "float": "number",
+    "bool": "boolean",
+    "boolean": "boolean",
+    "object": "object",
+    "array": "array",
+}
+
+
+def _json_type(param_type):
+    key = str(param_type or "").strip().lower()
+    if key not in _JSON_TYPE_MAP:
+        raise ValueError("unknown_param_type:" + str(param_type))
+    return _JSON_TYPE_MAP[key]
+
+
+def mcp_tools_export(registry):
+    """MCP-shaped tool export from the existing registry (Item 2).
+
+    Shape only: {"tools": [{name, description, inputSchema}]}.
+    Honestly labelled: no MCP server, no transport. Fails closed
+    (ValueError) on an unknown param type instead of guessing.
+    """
+    tools = []
+    for spec in registry.specs():
+        typed = registry.typed(spec.name)
+        props = {}
+        required = []
+        for prm in (typed.params if typed else ()):
+            props[prm.name] = {"type": _json_type(prm.type), "description": prm.description}
+            if prm.required:
+                required.append(prm.name)
+        tools.append({
+            "name": spec.name,
+            "description": spec.description,
+            "inputSchema": {"type": "object", "properties": props, "required": required},
+        })
+    tools.sort(key=lambda x: x["name"])
+    return {"tools": tools}
+
+
+def mcp_export_status():
+    return {"mcp_server": False, "transport": "none", "shape_only": True,
+            "honesty": "MCP-shaped export only; no MCP server or transport in Jumi"}
+
+
+def validate_mcp_export(export, registry):
+    """Return list of mismatch strings; empty means export matches registry."""
+    errors = []
+    if not isinstance(export, dict) or set(export.keys()) != {"tools"}:
+        return ["export_shape_invalid"]
+    tools = export.get("tools")
+    if not isinstance(tools, list):
+        return ["tools_not_list"]
+    try:
+        expected = mcp_tools_export(registry)
+    except ValueError as exc:
+        return [str(exc)]
+    exp_by_name = {x["name"]: x for x in expected["tools"]}
+    got_by_name = {}
+    for item in tools:
+        if not isinstance(item, dict) or set(item.keys()) != {"name", "description", "inputSchema"}:
+            errors.append("tool_shape_invalid")
+            continue
+        got_by_name[item["name"]] = item
+    if set(got_by_name) != set(exp_by_name):
+        errors.append("tool_name_set_mismatch")
+    for name, exp in exp_by_name.items():
+        got = got_by_name.get(name)
+        if got is None:
+            continue
+        if got.get("description") != exp["description"]:
+            errors.append("description_mismatch:" + name)
+        if got.get("inputSchema") != exp["inputSchema"]:
+            errors.append("input_schema_mismatch:" + name)
+    return errors
+
+
 class ToolRegistryImpl:
     """Typed registry. Absence is denial."""
 
@@ -99,6 +182,12 @@ class ToolRegistryImpl:
 
     def describe(self) -> list[dict[str, Any]]:
         return [t.as_dict() for t in self._tools.values()]
+
+    def mcp_export(self) -> dict[str, Any]:
+        return mcp_tools_export(self)
+
+    def validate_mcp_export(self, export: Any) -> list[str]:
+        return validate_mcp_export(export, self)
 
     def validate_args(self, name: str, args: dict[str, Any]) -> str | None:
         """Return an error string, or None when the args are acceptable."""
@@ -193,7 +282,20 @@ class ToolRegistryImpl:
                     return Outcome(Status.FAILED, "verification_mismatch")
                 return outcome
 
+            def check_note_search(args, outcome):
+                query = args.get("query")
+                if not isinstance(query, str) or not isinstance(outcome.payload, str):
+                    return Outcome(Status.FAILED, "verification_mismatch")
+                try:
+                    expected = writer.search_notes(query)
+                except Exception:
+                    return Outcome(Status.FAILED, "verification_mismatch")
+                if expected != outcome.payload:
+                    return Outcome(Status.FAILED, "verification_mismatch")
+                return outcome
+
             checks["local_file_note_write"] = check_write
+            checks["local_file_note_search"] = check_note_search
             checks["local_file_note_read"] = check_read
             checks["local_file_note_list"] = check_list
 
@@ -281,7 +383,22 @@ class ToolRegistryImpl:
                     return Outcome(Status.FAILED, "verification_mismatch")
                 return outcome
 
+            def check_photo_search(args, outcome):
+                if not isinstance(outcome.payload, str):
+                    return Outcome(Status.FAILED, "verification_mismatch")
+                try:
+                    expected = photo_reader.search_photos(
+                        args.get("name_contains", "") or "",
+                        args.get("format", "") or "",
+                    )
+                except Exception:
+                    return Outcome(Status.FAILED, "verification_mismatch")
+                if expected != outcome.payload:
+                    return Outcome(Status.FAILED, "verification_mismatch")
+                return outcome
+
             checks["local_photo_list"] = check_photo_list
+            checks["local_photo_search"] = check_photo_search
             checks["local_photo_info"] = check_photo_info
         return checks
 
@@ -391,6 +508,19 @@ def build_typed_registry(
                 handler=local_note_writer.list_notes,
             )
         )
+    if local_note_writer is not None and hasattr(local_note_writer, "search_notes"):
+        reg.add(
+            TypedTool(
+                spec=ToolSpec(
+                    "local_file_note_search",
+                    False,
+                    "Search the app's own confined notes folder by content; "
+                    "returns matching filenames only, never content.",
+                ),
+                params=(Param("query", "string", "Non-empty search text, max 200 chars."),),
+                handler=local_note_writer.search_notes,
+            )
+        )
     if browser_opener is not None:
         # Gated link opener (Slice 105): registered only when the host
         # supplies an opener. Python validates the https URL first;
@@ -461,6 +591,22 @@ def build_typed_registry(
                 ),
                 params=(Param("filename", "string", "Bare image filename only."),),
                 handler=local_photo_reader.photo_info,
+            )
+        )
+    if local_photo_reader is not None and hasattr(local_photo_reader, "search_photos"):
+        reg.add(
+            TypedTool(
+                spec=ToolSpec(
+                    "local_photo_search",
+                    False,
+                    "Filter filenames in the app's own confined photos folder "
+                    "by name substring and/or format; names only, never bytes.",
+                ),
+                params=(
+                    Param("name_contains", "string", "Optional filename substring.", required=False),
+                    Param("format", "string", "Optional sniffed format: jpeg, png, webp or gif.", required=False),
+                ),
+                handler=local_photo_reader.search_photos,
             )
         )
     reg.add(

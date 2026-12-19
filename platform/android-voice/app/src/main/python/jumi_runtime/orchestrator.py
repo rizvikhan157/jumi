@@ -54,6 +54,7 @@ import json
 from dataclasses import dataclass, field
 from typing import Any
 
+from . import agent_rules as _agent_rules
 from .execution import (
     DeferredApprovals,
     VerifiedExecutor,
@@ -173,6 +174,7 @@ class Orchestrator:
         #   shared_project_flow - slice-49 flow over the two books above
         self.router = router or JumiRouter()
         self.last_route: RouteDecision | None = None
+        self.last_rule_results: list = []
         self.last_skill_decision: SkillDecision | None = None
         self.last_skill_decisions: tuple[SkillDecision, ...] = ()
         # Slice 52: `is not None`, not truthiness - a host-supplied book
@@ -499,6 +501,10 @@ class Orchestrator:
                     )
                 self.working.add("user", text)
                 self.working.add("jumi", answer)
+                try:
+                    self.last_rule_results = [r.as_dict() for r in _agent_rules.check_answer(answer, verified_tool=verified_tool)]
+                except Exception:
+                    pass
                 # Report verification only when a tool actually ran and was
                 # independently verified in THIS turn. A plain answer with no
                 # tool behind it is not "verified" and must not claim to be.
@@ -979,6 +985,23 @@ class Orchestrator:
         manifest before the grant is minted. Allow (or unclaimed) falls
         through to the unchanged GatedExecutor + Verifier.
         """
+        # Cloud-8 Item 1: enforced agent rules, fail-closed, before any
+        # handler. Narrow hard blocks only (schema described when a
+        # described set is known to the registry, instruction-override
+        # data, empty required write args). Metadata only in tracer.
+        try:
+            _described = None
+            _reg = getattr(self, "registry", None)
+            _names_fn = getattr(_reg, "names", None)
+            if callable(_names_fn):
+                _described = _names_fn()
+            _rule = _agent_rules.check_tool_call(tool, args, _described)
+        except Exception:
+            _rule = _agent_rules.RuleResult("read_schema_first", False, True, "rule_schema_not_described")
+        self.last_rule_results = [_rule.as_dict()]
+        if _rule.blocked:
+            self.tracer.warn("rule.blocked", tool=tool, reason=_rule.reason)
+            return Outcome(Status.BLOCKED, _rule.reason)
         worst = self._worst_skill_decision(tool)
         if worst is not None and worst.decision == DENY:
             self.tracer.warn("skill.gate_denied", tool=tool, reason=worst.reason_code)

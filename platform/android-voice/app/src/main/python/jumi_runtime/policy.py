@@ -172,6 +172,10 @@ _ARCHITECTURE_POLICIES = (
     # Slice 106 confined photo metadata: routine reads over the
     # same confinement discipline, metadata only. The broad
     # media library stays out entirely (no tool, no policy row).
+    ToolPolicy("local_file_note_search", ALLOW, ROUTINE,
+               "Searches filenames in the host-confined notes folder by content match; names only, no writes."),
+    ToolPolicy("local_photo_search", ALLOW, ROUTINE,
+               "Filters filenames in the host-confined photos folder; names only, no writes."),
     ToolPolicy("local_photo_list", ALLOW, ROUTINE,
                "Lists filenames in the host-confined photos folder; no writes."),
     ToolPolicy("local_photo_info", ALLOW, ROUTINE,

@@ -179,6 +179,49 @@ class LocalNoteWriter:
             return "0 local notes"
         return "%d local note(s): %s" % (len(names), ", ".join(names))
 
+    def search_notes(self, query: str) -> str:
+        """Names-only content search inside the confined folder (cloud-8 Item 8).
+
+        Reads confined .txt files internally but returns filenames
+        only - never content, never snippets. Audit keeps count and
+        query length only. Invalid/empty query refuses. Symlinks and
+        non-.txt and oversize files are skipped, cap 50.
+        """
+        if not isinstance(query, str) or not query.strip() or len(query) > 200 or "\x00" in query:
+            raise PermissionDenied("search query must be non-empty text")
+        needle = query.strip().lower()
+        root = self._root.resolve()
+        try:
+            entries = sorted(root.iterdir()) if root.is_dir() else []
+        except OSError:
+            entries = []
+        names: list[str] = []
+        for entry in entries:
+            if entry.is_symlink() or not entry.is_file():
+                continue
+            if not _LOCAL_NOTE_NAME_RE.match(entry.name):
+                continue
+            if entry.resolve().parent != root:
+                continue
+            try:
+                data = entry.read_bytes()
+            except OSError:
+                continue
+            if len(data) > _LOCAL_NOTE_MAX_TEXT * 4:
+                continue
+            try:
+                text = data.decode("utf-8")
+            except UnicodeDecodeError:
+                continue
+            if needle in text.lower():
+                names.append(entry.name)
+                if len(names) >= 50:
+                    break
+        self._audit.append({"search_count": len(names), "query_chars": len(query.strip())})
+        if not names:
+            return "0 matching local notes"
+        return "%d matching local note(s): %s" % (len(names), ", ".join(names))
+
     def write(self, filename: str, text: str) -> str:
         if not isinstance(text, str):
             raise PermissionDenied("filename and text must be strings")
@@ -350,6 +393,64 @@ class ConfinedPhotoReader:
         )
         return "%s (%s, %d bytes, sha256:%s)" % (
             name, fmt, len(data), digest[:12])
+
+    def search_photos(self, name_contains: str = "", format: str = "") -> str:
+        """Names-only filtered listing inside the confined folder (cloud-8 Item 8).
+
+        Optional case-insensitive name substring and/or sniffed-format
+        filter (jpeg/png/webp/gif). Returns filenames only, never
+        bytes/content. Audit keeps count only. Cap 50, symlinks skipped.
+        """
+        if name_contains is None:
+            name_contains = ""
+        if format is None:
+            format = ""
+        if not isinstance(name_contains, str) or not isinstance(format, str):
+            raise PermissionDenied("search filters must be strings")
+        if len(name_contains) > 80 or len(format) > 16 or "\x00" in name_contains or "\x00" in format:
+            raise PermissionDenied("search filter too long")
+        fmt = format.strip().lower()
+        if fmt and fmt not in ("jpeg", "png", "webp", "gif"):
+            raise PermissionDenied("unsupported photo format filter")
+        needle = name_contains.strip().lower()
+        root = self._root.resolve()
+        try:
+            entries = sorted(root.iterdir()) if root.is_dir() else []
+        except OSError:
+            entries = []
+        names: list[str] = []
+        for entry in entries:
+            if entry.is_symlink() or not entry.is_file():
+                continue
+            if ".." in entry.name or not _LOCAL_PHOTO_NAME_RE.match(entry.name):
+                continue
+            if entry.resolve().parent != root:
+                continue
+            if needle and needle not in entry.name.lower():
+                continue
+            if fmt:
+                try:
+                    sniffed = _sniff_photo_format(self._header(entry))
+                except PermissionDenied:
+                    continue
+                ext = "." + entry.name.rsplit(".", 1)[-1].lower()
+                if sniffed != fmt or _LOCAL_PHOTO_EXT_FORMAT.get(ext) != fmt:
+                    continue
+            else:
+                try:
+                    sniffed = _sniff_photo_format(self._header(entry))
+                except PermissionDenied:
+                    continue
+                ext = "." + entry.name.rsplit(".", 1)[-1].lower()
+                if sniffed is None or _LOCAL_PHOTO_EXT_FORMAT.get(ext) != sniffed:
+                    continue
+            names.append(entry.name)
+            if len(names) >= 50:
+                break
+        self._audit.append({"search_count": len(names)})
+        if not names:
+            return "0 matching local photos"
+        return "%d matching local photo(s): %s" % (len(names), ", ".join(names))
 
     def list_photos(self) -> str:
         """List confined photo filenames only (never content/bytes).
@@ -534,6 +635,8 @@ _DECLARED_PARAMS: dict[str, tuple[frozenset[str], frozenset[str]]] = {
         frozenset({"filename"}),
     ),
     "local_file_note_list": (frozenset(), frozenset()),
+    "local_file_note_search": (frozenset({"query"}), frozenset({"query"})),
+    "local_photo_search": (frozenset({"name_contains", "format"}), frozenset()),
     "browser_open_url": (frozenset({"url"}), frozenset({"url"})),
     "browser_search_web": (frozenset({"query"}), frozenset({"query"})),
     "local_photo_list": (frozenset(), frozenset()),

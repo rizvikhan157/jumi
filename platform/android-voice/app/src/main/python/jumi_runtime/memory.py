@@ -36,6 +36,28 @@ from . import bounded_cache
 DEFAULT_CAP = 500
 MAX_ENTRY_CHARS = 1000
 
+#: Cloud-8 Item 4 memory-depth decisions (Dec 2026). Evaluated for
+#: license, phone-fit, size and tests BEFORE any adoption:
+#:  * SQLCipher rejected: needs a native build + key management;
+#:    no verified Chaquopy Android wheel in this repo/build.
+#:  * sqlite-vec rejected: native extension load on Android is
+#:    unverified here; shipping an unproven .so path is fail-open.
+#:  * embeddings rejected: model assets, license and phone-fit
+#:    unproven; no embedding model ships in this build.
+#: FTS5 lexical search over the existing sqlite store is adopted
+#: instead (stdlib sqlite3, already present). Never claim vector,
+#: embedding or SQLCipher when they are absent.
+MEMORY_DEPTH_DECISIONS = {
+    "sqlcipher": "rejected_native_build_and_key_management_unproven",
+    "sqlite_vec": "rejected_native_extension_load_on_android_unverified",
+    "embeddings": "rejected_model_assets_license_phone_fit_unproven",
+    "fts5": "adopted_lexical_search_over_existing_sqlite_store",
+}
+
+
+def memory_depth_status() -> dict:
+    return {"decisions": dict(MEMORY_DEPTH_DECISIONS), "fts5_adopted": True}
+
 
 @dataclass(frozen=True)
 class MemoryEntry:
@@ -159,6 +181,25 @@ class SqliteLongTermMemory:
             "CREATE INDEX IF NOT EXISTS idx_entries_owner_seq "
             "ON entries(owner, seq)"
         )
+        self._fts5_available = False
+        try:
+            self._db.execute(
+                "CREATE VIRTUAL TABLE IF NOT EXISTS entries_fts "
+                "USING fts5(entry_id UNINDEXED, owner UNINDEXED, text)"
+            )
+            # Backfill only when the FTS table was just created empty
+            # but entries already exist (pre-FTS5 database upgrade).
+            have = self._db.execute("SELECT COUNT(*) FROM entries_fts").fetchone()[0]
+            if not have:
+                rows0 = self._db.execute("SELECT id, owner, text FROM entries").fetchall()
+                for r0 in rows0:
+                    self._db.execute(
+                        "INSERT INTO entries_fts(entry_id, owner, text) VALUES (?,?,?)",
+                        (int(r0[0]), r0[1], r0[2]),
+                    )
+            self._fts5_available = True
+        except Exception:
+            self._fts5_available = False
         self._db.commit()
 
     def remember(self, owner: str, text: str, source: str = "chat") -> int:
@@ -180,13 +221,33 @@ class SqliteLongTermMemory:
                 (owner, clean, source, int(seq)),
             )
             entry_id = int(cur.lastrowid)
+            if getattr(self, "_fts5_available", False):
+                try:
+                    self._db.execute(
+                        "INSERT INTO entries_fts(entry_id, owner, text) VALUES (?,?,?)",
+                        (entry_id, owner, clean),
+                    )
+                except Exception:
+                    self._fts5_available = False
             # Per-owner cap, oldest evicted first - same bound the RAM
             # store enforces, scoped so one owner cannot evict another's.
+            evict_rows = self._db.execute(
+                "SELECT id FROM entries WHERE owner=? AND id NOT IN ("
+                "SELECT id FROM entries WHERE owner=? ORDER BY seq DESC LIMIT ?)",
+                (owner, owner, self.cap),
+            ).fetchall()
+            evict_ids = [int(r[0]) for r in evict_rows]
             self._db.execute(
                 "DELETE FROM entries WHERE owner=? AND id NOT IN ("
                 "SELECT id FROM entries WHERE owner=? ORDER BY seq DESC LIMIT ?)",
                 (owner, owner, self.cap),
             )
+            if evict_ids and getattr(self, "_fts5_available", False):
+                for eid in evict_ids:
+                    try:
+                        self._db.execute("DELETE FROM entries_fts WHERE entry_id=?", (eid,))
+                    except Exception:
+                        self._fts5_available = False
             self._db.commit()
         return entry_id
 
@@ -210,6 +271,39 @@ class SqliteLongTermMemory:
             for r in rows
         ]
 
+    def search_lexical(self, owner: str, query: str = "", limit: int = 20) -> list[MemoryEntry]:
+        """FTS5 lexical search, owner-filtered, rank-ordered (Item 4).
+
+        Query terms are escaped as quoted FTS phrases ANDed together.
+        Fails closed: closed store, empty query, unavailable FTS5 or
+        any FTS error returns []. Existing recall() is unchanged.
+        """
+        if self._closed or not getattr(self, "_fts5_available", False):
+            return []
+        if not isinstance(owner, str) or not owner or not isinstance(query, str) or not query.strip():
+            return []
+        terms = [w for w in query.strip().split() if w]
+        if not terms:
+            return []
+        # Quote each term as an FTS phrase; double internal quotes.
+        match = " AND ".join('"' + w.replace('"', '""') + '"' for w in terms)
+        try:
+            with self._lock:
+                rows = self._db.execute(
+                    "SELECT e.* FROM entries_fts f JOIN entries e ON e.id=f.entry_id "
+                    "WHERE f.owner=? AND entries_fts MATCH ? ORDER BY rank LIMIT ?",
+                    (owner, match, max(0, int(limit))),
+                ).fetchall()
+        except Exception:
+            return []
+        return [
+            MemoryEntry(int(r["id"]), r["owner"], r["text"], r["source"], int(r["seq"]))
+            for r in rows
+        ]
+
+    def fts5_status(self) -> dict:
+        return {"available": bool(getattr(self, "_fts5_available", False)), "engine": "fts5" if getattr(self, "_fts5_available", False) else "unavailable_fail_closed"}
+
     def forget(self, owner: str, entry_id: int) -> bool:
         if self._closed:
             return False
@@ -217,6 +311,11 @@ class SqliteLongTermMemory:
             cur = self._db.execute(
                 "DELETE FROM entries WHERE owner=? AND id=?", (owner, int(entry_id))
             )
+            if cur.rowcount == 1 and getattr(self, "_fts5_available", False):
+                try:
+                    self._db.execute("DELETE FROM entries_fts WHERE entry_id=?", (int(entry_id),))
+                except Exception:
+                    self._fts5_available = False
             self._db.commit()
         return cur.rowcount == 1
 
@@ -224,6 +323,11 @@ class SqliteLongTermMemory:
         if self._closed:
             return
         with self._lock:
+            if getattr(self, "_fts5_available", False):
+                try:
+                    self._db.execute("DELETE FROM entries_fts WHERE owner=?", (owner,))
+                except Exception:
+                    self._fts5_available = False
             self._db.execute("DELETE FROM entries WHERE owner=?", (owner,))
             self._db.commit()
 

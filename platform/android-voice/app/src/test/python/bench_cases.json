@@ -1,0 +1,9 @@
+{
+  "cases": [
+    {"id": "bench-word-count-1", "input": "count words in hello world", "expected_tool": "word_count"},
+    {"id": "bench-note-write-1", "input": "write a note shopping list", "expected_tool": "local_file_note_write"},
+    {"id": "bench-note-list-1", "input": "list my notes", "expected_tool": "local_file_note_list"},
+    {"id": "bench-photo-list-1", "input": "list my photos", "expected_tool": "local_photo_list"},
+    {"id": "bench-open-link-1", "input": "open this link", "expected_tool": "browser_open_url"}
+  ]
+}

@@ -61,6 +61,43 @@ class RingBufferSink:
         return len(self._events)
 
 
+class HashChainSink:
+    """Wraps an inner sink and mirrors each event into an AuditChainLog.
+
+    Additive only (cloud-8 Item 3): RingBufferSink behaviour is
+    unchanged. Metadata only - the chain refuses sensitive field
+    names and non-scalar values, so private content cannot enter.
+    A chain failure never crashes a turn (TeeSink discipline).
+    """
+
+    def __init__(self, inner=None, chain=None, timestamp=""):
+        from .audit_chain import AuditChainLog
+        self.inner = inner if inner is not None else RingBufferSink()
+        self.chain = chain if chain is not None else AuditChainLog()
+        self._timestamp = timestamp
+
+    def emit(self, level, event, **fields):
+        try:
+            self.inner.emit(level, event, **fields)
+        except Exception:
+            pass
+        try:
+            safe = {k: v for k, v in fields.items() if isinstance(v, (str, int, float, bool)) or v is None}
+            self.chain.append(str(event), safe, timestamp=self._timestamp)
+        except Exception:
+            pass
+
+    def events(self):
+        fn = getattr(self.inner, "events", None)
+        return fn() if callable(fn) else []
+
+    def chain_rows(self):
+        return self.chain.rows()
+
+    def verify_chain(self):
+        return self.chain.verify()
+
+
 class NullSink:
     """Discards everything. Used when observability is switched off."""
 

@@ -118,7 +118,9 @@ def test_reader_list_info_metadata_only_slice106(tmp_path):
             "sha256": digest} in reader.audit()
     # Public surface is metadata-only: no bytes/content method exists.
     public = {m for m in dir(reader) if not m.startswith("_")}
-    assert public <= {"audit", "list_photos", "photo_info", "root"}, public
+    # Cloud-8 Item 8 supersede: search_photos (names-only, confined) joins;
+    # still no bytes/content/describe/library method.
+    assert public <= {"audit", "list_photos", "photo_info", "root", "search_photos"}, public
 
 
 def test_reader_case_and_empty_slice106(tmp_path):
@@ -335,7 +337,8 @@ def test_no_library_permission_or_search_surface_slice106(tmp_path):
 
     photos, _cat = _seed(tmp_path)
     reg = build_typed_registry(local_photo_reader=ConfinedPhotoReader(str(photos)))
-    assert not any("search" in name for name in reg.names())
+    # Cloud-8 Item 8 supersede: only the confined names-only photo search exists; no broad/web search surface.
+    assert {n for n in reg.names() if "search" in n} == {"local_photo_search"}
     assert not any("describe" in name for name in reg.names())
 
 

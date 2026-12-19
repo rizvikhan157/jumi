@@ -1,0 +1,302 @@
+{
+  "component_count": 40,
+  "components": [
+    {
+      "ecosystem": "gradle-plugin",
+      "name": "com.android.application",
+      "source": "platform/android-voice/build.gradle.kts",
+      "spec": "com.android.application:8.5.2",
+      "version": "8.5.2"
+    },
+    {
+      "ecosystem": "gradle-plugin",
+      "name": "com.chaquo.python",
+      "source": "platform/android-voice/app/build.gradle.kts",
+      "spec": "com.chaquo.python:16.1.0",
+      "version": "16.1.0"
+    },
+    {
+      "ecosystem": "gradle-plugin",
+      "name": "org.jetbrains.kotlin.android",
+      "source": "platform/android-voice/build.gradle.kts",
+      "spec": "org.jetbrains.kotlin.android:1.9.24",
+      "version": "1.9.24"
+    },
+    {
+      "ecosystem": "local-file",
+      "name": "libs/sherpa-onnx.aar",
+      "source": "platform/android-voice/app/build.gradle.kts",
+      "spec": "libs/sherpa-onnx.aar"
+    },
+    {
+      "artifact": "appcompat",
+      "ecosystem": "maven",
+      "group": "androidx.appcompat",
+      "name": "androidx.appcompat:appcompat:1.7.0",
+      "source": "platform/android-voice/app/build.gradle.kts",
+      "spec": "androidx.appcompat:appcompat:1.7.0",
+      "version": "1.7.0"
+    },
+    {
+      "artifact": "core-ktx",
+      "ecosystem": "maven",
+      "group": "androidx.core",
+      "name": "androidx.core:core-ktx:1.13.1",
+      "source": "platform/android-voice/app/build.gradle.kts",
+      "spec": "androidx.core:core-ktx:1.13.1",
+      "version": "1.13.1"
+    },
+    {
+      "artifact": "lifecycle-service",
+      "ecosystem": "maven",
+      "group": "androidx.lifecycle",
+      "name": "androidx.lifecycle:lifecycle-service:2.8.4",
+      "source": "platform/android-voice/app/build.gradle.kts",
+      "spec": "androidx.lifecycle:lifecycle-service:2.8.4",
+      "version": "2.8.4"
+    },
+    {
+      "artifact": "material",
+      "ecosystem": "maven",
+      "group": "com.google.android.material",
+      "name": "com.google.android.material:material:1.12.0",
+      "source": "platform/android-voice/app/build.gradle.kts",
+      "spec": "com.google.android.material:material:1.12.0",
+      "version": "1.12.0"
+    },
+    {
+      "artifact": "core",
+      "ecosystem": "maven",
+      "group": "com.google.zxing",
+      "name": "com.google.zxing:core:3.5.3",
+      "source": "platform/android-voice/app/build.gradle.kts",
+      "spec": "com.google.zxing:core:3.5.3",
+      "version": "3.5.3"
+    },
+    {
+      "artifact": "kotlinx-coroutines-android",
+      "ecosystem": "maven",
+      "group": "org.jetbrains.kotlinx",
+      "name": "org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1",
+      "source": "platform/android-voice/app/build.gradle.kts",
+      "spec": "org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1",
+      "version": "1.8.1"
+    },
+    {
+      "ecosystem": "pip",
+      "name": "certifi",
+      "source": "platform/android-voice/app/build.gradle.kts",
+      "spec": "certifi==2026.11.20",
+      "version": "2026.11.20"
+    },
+    {
+      "ecosystem": "pip",
+      "name": "cffi",
+      "source": "platform/android-voice/app/build.gradle.kts",
+      "spec": "cffi @ https://chaquo.com/pypi-13.1/cffi/cffi-1.17.1-1-cp311-cp311-android_24_arm64_v8a.whl",
+      "url": "https://chaquo.com/pypi-13.1/cffi/cffi-1.17.1-1-cp311-cp311-android_24_arm64_v8a.whl"
+    },
+    {
+      "ecosystem": "pip",
+      "name": "chaquopy-freetype",
+      "source": "platform/android-voice/app/build.gradle.kts",
+      "spec": "chaquopy-freetype @ https://chaquo.com/pypi-13.1/chaquopy-freetype/chaquopy_freetype-2.9.1-1-py3-none-android_21_arm64_v8a.whl",
+      "url": "https://chaquo.com/pypi-13.1/chaquopy-freetype/chaquopy_freetype-2.9.1-1-py3-none-android_21_arm64_v8a.whl"
+    },
+    {
+      "ecosystem": "pip",
+      "name": "chaquopy-libffi",
+      "source": "platform/android-voice/app/build.gradle.kts",
+      "spec": "chaquopy-libffi @ https://chaquo.com/pypi-13.1/chaquopy-libffi/chaquopy_libffi-3.3-1-py3-none-android_21_arm64_v8a.whl",
+      "url": "https://chaquo.com/pypi-13.1/chaquopy-libffi/chaquopy_libffi-3.3-1-py3-none-android_21_arm64_v8a.whl"
+    },
+    {
+      "ecosystem": "pip",
+      "name": "chaquopy-libjpeg",
+      "source": "platform/android-voice/app/build.gradle.kts",
+      "spec": "chaquopy-libjpeg==1.5.3",
+      "version": "1.5.3"
+    },
+    {
+      "ecosystem": "pip",
+      "name": "chaquopy-libyaml",
+      "source": "platform/android-voice/app/build.gradle.kts",
+      "spec": "chaquopy-libyaml==0.2.5",
+      "version": "0.2.5"
+    },
+    {
+      "ecosystem": "pip",
+      "name": "charset_normalizer",
+      "source": "platform/android-voice/app/build.gradle.kts",
+      "spec": "charset_normalizer==3.5.3",
+      "version": "3.5.3"
+    },
+    {
+      "ecosystem": "pip",
+      "name": "colorama",
+      "source": "platform/android-voice/app/build.gradle.kts",
+      "spec": "colorama==0.4.6",
+      "version": "0.4.6"
+    },
+    {
+      "ecosystem": "pip",
+      "name": "cryptography",
+      "source": "platform/android-voice/app/build.gradle.kts",
+      "spec": "cryptography @ https://chaquo.com/pypi-13.1/cryptography/cryptography-42.0.8-0-cp311-cp311-android_24_arm64_v8a.whl",
+      "url": "https://chaquo.com/pypi-13.1/cryptography/cryptography-42.0.8-0-cp311-cp311-android_24_arm64_v8a.whl"
+    },
+    {
+      "ecosystem": "pip",
+      "name": "filelock",
+      "source": "platform/android-voice/app/build.gradle.kts",
+      "spec": "filelock==4.5.3",
+      "version": "4.5.3"
+    },
+    {
+      "ecosystem": "pip",
+      "name": "fsspec",
+      "source": "platform/android-voice/app/build.gradle.kts",
+      "spec": "fsspec==2026.9.0",
+      "version": "2026.9.0"
+    },
+    {
+      "ecosystem": "pip",
+      "name": "huggingface_hub",
+      "source": "platform/android-voice/app/build.gradle.kts",
+      "spec": "huggingface_hub==2.7.0",
+      "version": "2.7.0"
+    },
+    {
+      "ecosystem": "pip",
+      "name": "idna",
+      "source": "platform/android-voice/app/build.gradle.kts",
+      "spec": "idna==3.22",
+      "version": "3.22"
+    },
+    {
+      "ecosystem": "pip",
+      "name": "jinja2",
+      "source": "platform/android-voice/app/build.gradle.kts",
+      "spec": "jinja2==3.1.6",
+      "version": "3.1.6"
+    },
+    {
+      "ecosystem": "pip",
+      "name": "markdown-it-py",
+      "source": "platform/android-voice/app/build.gradle.kts",
+      "spec": "markdown-it-py==4.3.0",
+      "version": "4.3.0"
+    },
+    {
+      "ecosystem": "pip",
+      "name": "markupsafe",
+      "source": "platform/android-voice/app/build.gradle.kts",
+      "spec": "markupsafe==3.0.3",
+      "version": "3.0.3"
+    },
+    {
+      "ecosystem": "pip",
+      "name": "mdurl",
+      "source": "platform/android-voice/app/build.gradle.kts",
+      "spec": "mdurl==0.1.2",
+      "version": "0.1.2"
+    },
+    {
+      "ecosystem": "pip",
+      "name": "packaging",
+      "source": "platform/android-voice/app/build.gradle.kts",
+      "spec": "packaging==26.4",
+      "version": "26.4"
+    },
+    {
+      "ecosystem": "pip",
+      "name": "pillow",
+      "source": "platform/android-voice/app/build.gradle.kts",
+      "spec": "pillow==11.0.0",
+      "version": "11.0.0"
+    },
+    {
+      "ecosystem": "pip",
+      "name": "pycparser",
+      "source": "platform/android-voice/app/build.gradle.kts",
+      "spec": "pycparser @ https://files.pythonhosted.org/packages/13/a3/a812df4e2dd5696d1f351d58b8fe16a405b234ad2886a0dab9183fb78109/pycparser-2.22-py3-none-any.whl",
+      "url": "https://files.pythonhosted.org/packages/13/a3/a812df4e2dd5696d1f351d58b8fe16a405b234ad2886a0dab9183fb78109/pycparser-2.22-py3-none-any.whl"
+    },
+    {
+      "ecosystem": "pip",
+      "name": "pygments",
+      "source": "platform/android-voice/app/build.gradle.kts",
+      "spec": "pygments==2.21.0",
+      "version": "2.21.0"
+    },
+    {
+      "ecosystem": "pip",
+      "name": "python-dotenv",
+      "source": "platform/android-voice/app/build.gradle.kts",
+      "spec": "python-dotenv==1.2.4",
+      "version": "1.2.4"
+    },
+    {
+      "ecosystem": "pip",
+      "name": "pyyaml",
+      "source": "platform/android-voice/app/build.gradle.kts",
+      "spec": "pyyaml==6.0.3",
+      "version": "6.0.3"
+    },
+    {
+      "ecosystem": "pip",
+      "name": "requests",
+      "source": "platform/android-voice/app/build.gradle.kts",
+      "spec": "requests==2.34.2",
+      "version": "2.34.2"
+    },
+    {
+      "ecosystem": "pip",
+      "name": "rich",
+      "source": "platform/android-voice/app/build.gradle.kts",
+      "spec": "rich==15.0.0",
+      "version": "15.0.0"
+    },
+    {
+      "ecosystem": "pip",
+      "name": "smolagents",
+      "source": "platform/android-voice/app/build.gradle.kts",
+      "spec": "smolagents==1.23.0",
+      "version": "1.23.0"
+    },
+    {
+      "ecosystem": "pip",
+      "name": "tqdm",
+      "source": "platform/android-voice/app/build.gradle.kts",
+      "spec": "tqdm==4.70.1",
+      "version": "4.70.1"
+    },
+    {
+      "ecosystem": "pip",
+      "name": "typing-extensions",
+      "source": "platform/android-voice/app/build.gradle.kts",
+      "spec": "typing-extensions==4.16.0",
+      "version": "4.16.0"
+    },
+    {
+      "ecosystem": "pip",
+      "name": "urllib3",
+      "source": "platform/android-voice/app/build.gradle.kts",
+      "spec": "urllib3==2.8.0",
+      "version": "2.8.0"
+    },
+    {
+      "ecosystem": "vendored-native",
+      "name": "llama.cpp",
+      "source": "platform/android-voice/app/src/main/cpp/third_party/llama.cpp",
+      "spec": "llama.cpp"
+    }
+  ],
+  "format": "jumi-sbom-inventory-v1",
+  "generated_from": [
+    "platform/android-voice/app/build.gradle.kts",
+    "platform/android-voice/build.gradle.kts",
+    "platform/android-voice/app/src/main/cpp/third_party"
+  ],
+  "spdx_valid_claimed": false
+}
