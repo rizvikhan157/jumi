@@ -117,6 +117,10 @@ from .learning_schedule import SHIPPED_SCHEDULE as _SHIPPED_SCHEDULE
 from .learning_schedule import schedule_status as _schedule_status
 from .relay_transport import RelayTransport as _RelayTransport
 from .relay_transport import validate_relay_config as _validate_relay_config
+from .phone_invite import build_share_text as _build_invite_share_text
+from .phone_invite import clean_contacts as _clean_contacts
+from .phone_invite import invite_capabilities as _invite_capabilities
+from .phone_invite import search_contacts as _search_contacts
 from .search_web import SearchWebProvider as _SearchWebProvider
 from .agent_roster import AgentRosterService
 from .agent_team import AgentTeamService
@@ -3866,6 +3870,51 @@ def relay_sync(
     }
     result["messages_json"] = json.dumps(messages)
     return result
+
+
+def phone_invite_status() -> dict[str, Any]:
+    """Slice 138: honest invite-surface capabilities (host panel)."""
+    return {"ok": True, "reason": "ok", **_invite_capabilities()}
+
+
+def phone_invite_clean(items_json: Any, query: Any) -> dict[str, Any]:
+    """Slice 138: clean/dedupe/search the on-device contact list.
+
+    Host-invoked only after the owner taps Load and grants
+    READ_CONTACTS on the Kotlin side. Returns tab-joined
+    name/number lines for local rendering; numbers appear only
+    in this return value, never in a payload, log or relay.
+    """
+    try:
+        items = json.loads(items_json) if isinstance(items_json, str) else None
+    except Exception:  # noqa: BLE001 - malformed input fails closed
+        items = None
+    if not isinstance(items, list):
+        return {
+            "ok": False, "reason": "bad_items", "contact_count": 0,
+            "contacts_text": "", "contacts_json": "[]",
+        }
+    rows = _search_contacts(
+        _clean_contacts(items), query if isinstance(query, str) else ""
+    )
+    lines = ["%s\t%s" % (row["name"], row["number"]) for row in rows]
+    return {
+        "ok": True, "reason": "ok", "contact_count": len(rows),
+        "contacts_text": "\n".join(lines),
+        "contacts_json": json.dumps(rows),
+    }
+
+
+def phone_invite_share_text(link: Any, name: Any) -> dict[str, Any]:
+    """Slice 138: share text for the public-only QR invite link.
+
+    The builder takes no number, so no number can enter the
+    shared text. Invalid links fail closed with no text.
+    """
+    text = _build_invite_share_text(link, name if isinstance(name, str) else "")
+    if text is None:
+        return {"ok": False, "reason": "bad_invite_link", "share_text": ""}
+    return {"ok": True, "reason": "ok", "share_text": text}
 
 
 def relay_validate_endpoint(endpoint: Any) -> dict[str, Any]:

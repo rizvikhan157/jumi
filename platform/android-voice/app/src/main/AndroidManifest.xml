@@ -15,6 +15,10 @@
     <!-- Slice 64: QR pairing scan. Runtime-requested only from the
          shared-projects screen; scanning fills a field, grants nothing. -->
     <uses-permission android:name="android.permission.CAMERA" />
+    <!-- Slice 138: contacts for the on-device invite picker only.
+         Runtime-requested from the invite panel; contacts stay on
+         this phone and are never uploaded or put in a payload. -->
+    <uses-permission android:name="android.permission.READ_CONTACTS" />
     <!-- Needed to offer "set Jumi as the system assistant" from the settings screen. -->
     <uses-permission android:name="android.permission.MANAGE_VOICE_KEYPHRASES"
         tools:ignore="ProtectedPermissions" />

@@ -414,4 +414,19 @@
     <string name="relay_sync_result_line">Sync: %1$s (received %2$d, decrypted %3$d, acked %4$d, failed %5$d). Only decrypted messages are removed from the relay.</string>
     <string name="relay_sync_message_line">%1$s: %2$s</string>
     <string name="relay_sync_unavailable">Sync unavailable on this host.</string>
+    <string name="invite_intro">Invite people: load contacts from this phone, then tap Invite to share your Jumi invite link. Contacts stay on this phone. There is no central lookup by number.</string>
+    <string name="invite_search_hint">Search name or number</string>
+    <string name="invite_load_button">Load contacts</string>
+    <string name="invite_manual_hint">Enter a number manually</string>
+    <string name="invite_manual_button">Invite by number</string>
+    <string name="invite_status_none">No contacts loaded yet. Tap Load contacts, or type a number below.</string>
+    <string name="invite_status_denied">Contacts permission denied. Nothing was read. Type a number manually below, or tap Load contacts to try again.</string>
+    <string name="invite_status_loaded">Loaded %1$d contacts on this phone. Tap Invite on a row to share your invite link.</string>
+    <string name="invite_status_empty">No contacts match. Clear the search or type a number manually.</string>
+    <string name="invite_button">Invite</string>
+    <string name="invite_status_not_connected">Not connected</string>
+    <string name="invite_share_subject">Join Jumi Network</string>
+    <string name="invite_share_failed">Invite link unavailable. Show your QR invite first, then try again.</string>
+    <string name="invite_permission_rationale">Jumi needs contacts permission only to show people you can invite. Contacts stay on this phone and are never uploaded. Tap Load contacts again to allow.</string>
+    <string name="invite_choosing">Preparing invite...</string>
 </resources>

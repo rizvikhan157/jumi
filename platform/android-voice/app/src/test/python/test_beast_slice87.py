@@ -132,8 +132,8 @@ def test_repoint_inventory_by_file_slice87():
                         found = float(m.group(1))
                 if found is not None:
                     sizes.append(found)
-    assert total == 46  # Slice 137 bump: +1 MainActivity relay sync text muted usage (Slice 109: +3 -> 45; Slice 105: +4 -> 42)
-    assert per_file == {"MainActivity.kt": 43,  # Slice 137 bump (Slice 109 bump: 42; Slice 105 bump: 39)
+    assert total == 50  # Slice 138 bump: +4 invite panel muted usages -> 50 (Slice 137: +1 -> 46)
+    assert per_file == {"MainActivity.kt": 47,  # Slice 138 bump: 43 + 4 invite panel muted usages = 47
                          "SharedProjectsActivity.kt": 2,
                          "QrScanActivity.kt": 1}
     assert hints == 4

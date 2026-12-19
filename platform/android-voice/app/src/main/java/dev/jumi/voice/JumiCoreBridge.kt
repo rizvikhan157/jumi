@@ -994,6 +994,15 @@ class JumiCoreBridge(private val context: Context) {
         val peerJumi: String = "",
         val peerFingerprint: String = "",
         val replyLink: String = "",
+        // Slice 138: phone-invite fields on the same flat reply.
+        // [contactsText] lines are name<TAB>number for local rows
+        // only; [shareText] never carries a number.
+        val contactsText: String = "",
+        val contactCount: Int = 0,
+        val shareText: String = "",
+        val localContactsOnly: Boolean = false,
+        val centralLookup: Boolean = false,
+        val silentSms: Boolean = false,
     )
 
     /**
@@ -1026,6 +1035,24 @@ class JumiCoreBridge(private val context: Context) {
         fun peerE2eQrInviteAccept(
             link: String,
         ): PeerE2ePanelReply =
+            PeerE2ePanelReply(ok = false, reason = "unavailable")
+
+        // Slice 138: phone-number invite seam. Contacts are read
+        // on-device only after the owner taps Load and grants
+        // READ_CONTACTS; there is no central lookup by number.
+        fun phoneInviteClean(
+            itemsJson: String,
+            query: String,
+        ): PeerE2ePanelReply =
+            PeerE2ePanelReply(ok = false, reason = "unavailable")
+
+        fun phoneInviteShareText(
+            link: String,
+            name: String,
+        ): PeerE2ePanelReply =
+            PeerE2ePanelReply(ok = false, reason = "unavailable")
+
+        fun phoneInviteStatus(): PeerE2ePanelReply =
             PeerE2ePanelReply(ok = false, reason = "unavailable")
     }
 

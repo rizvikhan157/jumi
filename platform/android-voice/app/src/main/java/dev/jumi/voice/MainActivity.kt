@@ -11,6 +11,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import android.graphics.drawable.GradientDrawable
+import android.provider.ContactsContract
 import android.provider.Settings
 import android.view.Gravity
 import android.view.View
@@ -177,6 +178,13 @@ class MainActivity : AppCompatActivity() {
     private lateinit var custodyRetrievedText: TextView
     private lateinit var relayStatusText: TextView
     private lateinit var relaySyncText: TextView
+    // Slice 138: phone-invite panel (details panel only).
+    private lateinit var inviteSearchInput: EditText
+    private lateinit var inviteManualInput: EditText
+    private lateinit var inviteStatusText: TextView
+    private lateinit var inviteRows: LinearLayout
+    private val inviteContactsData = mutableListOf<Pair<String, String>>()
+    private var inviteBusy = false
     // Slice 109: owner search-template status + photo-picker
     // status (details panel only).
     private lateinit var searchStatusText: TextView
@@ -217,6 +225,14 @@ class MainActivity : AppCompatActivity() {
 
     private val notificationPermission =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { /* optional */ }
+
+    // Slice 138: contacts permission for the invite picker. The
+    // rationale text is shown in the panel before this launches;
+    // denial keeps the manual-number path and reads nothing.
+    private val contactsPermission =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            if (granted) loadInviteContacts() else renderInviteDenied()
+        }
 
     // Slice 71: user-chosen local file for manual import. The
     // picker returns a content Uri; the bytes are read capped and
@@ -2382,6 +2398,214 @@ class MainActivity : AppCompatActivity() {
                 ""
             }
         }
+    }
+
+
+    // Slice 138: phone-invite handlers. Contacts are queried only
+    // here, on owner tap, after READ_CONTACTS is granted. The
+    // cleaned rows render locally; Invite shares the existing
+    // public-only QR invite link through the Android chooser the
+    // owner picks from - no silent SMS, and no number ever enters
+    // the link, the share text, a log or the relay.
+    private fun requestInviteContacts() {
+        if (::inviteStatusText.isInitialized) {
+            inviteStatusText.text =
+                getString(R.string.invite_permission_rationale)
+        }
+        if (ContextCompat.checkSelfPermission(
+                this,
+                Manifest.permission.READ_CONTACTS,
+            ) == PackageManager.PERMISSION_GRANTED
+        ) {
+            loadInviteContacts()
+        } else {
+            contactsPermission.launch(Manifest.permission.READ_CONTACTS)
+        }
+    }
+
+    private fun renderInviteDenied() {
+        if (::inviteStatusText.isInitialized) {
+            inviteStatusText.text = getString(R.string.invite_status_denied)
+        }
+    }
+
+    private fun loadInviteContacts() {
+        val query = if (::inviteSearchInput.isInitialized) {
+            inviteSearchInput.text.toString()
+        } else {
+            ""
+        }
+        Thread {
+            val reply = try {
+                val items = org.json.JSONArray()
+                val projection = arrayOf(
+                    ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
+                    ContactsContract.CommonDataKinds.Phone.NUMBER,
+                )
+                val cursor = contentResolver.query(
+                    ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+                    projection,
+                    null,
+                    null,
+                    ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME + " ASC",
+                )
+                cursor?.use {
+                    while (it.moveToNext() && items.length() < 300) {
+                        val obj = org.json.JSONObject()
+                        obj.put("name", it.getString(0) ?: "")
+                        obj.put("number", it.getString(1) ?: "")
+                        items.put(obj)
+                    }
+                }
+                peerE2eTransport()?.phoneInviteClean(items.toString(), query)
+            } catch (e: SecurityException) {
+                null
+            }
+            runOnUiThread { renderInviteContacts(reply) }
+        }.start()
+    }
+
+    private fun renderInviteContacts(reply: JumiCoreBridge.PeerE2ePanelReply?) {
+        inviteContactsData.clear()
+        if (reply != null && reply.ok) {
+            for (line in reply.contactsText.lines()) {
+                val parts = line.split("\t")
+                if (parts.size == 2) {
+                    inviteContactsData.add(Pair(parts[0], parts[1]))
+                }
+            }
+        }
+        rebuildInviteRows()
+        if (!::inviteStatusText.isInitialized) return
+        inviteStatusText.text = when {
+            reply == null || !reply.ok ->
+                getString(R.string.invite_status_denied)
+            reply.contactCount == 0 ->
+                getString(R.string.invite_status_empty)
+            else -> getString(R.string.invite_status_loaded, reply.contactCount)
+        }
+    }
+
+    private fun filterInviteRows(query: String) {
+        rebuildInviteRows(query.trim())
+    }
+
+    private fun rebuildInviteRows(query: String = "") {
+        if (!::inviteRows.isInitialized) return
+        inviteRows.removeAllViews()
+        val needle = query.lowercase(Locale.US)
+        val digits = query.filter { it.isDigit() }
+        for ((name, number) in inviteContactsData) {
+            if (needle.isNotBlank() &&
+                !name.lowercase(Locale.US).contains(needle) &&
+                (digits.isEmpty() ||
+                    !number.filter { it.isDigit() }.contains(digits))
+            ) {
+                continue
+            }
+            inviteRows.addView(inviteRowView(name, number))
+        }
+    }
+
+    private fun inviteInitials(name: String): String {
+        val words = name.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+        if (words.isEmpty()) return "?"
+        return words.take(2).joinToString("") {
+            it.first().uppercase(Locale.US)
+        }
+    }
+
+    private fun inviteRowView(name: String, number: String): View {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val avatar = TextView(this).apply {
+            text = inviteInitials(name)
+            textSize = 14f
+            setTextColor(ContextCompat.getColor(context, R.color.jumi_text))
+            gravity = Gravity.CENTER
+            layoutParams = LinearLayout.LayoutParams(dp(48), dp(48))
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(ContextCompat.getColor(context, R.color.jumi_text_muted))
+            }
+            contentDescription = name.ifBlank { number }
+        }
+        val middle = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        middle.addView(TextView(this).apply {
+            text = name.ifBlank { number }
+            textSize = 15f
+            setTextColor(ContextCompat.getColor(context, R.color.jumi_text))
+        })
+        middle.addView(TextView(this).apply {
+            text = number + " \u00b7 " + getString(R.string.invite_status_not_connected)
+            textSize = 13f
+            setTextColor(ContextCompat.getColor(context, R.color.jumi_text_muted))
+            setPadding(0, dp(4), 0, dp(4))
+        })
+        val inviteButton = Button(this).apply {
+            text = getString(R.string.invite_button)
+            contentDescription =
+                getString(R.string.invite_button) + " " + name.ifBlank { number }
+            minimumHeight = dp(48)
+            setOnClickListener { inviteContact(name) }
+        }
+        row.addView(avatar)
+        row.addView(middle)
+        row.addView(inviteButton)
+        return row
+    }
+
+    private fun inviteContact(name: String) {
+        if (inviteBusy) return
+        inviteBusy = true
+        if (::inviteStatusText.isInitialized) {
+            inviteStatusText.text = getString(R.string.invite_choosing)
+        }
+        Thread {
+            var shareText = ""
+            try {
+                val invite = peerE2eTransport()?.peerE2eQrInviteMake()
+                val link = invite?.qrLink.orEmpty()
+                if (link.isNotBlank()) {
+                    val share =
+                        peerE2eTransport()?.phoneInviteShareText(link, name)
+                    if (share != null && share.ok) shareText = share.shareText
+                }
+            } catch (t: Throwable) {
+                shareText = ""
+            }
+            runOnUiThread {
+                inviteBusy = false
+                if (shareText.isNotBlank()) {
+                    launchInviteShare(shareText)
+                } else if (::inviteStatusText.isInitialized) {
+                    inviteStatusText.text =
+                        getString(R.string.invite_share_failed)
+                }
+            }
+        }.start()
+    }
+
+    private fun inviteContactManual() {
+        // The typed number is a local label only: it is never sent
+        // to Python, put in the link, or shared. The chooser text
+        // is the same public invite link used for contact rows.
+        inviteContact("")
+    }
+
+    private fun launchInviteShare(text: String) {
+        val send = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_SUBJECT, getString(R.string.invite_share_subject))
+            putExtra(Intent.EXTRA_TEXT, text)
+        }
+        startActivity(
+            Intent.createChooser(send, getString(R.string.invite_share_subject))
+        )
     }
 
     // Slice 79: multi-agent setup handlers. Every call runs off
@@ -4637,6 +4861,45 @@ class MainActivity : AppCompatActivity() {
             setTextColor(ContextCompat.getColor(context, R.color.jumi_text_muted))
             setPadding(0, dp(8), 0, dp(8))
         }
+
+        // Slice 138: phone-number invite panel (details panel only,
+        // under Relay). Load reads contacts only on tap + grant.
+        val inviteIntroText = TextView(this).apply {
+            text = getString(R.string.invite_intro)
+            textSize = 13f
+            setTextColor(ContextCompat.getColor(context, R.color.jumi_text_muted))
+            setPadding(0, dp(8), 0, dp(8))
+        }
+        inviteSearchInput = agentInput(R.string.invite_search_hint)
+        inviteSearchInput.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                filterInviteRows(s?.toString().orEmpty())
+            }
+            override fun afterTextChanged(s: android.text.Editable?) {}
+        })
+        val inviteLoadButton = Button(this).apply {
+            text = getString(R.string.invite_load_button)
+            contentDescription = getString(R.string.invite_load_button)
+            minimumHeight = dp(48)
+            setOnClickListener { requestInviteContacts() }
+        }
+        inviteRows = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        inviteManualInput = agentInput(R.string.invite_manual_hint)
+        val inviteManualButton = Button(this).apply {
+            text = getString(R.string.invite_manual_button)
+            contentDescription = getString(R.string.invite_manual_button)
+            minimumHeight = dp(48)
+            setOnClickListener { inviteContactManual() }
+        }
+        inviteStatusText = TextView(this).apply {
+            text = getString(R.string.invite_status_none)
+            textSize = 13f
+            setTextColor(ContextCompat.getColor(context, R.color.jumi_text_muted))
+            setPadding(0, dp(8), 0, dp(8))
+        }
         // Slice 109: owner search template, under the relay
         // controls. Empty = search off (fail-closed default);
         // saving validates in Python and nothing is searched
@@ -5217,6 +5480,13 @@ class MainActivity : AppCompatActivity() {
         rows.addView(relayProjectInput)
         rows.addView(relaySyncButton)
         rows.addView(relaySyncText)
+        rows.addView(inviteIntroText)
+        rows.addView(inviteSearchInput)
+        rows.addView(inviteLoadButton)
+        rows.addView(inviteRows)
+        rows.addView(inviteManualInput)
+        rows.addView(inviteManualButton)
+        rows.addView(inviteStatusText)
         rows.addView(searchTemplateInput)
         rows.addView(searchSaveButton)
         rows.addView(searchStatusText)

@@ -1285,6 +1285,21 @@ class ChaquopyVoiceTransport : JumiCoreBridge.VoiceTransport,
     ): JumiCoreBridge.PeerE2ePanelReply =
         peerE2eCall("peer_e2e_qr_invite_accept", link)
 
+    override fun phoneInviteClean(
+        itemsJson: String,
+        query: String,
+    ): JumiCoreBridge.PeerE2ePanelReply =
+        peerE2eCall("phone_invite_clean", itemsJson, query)
+
+    override fun phoneInviteShareText(
+        link: String,
+        name: String,
+    ): JumiCoreBridge.PeerE2ePanelReply =
+        peerE2eCall("phone_invite_share_text", link, name)
+
+    override fun phoneInviteStatus(): JumiCoreBridge.PeerE2ePanelReply =
+        peerE2eCall("phone_invite_status")
+
     private fun peerE2eCall(
         fn: String,
         vararg args: Any?,
@@ -1320,6 +1335,12 @@ class ChaquopyVoiceTransport : JumiCoreBridge.VoiceTransport,
             peerJumi = map["peer_jumi"]?.toString().orEmpty(),
             peerFingerprint = map["peer_fingerprint"]?.toString().orEmpty(),
             replyLink = map["reply_link"]?.toString().orEmpty(),
+            contactsText = map["contacts_text"]?.toString().orEmpty(),
+            contactCount = map["contact_count"]?.toString()?.toIntOrNull() ?: 0,
+            shareText = map["share_text"]?.toString().orEmpty(),
+            localContactsOnly = map["local_contacts_only"]?.toString().equals("true", ignoreCase = true),
+            centralLookup = map["central_lookup"]?.toString().equals("true", ignoreCase = true),
+            silentSms = map["silent_sms"]?.toString().equals("true", ignoreCase = true),
         )
 
     private fun peerE2eFailure(reason: String) =
