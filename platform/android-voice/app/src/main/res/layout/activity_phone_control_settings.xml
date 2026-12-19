@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:padding="16dp">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical">
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Jumi Phone Control &amp; Privacy"
+            android:textSize="20sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/pc_status_text"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="Disabled by default. Enable manually in Android Settings if needed." />
+
+        <Button
+            android:id="@+id/pc_open_accessibility_settings"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:text="Open Accessibility Settings" />
+
+        <Button
+            android:id="@+id/pc_open_usage_access_settings"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:text="Open Usage Access Settings" />
+
+        <Button
+            android:id="@+id/pc_open_overlay_settings"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:text="Open Overlay Settings" />
+
+        <EditText
+            android:id="@+id/pc_rule_package_input"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:hint="com.instagram.android" />
+
+        <EditText
+            android:id="@+id/pc_rule_limit_input"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:hint="Daily limit minutes (e.g. 30)"
+            android:inputType="number" />
+
+        <Button
+            android:id="@+id/pc_save_rule_button"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:text="Save Distraction Rule" />
+
+        <EditText
+            android:id="@+id/pc_override_reason_input"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:hint="Reason for 10-minute audited override" />
+
+        <Button
+            android:id="@+id/pc_override_button"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:text="Grant 10-min Audited Override" />
+
+        <Button
+            android:id="@+id/pc_revoke_all_button"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:text="Revoke All Permissions Now" />
+    </LinearLayout>
+</ScrollView>

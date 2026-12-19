@@ -126,6 +126,24 @@
             android:exported="false" />
 
 
+        <!-- Gemini works1-4 binding: Pocket Runtime repo-link screen, Live View screen,
+             phone-control settings screen, and the Copilot foreground host service.
+             Activities are internal-only (not exported); no new permission is added.
+             The AccessibilityService below remains disabled until the user enables
+             it in Android Settings. -->
+        <activity
+            android:name=".pocketruntime.PocketRuntimeActivity"
+            android:exported="false" />
+        <activity
+            android:name=".copilot.CopilotLiveActivity"
+            android:exported="false" />
+        <activity
+            android:name=".phonecontrol.PhoneControlSettingsActivity"
+            android:exported="false" />
+        <service
+            android:name=".copilot.CopilotForegroundHost"
+            android:exported="false" />
+
         <!-- Deep phone control skeleton. Declared but DISABLED until the user
              explicitly enables Jumi in Android Settings > Accessibility.
              exported="true" lets the system bind it (same pattern as the voice

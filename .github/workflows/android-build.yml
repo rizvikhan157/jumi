@@ -313,6 +313,8 @@ jobs:
             app/src/test/python/test_pocket_runtime_e2e.py \
             app/src/test/python/test_copilot_live.py \
             app/src/test/python/test_phone_control_bridge.py \
+            app/src/test/python/test_pocket_runtime_transport.py \
+            app/src/test/python/test_network_groups.py \
             app/src/test/python/test_architecture.py \
             app/src/test/python/test_runtime_s2.py \
             app/src/test/python/tests/test_m5_bridge.py \
