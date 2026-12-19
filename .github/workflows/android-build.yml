@@ -274,6 +274,7 @@ jobs:
             app/src/test/python/test_beast_slice108.py \
             app/src/test/python/test_beast_slice109.py \
             app/src/test/python/test_beast_slice110.py \
+            app/src/test/python/test_beast_slice111.py \
             app/src/test/python/test_architecture.py \
             app/src/test/python/test_runtime_s2.py \
             app/src/test/python/tests/test_m5_bridge.py \
