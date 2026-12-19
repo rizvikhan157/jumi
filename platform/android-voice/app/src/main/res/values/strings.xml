@@ -407,4 +407,11 @@
     <string name="peere2e_qr_scanned">Scanned invite link is in the field below — tap pin to accept it.</string>
     <string name="peere2e_qr_status_line">QR invite ready for %1$s (%2$s). Show it, or scan theirs to pin both ways.</string>
     <string name="peere2e_qr_accepted_line">Pinned %1$s (%2$s). Now show your QR invite so the other phone pins you back.</string>
+    <string name="relay_sync_button">Sync encrypted messages</string>
+    <string name="relay_flow_hint">Flow id for sync</string>
+    <string name="relay_pairing_hint">Pairing id for sync</string>
+    <string name="relay_project_hint">Project id for sync</string>
+    <string name="relay_sync_result_line">Sync: %1$s (received %2$d, decrypted %3$d, acked %4$d, failed %5$d). Only decrypted messages are removed from the relay.</string>
+    <string name="relay_sync_message_line">%1$s: %2$s</string>
+    <string name="relay_sync_unavailable">Sync unavailable on this host.</string>
 </resources>

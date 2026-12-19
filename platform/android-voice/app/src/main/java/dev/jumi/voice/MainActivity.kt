@@ -176,6 +176,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var custodyEntriesText: TextView
     private lateinit var custodyRetrievedText: TextView
     private lateinit var relayStatusText: TextView
+    private lateinit var relaySyncText: TextView
     // Slice 109: owner search-template status + photo-picker
     // status (details panel only).
     private lateinit var searchStatusText: TextView
@@ -1467,6 +1468,44 @@ class MainActivity : AppCompatActivity() {
             val reply = relayTransport()?.configureRelayEndpoint(effective)
             runOnUiThread { renderRelayStatus(reply) }
         }.start()
+    }
+
+    private fun syncRelayFromInputs(
+        senderJumi: String,
+        flowId: String,
+        pairingId: String,
+        projectId: String,
+    ) {
+        Thread {
+            val reply = relayTransport()?.relaySync(
+                senderJumi.trim(), flowId.trim(), pairingId.trim(), projectId.trim()
+            )
+            runOnUiThread { renderRelaySync(reply) }
+        }.start()
+    }
+
+    private fun renderRelaySync(reply: JumiCoreBridge.RelayReply?) {
+        if (!::relaySyncText.isInitialized) return
+        relaySyncText.text = if (reply == null) {
+            getString(R.string.relay_sync_unavailable)
+        } else {
+            val head = getString(
+                R.string.relay_sync_result_line,
+                reply.reason.ifBlank { "ok" },
+                reply.received,
+                reply.decrypted,
+                reply.acked,
+                reply.failed,
+            )
+            if (reply.messages.isEmpty()) {
+                head
+            } else {
+                val body = reply.messages.joinToString("\n") { message ->
+                    getString(R.string.relay_sync_message_line, message.msgId, message.text)
+                }
+                head + "\n" + body
+            }
+        }
     }
 
     // Slice 109: owner search template, mirroring the relay
@@ -4571,6 +4610,33 @@ class MainActivity : AppCompatActivity() {
             setTextColor(ContextCompat.getColor(context, R.color.jumi_text_muted))
             setPadding(0, dp(8), 0, dp(8))
         }
+        val relayFlowInput = agentInput(R.string.relay_flow_hint)
+        val relayPairingInput = agentInput(R.string.relay_pairing_hint)
+        val relayProjectInput = agentInput(R.string.relay_project_hint)
+        val relaySyncButton = Button(this).apply {
+            text = getString(R.string.relay_sync_button)
+            contentDescription = getString(R.string.relay_sync_button)
+            minimumHeight = dp(48)
+            setOnClickListener {
+                val peerJumi = if (::peerE2ePeerInput.isInitialized) {
+                    peerE2ePeerInput.text.toString()
+                } else {
+                    ""
+                }
+                syncRelayFromInputs(
+                    peerJumi,
+                    relayFlowInput.text.toString(),
+                    relayPairingInput.text.toString(),
+                    relayProjectInput.text.toString(),
+                )
+            }
+        }
+        relaySyncText = TextView(this).apply {
+            text = getString(R.string.relay_sync_unavailable)
+            textSize = 13f
+            setTextColor(ContextCompat.getColor(context, R.color.jumi_text_muted))
+            setPadding(0, dp(8), 0, dp(8))
+        }
         // Slice 109: owner search template, under the relay
         // controls. Empty = search off (fail-closed default);
         // saving validates in Python and nothing is searched
@@ -5146,6 +5212,11 @@ class MainActivity : AppCompatActivity() {
         rows.addView(relayEndpointInput)
         rows.addView(relaySaveButton)
         rows.addView(relayStatusText)
+        rows.addView(relayFlowInput)
+        rows.addView(relayPairingInput)
+        rows.addView(relayProjectInput)
+        rows.addView(relaySyncButton)
+        rows.addView(relaySyncText)
         rows.addView(searchTemplateInput)
         rows.addView(searchSaveButton)
         rows.addView(searchStatusText)

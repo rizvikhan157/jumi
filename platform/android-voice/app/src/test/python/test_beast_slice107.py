@@ -279,6 +279,9 @@ def test_relay_stays_fail_closed_slice107():
         "endpoint_set": True,
         "poster_configured": True,
         "envelope": "jumi_e2e_opaque_only",
+        "receive_supported": True,
+        "mailbox_key": "sender_fingerprint",
+        "poll_configured": True,
     }
     assert relay.send_envelope(_packet()) == (True, "ok")
     assert relay.send_envelope(_packet(extra_key="x")) == (False, "envelope_not_opaque")

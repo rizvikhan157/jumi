@@ -30,6 +30,15 @@ stays permission-scoped - pairing/pins/ledger gates in peer_e2e
 decide who may encrypt/decrypt; this relay only moves the sealed
 packet between already-paired Jumis. No marketplace, SDK or
 continuous anything is implied.
+
+Relay receive (poll/ack): the mailbox is keyed by the SENDER
+public-key fingerprint. ``peer_pub_fp`` inside a packet is the
+sender fingerprint (the receiver checks it against its pinned key
+for that sender) and the packet carries no recipient field, so a
+receiver polls ``GET ?fp=<sender_fp>`` for each pinned sender and
+acks with ``DELETE ?fp=<sender_fp>&msg_id=<id>`` only after a
+successful decrypt. Every polled packet is revalidated against
+the opaque allowlist and must carry the polled fingerprint.
 """
 
 from __future__ import annotations
@@ -38,7 +47,7 @@ import base64
 import json
 import urllib.request
 from typing import Any, Callable
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlsplit
 
 from .peer_e2e import E2E_ALGORITHM, PACKET_VERSION
 
@@ -49,6 +58,12 @@ ENVELOPE_KEYS = frozenset(
 _MAX_ENDPOINT_CHARS = 512
 _MAX_CT_CHARS = 65536
 _MAX_NONCE_CHARS = 64
+#: Poll bounds: at most this many packets per sync, this many
+#: response bytes read before the poll fails closed.
+MAX_POLL_PACKETS = 128
+_MAX_POLL_RESPONSE_BYTES = 4 * 1024 * 1024
+_MAX_FP_CHARS = 128
+_MAX_MSG_ID_CHARS = 128
 
 
 def validate_relay_endpoint(endpoint: Any) -> str:
@@ -132,6 +147,68 @@ def urllib_poster(endpoint: str, payload: dict[str, Any]) -> int:
         return int(getattr(response, "status", 0) or 0)
 
 
+def _clean_mailbox_fp(value: Any) -> str:
+    """Return a clean mailbox fingerprint or raise ValueError."""
+    if not isinstance(value, str):
+        raise ValueError("bad_fp")
+    text = value.strip()
+    if not text or len(text) > _MAX_FP_CHARS:
+        raise ValueError("bad_fp")
+    if any(ch.isspace() or ord(ch) <= 32 or ord(ch) == 127 for ch in text):
+        raise ValueError("bad_fp")
+    return text
+
+
+def _clean_msg_id(value: Any) -> str:
+    """Return a clean mailbox message id or raise ValueError."""
+    if not isinstance(value, str):
+        raise ValueError("bad_msg_id")
+    text = value.strip()
+    if not text or len(text) > _MAX_MSG_ID_CHARS:
+        raise ValueError("bad_msg_id")
+    if any(ord(ch) <= 32 or ord(ch) == 127 for ch in text):
+        raise ValueError("bad_msg_id")
+    return text
+
+
+def urllib_fetcher(endpoint: str, fp: str) -> dict[str, Any]:
+    """Default poll: stdlib GET ?fp=<sender_fp>, bounded read.
+
+    Returns the parsed JSON dict; any fault raises and the caller
+    fails closed. The response size is capped before parsing.
+    """
+    url = endpoint.rstrip("/") + "/?fp=" + quote(fp, safe="")
+    request = urllib.request.Request(
+        url,
+        headers={"User-Agent": "JumiRelay/1.0", "Accept": "application/json"},
+        method="GET",
+    )
+    with urllib.request.urlopen(request, timeout=10) as response:  # noqa: S310
+        body = response.read(_MAX_POLL_RESPONSE_BYTES + 1)
+    if len(body) > _MAX_POLL_RESPONSE_BYTES:
+        raise ValueError("relay_poll_too_large")
+    payload = json.loads(body.decode("utf-8"))
+    if not isinstance(payload, dict):
+        raise ValueError("relay_poll_failed")
+    return payload
+
+
+def urllib_deleter(endpoint: str, fp: str, msg_id: str) -> int:
+    """Default ack: stdlib DELETE ?fp=<sender_fp>&msg_id=<id>."""
+    url = (
+        endpoint.rstrip("/")
+        + "/?fp=" + quote(fp, safe="")
+        + "&msg_id=" + quote(msg_id, safe="")
+    )
+    request = urllib.request.Request(
+        url,
+        headers={"User-Agent": "JumiRelay/1.0"},
+        method="DELETE",
+    )
+    with urllib.request.urlopen(request, timeout=10) as response:  # noqa: S310
+        return int(getattr(response, "status", 0) or 0)
+
+
 class RelayTransport:
     """Fail-closed opaque forwarder over an owner endpoint.
 
@@ -144,9 +221,13 @@ class RelayTransport:
         self,
         endpoint: str = "",
         poster: Callable[[str, dict[str, Any]], int] | None = None,
+        fetcher: Callable[[str, str], dict[str, Any]] | None = None,
+        deleter: Callable[[str, str, str], int] | None = None,
     ) -> None:
         self._endpoint = ""
         self._poster = poster
+        self._fetcher = fetcher
+        self._deleter = deleter
         if endpoint:
             try:
                 self._endpoint = validate_relay_endpoint(endpoint)
@@ -168,6 +249,12 @@ class RelayTransport:
             # owner's own config, echoed by the host panel if shown.
             "poster_configured": self._poster is not None,
             "envelope": "jumi_e2e_opaque_only",
+            # Receive is protocol-supported whenever an endpoint is
+            # set; storage durability is the Worker's own mode and
+            # is never claimed from here.
+            "receive_supported": True,
+            "mailbox_key": "sender_fingerprint",
+            "poll_configured": bool(self._endpoint),
         }
 
     def send_envelope(self, packet: Any) -> tuple[bool, str]:
@@ -187,10 +274,75 @@ class RelayTransport:
             return True, "ok"
         return False, "relay_send_failed"
 
+    def poll_envelopes(self, fp: Any) -> tuple[list[dict[str, Any]], str]:
+        """Fetch packets addressed under one SENDER fingerprint.
+
+        Returns (packets, "ok") only when every returned packet
+        passes the opaque allowlist AND carries the polled
+        fingerprint; any other shape fails the whole poll closed
+        with an empty list. Packet bodies are never logged here.
+        """
+        if not self._endpoint:
+            return [], "relay_not_configured"
+        try:
+            clean_fp = _clean_mailbox_fp(fp)
+        except ValueError:
+            return [], "bad_fp"
+        fetcher = self._fetcher or urllib_fetcher
+        try:
+            payload = fetcher(self._endpoint, clean_fp)
+        except Exception:  # noqa: BLE001 - network/parse fault fails closed
+            return [], "relay_poll_failed"
+        if not isinstance(payload, dict):
+            return [], "relay_poll_failed"
+        if payload.get("ok") is not True:
+            if payload.get("reason") == "storage_not_configured":
+                return [], "storage_not_configured"
+            return [], "relay_poll_failed"
+        packets = payload.get("packets")
+        if not isinstance(packets, list) or len(packets) > MAX_POLL_PACKETS:
+            return [], "relay_poll_failed"
+        clean: list[dict[str, Any]] = []
+        for packet in packets:
+            try:
+                validated = validate_opaque_envelope(packet)
+            except ValueError:
+                return [], "envelope_not_opaque"
+            if validated.get("peer_pub_fp") != clean_fp:
+                return [], "envelope_not_opaque"
+            clean.append(validated)
+        return clean, "ok"
+
+    def ack_envelope(self, fp: Any, msg_id: Any) -> tuple[bool, str]:
+        """Delete one packet from a sender mailbox after decrypt.
+
+        Hosts must call this only for packets that already passed
+        the shipped PeerE2E decrypt path; this transport only
+        removes the opaque mailbox entry and never logs bodies.
+        """
+        if not self._endpoint:
+            return False, "relay_not_configured"
+        try:
+            clean_fp = _clean_mailbox_fp(fp)
+            clean_msg = _clean_msg_id(msg_id)
+        except ValueError:
+            return False, "bad_ack_request"
+        deleter = self._deleter or urllib_deleter
+        try:
+            status = deleter(self._endpoint, clean_fp, clean_msg)
+        except Exception:  # noqa: BLE001 - network fault fails closed
+            return False, "relay_ack_failed"
+        if status == 200:
+            return True, "ok"
+        return False, "relay_ack_failed"
+
 
 __all__ = [
     "ENVELOPE_KEYS",
+    "MAX_POLL_PACKETS",
     "RelayTransport",
+    "urllib_deleter",
+    "urllib_fetcher",
     "urllib_poster",
     "validate_opaque_envelope",
     "validate_relay_config",

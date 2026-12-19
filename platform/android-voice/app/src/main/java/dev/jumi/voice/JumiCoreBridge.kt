@@ -478,6 +478,12 @@ class JumiCoreBridge(private val context: Context) {
      * only accepted shape (already-encrypted peer packets); no
      * plaintext ever crosses this seam.
      */
+    /** Slice 137: one decrypted relay message (owner panel only). */
+    data class RelayMessage(
+        val msgId: String = "",
+        val text: String = "",
+    )
+
     data class RelayReply(
         val ok: Boolean,
         val reason: String = "",
@@ -485,6 +491,12 @@ class JumiCoreBridge(private val context: Context) {
         val endpointSet: Boolean = false,
         val posterConfigured: Boolean = false,
         val envelope: String = "",
+        val receiveSupported: Boolean = false,
+        val received: Int = 0,
+        val decrypted: Int = 0,
+        val acked: Int = 0,
+        val failed: Int = 0,
+        val messages: List<RelayMessage> = emptyList(),
     )
 
     /**
@@ -576,6 +588,15 @@ class JumiCoreBridge(private val context: Context) {
             RelayReply(ok = false, reason = "unavailable")
 
         fun relaySendEnvelope(packetJson: String): RelayReply =
+            RelayReply(ok = false, reason = "unavailable")
+
+        /** Slice 137: poll one pinned sender mailbox, decrypt, ack. */
+        fun relaySync(
+            senderJumi: String,
+            flowId: String,
+            pairingId: String,
+            projectId: String,
+        ): RelayReply =
             RelayReply(ok = false, reason = "unavailable")
     }
 

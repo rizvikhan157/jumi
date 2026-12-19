@@ -523,6 +523,9 @@ def test_relay_transport_slice105():
         "endpoint_set": True,
         "poster_configured": True,
         "envelope": "jumi_e2e_opaque_only",
+        "receive_supported": True,
+        "mailbox_key": "sender_fingerprint",
+        "poll_configured": True,
     }
     assert relay.send_envelope(_packet()) == (True, "ok")
     assert sent[0][1]["kind"] == "jumi_e2e_envelope"

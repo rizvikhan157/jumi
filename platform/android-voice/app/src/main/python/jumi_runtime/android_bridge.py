@@ -3743,7 +3743,7 @@ def configure_relay_endpoint(endpoint: Any) -> dict[str, Any]:
 
 
 def relay_status() -> dict[str, Any]:
-    """Slice 105: honest relay state (no server is provisioned here)."""
+    """Slice 105/137: honest relay state, send + receive (see RelayTransport.status)."""
     try:
         return {"ok": True, "reason": "ok", **_RELAY_TRANSPORT.status()}
     except Exception:  # noqa: BLE001
@@ -3786,6 +3786,86 @@ def relay_send_envelope(packet_json: Any) -> dict[str, Any]:
     except Exception:  # noqa: BLE001
         ok, reason = False, "relay_send_failed"
     return {"ok": bool(ok), "reason": reason}
+
+
+def relay_sync(
+    sender_jumi: Any, flow_id: Any, pairing_id: Any, project_id: Any,
+) -> dict[str, Any]:
+    """User-triggered cross-network receive (host panel seam).
+
+    Polls the relay mailbox for one PINNED sender (mailbox key is
+    the sender fingerprint, as shipped in ``peer_pub_fp``), decrypts
+    each packet through the shipped PeerE2EBook path - pin, ledger
+    grants, AAD and replay checks all stay inside the book - and
+    acks (deletes) only packets that decrypted. Failures stay
+    queued. Runs only when invoked from the owner relay panel,
+    the same host-invoked seam as relay_send_envelope: no
+    background polling, no silent network sync. Plaintext leaves
+    only in this return value (``messages``/``messages_json``);
+    nothing here is audited with content. The packet carries only
+    ``msg_id``; sender/flow/pairing/project context is supplied by
+    the caller exactly as the orchestrator sync path supplies it.
+    """
+    empty: dict[str, Any] = {
+        "received": 0, "decrypted": 0, "acked": 0, "failed": 0,
+        "messages": [], "messages_json": "[]",
+    }
+    if _PEER_E2E_BOOK is None:
+        return {"ok": False, "reason": "no_peer_e2e_book", **empty}
+    try:
+        sender_fp = _PEER_E2E_BOOK.peer_fingerprint(sender_jumi)
+    except Exception:  # noqa: BLE001 - unpinned/unreadable key fails closed
+        sender_fp = ""
+    if not sender_fp:
+        return {"ok": False, "reason": "peer_key_missing", **empty}
+    try:
+        packets, reason = _RELAY_TRANSPORT.poll_envelopes(sender_fp)
+    except Exception:  # noqa: BLE001 - transport fault fails closed
+        return {"ok": False, "reason": "relay_poll_failed", **empty}
+    if reason != "ok":
+        return {"ok": False, "reason": reason, **empty}
+    messages: list[dict[str, Any]] = []
+    decrypted = 0
+    acked = 0
+    failed = 0
+    for packet in packets:
+        msg_id = str(packet.get("msg_id") or "")
+        try:
+            plain, _decrypt_reason = _PEER_E2E_BOOK.decrypt_packet(
+                packet,
+                sender_jumi=sender_jumi,
+                recipient_jumi=_PEER_E2E_BOOK.local_jumi,
+                flow_id=flow_id,
+                pairing_id=pairing_id,
+                msg_id=msg_id,
+                project_id=project_id,
+            )
+        except Exception:  # noqa: BLE001 - any decrypt fault stays queued
+            plain = None
+        if plain is None:
+            failed += 1
+            continue
+        decrypted += 1
+        messages.append({"msg_id": msg_id, "text": plain})
+        try:
+            ack_ok, _ack_reason = _RELAY_TRANSPORT.ack_envelope(
+                sender_fp, msg_id
+            )
+        except Exception:  # noqa: BLE001 - delivered text still counts
+            ack_ok = False
+        if ack_ok:
+            acked += 1
+    result: dict[str, Any] = {
+        "ok": failed == 0,
+        "reason": "ok" if failed == 0 else "e2e_decrypt_failed",
+        "received": len(packets),
+        "decrypted": decrypted,
+        "acked": acked,
+        "failed": failed,
+        "messages": messages,
+    }
+    result["messages_json"] = json.dumps(messages)
+    return result
 
 
 def relay_validate_endpoint(endpoint: Any) -> dict[str, Any]:

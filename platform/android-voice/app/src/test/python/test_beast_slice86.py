@@ -153,8 +153,8 @@ def test_muted_usage_inventory_slice86():
                         found = float(m.group(1))
                 if found is not None:
                     sizes.append(found)
-    assert total == 45  # Slice 109 bump: +3 MainActivity search/photo panel muted usages (Slice 105: +4 -> 42; Slice 93: +3 -> 38)
-    assert per_file == {"MainActivity.kt": 42,  # Slice 109 bump (Slice 105 bump: 39; Slice 93 bump: 35)
+    assert total == 46  # Slice 137 bump: +1 MainActivity relay sync text muted usage (Slice 109: +3 -> 45; Slice 105: +4 -> 42)
+    assert per_file == {"MainActivity.kt": 43,  # Slice 137 bump (Slice 109 bump: 42; Slice 105 bump: 39)
                          "SharedProjectsActivity.kt": 2,
                          "QrScanActivity.kt": 1}
     assert hints == 4

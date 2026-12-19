@@ -807,6 +807,14 @@ object JumiRuntime {
         ): JumiCoreBridge.RelayReply =
             relayCall("relay_send_envelope", packetJson)
 
+        override fun relaySync(
+            senderJumi: String,
+            flowId: String,
+            pairingId: String,
+            projectId: String,
+        ): JumiCoreBridge.RelayReply =
+            relayCall("relay_sync", senderJumi, flowId, pairingId, projectId)
+
         private fun relayCall(
             fn: String,
             vararg args: Any?,
@@ -826,11 +834,37 @@ object JumiRuntime {
                     endpointSet = map["endpoint_set"]?.toString().equals("true", ignoreCase = true),
                     posterConfigured = map["poster_configured"]?.toString().equals("true", ignoreCase = true),
                     envelope = map["envelope"]?.toString().orEmpty(),
+                    receiveSupported = map["receive_supported"]?.toString()
+                        .equals("true", ignoreCase = true),
+                    received = map["received"]?.toString()?.toIntOrNull() ?: 0,
+                    decrypted = map["decrypted"]?.toString()?.toIntOrNull() ?: 0,
+                    acked = map["acked"]?.toString()?.toIntOrNull() ?: 0,
+                    failed = map["failed"]?.toString()?.toIntOrNull() ?: 0,
+                    messages = relayMessages(map["messages_json"]?.toString().orEmpty()),
                 )
             } catch (t: Throwable) {
                 Log.e(TAG, "reflective relay call '$fn' failed", t)
                 relayFailure("python_error")
             }
+        }
+
+        private fun relayMessages(json: String): List<JumiCoreBridge.RelayMessage> {
+            val out = mutableListOf<JumiCoreBridge.RelayMessage>()
+            try {
+                val arr = org.json.JSONArray(json.ifBlank { "[]" })
+                for (i in 0 until arr.length()) {
+                    val obj = arr.optJSONObject(i) ?: continue
+                    out.add(
+                        JumiCoreBridge.RelayMessage(
+                            msgId = obj.optString("msg_id"),
+                            text = obj.optString("text"),
+                        )
+                    )
+                }
+            } catch (t: Throwable) {
+                Log.w(TAG, "relay messages parse failed", t)
+            }
+            return out
         }
 
         private fun relayFailure(reason: String) =
