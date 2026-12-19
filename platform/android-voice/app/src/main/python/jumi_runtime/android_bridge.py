@@ -3800,6 +3800,49 @@ def bluetooth_transport_status() -> dict[str, Any]:
         "permission_requested": False,
         "transport": "none",
         "scope": "existing_pairing_only",
+        "confined_prepare_available": True,
+        "radio_implemented": False,
+    }
+
+
+def bluetooth_confined_prepare(packet_json: Any, pinned_peer_fp: Any) -> dict[str, Any]:
+    """Confined preparation ONLY for an already-encrypted opaque packet.
+
+    Validates the pinned peer fingerprint and the opaque E2E envelope
+    allowlist, then reports byte length/message id. It requests no
+    permission, discovers no hardware, transmits nothing, and never
+    claims delivery. The radio transport itself remains unimplemented.
+    """
+    refused = {
+        "ok": False,
+        "prepared": False,
+        "radio_implemented": False,
+        "transport": "none",
+    }
+    fp = pinned_peer_fp if isinstance(pinned_peer_fp, str) else ""
+    if (
+        not fp.strip()
+        or len(fp) > 128
+        or any(ch.isspace() or ord(ch) < 32 or ord(ch) > 126 for ch in fp)
+    ):
+        return {**refused, "reason": "pinned_peer_required"}
+    try:
+        from .relay_transport import validate_opaque_envelope
+
+        packet = json.loads(str(packet_json or ""))
+        clean = validate_opaque_envelope(packet)
+    except Exception:  # noqa: BLE001 - malformed/plaintext input fails closed
+        return {**refused, "reason": "envelope_not_opaque"}
+    if clean.get("peer_pub_fp") != fp:
+        return {**refused, "reason": "pinned_peer_mismatch"}
+    return {
+        "ok": True,
+        "reason": "prepared_not_transmitted",
+        "prepared": True,
+        "radio_implemented": False,
+        "transport": "none",
+        "msg_id": clean.get("msg_id"),
+        "packet_bytes": len(json.dumps(clean, sort_keys=True).encode("utf-8")),
     }
 
 

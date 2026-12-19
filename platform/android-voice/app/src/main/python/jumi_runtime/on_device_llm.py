@@ -1,6 +1,7 @@
 """On-device LLM seam for Jumi beast (video roadmap, adapted - not copied).
 
-Own model loads here later (Jumi-1 fine-tune). Until a GGUF file is present
+Own model loads here later (Jumi^2 fine-tune; the legacy jumi-1 slot is
+retained for older manifests/tests). Until a GGUF file is present
 and loaded, this module is an HONEST slot: it validates the model manifest,
 reports footprint/backend, and proposes nothing. It never networks, never
 fabricates, never invents a completion.
@@ -23,7 +24,32 @@ MODEL_FAMILY = {
     "phi-3-mini-4b": {"params_b": 4, "footprint_gb": 2.5, "quant": "Q4_K_M"},
     "llama-3-8b-q4": {"params_b": 8, "footprint_gb": 4.5, "quant": "Q4_K_M"},
     "jumi-1": {"params_b": 4, "footprint_gb": 3.0, "quant": "Q4_K_M"},
+    # Jumi^2 target slots (1.5B-4B, Q4). Footprints are planning targets
+    # for a later dedicated training/install phase, not measurements:
+    # no weights are bundled and nothing here claims a trained model.
+    "jumi-2-1.5b-q4_k_m": {"params_b": 1.5, "footprint_gb": 1.0, "quant": "Q4_K_M"},
+    "jumi-2-4b-q4_k_m": {"params_b": 4, "footprint_gb": 2.6, "quant": "Q4_K_M"},
 }
+
+JUMI2_TARGET_PARAMS_B = (1.5, 4.0)
+
+
+def is_jumi2_target(model_id, quant="Q4_K_M") -> bool:
+    """True only for a Jumi^2 slot at a target size and Q4 quant.
+
+    Slot readiness only: it does not imply weights exist, are trained,
+    or are installed. Legacy/hand-sized ids return False.
+    """
+    entry = MODEL_FAMILY.get(str(model_id or ""))
+    if entry is None or not str(model_id or "").startswith("jumi-2-"):
+        return False
+    try:
+        params = float(entry.get("params_b"))
+    except Exception:  # noqa: BLE001
+        return False
+    if params not in JUMI2_TARGET_PARAMS_B:
+        return False
+    return str(quant or "") in ("Q4_K_M", "Q4_0")
 
 BACKENDS = {"android": "NNAPI", "ios": "CoreML", "windows": "DirectML", "linux": "CPU"}
 

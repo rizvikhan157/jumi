@@ -9,12 +9,12 @@ nobody has run the current build on a real phone. This sheet is
 the exact procedure that would create the first real proof. It
 claims nothing by itself.
 
-Last code-verified base at writing time: feat HEAD
-`1f0cb21992a34077a3e3a9a313f45433e2f7f26b` (Slice 108), CI run
-`50280373213` attempt 1 success. Always test the APK from the CI
-run whose `head_sha` equals the commit you mean to prove — the
-steps below are written for any current run of
-`.github/workflows/android-build.yml`.
+Always test the APK from the CI run whose `head_sha` equals the
+exact commit_sha you mean to prove (verify it on GitHub Actions for
+`feat/jumi-beast-architecture`, and for `main` once main is brought
+to the same HEAD). The steps below are written for any current run
+of `.github/workflows/android-build.yml`; record the exact
+commit_sha, ci_run and apk_sha256 you actually tested.
 
 ## 1. Get the APK for the exact commit
 
@@ -109,7 +109,39 @@ silently.
 - Anything that crashed, hung, or requested an unexpected
   permission
 
-## 6. What this proof would and would not mean
+## 6. Feature-specific device proofs (same APK, after probes 1-8)
+
+These case ids are the code-side harness in
+`jumi_runtime/device_proof.py` (`PROOF_CASES`). Every id below must
+match that module exactly. Run them in order on the same APK as
+probes 1-8. For every case, record: commit_sha, ci_run, apk_sha256,
+device_model, android_version, evidence_refs (screenshots/video or
+log refs), steps_taken (the exact steps you ran), result (passed, or
+the exact failure text). No confidence language replaces evidence:
+a case counts only when all fields are present and well-formed.
+
+1. `pixel-install-smoke` — install + probes 1-8 above on one phone.
+2. `pocket-repo-link-run` — paste a small compatible public https repo
+   link, inspect first, approve only the isolated run, network off
+   by default, record the on-device result or kill-switch stop.
+3. `copilot-proof-1-background` — start a supported local repo-analysis
+   task, leave Jumi, use another app, return and verify progress and
+   results (plus the foreground notification while away).
+4. `copilot-proof-2-takeover` — supported interactive task with
+   explicit consent; take control mid-task and verify Jumi stops
+   driving input immediately, with no conflicting inputs.
+5. `live-view-honesty` — no consent means unavailable/consent-required
+   preview (never a fake image); with consent the timeline shows
+   actions/results; Pause/Resume/Stop/Continue-in-Background work.
+6. `network-two-phone-project` — both phones on the same commit:
+   pair/pin, shared project grant only, one sync entry verified on
+   the other phone, then revoke and verify sync is refused.
+7. `deep-phone-control-setup` — owner enables only the required
+   Android Settings toggles once (no password, no silent enablement),
+   sets one distraction limit, per-session screen consent only for a
+   screen task, then revoke-all and verify everything cleared.
+
+## 7. What this proof would and would not mean
 
 Passing this checklist proves the current build installs and
 the probed surfaces behave on that Pixel. It does **not** prove
