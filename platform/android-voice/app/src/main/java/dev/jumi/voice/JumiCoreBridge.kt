@@ -679,6 +679,17 @@ class JumiCoreBridge(private val context: Context) {
         val scopeCapabilities: String = "",
         val scopeMemoryScopes: String = "",
         val scopeProjectId: String = "",
+        // Slice 123: multi-agent team counts (flat scalars; the
+        // verified sub-task results themselves never cross).
+        val planId: String = "",
+        val taskId: String = "",
+        val taskIds: String = "",
+        val queued: Int = 0,
+        val running: Int = 0,
+        val done: Int = 0,
+        val failed: Int = 0,
+        val paused: Int = 0,
+        val cancelled: Int = 0,
     )
 
     /**
@@ -761,6 +772,47 @@ class JumiCoreBridge(private val context: Context) {
             AgentRosterReply(ok = false, reason = "unavailable")
 
         fun agentScopeStatus(agentId: String): AgentRosterReply =
+            AgentRosterReply(ok = false, reason = "unavailable")
+
+        // Slice 123: bounded multi-agent team acts. Every sub-task
+        // still runs the one roster gate inside Python; at most two
+        // run at once and the rest queue. Host-invoked only from
+        // owner taps, never reachable from transcript text. Merge
+        // counts postcondition-verified results only.
+        fun agentTeamSubmit(
+            planId: String,
+            agentIdsText: String,
+            tasksText: String,
+            resource: String,
+            capability: String,
+        ): AgentRosterReply =
+            AgentRosterReply(ok = false, reason = "unavailable")
+
+        fun agentTeamStatus(planId: String): AgentRosterReply =
+            AgentRosterReply(ok = false, reason = "unavailable")
+
+        fun agentTeamPause(taskId: String): AgentRosterReply =
+            AgentRosterReply(ok = false, reason = "unavailable")
+
+        fun agentTeamResume(taskId: String): AgentRosterReply =
+            AgentRosterReply(ok = false, reason = "unavailable")
+
+        fun agentTeamCancel(taskId: String): AgentRosterReply =
+            AgentRosterReply(ok = false, reason = "unavailable")
+
+        fun agentTeamReassign(
+            taskId: String,
+            newAgentId: String,
+        ): AgentRosterReply =
+            AgentRosterReply(ok = false, reason = "unavailable")
+
+        fun agentTeamArchive(planId: String): AgentRosterReply =
+            AgentRosterReply(ok = false, reason = "unavailable")
+
+        fun agentTeamRestore(planId: String): AgentRosterReply =
+            AgentRosterReply(ok = false, reason = "unavailable")
+
+        fun agentTeamMerge(planId: String): AgentRosterReply =
             AgentRosterReply(ok = false, reason = "unavailable")
     }
 

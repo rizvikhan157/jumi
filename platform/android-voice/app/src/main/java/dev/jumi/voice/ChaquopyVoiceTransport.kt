@@ -983,6 +983,57 @@ class ChaquopyVoiceTransport : JumiCoreBridge.VoiceTransport,
     ): JumiCoreBridge.AgentRosterReply =
         agentRosterCall("agent_scope_status", agentId)
 
+    // Slice 123: multi-agent team acts (same host-invoked-only
+    // rule); bounded concurrency and queueing stay inside Python,
+    // and every sub-task re-runs the one roster gate there.
+    override fun agentTeamSubmit(
+        planId: String, agentIdsText: String, tasksText: String,
+        resource: String, capability: String,
+    ): JumiCoreBridge.AgentRosterReply = agentRosterCall(
+        "agent_team_submit", planId, agentIdsText, tasksText, resource,
+        capability
+    )
+
+    override fun agentTeamStatus(
+        planId: String,
+    ): JumiCoreBridge.AgentRosterReply =
+        agentRosterCall("agent_team_status", planId)
+
+    override fun agentTeamPause(
+        taskId: String,
+    ): JumiCoreBridge.AgentRosterReply =
+        agentRosterCall("agent_team_pause", taskId)
+
+    override fun agentTeamResume(
+        taskId: String,
+    ): JumiCoreBridge.AgentRosterReply =
+        agentRosterCall("agent_team_resume", taskId)
+
+    override fun agentTeamCancel(
+        taskId: String,
+    ): JumiCoreBridge.AgentRosterReply =
+        agentRosterCall("agent_team_cancel", taskId)
+
+    override fun agentTeamReassign(
+        taskId: String, newAgentId: String,
+    ): JumiCoreBridge.AgentRosterReply =
+        agentRosterCall("agent_team_reassign", taskId, newAgentId)
+
+    override fun agentTeamArchive(
+        planId: String,
+    ): JumiCoreBridge.AgentRosterReply =
+        agentRosterCall("agent_team_archive", planId)
+
+    override fun agentTeamRestore(
+        planId: String,
+    ): JumiCoreBridge.AgentRosterReply =
+        agentRosterCall("agent_team_restore", planId)
+
+    override fun agentTeamMerge(
+        planId: String,
+    ): JumiCoreBridge.AgentRosterReply =
+        agentRosterCall("agent_team_merge", planId)
+
     private fun agentRosterCall(
         fn: String,
         vararg args: Any?,
@@ -1029,6 +1080,15 @@ class ChaquopyVoiceTransport : JumiCoreBridge.VoiceTransport,
             scopeCapabilities = map["capabilities"]?.toString().orEmpty(),
             scopeMemoryScopes = map["memory_scopes"]?.toString().orEmpty(),
             scopeProjectId = map["project_id"]?.toString().orEmpty(),
+            planId = map["plan_id"]?.toString().orEmpty(),
+            taskId = map["task_id"]?.toString().orEmpty(),
+            taskIds = map["task_ids"]?.toString().orEmpty(),
+            queued = map["queued"]?.toString()?.toIntOrNull() ?: 0,
+            running = map["running"]?.toString()?.toIntOrNull() ?: 0,
+            done = map["done"]?.toString()?.toIntOrNull() ?: 0,
+            failed = map["failed"]?.toString()?.toIntOrNull() ?: 0,
+            paused = map["paused"]?.toString()?.toIntOrNull() ?: 0,
+            cancelled = map["cancelled"]?.toString()?.toIntOrNull() ?: 0,
         )
 
     private fun agentRosterFailure(reason: String) =

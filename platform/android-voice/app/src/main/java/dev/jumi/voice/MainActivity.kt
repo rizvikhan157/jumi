@@ -144,6 +144,14 @@ class MainActivity : AppCompatActivity() {
     private lateinit var agentStatusText: TextView
     private lateinit var agentChainIdsInput: EditText
     private lateinit var agentChainTasksInput: EditText
+    // Slice 123: multi-agent team controls (details panel,
+    // multi-agent setup section). Plan/task ids are owner-typed;
+    // nothing here is reachable from transcript text.
+    private lateinit var agentTeamPlanInput: EditText
+    private lateinit var agentTeamAgentIdsInput: EditText
+    private lateinit var agentTeamTasksInput: EditText
+    private lateinit var agentTeamTaskIdInput: EditText
+    private lateinit var agentTeamNewAgentIdInput: EditText
     private var importPreviewId: String = ""
     private var importDestination: String = ""
     // Slice 81: session-time learning controls (details panel,
@@ -2342,6 +2350,116 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    // Slice 123: bounded multi-agent team acts. At most two
+    // sub-tasks run at once inside Python and the rest queue;
+    // every sub-task re-runs the one roster gate with
+    // confirmed=false (file/read, same as the Check above).
+    // Host-invoked only from owner taps, never from transcript.
+    private fun submitAgentTeam() {
+        val planId = agentInputText(agentTeamPlanInput)
+        val agentIds = agentInputText(agentTeamAgentIdsInput)
+        val tasks = agentInputText(agentTeamTasksInput)
+        Thread {
+            val reply = agentRosterTransport()?.agentTeamSubmit(
+                planId, agentIds, tasks, "file", "read"
+            )
+            runOnUiThread { renderAgentTeam(reply) }
+        }.start()
+    }
+
+    private fun showAgentTeamStatus() {
+        val planId = agentInputText(agentTeamPlanInput)
+        Thread {
+            val reply = agentRosterTransport()?.agentTeamStatus(planId)
+            runOnUiThread { renderAgentTeam(reply) }
+        }.start()
+    }
+
+    private fun pauseAgentTeamTask() {
+        val taskId = agentInputText(agentTeamTaskIdInput)
+        Thread {
+            val reply = agentRosterTransport()?.agentTeamPause(taskId)
+            runOnUiThread { renderAgentTeam(reply) }
+        }.start()
+    }
+
+    private fun resumeAgentTeamTask() {
+        val taskId = agentInputText(agentTeamTaskIdInput)
+        Thread {
+            val reply = agentRosterTransport()?.agentTeamResume(taskId)
+            runOnUiThread { renderAgentTeam(reply) }
+        }.start()
+    }
+
+    private fun cancelAgentTeamTask() {
+        val taskId = agentInputText(agentTeamTaskIdInput)
+        Thread {
+            val reply = agentRosterTransport()?.agentTeamCancel(taskId)
+            runOnUiThread { renderAgentTeam(reply) }
+        }.start()
+    }
+
+    private fun reassignAgentTeamTask() {
+        val taskId = agentInputText(agentTeamTaskIdInput)
+        val newAgentId = agentInputText(agentTeamNewAgentIdInput)
+        Thread {
+            val reply = agentRosterTransport()?.agentTeamReassign(
+                taskId, newAgentId
+            )
+            runOnUiThread { renderAgentTeam(reply) }
+        }.start()
+    }
+
+    private fun archiveAgentTeamPlan() {
+        val planId = agentInputText(agentTeamPlanInput)
+        Thread {
+            val reply = agentRosterTransport()?.agentTeamArchive(planId)
+            runOnUiThread { renderAgentTeam(reply) }
+        }.start()
+    }
+
+    private fun restoreAgentTeamPlan() {
+        val planId = agentInputText(agentTeamPlanInput)
+        Thread {
+            val reply = agentRosterTransport()?.agentTeamRestore(planId)
+            runOnUiThread { renderAgentTeam(reply) }
+        }.start()
+    }
+
+    private fun mergeAgentTeamPlan() {
+        val planId = agentInputText(agentTeamPlanInput)
+        Thread {
+            val reply = agentRosterTransport()?.agentTeamMerge(planId)
+            runOnUiThread { renderAgentTeam(reply) }
+        }.start()
+    }
+
+    private fun renderAgentTeam(reply: JumiCoreBridge.AgentRosterReply?) {
+        if (!::agentStatusText.isInitialized) return
+        if (reply == null) {
+            agentStatusText.text =
+                getString(R.string.agent_status_failed, "unavailable")
+            return
+        }
+        val base = getString(
+            R.string.agent_team_status_line,
+            reply.planId.ifBlank { "-" },
+            reply.queued,
+            reply.running,
+            reply.done,
+            reply.failed,
+            reply.paused,
+            reply.cancelled,
+            reply.count,
+            reply.reason.ifBlank { "failed" }
+        )
+        agentStatusText.text = if (reply.taskIds.isNotBlank()) {
+            base + "\nTasks: " + reply.taskIds
+        } else {
+            base
+        }
+    }
+
     // Slice 102: bounded delegate-chain check + budget reset.
     // Chain ids/tasks are comma-separated lists of equal length
     // (1..4 hops, enforced in Python); every hop re-runs the full
@@ -3924,6 +4042,11 @@ class MainActivity : AppCompatActivity() {
         agentIdInput = agentInput(R.string.agent_id_hint)
         agentChainIdsInput = agentInput(R.string.agent_chain_ids_hint)
         agentChainTasksInput = agentInput(R.string.agent_chain_tasks_hint)
+        agentTeamPlanInput = agentInput(R.string.agent_team_plan_hint)
+        agentTeamAgentIdsInput = agentInput(R.string.agent_team_agent_ids_hint)
+        agentTeamTasksInput = agentInput(R.string.agent_team_tasks_hint)
+        agentTeamTaskIdInput = agentInput(R.string.agent_team_task_hint)
+        agentTeamNewAgentIdInput = agentInput(R.string.agent_team_new_agent_hint)
         val agentAddButton = Button(this).apply {
             text = getString(R.string.agent_add_button)
             contentDescription = getString(R.string.agent_add_button)
@@ -3953,6 +4076,60 @@ class MainActivity : AppCompatActivity() {
             contentDescription = getString(R.string.agent_budget_reset_button)
             minimumHeight = dp(48)
             setOnClickListener { resetAgentBudget() }
+        }
+        val agentTeamSubmitButton = Button(this).apply {
+            text = getString(R.string.agent_team_submit_button)
+            contentDescription = getString(R.string.agent_team_submit_button)
+            minimumHeight = dp(48)
+            setOnClickListener { submitAgentTeam() }
+        }
+        val agentTeamStatusButton = Button(this).apply {
+            text = getString(R.string.agent_team_status_button)
+            contentDescription = getString(R.string.agent_team_status_button)
+            minimumHeight = dp(48)
+            setOnClickListener { showAgentTeamStatus() }
+        }
+        val agentTeamPauseButton = Button(this).apply {
+            text = getString(R.string.agent_team_pause_button)
+            contentDescription = getString(R.string.agent_team_pause_button)
+            minimumHeight = dp(48)
+            setOnClickListener { pauseAgentTeamTask() }
+        }
+        val agentTeamResumeButton = Button(this).apply {
+            text = getString(R.string.agent_team_resume_button)
+            contentDescription = getString(R.string.agent_team_resume_button)
+            minimumHeight = dp(48)
+            setOnClickListener { resumeAgentTeamTask() }
+        }
+        val agentTeamCancelButton = Button(this).apply {
+            text = getString(R.string.agent_team_cancel_button)
+            contentDescription = getString(R.string.agent_team_cancel_button)
+            minimumHeight = dp(48)
+            setOnClickListener { cancelAgentTeamTask() }
+        }
+        val agentTeamReassignButton = Button(this).apply {
+            text = getString(R.string.agent_team_reassign_button)
+            contentDescription = getString(R.string.agent_team_reassign_button)
+            minimumHeight = dp(48)
+            setOnClickListener { reassignAgentTeamTask() }
+        }
+        val agentTeamArchiveButton = Button(this).apply {
+            text = getString(R.string.agent_team_archive_button)
+            contentDescription = getString(R.string.agent_team_archive_button)
+            minimumHeight = dp(48)
+            setOnClickListener { archiveAgentTeamPlan() }
+        }
+        val agentTeamRestoreButton = Button(this).apply {
+            text = getString(R.string.agent_team_restore_button)
+            contentDescription = getString(R.string.agent_team_restore_button)
+            minimumHeight = dp(48)
+            setOnClickListener { restoreAgentTeamPlan() }
+        }
+        val agentTeamMergeButton = Button(this).apply {
+            text = getString(R.string.agent_team_merge_button)
+            contentDescription = getString(R.string.agent_team_merge_button)
+            minimumHeight = dp(48)
+            setOnClickListener { mergeAgentTeamPlan() }
         }
         agentListContainer = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -4764,6 +4941,20 @@ class MainActivity : AppCompatActivity() {
         rows.addView(agentChainTasksInput)
         rows.addView(agentChainButton)
         rows.addView(agentBudgetResetButton)
+        rows.addView(agentTeamPlanInput)
+        rows.addView(agentTeamAgentIdsInput)
+        rows.addView(agentTeamTasksInput)
+        rows.addView(agentTeamSubmitButton)
+        rows.addView(agentTeamStatusButton)
+        rows.addView(agentTeamTaskIdInput)
+        rows.addView(agentTeamPauseButton)
+        rows.addView(agentTeamResumeButton)
+        rows.addView(agentTeamCancelButton)
+        rows.addView(agentTeamNewAgentIdInput)
+        rows.addView(agentTeamReassignButton)
+        rows.addView(agentTeamArchiveButton)
+        rows.addView(agentTeamRestoreButton)
+        rows.addView(agentTeamMergeButton)
         rows.addView(agentListContainer)
         rows.addView(agentStatusText)
         rows.addView(sectionHeader(R.string.chat_details_privacy_ownership))

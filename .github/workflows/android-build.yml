@@ -122,6 +122,19 @@ jobs:
             -include-runtime -d /tmp/michandoff_contract.jar 2>&1 | tee /tmp/michandoff.log
           java -jar /tmp/michandoff_contract.jar app/src/main/java/dev/jumi/voice 2>&1 | tee -a /tmp/michandoff.log
 
+      # Slice 123: multi-agent team Kotlin/UI parity. Source-contract
+      # checks that JumiCoreBridge reply fields/interface defaults,
+      # both hosts' agent_team_* overrides, MainActivity callers and
+      # the team strings cannot silently disappear after Slice 122
+      # wired the Python bridge.
+      - name: Agent team parity contract
+        run: |
+          set -euo pipefail
+          kotlinc \
+            app/src/test/java/dev/jumi/voice/AgentTeamContractTest.kt \
+            -include-runtime -d /tmp/agentteam_contract.jar 2>&1 | tee /tmp/agentteam.log
+          java -jar /tmp/agentteam_contract.jar 2>&1 | tee -a /tmp/agentteam.log
+
       # Keep the test output whatever happens. `if: failure()` was not enough:
       # runs 44886933586 and 44887732626 both failed and produced ZERO
       # artifacts, so there was nothing to read and the failing step could not
@@ -277,6 +290,7 @@ jobs:
             app/src/test/python/test_beast_slice111.py \
             app/src/test/python/test_beast_slice121.py \
             app/src/test/python/test_beast_slice122.py \
+            app/src/test/python/test_beast_slice123.py \
             app/src/test/python/test_architecture.py \
             app/src/test/python/test_runtime_s2.py \
             app/src/test/python/tests/test_m5_bridge.py \
