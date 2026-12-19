@@ -34,10 +34,17 @@ def test_bluetooth_sync_remains_unimplemented_and_unprivileged():
     manifest=(root/"src"/"main"/"AndroidManifest.xml").read_text(encoding="utf-8")
     assert "BLUETOOTH" not in manifest.upper()
     runtime=root/"src"/"main"/"python"/"jumi_runtime"
-    # Existing pairing has signed-envelope/SAS logic, but no Bluetooth
-    # transport adapter or permission claim is present in the runtime.
-    assert not any("bluetooth" in p.read_text(encoding="utf-8", errors="ignore").lower()
-                   for p in runtime.glob("*.py") if p.name != "pairing.py")
+    # The only allowed runtime mention is an explicit fail-closed status
+    # function; no adapter, transport, discovery or permission claim exists.
+    mentions = [p for p in runtime.glob("*.py") if "bluetooth" in
+                p.read_text(encoding="utf-8", errors="ignore").lower()]
+    assert {p.name for p in mentions} == {"android_bridge.py", "pairing.py"}
+    bridge = next(p.read_text(encoding="utf-8") for p in mentions if p.name == "android_bridge.py")
+    assert bridge.count("def bluetooth_transport_status(") == 1
+    from jumi_runtime.android_bridge import bluetooth_transport_status
+    status = bluetooth_transport_status()
+    assert status["implemented"] is False and status["available"] is False
+    assert status["permission_requested"] is False and status["transport"] == "none"
 
 def test_langgraph_and_goose_remain_pattern_only_no_dependency_added():
     from pathlib import Path

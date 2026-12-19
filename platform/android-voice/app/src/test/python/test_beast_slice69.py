@@ -242,6 +242,9 @@ def test_peer_e2e_round_trip_both_directions_and_nonce_freshness():
     assert SENTINEL not in json.dumps(packet)
     plain, reason = book_b.decrypt_packet(packet, **_ctx())
     assert (plain, reason) == (text, "ok")
+    # Packet-level defense in depth: a duplicate authenticated packet is
+    # rejected even if a caller bypasses the signed-envelope sequence gate.
+    assert book_b.decrypt_packet(packet, **_ctx()) == (None, "e2e_decrypt_failed")
 
     ctx2 = _ctx(sender=PEER, recipient=OWNER, msg="pair-69:jumi-b:1")
     packet2, reason = book_b.encrypt_text(text, **_encrypt_ctx(

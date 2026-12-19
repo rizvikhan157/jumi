@@ -3752,6 +3752,24 @@ def relay_status() -> dict[str, Any]:
                 "envelope": "jumi_e2e_opaque_only"}
 
 
+def bluetooth_transport_status() -> dict[str, Any]:
+    """Honest fail-closed status: Bluetooth transport is not implemented.
+
+    Pairing remains within the existing manual/QR and confined LAN
+    surfaces. This function requests no Android permission, discovers no
+    hardware, and never implies that a Bluetooth channel is available.
+    """
+    return {
+        "ok": True,
+        "reason": "not_implemented",
+        "implemented": False,
+        "available": False,
+        "permission_requested": False,
+        "transport": "none",
+        "scope": "existing_pairing_only",
+    }
+
+
 def relay_send_envelope(packet_json: Any) -> dict[str, Any]:
     """Slice 105: forward one opaque E2E packet via the relay.
 

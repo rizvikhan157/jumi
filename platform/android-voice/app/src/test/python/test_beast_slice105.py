@@ -614,3 +614,11 @@ def test_workflow_runs_slice105():
     i104 = workflow.index("test_beast_slice104.py")
     i105 = workflow.index("test_beast_slice105.py")
     assert i104 < i105
+
+
+def test_bluetooth_transport_is_explicitly_not_implemented_fail_closed():
+    status = android_bridge.bluetooth_transport_status()
+    assert status["implemented"] is False
+    assert status["available"] is False
+    assert status["permission_requested"] is False
+    assert status["transport"] == "none"

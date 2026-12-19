@@ -54,6 +54,7 @@ import hashlib
 import json
 import os
 import time
+import threading
 from typing import Any, Callable
 
 PACKET_VERSION = 1
@@ -192,6 +193,14 @@ class PeerE2EBook:
         self._audit_cap = max(1, int(audit_cap))
         self._peers: dict[str, str] = {}
         self._session_keys: dict[tuple[str, str], bytes] = {}
+        # Defense in depth: signed PairingBook envelopes already reject
+        # replay, but the packet API is also public to trusted host code.
+        # Keep a bounded per-process replay window so direct/re-entrant
+        # decrypt calls cannot accept the same authenticated packet twice.
+        self._seen_packets: set[tuple[str, str, str]] = set()
+        self._seen_packet_order: list[tuple[str, str, str]] = []
+        self._replay_lock = threading.Lock()
+        self._seen_packet_cap = 4096
         self._audit: list[dict[str, Any]] = []
         self._audit_seq = 0
         self._private: Any = None
@@ -493,6 +502,7 @@ class PeerE2EBook:
             and self._grant_ok(project, self.local_jumi, "read")
         ):
             return _fail("e2e_not_granted")
+        replay_key = (sender, pairing, msg)
         try:
             nonce = base64.b64decode(str(packet["nonce"]), validate=True)
             ciphertext = base64.b64decode(str(packet["ct"]), validate=True)
@@ -503,12 +513,24 @@ class PeerE2EBook:
                 flow_id=flow, pairing_id=pairing, sender_jumi=sender,
                 recipient_jumi=recipient, msg_id=msg, project_id=project,
             )
-            plain = aesgcm_cls(self._session_key(sender)).decrypt(
-                nonce, ciphertext, aad
-            )
-            if len(plain) > MAX_PLAINTEXT_BYTES:
-                return _fail("bad_packet")
-            return plain.decode("utf-8"), "ok"
+            # Hold the lock through authentication so concurrent copies
+            # cannot both pass the replay check. Failed/tampered packets do
+            # not consume the message id.
+            with self._replay_lock:
+                if replay_key in self._seen_packets:
+                    return _fail("replayed_packet")
+                plain = aesgcm_cls(self._session_key(sender)).decrypt(
+                    nonce, ciphertext, aad
+                )
+                if len(plain) > MAX_PLAINTEXT_BYTES:
+                    return _fail("bad_packet")
+                decoded = plain.decode("utf-8")
+                self._seen_packets.add(replay_key)
+                self._seen_packet_order.append(replay_key)
+                if len(self._seen_packet_order) > self._seen_packet_cap:
+                    expired = self._seen_packet_order.pop(0)
+                    self._seen_packets.discard(expired)
+            return decoded, "ok"
         except Exception:  # noqa: BLE001 - wrong key/tamper/AAD: fail closed
             return _fail("e2e_decrypt_failed")
 
