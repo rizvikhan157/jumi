@@ -51,10 +51,10 @@ class PhoneControlSettingsActivity : Activity() {
             }
             "update_permissions" -> {
                 val r = transport.phoneControlUpdatePermissions(
-                    payload.parameters["accessibility_enabled"].toBooleanStrictOrNull() ?: false,
-                    payload.parameters["usage_access_enabled"].toBooleanStrictOrNull() ?: false,
-                    payload.parameters["overlay_permission_granted"].toBooleanStrictOrNull() ?: false,
-                    payload.parameters["media_projection_consent"].toBooleanStrictOrNull() ?: false,
+                    payload.parameters["accessibility_enabled"]?.toBooleanStrictOrNull() ?: false,
+                    payload.parameters["usage_access_enabled"]?.toBooleanStrictOrNull() ?: false,
+                    payload.parameters["overlay_permission_granted"]?.toBooleanStrictOrNull() ?: false,
+                    payload.parameters["media_projection_consent"]?.toBooleanStrictOrNull() ?: false,
                 )
                 r.ok to r.reason
             }
