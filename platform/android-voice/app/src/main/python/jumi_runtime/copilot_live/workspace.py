@@ -270,7 +270,9 @@ class CopilotLiveManager:
 
     def save_state(self) -> None:
         payload = {wid: ws.to_dict() for wid, ws in self._workspaces.items()}
-        self.state_path.write_text(json.dumps(payload, sort_keys=True, indent=2), encoding="utf-8")
+        tmp_path = self.state_path.with_suffix(".tmp")
+        tmp_path.write_text(json.dumps(payload, sort_keys=True, indent=2), encoding="utf-8")
+        tmp_path.replace(self.state_path)
 
     def load_state(self) -> None:
         if not self.state_path.exists():

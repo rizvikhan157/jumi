@@ -328,6 +328,7 @@ jobs:
             app/src/test/python/test_network_groups.py \
             app/src/test/python/test_jumi_hub_integration.py \
             app/src/test/python/test_host_wiring_takeover.py \
+            app/src/test/python/test_group_network_completion.py \
             app/src/test/python/test_architecture.py \
             app/src/test/python/test_runtime_s2.py \
             app/src/test/python/tests/test_m5_bridge.py \

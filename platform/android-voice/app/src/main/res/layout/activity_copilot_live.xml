@@ -32,6 +32,20 @@
             android:textStyle="italic"
             android:text="Preview: UNAVAILABLE" />
 
+        <TextView
+            android:id="@+id/copilot_privacy_text"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:text="Privacy: Local execution | Network: not used by workspace state | Files: app-private" />
+
+        <Button
+            android:id="@+id/copilot_view_live_button"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="View Live" />
+
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"

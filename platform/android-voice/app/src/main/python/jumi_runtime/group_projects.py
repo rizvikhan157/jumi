@@ -24,14 +24,12 @@ project resource id:
     plaintext packet. Results are metadata-only (peer id, ok,
     reason, msg id) - never the entry text.
 
-Known shipped-gate limitation, disclosed rather than hidden: the
-real ledger's can_collaborate also requires the actor to be the
-owner or the single pairwise peer of an active SharedProject with
-that project id. encrypt_text therefore fails closed
-(e2e_not_granted) on the real ledger for members who are not that
-one pairwise peer, even though the group grants above exist. This
-module does not weaken that gate; publish surfaces the per-recipient
-reason verbatim.
+Real-ledger completion: create/add also register the pinned members
+as participants of an active group project in the ledger when the
+ledger supports it (register_group_participants), and remove
+unregisters them. can_collaborate still requires BOTH registration
+and an explicit active grant, so mere grant possession without
+registration (or registration without a grant) still fails closed.
 
 Membership records live in this book (RAM). Grants persist through
 the ledger's own snapshot path; membership itself does not survive a
@@ -102,6 +100,23 @@ class GroupBook:
             entry["grant_out"] = ""
             entry["revoked_out"] = True
 
+    def _register(self, pid: str, owner: str, members: Any) -> bool:
+        fn = getattr(self._ledger, "register_group_participants", None)
+        if not callable(fn):
+            return True  # test doubles without registration support
+        try:
+            return bool(fn(pid, owner, list(members)))
+        except Exception:  # noqa: BLE001 - faulty ledger fails closed
+            return False
+
+    def _unregister(self, pid: str, owner: str, member: str) -> None:
+        fn = getattr(self._ledger, "unregister_group_participant", None)
+        if callable(fn):
+            try:
+                fn(pid, owner, member)
+            except Exception:  # noqa: BLE001 - revoke already applied
+                pass
+
     # -- create / add / remove ---------------------------------------------
 
     def create(self, project_id: Any, owner: Any, members: Any,
@@ -134,6 +149,10 @@ class GroupBook:
                 "grant_in": in_id,
                 "revoked_out": False,
             }
+        if not self._register(pid, own, cleaned):
+            for prev in entries.values():
+                self._revoke_out(pid, own, prev)
+            return False, "grant_failed"
         self._groups[pid] = {"owner": own, "members": entries}
         return True, "ok"
 
@@ -160,6 +179,9 @@ class GroupBook:
         out_id, in_id = self._grant_pair(pid, own, who)
         if not out_id:
             return False, "grant_failed"
+        if not self._register(pid, own, [who]):
+            self._ledger.revoke(out_id, own)
+            return False, "grant_failed"
         group["members"][who] = {
             "status": "active",
             "grant_out": out_id,
@@ -182,6 +204,7 @@ class GroupBook:
         if entry is None or entry.get("status") != "active":
             return False, "member_not_found"
         self._revoke_out(pid, own, entry)
+        self._unregister(pid, own, who)
         entry["status"] = "removed"
         return True, "ok"
 

@@ -163,14 +163,29 @@ class CopilotForegroundHost : Service() {
                         timeline = timeline,
                         previewState = controller.resolvePreviewState(
                             mode,
-                            consentGranted = false,
+                            consentGranted = obj.optBoolean("shared_screen_consent", false),
                             surfaceReady = obj.optBoolean("preview_active", false),
                         ),
                         allowPersonalMemory = obj.optBoolean("allow_personal_memory", false),
+                            sharedScreenConsent = obj.optBoolean("shared_screen_consent", false),
+                            dataLocation = obj.optString("data_location").ifBlank { "on_device_app_private" },
+                            fileAccessScope = obj.optString("file_access_scope").ifBlank { "app_private" },
+                            networkAccess = obj.optString("network_access").ifBlank { "not_used_by_workspace_state" },
                     )
                 )
             }
             controller.replaceAll(states)
+            states.firstOrNull { it.status == "running" }?.let { ws ->
+                val manager = getSystemService(NotificationManager::class.java)
+                val icon = resources.getIdentifier("ic_launcher", "drawable", packageName)
+                val notification: Notification = Notification.Builder(this, CHANNEL_ID)
+                    .setSmallIcon(if (icon != 0) icon else android.R.drawable.ic_dialog_info)
+                    .setContentTitle("Jumi is working")
+                    .setContentText("${ws.title}: ${ws.currentStep} (${ws.completedCount}/${ws.totalSteps} completed) - on-device")
+                    .setOngoing(true)
+                    .build()
+                manager?.notify(NOTIFICATION_ID, notification)
+            }
         } catch (t: Throwable) {
             // Status sync is best-effort; the foreground notification and
             // the Python state remain the source of truth.

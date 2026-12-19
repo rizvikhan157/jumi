@@ -42,7 +42,14 @@ data class ActiveWorkspaceUiState(
     val timeline: List<TimelineReceiptUi>,
     val previewState: PreviewStateUi,
     val allowPersonalMemory: Boolean,
-)
+    val sharedScreenConsent: Boolean = false,
+    val dataLocation: String = "on_device_app_private",
+    val fileAccessScope: String = "app_private",
+    val networkAccess: String = "not_used_by_workspace_state",
+) {
+    val completedCount: Int get() = completedSteps.size
+    val totalSteps: Int get() = timeline.size
+}
 
 class CopilotLiveController {
     private val workspaces = mutableListOf<ActiveWorkspaceUiState>()

@@ -14,10 +14,9 @@ here with simulated books (never a device claim):
   * remove revokes the owner-made grant, excludes the member
     from publish, and blocks later decrypts under the fake
     ledger; re-add works;
-  * the REAL ledger gate is pinned honestly: can_collaborate
-    also requires the pairwise SharedProject participant, so
-    encrypt_text fails closed e2e_not_granted for group members
-    even though the group grants exist. Not weakened here;
+  * the REAL ledger gate: registered group participants with
+    explicit grants pass can_collaborate; unregistered grant
+    holders still fail closed;
   * bridge group_* shapes are metadata-only and fail closed
     with no ledger / no E2E book;
   * Kotlin hosts + panel expose the same seam.
@@ -244,12 +243,11 @@ def test_add_remove_revoke_139():
 
 
 def test_real_ledger_pairwise_gate_honesty_139():
-    """Real ledger: grants exist, encrypt still fails closed.
+    """Real ledger completion: registered group participants collaborate.
 
-    can_collaborate requires an active pairwise SharedProject
-    participant, so group fan-out on the real ledger surfaces
-    e2e_not_granted per member. This pins the disclosed limit;
-    the gate is not weakened by slice 139.
+    Registration (GroupBook -> register_group_participants) plus the
+    explicit grants now open can_collaborate for pinned members, while
+    a grant holder who was never registered still fails closed.
     """
     ledger = NetworkPermissionLedger()
     owner = PeerE2EBook(OWNER, ledger=ledger)
@@ -258,19 +256,18 @@ def test_real_ledger_pairwise_gate_honesty_139():
     book = GroupBook(ledger)
     ok, reason = book.create(PROJ, OWNER, [M1], {M1})
     assert (ok, reason) == (True, "ok")
-    # The group grants really are recorded in the real ledger.
     assert ledger.can_access(M1, ResourceKind.PROJECT, PROJ, "read")
     assert ledger.can_access(OWNER, ResourceKind.PROJECT, PROJ, "write")
-    # ...but the participant gate still refuses encrypt_text.
+    assert ledger.can_collaborate(PROJ, M1, "read")
     result = book.publish(
         PROJ, OWNER, TEXT, owner.encrypt_text,
         flow_id=FLOW, pairing_id=PAIR, msg_prefix="g139real",
     )
-    assert result["ok"] is False
-    assert result["sent"] == 0 and result["failed"] == 1
-    assert result["results"][0]["reason"] == "e2e_not_granted"
-    assert result["packets"] == []
-
+    assert result["ok"] is True, result
+    assert result["sent"] == 1 and result["failed"] == 0
+    # A grant alone (never registered) still fails the participant gate.
+    assert ledger.grant(OWNER, "ghost139", ResourceKind.PROJECT, PROJ, ("read",))
+    assert not ledger.can_collaborate(PROJ, "ghost139", "read")
 
 def test_bridge_group_shapes_139():
     ledger, books = _books()

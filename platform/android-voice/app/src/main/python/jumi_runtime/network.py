@@ -160,6 +160,10 @@ class SharedProject:
     peer_jumi: str
     status: str = _PROJECT_PENDING
     created_at: float = 0.0
+    # Group projects (slice 139 completion): extra registered participants
+    # beyond the single pairwise peer. Registration alone grants nothing;
+    # can_collaborate still requires an explicit active PROJECT grant.
+    participants: tuple[str, ...] = ()
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -168,6 +172,7 @@ class SharedProject:
             "peer_jumi": self.peer_jumi,
             "status": self.status,
             "created_at": self.created_at,
+            "participants": list(self.participants),
         }
 
 
@@ -482,6 +487,89 @@ class NetworkPermissionLedger:
     def project(self, project_id: Any) -> SharedProject | None:
         return self._projects.get(_clean_id(project_id))
 
+    def register_group_participants(
+        self, project_id: Any, owner_jumi: Any, members: Any,
+        *, now: float | None = None,
+    ) -> bool:
+        """Register pinned group members as participants of an active project.
+
+        Creates the project active (peer_jumi empty: no single pairwise
+        peer) or merges members into an existing pending/active project
+        owned by the same owner. Registration alone grants nothing:
+        can_collaborate still requires an explicit active grant. A
+        revoked/declined project or a different owner fails closed.
+        """
+        pid = _clean_id(project_id)
+        owner = _clean_id(owner_jumi)
+        if not pid or not owner or not isinstance(members, (list, tuple)):
+            return False
+        cleaned: list[str] = []
+        for raw in members:
+            member = _clean_id(raw)
+            if not member or member == owner:
+                return False
+            if member not in cleaned:
+                cleaned.append(member)
+        if not cleaned:
+            return False
+        stamp = self._stamp(now)
+        current = self._projects.get(pid)
+        if current is None:
+            self._projects[pid] = SharedProject(
+                project_id=pid, owner_jumi=owner, peer_jumi="",
+                status=_PROJECT_ACTIVE, created_at=stamp,
+                participants=tuple(cleaned),
+            )
+            self._record(
+                "group_project_registered", actor=owner,
+                grantee=cleaned[0],
+                resource_kind=ResourceKind.PROJECT.value,
+                resource_id=pid, project_id=pid, at=stamp,
+            )
+            return True
+        if current.owner_jumi != owner:
+            return False
+        if current.status not in (_PROJECT_PENDING, _PROJECT_ACTIVE):
+            return False
+        merged = tuple(dict.fromkeys((*current.participants, *cleaned)))
+        self._projects[pid] = replace(
+            current, status=_PROJECT_ACTIVE, participants=merged,
+        )
+        self._record(
+            "group_project_registered", actor=owner,
+            grantee=cleaned[0],
+            resource_kind=ResourceKind.PROJECT.value,
+            resource_id=pid, project_id=pid, at=stamp,
+        )
+        return True
+
+    def unregister_group_participant(
+        self, project_id: Any, owner_jumi: Any, member_jumi: Any,
+        *, now: float | None = None,
+    ) -> bool:
+        """Owner-only removal of one registered group participant."""
+        pid = _clean_id(project_id)
+        owner = _clean_id(owner_jumi)
+        member = _clean_id(member_jumi)
+        current = self._projects.get(pid)
+        if (
+            current is None or not member
+            or current.owner_jumi != owner
+            or member not in current.participants
+        ):
+            return False
+        stamp = self._stamp(now)
+        self._projects[pid] = replace(
+            current,
+            participants=tuple(m for m in current.participants if m != member),
+        )
+        self._record(
+            "group_participant_removed", actor=owner, grantee=member,
+            resource_kind=ResourceKind.PROJECT.value,
+            resource_id=pid, project_id=pid, at=stamp,
+        )
+        return True
+
     def approve_project(
         self, project_id: Any, by: Any, *, now: float | None = None
     ) -> SharedProject | None:
@@ -602,7 +690,13 @@ class NetworkPermissionLedger:
         participant = (
             current is not None
             and current.status == _PROJECT_ACTIVE
+            and who
             and who in (current.owner_jumi, current.peer_jumi)
+            or (
+                current is not None
+                and current.status == _PROJECT_ACTIVE
+                and who in current.participants
+            )
         )
         if not participant:
             self._record(
@@ -698,6 +792,16 @@ class NetworkPermissionLedger:
             pid = str(raw.get("project_id", ""))
             if not pid or pid in projects:
                 raise ValueError("bad_ledger_state")
+            raw_participants = raw.get("participants", [])
+            if not isinstance(raw_participants, list):
+                raise ValueError("bad_ledger_state")
+            cleaned_participants: list[str] = []
+            for raw_member in raw_participants:
+                member = _clean_id(raw_member)
+                if not member:
+                    raise ValueError("bad_ledger_state")
+                if member not in cleaned_participants:
+                    cleaned_participants.append(member)
             try:
                 projects[pid] = SharedProject(
                     project_id=pid,
@@ -705,6 +809,7 @@ class NetworkPermissionLedger:
                     peer_jumi=str(raw["peer_jumi"]),
                     status=status,
                     created_at=float(raw.get("created_at", 0.0)),
+                    participants=tuple(cleaned_participants),
                 )
             except (KeyError, TypeError, ValueError) as exc:
                 raise ValueError("bad_ledger_state") from exc

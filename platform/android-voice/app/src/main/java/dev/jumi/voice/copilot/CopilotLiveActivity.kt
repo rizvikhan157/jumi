@@ -77,10 +77,14 @@ class CopilotLiveActivity : Activity() {
                             timeline = timeline,
                             previewState = controller.resolvePreviewState(
                                 mode,
-                                consentGranted = false,
+                                consentGranted = obj.optBoolean("shared_screen_consent", false),
                                 surfaceReady = obj.optBoolean("preview_active", false),
                             ),
                             allowPersonalMemory = obj.optBoolean("allow_personal_memory", false),
+                            sharedScreenConsent = obj.optBoolean("shared_screen_consent", false),
+                            dataLocation = obj.optString("data_location").ifBlank { "on_device_app_private" },
+                            fileAccessScope = obj.optString("file_access_scope").ifBlank { "app_private" },
+                            networkAccess = obj.optString("network_access").ifBlank { "not_used_by_workspace_state" },
                         )
                     )
                 }
@@ -125,19 +129,22 @@ class CopilotLiveActivity : Activity() {
         val workspacesText = findViewById<TextView>(id("copilot_workspaces_text"))
         val previewText = findViewById<TextView>(id("copilot_preview_status_text"))
         val timelineText = findViewById<TextView>(id("copilot_timeline_text"))
+        val privacyText = findViewById<TextView>(id("copilot_privacy_text"))
 
         renderAction = {
             val active = controller.activeWorkspaces()
             if (active.isEmpty()) {
                 workspacesText.text = "No active workspaces."
                 previewText.text = "Preview: UNAVAILABLE"
+                privacyText.text = "Privacy: Local execution | Network: not used by workspace state | Files: app-private"
                 timelineText.text = "Live Action Timeline will show steps and receipts here."
             } else {
                 val current = active.firstOrNull { it.workspaceId == selectedWorkspaceId } ?: active.first()
                 selectedWorkspaceId = current.workspaceId
                 workspacesText.text = active.joinToString("\n") {
-                    "${it.title} [${it.mode.name} | ${it.status} | owner=${it.controlOwner}]"
+                    "${it.title} [${it.mode.name} | ${it.status} | owner=${it.controlOwner} | step=${it.currentStep} | completed ${it.completedCount}/${it.totalSteps} | data=${it.dataLocation}]"
                 }
+                privacyText.text = "Privacy: Local execution | Network: ${current.networkAccess} | Files: ${current.fileAccessScope} | Personal memory: ${if (current.allowPersonalMemory) "allowed" else "off by default"}" 
                 previewText.text = "Preview: ${current.previewState.name}"
                 timelineText.text = buildString {
                     appendLine("Current step: ${current.currentStep}")
@@ -150,6 +157,12 @@ class CopilotLiveActivity : Activity() {
             }
         }
 
+        findViewById<Button>(id("copilot_view_live_button")).setOnClickListener {
+            // Honest View Live: re-read real Python state; preview resolves
+            // to VISIBLE_LIVE only with consent + ready surface, else UNAVAILABLE.
+            refreshFromPython()
+            render()
+        }
         findViewById<Button>(id("copilot_pause_button")).setOnClickListener {
             selectedWorkspaceId?.let { wid ->
                 controller.pause(wid)

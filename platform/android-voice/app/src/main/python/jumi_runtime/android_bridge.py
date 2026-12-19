@@ -5194,6 +5194,11 @@ def copilot_status():
                 "completed_steps": list(ws.completed_steps),
                 "allow_personal_memory": bool(ws.allow_personal_memory),
                 "preview_active": bool(ws.shared_screen_preview_active),
+                "shared_screen_consent": bool(ws.shared_screen_consent),
+                "data_location": "on_device_app_private",
+                "file_access_scope": "project_only" if ws.mode.value == "independent_workspace" else "app_private",
+                "network_access": "not_used_by_workspace_state",
+                "max_memory_mb": int(getattr(ws, "max_memory_mb", 256)),
                 "timeline": [
                     {
                         "step_index": ev.step_index,
