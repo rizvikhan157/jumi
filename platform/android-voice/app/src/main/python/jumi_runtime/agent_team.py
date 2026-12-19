@@ -267,7 +267,9 @@ class AgentTeamService:
     def _is_revoked(self, agent_id: str) -> bool:
         registry = getattr(self._roster, "_scope_registry", None)
         if registry is None:
-            return False
+            # No scope registry means no revoke check is possible:
+            # fail closed (treated as revoked), never fail open.
+            return True
         try:
             return bool(registry.is_revoked(agent_id))
         except Exception:  # noqa: BLE001 - fault fails closed
@@ -383,8 +385,8 @@ class AgentTeamService:
                 "plan_id": pid,
                 "state": plan["state"],
                 "counts": counts,
-                "queued": len(self._queue),
-                "running": len(self._running),
+                "queued": counts.get("queued", 0),
+                "running": counts.get("running", 0),
             }
 
     # -- dispatch -----------------------------------------------------------
@@ -722,6 +724,10 @@ class AgentTeamService:
             if (not tid or not pid or not aid or not tname
                     or st not in TASK_STATES or tid in tasks):
                 return False
+            if pid not in plans:
+                # Orphan task: its plan is not in the snapshot. Refuse
+                # the whole import (fail closed, never accept silently).
+                return False
             # Crash-safe: a task that was running when the snapshot was
             # taken is restored as queued, never as executed.
             executed = bool(row.get("executed"))
@@ -735,6 +741,26 @@ class AgentTeamService:
             if st != "done":
                 executed = False
                 verified = False
+            # Numeric fields must be valid non-negative integers.
+            # Malformed values (e.g. revision="abc") or negatives fail
+            # the whole import closed instead of raising out of here.
+            _rev_raw = row.get("revision") or 1
+            _att_raw = row.get("attempts") or 0
+            _seq_raw = row.get("seq") or 0
+            if (isinstance(_rev_raw, bool) or isinstance(_att_raw, bool)
+                    or isinstance(_seq_raw, bool)):
+                return False
+            if any(isinstance(_v, float) and not _v.is_integer()
+                   for _v in (_rev_raw, _att_raw, _seq_raw)):
+                return False
+            try:
+                _revision = int(_rev_raw)
+                _attempts = int(_att_raw)
+                _task_seq = int(_seq_raw)
+            except (TypeError, ValueError, OverflowError):
+                return False
+            if _revision < 0 or _attempts < 0 or _task_seq < 0:
+                return False
             tasks[tid] = SubTask(
                 tid=tid,
                 plan_id=pid,
@@ -745,13 +771,13 @@ class AgentTeamService:
                 capability=_clean(row.get("capability")) or "read",
                 resource_id=_clean(row.get("resource_id")),
                 state=st,
-                revision=int(row.get("revision") or 1),
+                revision=_revision,
                 executed=executed,
                 verified=verified,
                 reason=reason,
                 result=row.get("result"),
-                attempts=int(row.get("attempts") or 0),
-                seq=int(row.get("seq") or 0),
+                attempts=_attempts,
+                seq=_task_seq,
             )
         workspaces: dict[str, AgentWorkspace] = {}
         ws_raw = state.get("workspaces")
