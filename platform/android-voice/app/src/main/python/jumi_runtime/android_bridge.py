@@ -114,6 +114,7 @@ from .relay_transport import RelayTransport as _RelayTransport
 from .relay_transport import validate_relay_config as _validate_relay_config
 from .search_web import SearchWebProvider as _SearchWebProvider
 from .agent_roster import AgentRosterService
+from .agent_team import AgentTeamService
 from .specialist_scope import SpecialistScopeRegistry
 from .iteration_budget import IterationBudget
 from .specialist_executor import SpecialistExecutor, default_orchestrator
@@ -339,6 +340,21 @@ def _new_roster_service() -> AgentRosterService:
 
 _AGENT_ROSTER: AgentRosterService = _new_roster_service()
 
+# Slice 122: explicit multi-agent team wiring. The team is built
+# lazily, bound to the LIVE roster (which carries the real
+# SpecialistExecutor and the shared scope registry), and dropped
+# whenever the roster is rebuilt in _drop_shared_books(). No team
+# exists until a host-invoked team function is called, and no task
+# runs except through the roster's one permission gate.
+_AGENT_TEAM: Any = None
+
+
+def _agent_team() -> AgentTeamService:
+    global _AGENT_TEAM
+    if _AGENT_TEAM is None:
+        _AGENT_TEAM = AgentTeamService(_AGENT_ROSTER, max_concurrent=2)
+    return _AGENT_TEAM
+
 # Slice 81: phone/chat wiring for the slice-74 session-time
 # learning core. One live service per bridge install; store,
 # gateway and owner are read dynamically through getters so
@@ -468,7 +484,7 @@ def _drop_shared_books() -> None:
     global _PAIRING_BOOK, _PERMISSION_GATEWAY, _GATEWAY_OPT_OUT
     global _PEER_E2E_BOOK
     global _SNAPSHOT_ENCRYPTED, _GATEWAY_SOURCE
-    global _AGENT_ROSTER, _DAILY_LEARNING, _SCOPE_REGISTRY
+    global _AGENT_ROSTER, _DAILY_LEARNING, _SCOPE_REGISTRY, _AGENT_TEAM
     _MIRRORED_GRANTS.clear()
     _MANUAL_IMPORT_SERVICE.reset()
     # Slice 82: a pending secure request belongs to the books/session
@@ -477,6 +493,7 @@ def _drop_shared_books() -> None:
     _PAIRING_SAS_VERIFIED.clear()
     _SCOPE_REGISTRY = SpecialistScopeRegistry()
     _AGENT_ROSTER = _new_roster_service()
+    _AGENT_TEAM = None
     _DAILY_LEARNING = _new_daily_learning_service()
     _LEARNING_LAST_RECORDS.clear()
     db = _SHARED_BOOKS_DB
@@ -4125,6 +4142,180 @@ def agent_scope_status(agent_id: Any) -> dict[str, Any]:
         enforced=bool(result.get("enforced")),
         revoked=bool(result.get("revoked")),
         scope=result.get("scope"))
+
+
+# -- slice 122: multi-agent team (host-invoked owner acts) -------------------
+# Flat-scalar, never-raising, content-free replies like every roster
+# surface above: instructions, executor results and task text never
+# cross to Kotlin. Every sub-task still runs the ONE roster gate
+# (typed scope check, default-deny gateway, allowlisted executor,
+# postcondition verification); the team adds only bounded
+# concurrency, queueing and lifecycle around that gate. Host-invoked
+# only from owner taps; never reachable from transcript text.
+
+
+def _agent_team_flat(ok: bool, reason: str, plan_id: Any = "",
+                     task_id: Any = "", task_ids: Any = None,
+                     counts: Any = None, count: Any = 0) -> dict[str, Any]:
+    counts = counts if isinstance(counts, dict) else {}
+
+    def _n(key: str) -> int:
+        try:
+            return int(counts.get(key, 0) or 0)
+        except (TypeError, ValueError):
+            return 0
+
+    try:
+        _count = int(count or 0)
+    except (TypeError, ValueError):
+        _count = 0
+    return {
+        "ok": bool(ok),
+        "reason": str(reason or ""),
+        "plan_id": str(plan_id or ""),
+        "task_id": str(task_id or ""),
+        "task_ids": ",".join(str(x) for x in (task_ids or [])),
+        "queued": _n("queued"),
+        "running": _n("running"),
+        "done": _n("done"),
+        "failed": _n("failed"),
+        "paused": _n("paused"),
+        "cancelled": _n("cancelled"),
+        "count": _count,
+        "gate_required": True,
+    }
+
+
+def _agent_team_status_counts(plan_id: Any) -> tuple[bool, str, dict[str, Any]]:
+    try:
+        status = _agent_team().plan_status(plan_id)
+    except Exception:  # noqa: BLE001 - boundary never raises into Kotlin
+        return False, "failed", {}
+    if not status.get("ok"):
+        return False, str(status.get("reason") or "plan_not_found"), {}
+    counts = status.get("counts")
+    return True, "ok", counts if isinstance(counts, dict) else {}
+
+
+def agent_team_submit(
+    plan_id: Any, agent_ids_text: Any, tasks_text: Any,
+    resource: Any = "file", capability: Any = "read",
+) -> dict[str, Any]:
+    """Create one bounded team plan and start dispatching it.
+
+    ``agent_ids_text``/``tasks_text`` are comma-separated lists of
+    equal length (1..8 sub-tasks). At most two run at once; the rest
+    wait in the plan queue. Every sub-task re-runs the full roster
+    gate with ``confirmed=False`` inside AgentTeamService.
+    """
+    try:
+        agent_ids = _split_roster_tasks(agent_ids_text)
+        tasks = _split_roster_tasks(tasks_text)
+        if not agent_ids or len(agent_ids) != len(tasks) or len(tasks) > 8:
+            return _agent_team_flat(False, "bad_tasks", plan_id)
+        specs = [
+            {"agent_id": aid, "task": task,
+             "resource": str(resource or "file").strip().lower() or "file",
+             "capability": str(capability or "read").strip().lower() or "read"}
+            for aid, task in zip(agent_ids, tasks)
+        ]
+        team = _agent_team()
+        created = team.create_plan(plan_id, specs)
+        if not created.get("ok"):
+            return _agent_team_flat(
+                False, str(created.get("reason") or "failed"), plan_id)
+        team.start_plan(plan_id)
+    except Exception:  # noqa: BLE001 - boundary never raises into Kotlin
+        return _agent_team_flat(False, "failed", plan_id)
+    _ok, _reason, counts = _agent_team_status_counts(plan_id)
+    return _agent_team_flat(
+        True, "ok", plan_id, task_ids=created.get("task_ids"), counts=counts)
+
+
+def agent_team_status(plan_id: Any) -> dict[str, Any]:
+    """Content-free per-plan counts for the owner's specialist panel."""
+    ok, reason, counts = _agent_team_status_counts(plan_id)
+    return _agent_team_flat(ok, reason, plan_id, counts=counts)
+
+
+def agent_team_pause(task_id: Any) -> dict[str, Any]:
+    """Pause one queued/running sub-task (owner act)."""
+    try:
+        result = _agent_team().pause_task(task_id)
+    except Exception:  # noqa: BLE001
+        return _agent_team_flat(False, "failed", task_id=task_id)
+    return _agent_team_flat(
+        bool(result.get("ok")), result.get("reason", ""), task_id=task_id)
+
+
+def agent_team_resume(task_id: Any) -> dict[str, Any]:
+    """Resume one paused sub-task without re-running finished work."""
+    try:
+        result = _agent_team().resume_task(task_id)
+    except Exception:  # noqa: BLE001
+        return _agent_team_flat(False, "failed", task_id=task_id)
+    return _agent_team_flat(
+        bool(result.get("ok")), result.get("reason", ""), task_id=task_id)
+
+
+def agent_team_cancel(task_id: Any) -> dict[str, Any]:
+    """Cancel one sub-task; a cancelled result is never merged."""
+    try:
+        result = _agent_team().cancel_task(task_id)
+    except Exception:  # noqa: BLE001
+        return _agent_team_flat(False, "failed", task_id=task_id)
+    return _agent_team_flat(
+        bool(result.get("ok")), result.get("reason", ""), task_id=task_id)
+
+
+def agent_team_reassign(task_id: Any, new_agent_id: Any) -> dict[str, Any]:
+    """Move one sub-task to another enabled, in-scope specialist."""
+    try:
+        result = _agent_team().reassign_task(task_id, new_agent_id)
+    except Exception:  # noqa: BLE001
+        return _agent_team_flat(False, "failed", task_id=task_id)
+    return _agent_team_flat(
+        bool(result.get("ok")), result.get("reason", ""), task_id=task_id)
+
+
+def agent_team_archive(plan_id: Any) -> dict[str, Any]:
+    """Archive one finished plan (owner act, reversible)."""
+    try:
+        result = _agent_team().archive_plan(plan_id)
+    except Exception:  # noqa: BLE001
+        return _agent_team_flat(False, "failed", plan_id)
+    _ok, _reason, counts = _agent_team_status_counts(plan_id)
+    return _agent_team_flat(
+        bool(result.get("ok")), result.get("reason", ""), plan_id,
+        counts=counts)
+
+
+def agent_team_restore(plan_id: Any) -> dict[str, Any]:
+    """Restore one archived plan to open."""
+    try:
+        result = _agent_team().restore_plan(plan_id)
+    except Exception:  # noqa: BLE001
+        return _agent_team_flat(False, "failed", plan_id)
+    _ok, _reason, counts = _agent_team_status_counts(plan_id)
+    return _agent_team_flat(
+        bool(result.get("ok")), result.get("reason", ""), plan_id,
+        counts=counts)
+
+
+def agent_team_merge(plan_id: Any) -> dict[str, Any]:
+    """Count only postcondition-verified results for one plan.
+
+    The verified results themselves stay inside Python; only the
+    count crosses this boundary, like every other roster surface.
+    """
+    try:
+        result = _agent_team().merge_results(plan_id)
+    except Exception:  # noqa: BLE001
+        return _agent_team_flat(False, "failed", plan_id)
+    _ok, _reason, counts = _agent_team_status_counts(plan_id)
+    return _agent_team_flat(
+        bool(result.get("ok")), result.get("reason", ""), plan_id,
+        counts=counts, count=result.get("count", 0))
 
 
 # -- slice 81: session-time learning phone wiring (host-invoked only) -------
