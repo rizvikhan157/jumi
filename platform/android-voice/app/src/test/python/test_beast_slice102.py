@@ -210,6 +210,7 @@ def test_guards_unchanged_slice102():
     assert set(TASK_TOOL.values()) == {
         "word_count", "send_note", "local_file_note_read",
         "local_file_note_list", "browser_open_url", "local_photo_list",
+        "local_file_note_search", "local_photo_search",
     }  # Slice 105 supersede; Slice 106 adds local_photo_list
     main_kt = _kt("MainActivity.kt").read_text()
     assert main_kt.count(".handle(") == 1

@@ -252,7 +252,7 @@ def test_confined_tools_reachable_and_gated_slice107(tmp_path):
     assert TASK_TOOL["open-link"] == "browser_open_url"
     assert "describe-photo" not in TASK_TOOL
     assert "search-web" not in TASK_TOOL
-    assert ROLE_TOOLS["photo"] == frozenset({"local_photo_list", "local_photo_info"})
+    assert ROLE_TOOLS["photo"] == frozenset({"local_photo_list", "local_photo_info", "local_photo_search"})
     assert UNMAPPED_TASK_REASONS == {
         "describe-photo": "vision_tool_not_available",
         "search-web": "search_provider_not_selected",

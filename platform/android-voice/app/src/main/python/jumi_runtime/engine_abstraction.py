@@ -31,6 +31,24 @@ def constrained_decoding_status() -> dict[str, Any]:
     }
 
 
+def runtime_compatibility_status() -> dict[str, Any]:
+    """Evidence-gated Android runtime decisions; never imply integration.
+
+    No candidate below has a complete Android load + license + runtime-test
+    proof in this build. Existing engine_abstraction engines remain the only
+    engines; this is a status report, not a second engine or loader.
+    """
+    return {
+        "cedar_policy": {"status": "rejected_pending_android_proof", "integrated": False},
+        "google_tink": {"status": "rejected_pending_android_proof", "integrated": False},
+        "gpu_runtime": {"status": "rejected_no_phone_runtime_proof", "integrated": False},
+        "npu_runtime": {"status": "rejected_no_phone_runtime_proof", "integrated": False},
+        "speculative_decoding": {"status": "not_wired", "integrated": False},
+        "llguidance": constrained_decoding_status(),
+        "engine_registry": "existing_engine_abstraction_only",
+    }
+
+
 def validate_proposal_output(proposal: Any, described_tools: Any = None) -> list[str]:
     """Return a list of error strings; empty means valid. Fail-closed."""
     errors: list[str] = []

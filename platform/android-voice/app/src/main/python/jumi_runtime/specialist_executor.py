@@ -84,8 +84,10 @@ TASK_TOOL: dict[str, str] = {
     "summarize-chat": "word_count",
     "read-file": "local_file_note_read",
     "organize-files": "local_file_note_list",
+    "search-files": "local_file_note_search",
     "open-link": "browser_open_url",
     "find-photo": "local_photo_list",
+    "search-photos": "local_photo_search",
 }
 
 #: Image suffixes that turn a find-photo request for one named
@@ -158,8 +160,10 @@ ROLE_TOOLS: dict[str, frozenset[str]] = {
     "voice": frozenset({"word_count"}),
     "memory": frozenset({"word_count", "send_note"}),
     "chat": frozenset({"word_count", "send_note"}),
-    "file": frozenset({"local_file_note_read", "local_file_note_list"}),
-    "photo": frozenset({"local_photo_list", "local_photo_info"}),
+    "file": frozenset({"local_file_note_read", "local_file_note_list",
+                        "local_file_note_search"}),
+    "photo": frozenset({"local_photo_list", "local_photo_info",
+                         "local_photo_search"}),
     # Slice 108 supersede: browser_search_web joins when the owner
     # configures a search provider; the executor still checks the
     # live orchestrator before mapping search-web (see __call__).
@@ -312,6 +316,23 @@ class SpecialistExecutor:
                 args: dict[str, Any] = {"filename": fname}
             elif tool == "local_file_note_list":
                 args = {}
+            elif tool == "local_file_note_search":
+                # Query is the caller's resource_id, not the specialist's
+                # persistent instruction. The tool and verifier both
+                # re-validate it; empty input never becomes a broad scan.
+                query = descriptor.get("resource_id")
+                query = query.strip() if isinstance(query, str) else ""
+                if not query or descriptor.get("resource") != "file":
+                    return _unmapped(tool)
+                args = {"query": query}
+            elif tool == "local_photo_search":
+                # Search remains confined to the already configured photos
+                # folder. A folder read grant is required; no MediaStore.
+                name = descriptor.get("resource_id")
+                name = name.strip() if isinstance(name, str) else ""
+                if not name or descriptor.get("resource") != "folder":
+                    return _unmapped(tool)
+                args = {"name_contains": name, "format": ""}
             elif tool == "local_photo_list":
                 # Slice 106: find-photo lists the confined photos
                 # folder, or reports metadata for one named confined

@@ -323,12 +323,12 @@ def test_specialist_executor_mapping_slice105():
     assert TASK_TOOL["organize-files"] == "local_file_note_list"
     assert TASK_TOOL["open-link"] == "browser_open_url"
     assert ROLE_TOOLS["file"] == frozenset(
-        {"local_file_note_read", "local_file_note_list"})
+        {"local_file_note_read", "local_file_note_list", "local_file_note_search"})
     # Slice 108 supersede: owner-configured search joins the role.
     assert ROLE_TOOLS["browser"] == frozenset(
         {"browser_open_url", "browser_search_web"})
     assert ROLE_TOOLS["photo"] == frozenset(
-        {"local_photo_list", "local_photo_info"})  # Slice 106 supersede
+        {"local_photo_list", "local_photo_info", "local_photo_search"})  # Slice 132 additive
 
     fake = _FakeOrchestrator()
     ex = SpecialistExecutor(orchestrator=fake)

@@ -142,8 +142,8 @@ ROLES = ("voice", "memory", "file", "photo", "browser", "chat")
 TASK_CATALOG: dict[str, tuple[str, ...]] = {
     "voice": ("listen", "speak"),
     "memory": ("remember", "recall", "forget"),
-    "file": ("read-file", "organize-files"),
-    "photo": ("find-photo", "describe-photo"),
+    "file": ("read-file", "organize-files", "search-files"),
+    "photo": ("find-photo", "describe-photo", "search-photos"),
     "browser": ("search-web", "open-link"),
     "chat": ("draft-message", "summarize-chat"),
 }
@@ -160,7 +160,9 @@ _TASK_KEYWORDS: dict[str, tuple[str, ...]] = {
     "forget": ("forget", "vule jao", "ভুলে"),
     "read-file": ("read file", "open file", "file খোল", "file poro"),
     "organize-files": ("organize file", "sort file", "folder sajao"),
+    "search-files": ("search files", "find note", "file khujo", "নোট খুঁজ"),
     "find-photo": ("find photo", "photo khujo", "ছবি খুঁজ"),
+    "search-photos": ("search photos", "photo search", "ছবি সার্চ"),
     "describe-photo": ("describe photo", "what is in this photo"),
     "search-web": ("search web", "browse", "ওয়েব খুঁজ", "google"),
     "open-link": ("open link", "website", "ওয়েবসাইট খোল"),

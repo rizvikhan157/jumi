@@ -197,8 +197,8 @@ def test_allowlist_maps_tasks_and_refuses_unmapped_slice94():
     # Slice 105 supersede: file/browser roles now reach their one gated
     # tool each. Slice 106 supersede: photo reaches the confined
     # metadata tools (list + info); no library/vision tool is faked.
-    assert ROLE_TOOLS["file"] == frozenset({"local_file_note_read", "local_file_note_list"})
-    assert ROLE_TOOLS["photo"] == frozenset({"local_photo_list", "local_photo_info"})
+    assert ROLE_TOOLS["file"] == frozenset({"local_file_note_read", "local_file_note_list", "local_file_note_search"})
+    assert ROLE_TOOLS["photo"] == frozenset({"local_photo_list", "local_photo_info", "local_photo_search"})
     # Slice 108 supersede: owner-configured search joins the role.
     assert ROLE_TOOLS["browser"] == frozenset(
         {"browser_open_url", "browser_search_web"})

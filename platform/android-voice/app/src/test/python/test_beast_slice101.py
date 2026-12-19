@@ -162,7 +162,8 @@ def test_guards_unchanged_slice101():
     # open-link mappings added. Slice 106 supersede: find-photo ->
     # local_photo_list; describe-photo/search-web stay unmapped.
     assert set(TASK_TOOL.values()) == {"word_count", "send_note", "local_file_note_read",
-        "local_file_note_list", "browser_open_url", "local_photo_list"}
+        "local_file_note_list", "browser_open_url", "local_photo_list",
+        "local_file_note_search", "local_photo_search"}
     main_kt = _kt("MainActivity.kt").read_text()
     assert main_kt.count(".handle(") == 1
     assert main_kt.count("MotionFeel.") == 7

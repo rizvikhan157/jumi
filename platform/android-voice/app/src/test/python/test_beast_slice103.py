@@ -215,6 +215,7 @@ def test_default_registry_unchanged_without_writer_slice103():
     assert set(TASK_TOOL.values()) == {
         "word_count", "send_note", "local_file_note_read",
         "local_file_note_list", "browser_open_url", "local_photo_list",
+        "local_file_note_search", "local_photo_search",
     }
     # No local_notes skill without the tool.
     skill_names = [s.name for s in default_skills(reg.names())]

@@ -678,6 +678,15 @@ class Orchestrator:
         elif name == "local_file_note_list":
             resource, capability = "folder", "read"
             kwargs = {"resource_id": _arg_path()}
+        elif name == "local_file_note_search":
+            # Query text is not a resource identifier and must not enter
+            # gateway receipts/audit metadata. The confined host resolves
+            # only its existing notes directory.
+            resource, capability = "file", "read"
+            kwargs = {"resource_id": ""}
+        elif name == "local_photo_search":
+            resource, capability = "folder", "read"
+            kwargs = {"resource_id": ""}
         elif name == "local_photo_info":
             # Slice 106: confined photo metadata rides the same
             # file/read gateway resource as confined notes; the
@@ -791,6 +800,10 @@ class Orchestrator:
         elif name == "local_file_note_list":
             scope["resource"], scope["capability"] = "folder", "read"
             scope["resource_id"] = _arg_path()
+        elif name == "local_file_note_search":
+            scope["resource"], scope["capability"] = "file", "read"
+        elif name == "local_photo_search":
+            scope["resource"], scope["capability"] = "folder", "read"
         elif name == "local_photo_info":
             scope["resource"], scope["capability"] = "file", "read"
             scope["resource_id"] = _arg_path()

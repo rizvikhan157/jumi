@@ -352,7 +352,8 @@ def test_guards_unchanged_slice99():
     # find-photo -> local_photo_list added; describe-photo/
     # search-web/open-file stay unmapped.
     assert set(TASK_TOOL.values()) <= {"word_count", "send_note", "local_file_note_read",
-        "local_file_note_list", "browser_open_url", "local_photo_list"}
+        "local_file_note_list", "browser_open_url", "local_photo_list",
+        "local_file_note_search", "local_photo_search"}
     for task in ("open-file", "read-photo", "browse-web", "file", "photo",
                  "browser"):
         assert task not in TASK_TOOL

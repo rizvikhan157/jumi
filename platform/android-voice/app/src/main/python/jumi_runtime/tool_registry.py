@@ -121,6 +121,18 @@ def mcp_export_status():
             "honesty": "MCP-shaped export only; no MCP server or transport in Jumi"}
 
 
+def signed_tool_registry_status(signing_key: Any = None) -> dict[str, Any]:
+    """Fail-closed signing status; no signing service or key is shipped."""
+    return {"signed": False, "verified": False,
+            "reason": "signing_key_and_signature_proof_unavailable",
+            "registry_backend": False, "transport": "none"}
+
+
+def sign_tool_registry(*_args: Any, **_kwargs: Any) -> dict[str, Any]:
+    """Signing is deliberately unavailable until a real key path is approved."""
+    return signed_tool_registry_status()
+
+
 def validate_mcp_export(export, registry):
     """Return list of mismatch strings; empty means export matches registry."""
     errors = []
