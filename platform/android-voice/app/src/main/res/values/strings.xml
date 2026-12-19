@@ -223,7 +223,7 @@
     <string name="custody_retrieve_failed">Could not retrieve that item. Nothing was shown.</string>
     <string name="relay_endpoint_hint">Relay server address (optional, https)</string>
     <string name="relay_save_button">Save relay address</string>
-    <string name="relay_status_none">Relay not checked yet. The app's built-in relay is used unless you save your own address.</string>
+    <string name="relay_status_none">Relay not checked yet. The app\'s built-in relay is used unless you save your own address.</string>
     <string name="relay_status_line">Relay: configured %1$s (%2$s). Only already-encrypted peer envelopes can cross it.</string>
     <string name="search_template_hint">Search template (optional, https with {query})</string>
     <string name="search_save_button">Save search template</string>
