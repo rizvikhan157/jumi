@@ -231,6 +231,7 @@ dependencies {
     implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("com.google.android.material:material:1.12.0")
     implementation("androidx.lifecycle:lifecycle-service:2.8.4")
+    implementation("androidx.work:work-runtime-ktx:2.9.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
     // Slice 64: ZXing core (Apache-2.0, production-proven) for QR pairing
     // encode/decode only. Maven Central com.google.zxing:core:3.5.3

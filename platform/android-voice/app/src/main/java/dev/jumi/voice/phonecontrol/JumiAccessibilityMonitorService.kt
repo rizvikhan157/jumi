@@ -4,6 +4,9 @@ import android.accessibilityservice.AccessibilityService
 import android.os.Bundle
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import dev.jumi.voice.JumiCoreBridge
+import dev.jumi.voice.JumiRuntime
+import java.util.concurrent.Executors
 
 /**
  * Disabled-by-default AccessibilityService skeleton for Jumi Deep Phone Control.
@@ -88,8 +91,22 @@ class JumiAccessibilityMonitorService : AccessibilityService() {
         return if (verified) true to "verified_ok" else false to "postcondition_failed"
     }
 
-    @Suppress("UNUSED_PARAMETER")
+    private val eventExecutor = Executors.newSingleThreadExecutor()
+
+    override fun onUnbind(intent: android.content.Intent?): Boolean {
+        eventExecutor.shutdownNow()
+        return super.onUnbind(intent)
+    }
+
     private fun onRedactedForegroundEvent(packageName: String, isPasswordScreen: Boolean) {
-        // Wire to app-private on-device ScreenContextStore + HashChainAuditLog during main reconciliation.
+        // Package name only (never window text, never password screens):
+        // Python records the on-device context snapshot and evaluates
+        // distraction rules behind the gate + hash-chain audit.
+        if (isPasswordScreen) return
+        eventExecutor.execute {
+            val transport = JumiRuntime.install(applicationContext)
+            (transport as? JumiCoreBridge.PhoneControlWireTransport)
+                ?.phoneControlForeground(packageName, false)
+        }
     }
 }

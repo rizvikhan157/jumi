@@ -510,8 +510,14 @@ def test_kotlin_transports_and_panel_slice81():
     for rel in ("platform/android-voice/app/build.gradle.kts",
                 "platform/android-voice/build.gradle.kts"):
         gradle = (_root() / rel).read_text() if (_root() / rel).exists() else ""
-        assert "work-runtime" not in gradle, rel
-        assert "androidx.work" not in gradle, rel
+        # Superseded only for the Copilot sync worker: pinned
+        # work-runtime-ktx is allowed in the app gradle file;
+        # the learning surfaces above still carry no scheduler.
+        if rel.endswith("app/build.gradle.kts"):
+            assert 'implementation("androidx.work:work-runtime-ktx:2.9.0")' in gradle, rel
+        else:
+            assert "work-runtime" not in gradle, rel
+            assert "androidx.work" not in gradle, rel
 
     bridge = (
         _root()

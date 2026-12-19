@@ -94,6 +94,17 @@ jobs:
             -include-runtime -d /tmp/assistant_contract.jar 2>&1 | tee /tmp/contract.log
           java -jar /tmp/assistant_contract.jar 2>&1 | tee -a /tmp/contract.log
 
+      # Host-wiring takeover contract: asserts startForeground, WorkManager,
+      # real Chaquopy dispatch defaults and the Python bridge surface so the
+      # Work 1-5 wiring cannot silently regress to nullable hooks.
+      - name: Host wiring contract
+        run: |
+          set -euo pipefail
+          kotlinc \
+            app/src/test/java/dev/jumi/voice/HostWiringContractTest.kt \
+            -include-runtime -d /tmp/host_wiring_contract.jar 2>&1 | tee /tmp/host_wiring.log
+          java -jar /tmp/host_wiring_contract.jar 2>&1 | tee -a /tmp/host_wiring.log
+
       # M4 wake-word fix: "Hey Jumi" did not wake the assistant. The detector was
       # proven correct off-device, so the failure was in the wiring. This asserts
       # the wiring contract (keyword phones, model filenames, no self-join, MIC
@@ -316,6 +327,7 @@ jobs:
             app/src/test/python/test_pocket_runtime_transport.py \
             app/src/test/python/test_network_groups.py \
             app/src/test/python/test_jumi_hub_integration.py \
+            app/src/test/python/test_host_wiring_takeover.py \
             app/src/test/python/test_architecture.py \
             app/src/test/python/test_runtime_s2.py \
             app/src/test/python/tests/test_m5_bridge.py \

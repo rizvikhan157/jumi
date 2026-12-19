@@ -57,6 +57,11 @@ class CopilotLiveController {
             else -> PreviewStateUi.UNAVAILABLE
         }
 
+    fun replaceAll(states: List<ActiveWorkspaceUiState>) {
+        workspaces.clear()
+        workspaces.addAll(states)
+    }
+
     fun upsert(state: ActiveWorkspaceUiState) {
         val idx = workspaces.indexOfFirst { it.workspaceId == state.workspaceId }
         if (idx >= 0) workspaces[idx] = state else workspaces.add(state)

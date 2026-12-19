@@ -51,7 +51,9 @@ class ChaquopyVoiceTransport : JumiCoreBridge.VoiceTransport,
     JumiCoreBridge.DailyLearningTransport,
     JumiCoreBridge.RelayTransport,
     JumiCoreBridge.SearchWebTransport,
-    JumiCoreBridge.PeerE2ePanelTransport {
+    JumiCoreBridge.PeerE2ePanelTransport,
+    JumiCoreBridge.PocketTransport, JumiCoreBridge.CopilotTransport,
+    JumiCoreBridge.PhoneControlWireTransport, JumiCoreBridge.HubTransport {
 
     private val module: PyObject? = try {
         Python.getInstance().getModule(PY_ENTRY)
@@ -1553,6 +1555,159 @@ class ChaquopyVoiceTransport : JumiCoreBridge.VoiceTransport,
         spoken = "Sorry, something went wrong. Nothing was changed.",
         status = "failed",
     ).also { Log.w(TAG, "transport failure: $reason") }
+
+
+    // -- Host wiring (Work 1-5 takeover): Pocket / Copilot / Phone / Hub ----
+    // Direct callAttr-by-name passthroughs over the bridge host functions.
+    // Host-invoked only (hub_execute is additionally reached from handle()
+    // for deterministic hub intents in Python). Failures return ok=false
+    // with a reason; nothing here throws into the caller.
+
+    override fun pocketInspect(repoUrl: String): JumiCoreBridge.PocketReply =
+        pocketCall("pocket_inspect", repoUrl)
+
+    override fun pocketApproveRun(
+        workspaceId: String,
+        userConfirmed: Boolean,
+        allowDependencyDownload: Boolean,
+    ): JumiCoreBridge.PocketReply = pocketCall(
+        "pocket_approve_run", workspaceId, userConfirmed, allowDependencyDownload,
+    )
+
+    override fun pocketRun(
+        workspaceId: String,
+        commandJson: String,
+    ): JumiCoreBridge.PocketReply =
+        pocketCall("pocket_run", workspaceId, commandJson)
+
+    override fun pocketStop(): JumiCoreBridge.PocketReply =
+        pocketCall("pocket_stop")
+
+    private fun pocketCall(
+        fn: String,
+        vararg args: Any?,
+    ): JumiCoreBridge.PocketReply {
+        val mod = module ?: return JumiCoreBridge.PocketReply(ok = false, reason = "runtime_not_loaded")
+        return try {
+            val result = mod.callAttr(fn, *args) ?: return JumiCoreBridge.PocketReply(ok = false, reason = "null_result")
+            val raw = result.asMap() ?: return JumiCoreBridge.PocketReply(ok = false, reason = "not_a_dict")
+            WireReplyParsers.pocket(raw.entries.associate { it.key.toString() to it.value })
+        } catch (t: Throwable) {
+            Log.e(TAG, "python pocket call '$fn' failed", t)
+            JumiCoreBridge.PocketReply(ok = false, reason = "python_error")
+        }
+    }
+
+    override fun copilotStatus(): JumiCoreBridge.CopilotWireReply =
+        copilotCall("copilot_status")
+
+    override fun copilotCreate(
+        title: String,
+        mode: String,
+        consent: Boolean,
+    ): JumiCoreBridge.CopilotWireReply =
+        copilotCall("copilot_create", title, mode, consent)
+
+    override fun copilotControl(
+        workspaceId: String,
+        action: String,
+    ): JumiCoreBridge.CopilotWireReply =
+        copilotCall("copilot_control", workspaceId, action)
+
+    override fun copilotRecordStep(
+        workspaceId: String,
+        label: String,
+        status: String,
+        permissionDetail: String,
+    ): JumiCoreBridge.CopilotWireReply = copilotCall(
+        "copilot_record_step", workspaceId, label, status, permissionDetail,
+    )
+
+    private fun copilotCall(
+        fn: String,
+        vararg args: Any?,
+    ): JumiCoreBridge.CopilotWireReply {
+        val mod = module ?: return JumiCoreBridge.CopilotWireReply(ok = false, reason = "runtime_not_loaded")
+        return try {
+            val result = mod.callAttr(fn, *args) ?: return JumiCoreBridge.CopilotWireReply(ok = false, reason = "null_result")
+            val raw = result.asMap() ?: return JumiCoreBridge.CopilotWireReply(ok = false, reason = "not_a_dict")
+            WireReplyParsers.copilot(raw.entries.associate { it.key.toString() to it.value })
+        } catch (t: Throwable) {
+            Log.e(TAG, "python copilot call '$fn' failed", t)
+            JumiCoreBridge.CopilotWireReply(ok = false, reason = "python_error")
+        }
+    }
+
+    override fun phoneControlStatus(): JumiCoreBridge.PhoneControlWireReply =
+        phoneWireCall("phone_control_status")
+
+    override fun phoneControlRevokeAll(): JumiCoreBridge.PhoneControlWireReply =
+        phoneWireCall("phone_control_revoke_all")
+
+    override fun phoneControlSetRule(
+        packageName: String,
+        limitMinutes: Int,
+        hardBlock: Boolean,
+        enabled: Boolean,
+        label: String,
+    ): JumiCoreBridge.PhoneControlWireReply = phoneWireCall(
+        "phone_control_set_rule", packageName, limitMinutes, hardBlock, enabled, label,
+    )
+
+    override fun phoneControlOverride(
+        packageName: String,
+        durationMinutes: Int,
+        reason: String,
+        userConfirmed: Boolean,
+    ): JumiCoreBridge.PhoneControlWireReply = phoneWireCall(
+        "phone_control_override", packageName, durationMinutes, reason, userConfirmed,
+    )
+
+    override fun phoneControlUpdatePermissions(
+        accessibilityEnabled: Boolean,
+        usageAccessEnabled: Boolean,
+        overlayPermissionGranted: Boolean,
+        mediaProjectionConsent: Boolean,
+    ): JumiCoreBridge.PhoneControlWireReply = phoneWireCall(
+        "phone_control_update_permissions",
+        accessibilityEnabled, usageAccessEnabled,
+        overlayPermissionGranted, mediaProjectionConsent,
+    )
+
+    override fun phoneControlForeground(
+        packageName: String,
+        isPasswordScreen: Boolean,
+    ): JumiCoreBridge.PhoneControlWireReply = phoneWireCall(
+        "phone_control_foreground", packageName, isPasswordScreen,
+    )
+
+    private fun phoneWireCall(
+        fn: String,
+        vararg args: Any?,
+    ): JumiCoreBridge.PhoneControlWireReply {
+        val mod = module ?: return JumiCoreBridge.PhoneControlWireReply(ok = false, reason = "runtime_not_loaded")
+        return try {
+            val result = mod.callAttr(fn, *args) ?: return JumiCoreBridge.PhoneControlWireReply(ok = false, reason = "null_result")
+            val raw = result.asMap() ?: return JumiCoreBridge.PhoneControlWireReply(ok = false, reason = "not_a_dict")
+            WireReplyParsers.phoneControl(raw.entries.associate { it.key.toString() to it.value })
+        } catch (t: Throwable) {
+            Log.e(TAG, "python phone-control call '$fn' failed", t)
+            JumiCoreBridge.PhoneControlWireReply(ok = false, reason = "python_error")
+        }
+    }
+
+    override fun hubExecute(text: String, workspaceId: String): JumiCoreBridge.HubReply {
+        val mod = module ?: return JumiCoreBridge.HubReply(ok = false, reason = "runtime_not_loaded")
+        return try {
+            val result = mod.callAttr("hub_execute", text, workspaceId)
+                ?: return JumiCoreBridge.HubReply(ok = false, reason = "null_result")
+            val raw = result.asMap() ?: return JumiCoreBridge.HubReply(ok = false, reason = "not_a_dict")
+            WireReplyParsers.hub(raw.entries.associate { it.key.toString() to it.value })
+        } catch (t: Throwable) {
+            Log.e(TAG, "python hub call failed", t)
+            JumiCoreBridge.HubReply(ok = false, reason = "python_error")
+        }
+    }
 
     private companion object {
         const val TAG = "ChaquopyVoiceTransport"

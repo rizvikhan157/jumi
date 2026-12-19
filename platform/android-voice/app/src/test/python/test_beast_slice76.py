@@ -269,8 +269,10 @@ def test_no_new_dependency_or_notices_change_slice76():
     for banned in ("lottie", "dynamicanimation", "rebound"):
         assert banned not in gradle, banned
     assert 'implementation("com.google.android.material:material:1.12.0")' in gradle
-    # The shipped implementation() set is unchanged (7 entries).
-    assert gradle.count("implementation(") == 7
+    # Shipped implementation() set: 7 original + androidx.work
+    # work-runtime-ktx added solely for CopilotSyncWorker by the
+    # host-wiring takeover (pinned in test_host_wiring_takeover).
+    assert gradle.count("implementation(") == 8
     data = (_root() / "THIRD_PARTY_NOTICES.md").read_bytes()
     assert len(data) == NOTICES_BYTES
     assert hashlib.sha256(data).hexdigest() == NOTICES_SHA256

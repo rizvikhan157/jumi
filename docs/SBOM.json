@@ -1,5 +1,5 @@
 {
-  "component_count": 40,
+  "component_count": 41,
   "components": [
     {
       "ecosystem": "gradle-plugin",
@@ -54,6 +54,15 @@
       "source": "platform/android-voice/app/build.gradle.kts",
       "spec": "androidx.lifecycle:lifecycle-service:2.8.4",
       "version": "2.8.4"
+    },
+    {
+      "artifact": "work-runtime-ktx",
+      "ecosystem": "maven",
+      "group": "androidx.work",
+      "name": "androidx.work:work-runtime-ktx:2.9.0",
+      "source": "platform/android-voice/app/build.gradle.kts",
+      "spec": "androidx.work:work-runtime-ktx:2.9.0",
+      "version": "2.9.0"
     },
     {
       "artifact": "material",

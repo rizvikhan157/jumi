@@ -87,6 +87,7 @@ import hashlib
 import hmac
 import json
 import os
+from pathlib import Path as _Path
 from typing import Any
 
 from .knowledge_vault import LocalKnowledgeVault
@@ -242,6 +243,8 @@ _RELAY_TRANSPORT = _RelayTransport()
 # configured only by a validated https template from the owner/host;
 # unconfigured it registers no tool and makes no network call.
 _SEARCH_PROVIDER = _SearchWebProvider()
+_HUB = None
+_HUB_ROOT = None
 # Slice 100: pairing ids whose SAS was verified through the secure
 # sheet in this session. RAM-only pairing-id metadata (never a code
 # or secret); cleared with the box on reset / book drop, and not a
@@ -943,9 +946,11 @@ def configure_storage(
     """
     global _MEMORY, _VAULT, _SHADOW, _OWNER, _CURRENT, _LOCAL_NOTE_WRITER
     global _BROWSER_OPENER, _RELAY_TRANSPORT, _LOCAL_PHOTO_READER
-    global _SEARCH_PROVIDER
+    global _SEARCH_PROVIDER, _HUB, _HUB_ROOT
     close_storage()
     try:
+        _HUB = None
+        _HUB_ROOT = str(_Path(str(memory_path)).parent) if memory_path else (str(_Path(str(shared_books_path)).parent) if shared_books_path else None)
         resolved_owner = str(owner) if str(owner) else "local"
         if memory_path:
             _MEMORY = SqliteLongTermMemory(str(memory_path), cap=int(cap))
@@ -1066,6 +1071,10 @@ def close_storage() -> None:
     _LOCAL_PHOTO_READER = None
     _RELAY_TRANSPORT = _RelayTransport()
     _SEARCH_PROVIDER = _SearchWebProvider()
+    try:
+        globals()["_HUB"] = None
+    except Exception:  # noqa: BLE001
+        pass
     try:
         _SHIPPED_CUSTODY.clear()
     except Exception:  # noqa: BLE001 - close must never raise into host
@@ -2857,6 +2866,15 @@ def handle(command: Any, locked: Any = False) -> dict[str, Any]:
                 "status": Status.FAILED.value,
                 "pending_token": None,
             }
+        # Host wiring: deterministic JumiHub intents run through the hub
+        # (same permission/audit gates). Anything else falls through to
+        # the unchanged Orchestrator path below.
+        try:
+            _hub_reply = _hub_voice_reply(command, bool(locked))
+        except Exception:  # noqa: BLE001 - hub fault never blocks the turn
+            _hub_reply = None
+        if _hub_reply is not None:
+            return _hub_reply
         # Any previous runtime is dropped before a new one is created.
         # The backends are shared host configuration (like the model);
         # the working state and approvals inside the Orchestrator are not.
@@ -5047,3 +5065,384 @@ def daily_learned_delete(entry_id: Any) -> dict[str, Any]:
         return _daily_learned_reply(False, "not_found", entry_id=eid)
     persist_shared_books()
     return _daily_learned_reply(True, "ok", entry_id=eid)
+
+
+# -- host wiring: JumiHub / Pocket / Copilot / PhoneControl ----------------
+# Real ChatGPT-audited host wiring (feat takeover). Host-invoked flat dicts;
+# hub_execute is also reached from handle() for known deterministic intents
+# only. Every gate still lives in Python: permission, approval, audit chain.
+
+def _hub_root():
+    if _HUB_ROOT:
+        return _Path(_HUB_ROOT)
+    return _Path.cwd() / ".jumi_hub"
+
+
+def _ensure_hub():
+    global _HUB
+    if _HUB is None:
+        from .jumi_hub.hub import JumiHub
+
+        _HUB = JumiHub(_hub_root(), owner_peer_id=str(_OWNER or "local"))
+    return _HUB
+
+
+def _hub_fail(reason):
+    return {"ok": False, "reason": reason}
+
+
+def _bool_arg(value):
+    return str(value).strip().lower() in ("true", "1", "yes")
+
+
+def _int_arg(value, fallback=0):
+    try:
+        return int(value)
+    except Exception:  # noqa: BLE001
+        return fallback
+
+
+def pocket_inspect(repo_url):
+    try:
+        card = _ensure_hub().pocket.submit_repo_link(str(repo_url or ""))
+        return {
+            "ok": True,
+            "reason": "",
+            "workspace_id": card.workspace_id,
+            "source_label": card.source_label,
+            "category": card.category,
+            "support_level": card.support_level,
+            "detected_languages_json": json.dumps(list(card.detected_languages)),
+            "detected_dependencies_json": json.dumps(list(card.detected_dependencies)),
+            "compatibility_reason": card.compatibility_reason,
+            "security_overall_severity": card.security_overall_severity,
+            "security_findings_json": json.dumps(list(card.security_findings)),
+            "can_run": bool(card.can_run),
+            "block_reason": card.block_reason,
+            "network_policy": card.network_policy,
+            "personal_memory_access": bool(card.personal_memory_access),
+            "credentials_access": bool(card.credentials_access),
+        }
+    except Exception as exc:  # noqa: BLE001 - boundary never raises
+        return _hub_fail(type(exc).__name__)
+
+
+def pocket_approve_run(workspace_id, user_confirmed, allow_dependency_download=False):
+    try:
+        card = _ensure_hub().pocket.approve_inspection(
+            str(workspace_id or ""),
+            user_confirmed=_bool_arg(user_confirmed),
+            allow_dependency_download=_bool_arg(allow_dependency_download),
+        )
+        return {
+            "ok": True,
+            "reason": "",
+            "workspace_id": card.workspace_id,
+            "can_run": bool(card.can_run),
+            "block_reason": card.block_reason,
+            "support_level": card.support_level,
+            "dependency_download_approved": bool(card.dependency_download_approved),
+        }
+    except Exception as exc:  # noqa: BLE001
+        return _hub_fail(type(exc).__name__)
+
+
+def pocket_run(workspace_id, command_json="[]"):
+    try:
+        try:
+            raw_cmd = json.loads(str(command_json or "[]"))
+        except Exception:  # noqa: BLE001
+            raw_cmd = []
+        command = tuple(str(c) for c in raw_cmd) if isinstance(raw_cmd, list) else ()
+        receipt = _ensure_hub().pocket.run_workspace(str(workspace_id or ""), command)
+        return {
+            "ok": True,
+            "reason": "",
+            "workspace_id": receipt.workspace_id,
+            "status": receipt.status,
+            "exit_code": receipt.exit_code,
+            "stdout_log": receipt.stdout_log,
+            "stderr_log": receipt.stderr_log,
+            "duration_seconds": float(receipt.duration_seconds),
+            "killed_by_switch": bool(receipt.killed_by_switch),
+            "timed_out": bool(receipt.timed_out),
+            "network_allowed": bool(receipt.network_allowed),
+        }
+    except Exception as exc:  # noqa: BLE001
+        return _hub_fail(type(exc).__name__)
+
+
+def pocket_stop():
+    try:
+        _ensure_hub().pocket.kill_workspace()
+        return {"ok": True, "reason": ""}
+    except Exception as exc:  # noqa: BLE001
+        return _hub_fail(type(exc).__name__)
+
+
+def copilot_status():
+    try:
+        rows = []
+        for ws in _ensure_hub().copilot.list_workspaces():
+            rows.append({
+                "workspace_id": ws.workspace_id,
+                "title": ws.title,
+                "mode": ws.mode.value,
+                "status": ws.status.value,
+                "control_owner": ws.control_owner.value,
+                "current_step": ws.current_step,
+                "completed_steps": list(ws.completed_steps),
+                "allow_personal_memory": bool(ws.allow_personal_memory),
+                "preview_active": bool(ws.shared_screen_preview_active),
+                "timeline": [
+                    {
+                        "step_index": ev.step_index,
+                        "label": ev.label,
+                        "status": ev.status,
+                        "permission_detail": ev.permission_detail,
+                        "local_execution": bool(ev.local_execution),
+                        "receipt_summary": json.dumps(ev.activity_receipt, sort_keys=True)[:300],
+                    }
+                    for ev in ws.timeline
+                ],
+            })
+        return {"ok": True, "reason": "", "workspaces_json": json.dumps(rows)}
+    except Exception as exc:  # noqa: BLE001
+        return _hub_fail(type(exc).__name__)
+
+
+def copilot_create(title, mode, consent=False):
+    try:
+        from .copilot_live import CopilotMode
+
+        ws = _ensure_hub().copilot.create_workspace(
+            title=str(title or "Untitled Workspace"),
+            mode=CopilotMode(str(mode or "background")),
+            shared_screen_consent=_bool_arg(consent),
+        )
+        return {"ok": True, "reason": "", "workspace_id": ws.workspace_id,
+                "status": ws.status.value, "mode": ws.mode.value,
+                "control_owner": ws.control_owner.value}
+    except Exception as exc:  # noqa: BLE001
+        return _hub_fail(type(exc).__name__)
+
+
+def copilot_control(workspace_id, action):
+    try:
+        hub = _ensure_hub()
+        wid = str(workspace_id or "")
+        act = str(action or "")
+        if act == "pause":
+            ws = hub.copilot.pause(wid)
+        elif act == "resume":
+            ws = hub.copilot.resume(wid)
+        elif act == "stop":
+            ws = hub.copilot.stop(wid)
+        elif act == "take_control":
+            ws = hub.copilot.take_control(wid)
+        elif act == "continue_in_background":
+            ws = hub.copilot.continue_in_background(wid)
+        else:
+            return _hub_fail("unknown_copilot_action")
+        return {"ok": True, "reason": "", "workspace_id": ws.workspace_id,
+                "status": ws.status.value, "mode": ws.mode.value,
+                "control_owner": ws.control_owner.value,
+                "current_step": ws.current_step}
+    except Exception as exc:  # noqa: BLE001
+        return _hub_fail(type(exc).__name__)
+
+
+def copilot_record_step(workspace_id, label, status, permission_detail):
+    try:
+        ev = _ensure_hub().copilot.record_step(
+            str(workspace_id or ""),
+            label=str(label or "Step"),
+            status=str(status or "completed"),
+            permission_detail=str(permission_detail or "host_receipt"),
+            activity_receipt={"source": "android_host"},
+        )
+        return {"ok": True, "reason": "", "workspace_id": str(workspace_id or ""),
+                "status": "recorded", "current_step": ev.label}
+    except Exception as exc:  # noqa: BLE001
+        return _hub_fail(type(exc).__name__)
+
+
+def phone_control_status():
+    try:
+        hub = _ensure_hub()
+        perms = hub.phone.permissions
+        rules = []
+        try:
+            for rule in hub.phone.distraction._rules.values():
+                rules.append({
+                    "package_name": rule.package_name,
+                    "daily_limit_minutes": rule.daily_limit_minutes,
+                    "hard_block": bool(rule.hard_block),
+                    "enabled": bool(rule.enabled),
+                })
+        except Exception:  # noqa: BLE001
+            rules = []
+        return {
+            "ok": True,
+            "reason": "",
+            "accessibility_enabled": bool(perms.accessibility_enabled),
+            "usage_access_enabled": bool(perms.usage_access_enabled),
+            "overlay_permission_granted": bool(perms.overlay_permission_granted),
+            "media_projection_session_consent": bool(perms.media_projection_session_consent),
+            "revoked": bool(perms.revoked),
+            "rules_json": json.dumps(rules),
+        }
+    except Exception as exc:  # noqa: BLE001
+        return _hub_fail(type(exc).__name__)
+
+
+def phone_control_revoke_all():
+    try:
+        res = _ensure_hub().master_revoke_all()
+        return {"ok": bool(res.get("revoked")), "reason": "",
+                "revoked": bool(res.get("revoked")),
+                "audit_chain_ok": bool(res.get("audit_chain_ok"))}
+    except Exception as exc:  # noqa: BLE001
+        return _hub_fail(type(exc).__name__)
+
+
+def phone_control_set_rule(package_name, limit_minutes, hard_block=True, enabled=True, label=""):
+    try:
+        res = _ensure_hub().phone.configure_distraction_rule(
+            package_name=str(package_name or ""),
+            daily_limit_minutes=_int_arg(limit_minutes),
+            hard_block=_bool_arg(hard_block),
+            enabled=_bool_arg(enabled),
+            label=str(label or ""),
+        )
+        return {"ok": bool(res.get("configured")), "reason": str(res.get("reason") or ""),
+                "configured": bool(res.get("configured"))}
+    except Exception as exc:  # noqa: BLE001
+        return _hub_fail(type(exc).__name__)
+
+
+def phone_control_override(package_name, duration_minutes, reason, user_confirmed):
+    try:
+        res = _ensure_hub().phone.request_distraction_override(
+            package_name=str(package_name or ""),
+            duration_minutes=_int_arg(duration_minutes, 10),
+            user_reason=str(reason or ""),
+            user_confirmed=_bool_arg(user_confirmed),
+        )
+        return {"ok": bool(res.get("allowed")), "reason": str(res.get("reason") or ""),
+                "allowed": bool(res.get("allowed"))}
+    except Exception as exc:  # noqa: BLE001
+        return _hub_fail(type(exc).__name__)
+
+
+def phone_control_update_permissions(accessibility_enabled, usage_access_enabled,
+                                     overlay_granted, media_projection_consent):
+    try:
+        from .phone_control import PermissionState
+
+        _ensure_hub().phone.update_permissions(PermissionState(
+            accessibility_enabled=_bool_arg(accessibility_enabled),
+            usage_access_enabled=_bool_arg(usage_access_enabled),
+            overlay_permission_granted=_bool_arg(overlay_granted),
+            media_projection_session_consent=_bool_arg(media_projection_consent),
+            revoked=False,
+        ))
+        return {"ok": True, "reason": ""}
+    except Exception as exc:  # noqa: BLE001
+        return _hub_fail(type(exc).__name__)
+
+
+def phone_control_foreground(package_name, is_password_screen=False):
+    try:
+        res = _ensure_hub().phone.handle_foreground_event(
+            package_name=str(package_name or ""),
+            is_password_screen=_bool_arg(is_password_screen),
+        )
+        return {"ok": True, "reason": "", "status": str(res.get("status") or ""),
+                "detail": str(res.get("detail") or "")}
+    except Exception as exc:  # noqa: BLE001
+        return _hub_fail(type(exc).__name__)
+
+
+def _hub_latest_workspace_id(hub):
+    try:
+        rows = [w for w in hub.copilot.list_workspaces()
+                if w.status.value not in ("cancelled", "stopped_revoked", "completed")]
+        return rows[-1].workspace_id if rows else None
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _hub_spoken(result):
+    intent = result.intent
+    status = result.status
+    detail = result.detail or {}
+    if intent == "revoke_all":
+        return "Shob bondho kore dilam. Phone control revoke, screen context clear, workspace stop."
+    if intent == "pocket_inspect_repo":
+        if status == "awaiting_user_approval":
+            return (f"Repo inspect sesh ({detail.get('category')}/{detail.get('support_level')}, "
+                    f"risk {detail.get('security_overall_severity')}). Run korte approval lagbe.")
+        return f"Repo inspect blocked: {detail.get('error', status)}"
+    if intent == "set_distraction_rule":
+        if status == "configured":
+            return f"Limit bosiye dilam: {detail.get('rule', {}).get('package_name', '')} {detail.get('rule', {}).get('daily_limit_minutes', '')} min/day."
+        return f"Limit bosano jay ni: {detail.get('reason', status)}"
+    if intent == "open_settings_toggle":
+        return f"Android Settings khulte hobe nije: {detail.get('target', '')}. Jumi silent-enable kore na."
+    if intent in ("copilot_pause", "copilot_resume", "copilot_take_control", "copilot_continue_bg"):
+        return f"Workspace {status} ({intent})."
+    if intent == "check_voice_entry":
+        return f"Voice entry: {status}."
+    return f"{intent}: {status}"
+
+
+def hub_execute(text, workspace_id=""):
+    try:
+        hub = _ensure_hub()
+        wid = str(workspace_id or "") or _hub_latest_workspace_id(hub)
+        result = hub.execute_command(str(text or ""), active_workspace_id=wid)
+        return {
+            "ok": result.status not in ("blocked", "missing_workspace_id", "unrecognized_command"),
+            "reason": "",
+            "spoken": _hub_spoken(result),
+            "status": result.status,
+            "intent": result.intent,
+            "workspace_id": result.workspace_id or "",
+            "audit_chain_ok": bool(result.audit_chain_ok),
+            "detail_json": json.dumps(result.detail, default=str)[:2000],
+        }
+    except Exception as exc:  # noqa: BLE001
+        return {"ok": False, "reason": type(exc).__name__, "spoken": "",
+                "status": "failed", "intent": "unknown", "workspace_id": "",
+                "audit_chain_ok": False, "detail_json": "{}"}
+
+
+_HUB_VOICE_INTENTS = frozenset({
+    "revoke_all", "pocket_inspect_repo", "set_distraction_rule",
+    "open_settings_toggle", "copilot_pause", "copilot_resume",
+    "copilot_take_control", "copilot_continue_bg",
+})
+
+
+def _hub_voice_reply(command, locked=False):
+    """Known deterministic hub intents only; None falls through to Orchestrator."""
+    from .jumi_hub.hub import parse_jumi_command
+
+    parsed = parse_jumi_command(str(command or ""))
+    if parsed.intent not in _HUB_VOICE_INTENTS:
+        return None
+    if locked:
+        return {"spoken": "Device locked. Nothing was changed.", "status": "blocked",
+                "pending_token": None}
+    res = hub_execute(str(command), "")
+    status = str(res.get("status") or "")
+    if status in ("configured", "revoked_all", "settings_deep_link",
+                  "running", "paused", "user_control"):
+        wire = Status.SUCCEEDED.value
+    elif status == "awaiting_user_approval":
+        wire = "blocked"
+    else:
+        wire = "blocked"
+    return {"spoken": str(res.get("spoken") or ""), "status": wire,
+            "pending_token": None}

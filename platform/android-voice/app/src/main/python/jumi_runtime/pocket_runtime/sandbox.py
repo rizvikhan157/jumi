@@ -148,15 +148,27 @@ class IsolatedWorkspaceRunner:
                 pass
 
         preexec_fn = _preexec if os.name == "posix" else None
-        proc = subprocess.Popen(
-            list(req.command),
-            cwd=str(ws),
-            env=env,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            text=True,
-            preexec_fn=preexec_fn,
-        )
+        try:
+            proc = subprocess.Popen(
+                list(req.command),
+                cwd=str(ws),
+                env=env,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+                preexec_fn=preexec_fn,
+            )
+        except OSError as exc:
+            # No such executable on this host (e.g. desktop python3 on
+            # Android): fail closed with an honest receipt, never raise.
+            return ExecutionResult(
+                status="failed:command_not_available",
+                exit_code=None,
+                stdout_log="",
+                stderr_log=str(exc)[:200],
+                duration_seconds=round(time.monotonic() - start, 4),
+                network_allowed=False,
+            )
         with self._lock:
             self._active_proc = proc
 

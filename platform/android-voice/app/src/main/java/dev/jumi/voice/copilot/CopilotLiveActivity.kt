@@ -4,6 +4,11 @@ import android.app.Activity
 import android.os.Bundle
 import android.widget.Button
 import android.widget.TextView
+import androidx.core.content.ContextCompat
+import dev.jumi.voice.JumiCoreBridge
+import dev.jumi.voice.JumiRuntime
+import org.json.JSONArray
+import java.util.concurrent.Executors
 
 /**
  * Classic Android Views Activity binding CopilotLiveController.
@@ -19,8 +24,99 @@ class CopilotLiveActivity : Activity() {
 
     private val controller = CopilotLiveController()
     private var selectedWorkspaceId: String? = null
+    private val executor = Executors.newSingleThreadExecutor()
+
+    private fun copilotTransport(): JumiCoreBridge.CopilotTransport? =
+        JumiRuntime.install(applicationContext) as? JumiCoreBridge.CopilotTransport
+
+    /** Refresh the local controller from the real Python workspace state. */
+    private fun refreshFromPython() {
+        val transport = copilotTransport() ?: return
+        executor.execute {
+            val reply = transport.copilotStatus()
+            if (!reply.ok || reply.workspacesJson.isBlank()) return@execute
+            try {
+                val arr = JSONArray(reply.workspacesJson)
+                val states = mutableListOf<ActiveWorkspaceUiState>()
+                for (i in 0 until arr.length()) {
+                    val obj = arr.optJSONObject(i) ?: continue
+                    val mode = runCatching {
+                        CopilotModeUi.valueOf(obj.optString("mode").uppercase())
+                    }.getOrDefault(CopilotModeUi.BACKGROUND)
+                    val timeline = mutableListOf<TimelineReceiptUi>()
+                    val tl = obj.optJSONArray("timeline")
+                    if (tl != null) {
+                        for (j in 0 until tl.length()) {
+                            val ev = tl.optJSONObject(j) ?: continue
+                            timeline.add(
+                                TimelineReceiptUi(
+                                    stepIndex = ev.optInt("step_index", j + 1),
+                                    label = ev.optString("label"),
+                                    status = ev.optString("status"),
+                                    permissionDetail = ev.optString("permission_detail"),
+                                    localExecution = ev.optBoolean("local_execution", true),
+                                    receiptSummary = ev.optString("receipt_summary"),
+                                )
+                            )
+                        }
+                    }
+                    val completed = mutableListOf<String>()
+                    val done = obj.optJSONArray("completed_steps")
+                    if (done != null) {
+                        for (j in 0 until done.length()) completed.add(done.optString(j))
+                    }
+                    states.add(
+                        ActiveWorkspaceUiState(
+                            workspaceId = obj.optString("workspace_id"),
+                            title = obj.optString("title"),
+                            mode = mode,
+                            status = obj.optString("status"),
+                            controlOwner = obj.optString("control_owner"),
+                            currentStep = obj.optString("current_step"),
+                            completedSteps = completed,
+                            timeline = timeline,
+                            previewState = controller.resolvePreviewState(
+                                mode,
+                                consentGranted = false,
+                                surfaceReady = obj.optBoolean("preview_active", false),
+                            ),
+                            allowPersonalMemory = obj.optBoolean("allow_personal_memory", false),
+                        )
+                    )
+                }
+                runOnUiThread {
+                    controller.replaceAll(states)
+                    render()
+                }
+            } catch (t: Throwable) {
+                return@execute
+            }
+        }
+    }
+
+    private fun dispatchControl(workspaceId: String, action: String) {
+        executor.execute {
+            copilotTransport()?.copilotControl(workspaceId, action)
+            if (action == "continue_in_background") {
+                val intent = android.content.Intent(
+                    applicationContext,
+                    CopilotForegroundHost::class.java,
+                ).setAction(CopilotForegroundHost.ACTION_START_WORKSPACE)
+                    .putExtra(CopilotForegroundHost.EXTRA_WORKSPACE_ID, workspaceId)
+                ContextCompat.startForegroundService(applicationContext, intent)
+                CopilotSyncScheduler.schedule(applicationContext, workspaceId)
+            }
+            if (action == "stop") {
+                CopilotSyncScheduler.cancel(applicationContext, workspaceId)
+            }
+        }
+    }
 
     var onControlEvent: ((String, String) -> Unit)? = null
+
+    private var renderAction: () -> Unit = {}
+
+    private fun render() = renderAction()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -30,26 +126,26 @@ class CopilotLiveActivity : Activity() {
         val previewText = findViewById<TextView>(id("copilot_preview_status_text"))
         val timelineText = findViewById<TextView>(id("copilot_timeline_text"))
 
-        fun render() {
+        renderAction = {
             val active = controller.activeWorkspaces()
             if (active.isEmpty()) {
                 workspacesText.text = "No active workspaces."
                 previewText.text = "Preview: UNAVAILABLE"
                 timelineText.text = "Live Action Timeline will show steps and receipts here."
-                return
-            }
-            val current = active.firstOrNull { it.workspaceId == selectedWorkspaceId } ?: active.first()
-            selectedWorkspaceId = current.workspaceId
-            workspacesText.text = active.joinToString("\n") {
-                "${it.title} [${it.mode.name} | ${it.status} | owner=${it.controlOwner}]"
-            }
-            previewText.text = "Preview: ${current.previewState.name}"
-            timelineText.text = buildString {
-                appendLine("Current step: ${current.currentStep}")
-                appendLine("Completed: ${current.completedSteps.size}")
-                current.timeline.forEach { ev ->
-                    val exec = if (ev.localExecution) "LOCAL" else "REMOTE"
-                    appendLine("#${ev.stepIndex} [${ev.status} | $exec] ${ev.label} (${ev.permissionDetail}) -> ${ev.receiptSummary}")
+            } else {
+                val current = active.firstOrNull { it.workspaceId == selectedWorkspaceId } ?: active.first()
+                selectedWorkspaceId = current.workspaceId
+                workspacesText.text = active.joinToString("\n") {
+                    "${it.title} [${it.mode.name} | ${it.status} | owner=${it.controlOwner}]"
+                }
+                previewText.text = "Preview: ${current.previewState.name}"
+                timelineText.text = buildString {
+                    appendLine("Current step: ${current.currentStep}")
+                    appendLine("Completed: ${current.completedSteps.size}")
+                    current.timeline.forEach { ev ->
+                        val exec = if (ev.localExecution) "LOCAL" else "REMOTE"
+                        appendLine("#${ev.stepIndex} [${ev.status} | $exec] ${ev.label} (${ev.permissionDetail}) -> ${ev.receiptSummary}")
+                    }
                 }
             }
         }
@@ -58,6 +154,7 @@ class CopilotLiveActivity : Activity() {
             selectedWorkspaceId?.let { wid ->
                 controller.pause(wid)
                 onControlEvent?.invoke(wid, "pause")
+                dispatchControl(wid, "pause")
                 render()
             }
         }
@@ -65,6 +162,7 @@ class CopilotLiveActivity : Activity() {
             selectedWorkspaceId?.let { wid ->
                 controller.resume(wid)
                 onControlEvent?.invoke(wid, "resume")
+                dispatchControl(wid, "resume")
                 render()
             }
         }
@@ -72,6 +170,7 @@ class CopilotLiveActivity : Activity() {
             selectedWorkspaceId?.let { wid ->
                 controller.stop(wid)
                 onControlEvent?.invoke(wid, "stop")
+                dispatchControl(wid, "stop")
                 render()
             }
         }
@@ -79,6 +178,7 @@ class CopilotLiveActivity : Activity() {
             selectedWorkspaceId?.let { wid ->
                 controller.takeControl(wid)
                 onControlEvent?.invoke(wid, "take_control")
+                dispatchControl(wid, "take_control")
                 render()
             }
         }
@@ -86,11 +186,18 @@ class CopilotLiveActivity : Activity() {
             selectedWorkspaceId?.let { wid ->
                 controller.continueInBackground(wid)
                 onControlEvent?.invoke(wid, "continue_in_background")
+                dispatchControl(wid, "continue_in_background")
                 render()
             }
         }
 
         render()
+        refreshFromPython()
+    }
+
+    override fun onDestroy() {
+        executor.shutdownNow()
+        super.onDestroy()
     }
 
     private fun id(name: String): Int = resources.getIdentifier(name, "id", packageName)

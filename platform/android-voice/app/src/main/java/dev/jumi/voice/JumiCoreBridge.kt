@@ -1103,6 +1103,138 @@ class JumiCoreBridge(private val context: Context) {
             PeerE2ePanelReply(ok = false, reason = "unavailable")
     }
 
+
+    // -- Host wiring (Work 1-5 takeover): Pocket / Copilot / PhoneControl / Hub --
+    // Flat scalar replies parsed from the same bridge dicts by both hosts.
+    // Host-invoked only; every gate downstream stays in Python.
+
+    data class PocketReply(
+        val ok: Boolean,
+        val reason: String = "",
+        val workspaceId: String = "",
+        val sourceLabel: String = "",
+        val category: String = "",
+        val supportLevel: String = "",
+        val detectedLanguagesJson: String = "",
+        val detectedDependenciesJson: String = "",
+        val compatibilityReason: String = "",
+        val securityOverallSeverity: String = "",
+        val securityFindingsJson: String = "",
+        val canRun: Boolean = false,
+        val blockReason: String = "",
+        val networkPolicy: String = "",
+        val personalMemoryAccess: Boolean = false,
+        val credentialsAccess: Boolean = false,
+        val status: String = "",
+        val exitCode: Int? = null,
+        val stdoutLog: String = "",
+        val stderrLog: String = "",
+        val durationSeconds: Double = 0.0,
+        val killedBySwitch: Boolean = false,
+        val timedOut: Boolean = false,
+        val dependencyDownloadApproved: Boolean = false,
+    )
+
+    interface PocketTransport {
+        fun pocketInspect(repoUrl: String): PocketReply =
+            PocketReply(ok = false, reason = "unavailable")
+        fun pocketApproveRun(
+            workspaceId: String,
+            userConfirmed: Boolean,
+            allowDependencyDownload: Boolean,
+        ): PocketReply = PocketReply(ok = false, reason = "unavailable")
+        fun pocketRun(workspaceId: String, commandJson: String): PocketReply =
+            PocketReply(ok = false, reason = "unavailable")
+        fun pocketStop(): PocketReply = PocketReply(ok = false, reason = "unavailable")
+    }
+
+    data class CopilotWireReply(
+        val ok: Boolean,
+        val reason: String = "",
+        val workspaceId: String = "",
+        val status: String = "",
+        val mode: String = "",
+        val controlOwner: String = "",
+        val currentStep: String = "",
+        val workspacesJson: String = "",
+    )
+
+    interface CopilotTransport {
+        fun copilotStatus(): CopilotWireReply =
+            CopilotWireReply(ok = false, reason = "unavailable")
+        fun copilotCreate(title: String, mode: String, consent: Boolean): CopilotWireReply =
+            CopilotWireReply(ok = false, reason = "unavailable")
+        fun copilotControl(workspaceId: String, action: String): CopilotWireReply =
+            CopilotWireReply(ok = false, reason = "unavailable")
+        fun copilotRecordStep(
+            workspaceId: String,
+            label: String,
+            status: String,
+            permissionDetail: String,
+        ): CopilotWireReply = CopilotWireReply(ok = false, reason = "unavailable")
+    }
+
+    data class PhoneControlWireReply(
+        val ok: Boolean,
+        val reason: String = "",
+        val revoked: Boolean = false,
+        val configured: Boolean = false,
+        val allowed: Boolean = false,
+        val accessibilityEnabled: Boolean = false,
+        val usageAccessEnabled: Boolean = false,
+        val overlayPermissionGranted: Boolean = false,
+        val mediaProjectionSessionConsent: Boolean = false,
+        val rulesJson: String = "",
+        val status: String = "",
+        val detail: String = "",
+    )
+
+    interface PhoneControlWireTransport {
+        fun phoneControlStatus(): PhoneControlWireReply =
+            PhoneControlWireReply(ok = false, reason = "unavailable")
+        fun phoneControlRevokeAll(): PhoneControlWireReply =
+            PhoneControlWireReply(ok = false, reason = "unavailable")
+        fun phoneControlSetRule(
+            packageName: String,
+            limitMinutes: Int,
+            hardBlock: Boolean,
+            enabled: Boolean,
+            label: String,
+        ): PhoneControlWireReply = PhoneControlWireReply(ok = false, reason = "unavailable")
+        fun phoneControlOverride(
+            packageName: String,
+            durationMinutes: Int,
+            reason: String,
+            userConfirmed: Boolean,
+        ): PhoneControlWireReply = PhoneControlWireReply(ok = false, reason = "unavailable")
+        fun phoneControlUpdatePermissions(
+            accessibilityEnabled: Boolean,
+            usageAccessEnabled: Boolean,
+            overlayPermissionGranted: Boolean,
+            mediaProjectionConsent: Boolean,
+        ): PhoneControlWireReply = PhoneControlWireReply(ok = false, reason = "unavailable")
+        fun phoneControlForeground(
+            packageName: String,
+            isPasswordScreen: Boolean,
+        ): PhoneControlWireReply = PhoneControlWireReply(ok = false, reason = "unavailable")
+    }
+
+    data class HubReply(
+        val ok: Boolean,
+        val reason: String = "",
+        val spoken: String = "",
+        val status: String = "",
+        val intent: String = "",
+        val workspaceId: String = "",
+        val auditChainOk: Boolean = false,
+        val detailJson: String = "",
+    )
+
+    interface HubTransport {
+        fun hubExecute(text: String, workspaceId: String = ""): HubReply =
+            HubReply(ok = false, reason = "unavailable")
+    }
+
     private var transport: VoiceTransport? = null
 
     /** Installs the runtime transport. Called once during app start-up. */
@@ -1176,4 +1308,82 @@ class JumiCoreBridge(private val context: Context) {
             "হেই জুমি", "হে জুমি", "আরে জুমি", "জুমি",
         )
     }
+}
+
+/**
+ * Shared flat-dict parsers for the host-wiring replies, used by both the
+ * direct Chaquopy transport and the reflective transport so the two hosts
+ * can never drift apart on field names.
+ */
+internal object WireReplyParsers {
+    private fun truthy(v: Any?): Boolean =
+        v?.toString().equals("true", ignoreCase = true)
+
+    fun pocket(map: Map<String, Any?>): JumiCoreBridge.PocketReply =
+        JumiCoreBridge.PocketReply(
+            ok = truthy(map["ok"]),
+            reason = map["reason"]?.toString().orEmpty(),
+            workspaceId = map["workspace_id"]?.toString().orEmpty(),
+            sourceLabel = map["source_label"]?.toString().orEmpty(),
+            category = map["category"]?.toString().orEmpty(),
+            supportLevel = map["support_level"]?.toString().orEmpty(),
+            detectedLanguagesJson = map["detected_languages_json"]?.toString().orEmpty(),
+            detectedDependenciesJson = map["detected_dependencies_json"]?.toString().orEmpty(),
+            compatibilityReason = map["compatibility_reason"]?.toString().orEmpty(),
+            securityOverallSeverity = map["security_overall_severity"]?.toString().orEmpty(),
+            securityFindingsJson = map["security_findings_json"]?.toString().orEmpty(),
+            canRun = truthy(map["can_run"]),
+            blockReason = map["block_reason"]?.toString().orEmpty(),
+            networkPolicy = map["network_policy"]?.toString().orEmpty(),
+            personalMemoryAccess = truthy(map["personal_memory_access"]),
+            credentialsAccess = truthy(map["credentials_access"]),
+            status = map["status"]?.toString().orEmpty(),
+            exitCode = map["exit_code"]?.toString()?.toIntOrNull(),
+            stdoutLog = map["stdout_log"]?.toString().orEmpty(),
+            stderrLog = map["stderr_log"]?.toString().orEmpty(),
+            durationSeconds = map["duration_seconds"]?.toString()?.toDoubleOrNull() ?: 0.0,
+            killedBySwitch = truthy(map["killed_by_switch"]),
+            timedOut = truthy(map["timed_out"]),
+            dependencyDownloadApproved = truthy(map["dependency_download_approved"]),
+        )
+
+    fun copilot(map: Map<String, Any?>): JumiCoreBridge.CopilotWireReply =
+        JumiCoreBridge.CopilotWireReply(
+            ok = truthy(map["ok"]),
+            reason = map["reason"]?.toString().orEmpty(),
+            workspaceId = map["workspace_id"]?.toString().orEmpty(),
+            status = map["status"]?.toString().orEmpty(),
+            mode = map["mode"]?.toString().orEmpty(),
+            controlOwner = map["control_owner"]?.toString().orEmpty(),
+            currentStep = map["current_step"]?.toString().orEmpty(),
+            workspacesJson = map["workspaces_json"]?.toString().orEmpty(),
+        )
+
+    fun phoneControl(map: Map<String, Any?>): JumiCoreBridge.PhoneControlWireReply =
+        JumiCoreBridge.PhoneControlWireReply(
+            ok = truthy(map["ok"]),
+            reason = map["reason"]?.toString().orEmpty(),
+            revoked = truthy(map["revoked"]),
+            configured = truthy(map["configured"]),
+            allowed = truthy(map["allowed"]),
+            accessibilityEnabled = truthy(map["accessibility_enabled"]),
+            usageAccessEnabled = truthy(map["usage_access_enabled"]),
+            overlayPermissionGranted = truthy(map["overlay_permission_granted"]),
+            mediaProjectionSessionConsent = truthy(map["media_projection_session_consent"]),
+            rulesJson = map["rules_json"]?.toString().orEmpty(),
+            status = map["status"]?.toString().orEmpty(),
+            detail = map["detail"]?.toString().orEmpty(),
+        )
+
+    fun hub(map: Map<String, Any?>): JumiCoreBridge.HubReply =
+        JumiCoreBridge.HubReply(
+            ok = truthy(map["ok"]),
+            reason = map["reason"]?.toString().orEmpty(),
+            spoken = map["spoken"]?.toString().orEmpty(),
+            status = map["status"]?.toString().orEmpty(),
+            intent = map["intent"]?.toString().orEmpty(),
+            workspaceId = map["workspace_id"]?.toString().orEmpty(),
+            auditChainOk = truthy(map["audit_chain_ok"]),
+            detailJson = map["detail_json"]?.toString().orEmpty(),
+        )
 }

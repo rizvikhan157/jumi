@@ -8,6 +8,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <!-- Android 14+ requires a declared foreground-service type. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <!-- Copilot foreground workspace host (dataSync type, API 34+). -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Slice 64: LAN pairing on the local network only. Envelopes are
          HMAC-verified downstream; personal memory stays blocked. -->
@@ -142,7 +144,8 @@
             android:exported="false" />
         <service
             android:name=".copilot.CopilotForegroundHost"
-            android:exported="false" />
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
 
         <!-- Deep phone control skeleton. Declared but DISABLED until the user
              explicitly enables Jumi in Android Settings > Accessibility.

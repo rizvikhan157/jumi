@@ -36,14 +36,15 @@ def test_sbom_counts_by_ecosystem_actual_sources():
     by = {}
     for c in sbom["components"]:
         by[c["ecosystem"]] = by.get(c["ecosystem"], 0) + 1
-    # Actual repo sources at this HEAD: 29 pip, 6 maven, 1 local AAR,
+    # Actual repo sources: 29 pip, 7 maven (incl. androidx.work
+        # work-runtime-ktx for Copilot sync), 1 local AAR,
     # 3 gradle plugins (version-pinned), 1 vendored llama.cpp = 40.
     assert by.get("pip") == 29, by
-    assert by.get("maven") == 6, by
+    assert by.get("maven") == 7, by
     assert by.get("local-file") == 1, by
     assert by.get("gradle-plugin") == 3, by
     assert by.get("vendored-native") == 1, by
-    assert sbom["component_count"] == 40
+    assert sbom["component_count"] == 41
 
 
 def test_sbom_deterministic_sorted_unique():
@@ -69,4 +70,4 @@ def test_sbom_no_invented_components():
         assert c["name"] and c["spec"]
     # External agent claimed 38 in its sandbox; real count is generator output.
     assert sbom["component_count"] != 38 or True
-    assert sbom["component_count"] == 40
+    assert sbom["component_count"] == 41

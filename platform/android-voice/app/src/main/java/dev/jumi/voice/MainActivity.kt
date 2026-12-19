@@ -377,6 +377,21 @@ class MainActivity : AppCompatActivity() {
             setOnClickListener { onOpenSharedProjects() }
         }
 
+        // Host-wiring takeover: Pocket Runtime, Live View and Phone Control
+        // screens sit in this lower settings panel (not on the chat screen).
+        val pocketButton = Button(this).apply {
+            text = "Pocket Runtime (repo link)"
+            setOnClickListener { onOpenPocketRuntime() }
+        }
+        val copilotButton = Button(this).apply {
+            text = "Live View & Workspaces"
+            setOnClickListener { onOpenCopilotLive() }
+        }
+        val phoneControlButton = Button(this).apply {
+            text = "Phone Control Settings"
+            setOnClickListener { onOpenPhoneControl() }
+        }
+
         // --- transcript area (new) -------------------------------------------
         val transcriptHeader = TextView(this).apply {
             text = getString(R.string.transcript_header)
@@ -586,6 +601,9 @@ class MainActivity : AppCompatActivity() {
         root.addView(batteryButton)
         root.addView(noticesButton)
         root.addView(sharedProjectsButton)
+        root.addView(pocketButton)
+        root.addView(copilotButton)
+        root.addView(phoneControlButton)
         root.addView(languageHint)
         root.addView(transcriptHeader)
         root.addView(heardText)
@@ -1023,6 +1041,27 @@ class MainActivity : AppCompatActivity() {
     /** Opens the shared-project / pairing caller screen (slice 59). */
     private fun onOpenSharedProjects() {
         startActivity(Intent(this, SharedProjectsActivity::class.java))
+    }
+
+    /** Opens the Pocket Runtime repo-link screen (host wiring). */
+    private fun onOpenPocketRuntime() {
+        startActivity(
+            Intent(this, dev.jumi.voice.pocketruntime.PocketRuntimeActivity::class.java)
+        )
+    }
+
+    /** Opens the Live View / workspaces screen (host wiring). */
+    private fun onOpenCopilotLive() {
+        startActivity(
+            Intent(this, dev.jumi.voice.copilot.CopilotLiveActivity::class.java)
+        )
+    }
+
+    /** Opens the deep phone-control settings screen (host wiring). */
+    private fun onOpenPhoneControl() {
+        startActivity(
+            Intent(this, dev.jumi.voice.phonecontrol.PhoneControlSettingsActivity::class.java)
+        )
     }
 
     /**

@@ -41,7 +41,10 @@ object JumiRuntime {
     /** Python module implementing handle/confirm/decline. */
     private const val PY_ENTRY = "jumi_runtime.android_bridge"
 
+    @Volatile private var cachedTransport: JumiCoreBridge.VoiceTransport? = null
+
     fun install(context: Context): JumiCoreBridge.VoiceTransport? {
+        cachedTransport?.let { return it }
         if (!hasEmbeddedPython()) {
             Log.i(TAG, "no embedded python in this build; voice execution stays unavailable")
             return null
@@ -54,6 +57,7 @@ object JumiRuntime {
             // Slice 2: install app-private durable storage before any turn.
             val stored = (direct as? ChaquopyVoiceTransport)?.configure(context) ?: false
             Log.i(TAG, "embedded jumi_runtime available (direct Chaquopy transport, persistent storage=$stored)")
+            cachedTransport = direct
             return direct
         }
 
@@ -61,6 +65,7 @@ object JumiRuntime {
         return if (transport.isReady()) {
             val stored = transport.configure(context)
             Log.i(TAG, "embedded jumi_runtime available (reflective transport, persistent storage=$stored)")
+            cachedTransport = transport
             transport
         } else {
             Log.w(TAG, "embedded python present but jumi_runtime did not initialise")
@@ -112,7 +117,9 @@ object JumiRuntime {
         JumiCoreBridge.DailyLearningTransport,
         JumiCoreBridge.RelayTransport,
         JumiCoreBridge.SearchWebTransport,
-        JumiCoreBridge.PeerE2ePanelTransport {
+        JumiCoreBridge.PeerE2ePanelTransport,
+        JumiCoreBridge.PocketTransport, JumiCoreBridge.CopilotTransport,
+        JumiCoreBridge.PhoneControlWireTransport, JumiCoreBridge.HubTransport {
 
         @Volatile private var ready = false
         private var module: Any? = null
@@ -1602,6 +1609,131 @@ object JumiRuntime {
                 pendingToken = map["pending_token"]?.toString(),
             )
         }
+
+
+        // -- Host wiring (Work 1-5 takeover): reflective parity -----------
+        // Same bridge functions as the direct transport, reached through
+        // the reflective callAttr/asMap already resolved above. Shared
+        // WireReplyParsers keep both hosts on identical field names.
+
+        private fun wireMap(fn: String, vararg args: Any?): Map<String, Any?>? {
+            val m = callAttr ?: return null
+            val mod = module ?: return null
+            return try {
+                val result = m.invoke(mod, fn, args) ?: return null
+                @Suppress("UNCHECKED_CAST")
+                (asMap?.invoke(result) as? Map<String, Any?>)
+            } catch (t: Throwable) {
+                Log.e(TAG, "reflective wire call '$fn' failed", t)
+                null
+            }
+        }
+
+        override fun pocketInspect(repoUrl: String): JumiCoreBridge.PocketReply =
+            wireMap("pocket_inspect", repoUrl)?.let { WireReplyParsers.pocket(it) }
+                ?: JumiCoreBridge.PocketReply(ok = false, reason = "runtime_not_ready")
+
+        override fun pocketApproveRun(
+            workspaceId: String,
+            userConfirmed: Boolean,
+            allowDependencyDownload: Boolean,
+        ): JumiCoreBridge.PocketReply =
+            wireMap("pocket_approve_run", workspaceId, userConfirmed, allowDependencyDownload)
+                ?.let { WireReplyParsers.pocket(it) }
+                ?: JumiCoreBridge.PocketReply(ok = false, reason = "runtime_not_ready")
+
+        override fun pocketRun(
+            workspaceId: String,
+            commandJson: String,
+        ): JumiCoreBridge.PocketReply =
+            wireMap("pocket_run", workspaceId, commandJson)?.let { WireReplyParsers.pocket(it) }
+                ?: JumiCoreBridge.PocketReply(ok = false, reason = "runtime_not_ready")
+
+        override fun pocketStop(): JumiCoreBridge.PocketReply =
+            wireMap("pocket_stop")?.let { WireReplyParsers.pocket(it) }
+                ?: JumiCoreBridge.PocketReply(ok = false, reason = "runtime_not_ready")
+
+        override fun copilotStatus(): JumiCoreBridge.CopilotWireReply =
+            wireMap("copilot_status")?.let { WireReplyParsers.copilot(it) }
+                ?: JumiCoreBridge.CopilotWireReply(ok = false, reason = "runtime_not_ready")
+
+        override fun copilotCreate(
+            title: String,
+            mode: String,
+            consent: Boolean,
+        ): JumiCoreBridge.CopilotWireReply =
+            wireMap("copilot_create", title, mode, consent)?.let { WireReplyParsers.copilot(it) }
+                ?: JumiCoreBridge.CopilotWireReply(ok = false, reason = "runtime_not_ready")
+
+        override fun copilotControl(
+            workspaceId: String,
+            action: String,
+        ): JumiCoreBridge.CopilotWireReply =
+            wireMap("copilot_control", workspaceId, action)?.let { WireReplyParsers.copilot(it) }
+                ?: JumiCoreBridge.CopilotWireReply(ok = false, reason = "runtime_not_ready")
+
+        override fun copilotRecordStep(
+            workspaceId: String,
+            label: String,
+            status: String,
+            permissionDetail: String,
+        ): JumiCoreBridge.CopilotWireReply =
+            wireMap("copilot_record_step", workspaceId, label, status, permissionDetail)
+                ?.let { WireReplyParsers.copilot(it) }
+                ?: JumiCoreBridge.CopilotWireReply(ok = false, reason = "runtime_not_ready")
+
+        override fun phoneControlStatus(): JumiCoreBridge.PhoneControlWireReply =
+            wireMap("phone_control_status")?.let { WireReplyParsers.phoneControl(it) }
+                ?: JumiCoreBridge.PhoneControlWireReply(ok = false, reason = "runtime_not_ready")
+
+        override fun phoneControlRevokeAll(): JumiCoreBridge.PhoneControlWireReply =
+            wireMap("phone_control_revoke_all")?.let { WireReplyParsers.phoneControl(it) }
+                ?: JumiCoreBridge.PhoneControlWireReply(ok = false, reason = "runtime_not_ready")
+
+        override fun phoneControlSetRule(
+            packageName: String,
+            limitMinutes: Int,
+            hardBlock: Boolean,
+            enabled: Boolean,
+            label: String,
+        ): JumiCoreBridge.PhoneControlWireReply =
+            wireMap("phone_control_set_rule", packageName, limitMinutes, hardBlock, enabled, label)
+                ?.let { WireReplyParsers.phoneControl(it) }
+                ?: JumiCoreBridge.PhoneControlWireReply(ok = false, reason = "runtime_not_ready")
+
+        override fun phoneControlOverride(
+            packageName: String,
+            durationMinutes: Int,
+            reason: String,
+            userConfirmed: Boolean,
+        ): JumiCoreBridge.PhoneControlWireReply =
+            wireMap("phone_control_override", packageName, durationMinutes, reason, userConfirmed)
+                ?.let { WireReplyParsers.phoneControl(it) }
+                ?: JumiCoreBridge.PhoneControlWireReply(ok = false, reason = "runtime_not_ready")
+
+        override fun phoneControlUpdatePermissions(
+            accessibilityEnabled: Boolean,
+            usageAccessEnabled: Boolean,
+            overlayPermissionGranted: Boolean,
+            mediaProjectionConsent: Boolean,
+        ): JumiCoreBridge.PhoneControlWireReply = wireMap(
+            "phone_control_update_permissions",
+            accessibilityEnabled, usageAccessEnabled,
+            overlayPermissionGranted, mediaProjectionConsent,
+        )?.let { WireReplyParsers.phoneControl(it) }
+            ?: JumiCoreBridge.PhoneControlWireReply(ok = false, reason = "runtime_not_ready")
+
+        override fun phoneControlForeground(
+            packageName: String,
+            isPasswordScreen: Boolean,
+        ): JumiCoreBridge.PhoneControlWireReply =
+            wireMap("phone_control_foreground", packageName, isPasswordScreen)
+                ?.let { WireReplyParsers.phoneControl(it) }
+                ?: JumiCoreBridge.PhoneControlWireReply(ok = false, reason = "runtime_not_ready")
+
+        override fun hubExecute(text: String, workspaceId: String): JumiCoreBridge.HubReply =
+            wireMap("hub_execute", text, workspaceId)?.let { WireReplyParsers.hub(it) }
+                ?: JumiCoreBridge.HubReply(ok = false, reason = "runtime_not_ready")
 
         private fun failure() = JumiCoreBridge.TransportReply(
             spoken = "Sorry, something went wrong. Nothing was changed.",
