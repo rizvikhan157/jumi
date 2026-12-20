@@ -15,10 +15,10 @@ import javax.crypto.spec.GCMParameterSpec
  * Chaquopy `cryptography` wheel cannot load on this device/build
  * (missing or refused .so). The Keystore key never leaves the
  * device and is never exported to Python; Python keeps owning the
- * envelope JSON and supplies a fresh random 12-byte nonce per save
- * (os.urandom), which is why the key spec disables randomized
- * encryption (caller-supplied IV): nonce uniqueness is the
- * caller's contract, and Python never reuses a nonce.
+ * envelope JSON. Encryption returns Base64(IV || ciphertext+tag)
+ * with a Keystore-generated IV per call (randomized encryption
+ * stays on); Python splits the IV back out into the envelope's
+ * nonce field, so nonce uniqueness is the Keystore's job.
  *
  * No user authentication is required on this key: snapshot saves
  * happen in the background (lifecycle flushes) where a biometric
@@ -34,8 +34,8 @@ import javax.crypto.spec.GCMParameterSpec
  * failure raises, which Python converts to its generic
  * fail-closed snapshot refusal - no plaintext fallback write):
  *  - snapshot_bridge_available(): Boolean
- *  - snapshot_encrypt_b64(nonceB64, plainB64): ctB64 (tag appended)
- *  - snapshot_decrypt_b64(nonceB64, ctB64): plainB64
+ *  - snapshot_encrypt_b64(plainB64): packedB64 = IV(12) || ct+tag
+ *  - snapshot_decrypt_b64(packedB64): plainB64
  * Plaintext and ciphertext are never logged.
  */
 class SnapshotKeystoreBridge(
@@ -64,11 +64,6 @@ class SnapshotKeystoreBridge(
             .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
             .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
             .setKeySize(256)
-            // Caller supplies a fresh random 12-byte nonce per
-            // encryption (Python os.urandom); AndroidKeyStore's
-            // default randomized encryption would refuse a
-            // caller IV. Nonce uniqueness is the caller contract.
-            .setRandomizedEncryption(false)
             .build()
         generator.init(spec)
         val generated = generator.generateKey()
@@ -84,33 +79,34 @@ class SnapshotKeystoreBridge(
         false
     }
 
-    /** AES-256-GCM encrypt under the caller nonce; returns ct+tag b64. */
-    fun snapshot_encrypt_b64(nonceB64: String, plainB64: String): String {
-        val nonce = Base64.decode(nonceB64, Base64.NO_WRAP)
-        require(nonce.size == IV_BYTES) { "bad nonce length" }
+    /** AES-256-GCM encrypt; returns Base64(IV || ciphertext+tag). */
+    fun snapshot_encrypt_b64(plainB64: String): String {
         val plain = Base64.decode(plainB64, Base64.NO_WRAP)
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        cipher.init(
-            Cipher.ENCRYPT_MODE,
-            secretKey(),
-            GCMParameterSpec(GCM_TAG_BITS, nonce),
-        )
-        return Base64.encodeToString(cipher.doFinal(plain), Base64.NO_WRAP)
+        cipher.init(Cipher.ENCRYPT_MODE, secretKey())
+        val sealed = cipher.iv + cipher.doFinal(plain)
+        return Base64.encodeToString(sealed, Base64.NO_WRAP)
     }
 
-    /** AES-256-GCM decrypt under the caller nonce; returns plain b64. */
-    fun snapshot_decrypt_b64(nonceB64: String, ctB64: String): String {
-        val nonce = Base64.decode(nonceB64, Base64.NO_WRAP)
-        require(nonce.size == IV_BYTES) { "bad nonce length" }
-        val ciphertext = Base64.decode(ctB64, Base64.NO_WRAP)
-        require(ciphertext.size > GCM_TAG_BITS / 8) { "ciphertext too short" }
+    /** AES-256-GCM decrypt of Base64(IV || ct+tag); returns plain b64. */
+    fun snapshot_decrypt_b64(packedB64: String): String {
+        val sealed = Base64.decode(packedB64, Base64.NO_WRAP)
+        require(sealed.size > IV_BYTES + GCM_TAG_BITS / 8) {
+            "ciphertext too short"
+        }
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(
             Cipher.DECRYPT_MODE,
             secretKey(),
-            GCMParameterSpec(GCM_TAG_BITS, nonce),
+            GCMParameterSpec(
+                GCM_TAG_BITS,
+                sealed.copyOfRange(0, IV_BYTES),
+            ),
         )
-        return Base64.encodeToString(cipher.doFinal(ciphertext), Base64.NO_WRAP)
+        val plain = cipher.doFinal(
+            sealed.copyOfRange(IV_BYTES, sealed.size)
+        )
+        return Base64.encodeToString(plain, Base64.NO_WRAP)
     }
 
     private companion object {

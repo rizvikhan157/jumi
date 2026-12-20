@@ -112,12 +112,13 @@ def encrypt_snapshot_payload(plain_payload: str, key: Any) -> str:
 # Host snapshot bridge (Kotlin AndroidKeyStore AES-GCM): used only
 # when the `cryptography` wheel cannot load on the device/build
 # (missing or refused .so). The bridge does the AES-GCM under a
-# Keystore-held key that never leaves the device; Python keeps
-# owning the envelope format and the random nonce. Bridge protocol
-# (duck-typed, base64 text in/out, failures raise or return ""):
+# Keystore-held key that never leaves the device with a
+# Keystore-generated IV; Python keeps owning the envelope format
+# and splits the IV out of the bridge's packed return. Bridge
+# protocol (duck-typed, base64 text in/out, failures raise):
 #   snapshot_bridge_available() -> bool
-#   snapshot_encrypt_b64(nonce_b64, plain_b64) -> ct_b64
-#   snapshot_decrypt_b64(nonce_b64, ct_b64) -> plain_b64
+#   snapshot_encrypt_b64(plain_b64) -> packed_b64 (IV||ct+tag)
+#   snapshot_decrypt_b64(packed_b64) -> plain_b64
 def snapshot_bridge_usable(bridge: Any) -> bool:
     """True only when a supplied host bridge reports itself usable."""
     if bridge is None:
@@ -138,27 +139,26 @@ def encrypt_snapshot_payload_with_bridge(plain_payload: str, bridge: Any) -> str
     """Encrypt via the host Keystore bridge into the same envelope."""
     if not snapshot_bridge_usable(bridge):
         raise ValueError("encryption_unavailable")
-    nonce = os.urandom(12)
-    ct_b64 = bridge.snapshot_encrypt_b64(
-        base64.b64encode(nonce).decode("ascii"),
-        base64.b64encode(plain_payload.encode("utf-8")).decode("ascii"),
+    packed_b64 = bridge.snapshot_encrypt_b64(
+        base64.b64encode(plain_payload.encode("utf-8")).decode("ascii")
     )
-    if not isinstance(ct_b64, str) or not ct_b64:
+    if not isinstance(packed_b64, str) or not packed_b64:
         raise ValueError("encryption_unavailable")
-    # Validate shape without trusting it: must be clean base64 with
-    # at least a GCM tag plus one ciphertext byte.
+    # Validate shape without trusting it: clean base64 holding a
+    # 12-byte IV plus at least a GCM tag and one ciphertext byte.
     try:
-        raw_ct = base64.b64decode(ct_b64, validate=True)
+        packed = base64.b64decode(packed_b64, validate=True)
     except Exception as exc:  # noqa: BLE001
         raise ValueError("encryption_unavailable") from exc
-    if len(raw_ct) <= 16:
+    if len(packed) <= 12 + 16:
         raise ValueError("encryption_unavailable")
+    nonce, raw_ct = packed[:12], packed[12:]
     return json.dumps(
         {
             _ENVELOPE_MARKER: 1,
             "alg": ENCRYPTION_ALGORITHM,
             "nonce": base64.b64encode(nonce).decode("ascii"),
-            "ct": ct_b64,
+            "ct": base64.b64encode(raw_ct).decode("ascii"),
         },
         sort_keys=True,
     )
@@ -194,8 +194,7 @@ def decrypt_snapshot_payload(
             if not snapshot_bridge_usable(bridge):
                 raise ValueError("bad_shared_books_snapshot")
             plain_b64 = bridge.snapshot_decrypt_b64(
-                base64.b64encode(nonce).decode("ascii"),
-                base64.b64encode(ciphertext).decode("ascii"),
+                base64.b64encode(nonce + ciphertext).decode("ascii")
             )
             if not isinstance(plain_b64, str) or not plain_b64:
                 raise ValueError("bad_shared_books_snapshot")

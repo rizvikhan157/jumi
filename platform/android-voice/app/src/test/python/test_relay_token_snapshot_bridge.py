@@ -71,31 +71,27 @@ class FakeSnapshotBridge:
     def snapshot_bridge_available(self):
         return self.available
 
-    def snapshot_encrypt_b64(self, nonce_b64, plain_b64):
+    def snapshot_encrypt_b64(self, plain_b64):
         if self.fail:
             raise RuntimeError("bridge boom")
         from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
-        return base64.b64encode(
-            AESGCM(self.key).encrypt(
-                base64.b64decode(nonce_b64),
-                base64.b64decode(plain_b64),
-                None,
-            )
-        ).decode("ascii")
+        nonce = os.urandom(12)
+        sealed = nonce + AESGCM(self.key).encrypt(
+            nonce, base64.b64decode(plain_b64), None
+        )
+        return base64.b64encode(sealed).decode("ascii")
 
-    def snapshot_decrypt_b64(self, nonce_b64, ct_b64):
+    def snapshot_decrypt_b64(self, packed_b64):
         if self.fail:
             raise RuntimeError("bridge boom")
         from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
-        return base64.b64encode(
-            AESGCM(self.key).decrypt(
-                base64.b64decode(nonce_b64),
-                base64.b64decode(ct_b64),
-                None,
-            )
-        ).decode("ascii")
+        sealed = base64.b64decode(packed_b64)
+        plain = AESGCM(self.key).decrypt(
+            sealed[:12], sealed[12:], None
+        )
+        return base64.b64encode(plain).decode("ascii")
 
 
 def _raw_row(path):
