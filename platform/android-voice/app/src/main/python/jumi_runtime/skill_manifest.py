@@ -90,6 +90,14 @@ _REQUIRED_PERMISSION: dict[str, str | None] = {
     "personal_rule_remove": "personal_rules.write",
     "personal_rule_list": "personal_rules.read",
     "personal_rule_evaluate": "personal_rules.read",
+    # Owner item #9: paired LAN devices only, split read/write so a
+    # manifest can never silently gain control over a device.
+    "hardware_device_discover": "hardware.write",
+    "hardware_device_pair": "hardware.write",
+    "hardware_device_unpair": "hardware.write",
+    "hardware_device_command": "hardware.write",
+    "hardware_device_state": "hardware.read",
+    "hardware_device_list": "hardware.read",
 }
 
 

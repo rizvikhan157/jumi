@@ -534,6 +534,156 @@ class ToolRegistryImpl:
             checks["personal_rule_remove"] = check_rule_remove
             checks["personal_rule_list"] = check_rule_list
             checks["personal_rule_evaluate"] = check_rule_evaluate
+
+        # Owner item #9: Local Hardware Bridge checkers. Evidence is
+        # the bridge's own audit trail plus a fresh registry reload:
+        # a command counts only when its postcondition row (device
+        # state re-read, expected effect seen) carries this exact
+        # payload's digest. An ack alone can never bless. Pair /
+        # unpair / list re-derive from the reloaded persisted
+        # registry. State/discover match their payload digest in the
+        # audit trail. Without the bridge object no checker exists,
+        # so the tools stay unverifiable (UNKNOWN) exactly as before.
+        hardware_bridge_obj = None
+        for _hw_name in (
+            "hardware_device_command",
+            "hardware_device_state",
+            "hardware_device_discover",
+            "hardware_device_pair",
+            "hardware_device_unpair",
+            "hardware_device_list",
+        ):
+            _hw_candidate = getattr(handlers.get(_hw_name), "__self__", None)
+            if (
+                _hw_candidate is not None
+                and hasattr(_hw_candidate, "audit")
+                and hasattr(_hw_candidate, "list_devices")
+            ):
+                hardware_bridge_obj = _hw_candidate
+                break
+        if hardware_bridge_obj is not None:
+            def _hw_audit_rows():
+                try:
+                    return hardware_bridge_obj.audit()
+                except Exception:  # noqa: BLE001
+                    return None
+
+            def _hw_digest(payload: Any) -> str:
+                if not isinstance(payload, str):
+                    return ""
+                return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+            def _hw_clean_value(args: dict[str, Any]) -> Any:
+                if args.get("command") == "volume_set":
+                    raw = args.get("value")
+                    if isinstance(raw, str) and raw.strip().isdigit():
+                        return int(raw.strip())
+                    return raw
+                return None
+
+            def check_hw_command(args: dict[str, Any], outcome: Outcome) -> Outcome:
+                rows = _hw_audit_rows()
+                if rows is None:
+                    return Outcome(Status.UNKNOWN, "unverified_tool")
+                device_key = args.get("device_key")
+                command = args.get("command")
+                value = _hw_clean_value(args)
+                digest = _hw_digest(outcome.payload)
+                if not digest:
+                    return Outcome(Status.FAILED, "verification_mismatch")
+                ack_ok = any(
+                    r.get("action") == "command"
+                    and r.get("ok") is True
+                    and r.get("device_key") == device_key
+                    and r.get("command") == command
+                    and r.get("value") == value
+                    for r in rows
+                )
+                if not ack_ok:
+                    return Outcome(Status.FAILED, "verification_mismatch")
+                verified = any(
+                    r.get("action") == "postcondition"
+                    and r.get("ok") is True
+                    and r.get("device_key") == device_key
+                    and r.get("command") == command
+                    and r.get("value") == value
+                    and r.get("payload_sha256") == digest
+                    for r in rows
+                )
+                if not verified:
+                    return Outcome(Status.FAILED, "verification_mismatch")
+                return outcome
+
+            def check_hw_payload_digest(action: str, device_key: Any = None):
+                def _check(args: dict[str, Any], outcome: Outcome) -> Outcome:
+                    rows = _hw_audit_rows()
+                    if rows is None:
+                        return Outcome(Status.UNKNOWN, "unverified_tool")
+                    digest = _hw_digest(outcome.payload)
+                    if not digest:
+                        return Outcome(Status.FAILED, "verification_mismatch")
+                    key = device_key if device_key is not None else args.get("device_key")
+                    matched = any(
+                        r.get("action") == action
+                        and r.get("ok") is True
+                        and (key is None or r.get("device_key") == key)
+                        and r.get("payload_sha256") == digest
+                        for r in rows
+                    )
+                    if not matched:
+                        return Outcome(Status.FAILED, "verification_mismatch")
+                    return outcome
+
+                return _check
+
+            def _hw_reload() -> bool:
+                try:
+                    hardware_bridge_obj.reload_from_disk()
+                    return True
+                except Exception:  # noqa: BLE001
+                    return False
+
+            def check_hw_pair(args: dict[str, Any], outcome: Outcome) -> Outcome:
+                if not _hw_reload():
+                    return Outcome(Status.FAILED, "verification_mismatch")
+                key = args.get("device_key")
+                record = hardware_bridge_obj.get_device(key) if isinstance(key, str) else None
+                if record is None or not record.get("enabled"):
+                    return Outcome(Status.FAILED, "verification_mismatch")
+                expected = "hardware device paired: %s (%s)" % (record["name"], record["device_key"])
+                if outcome.payload != expected:
+                    return Outcome(Status.FAILED, "verification_mismatch")
+                return outcome
+
+            def check_hw_unpair(args: dict[str, Any], outcome: Outcome) -> Outcome:
+                if not _hw_reload():
+                    return Outcome(Status.FAILED, "verification_mismatch")
+                key = args.get("device_key")
+                if not isinstance(key, str) or outcome.payload != (
+                    "hardware device unpaired: %s" % key.strip()
+                ):
+                    return Outcome(Status.FAILED, "verification_mismatch")
+                if hardware_bridge_obj.get_device(key) is not None:
+                    return Outcome(Status.FAILED, "verification_mismatch")
+                return outcome
+
+            def check_hw_list(args: dict[str, Any], outcome: Outcome) -> Outcome:
+                if not _hw_reload():
+                    return Outcome(Status.FAILED, "verification_mismatch")
+                try:
+                    expected = hardware_bridge_obj.list_text()
+                except Exception:  # noqa: BLE001
+                    return Outcome(Status.FAILED, "verification_mismatch")
+                if outcome.payload != expected:
+                    return Outcome(Status.FAILED, "verification_mismatch")
+                return outcome
+
+            checks["hardware_device_command"] = check_hw_command
+            checks["hardware_device_state"] = check_hw_payload_digest("state")
+            checks["hardware_device_discover"] = check_hw_payload_digest("discover")
+            checks["hardware_device_pair"] = check_hw_pair
+            checks["hardware_device_unpair"] = check_hw_unpair
+            checks["hardware_device_list"] = check_hw_list
         return checks
 
 
@@ -571,6 +721,7 @@ def build_typed_registry(
     search_provider: Any = None,
     seo_auditor: Any = None,
     personal_rule_store: Any = None,
+    hardware_bridge: Any = None,
 ) -> ToolRegistryImpl:
     store = notes or NoteStore()
     reg = ToolRegistryImpl()
@@ -820,6 +971,96 @@ def build_typed_registry(
                     Param("weekday", "string", "Optional weekday (Mon..Sun) for focus windows.", required=False),
                 ),
                 handler=personal_rule_store.evaluate_text,
+            )
+        )
+    if hardware_bridge is not None:
+        # Owner item #9: Local Hardware Bridge. Registered only when
+        # the host supplies the bridge (persisted under the
+        # app-private root in the shipped bridge). Discovery, state
+        # and commands touch a paired LAN device externally and
+        # pairing writes the registry - all confirmation-gated in
+        # policy; list is a read of the owner's own registry. The
+        # bridge itself refuses anything unpaired, revoked,
+        # unconfigured or postcondition-unverified.
+        reg.add(
+            TypedTool(
+                spec=ToolSpec(
+                    "hardware_device_discover",
+                    True,
+                    "Discover smart devices on this Wi-Fi via SSDP. Never pairs anything. Requires the user's confirmation.",
+                ),
+                params=(
+                    Param("timeout_seconds", "number", "Discovery wait in seconds, 1-10.", required=False),
+                ),
+                handler=hardware_bridge.discover_text,
+            )
+        )
+        reg.add(
+            TypedTool(
+                spec=ToolSpec(
+                    "hardware_device_pair",
+                    True,
+                    "Pair one discovered LAN device (or one owner-supplied LAN control URL) for control. Requires explicit user confirmation.",
+                ),
+                params=(
+                    Param("device_key", "string", "Key from hardware_device_discover.", required=False),
+                    Param("control_url", "string", "Or one http://private-LAN-IP control URL.", required=False),
+                    Param("name", "string", "Optional display name.", required=False),
+                    Param("user_confirmed", "boolean", "Must be true: the owner explicitly confirmed pairing."),
+                ),
+                handler=hardware_bridge.pair_text,
+            )
+        )
+        reg.add(
+            TypedTool(
+                spec=ToolSpec(
+                    "hardware_device_unpair",
+                    True,
+                    "Remove one paired hardware device. Requires the user's confirmation.",
+                ),
+                params=(
+                    Param("device_key", "string", "The paired device key."),
+                ),
+                handler=hardware_bridge.unpair_text,
+            )
+        )
+        reg.add(
+            TypedTool(
+                spec=ToolSpec(
+                    "hardware_device_list",
+                    False,
+                    "List the user's paired hardware devices.",
+                ),
+                params=(),
+                handler=hardware_bridge.list_text,
+            )
+        )
+        reg.add(
+            TypedTool(
+                spec=ToolSpec(
+                    "hardware_device_state",
+                    True,
+                    "Read state (power/volume/muted/playback) from one paired LAN device. Requires the user's confirmation.",
+                ),
+                params=(
+                    Param("device_key", "string", "The paired device key."),
+                ),
+                handler=hardware_bridge.state_text,
+            )
+        )
+        reg.add(
+            TypedTool(
+                spec=ToolSpec(
+                    "hardware_device_command",
+                    True,
+                    "Send one allowlisted command (power_on, power_off, volume_up, volume_down, volume_set, mute_toggle, play, pause) to a paired LAN device; only reported done when the re-read state proves it. Requires the user's confirmation.",
+                ),
+                params=(
+                    Param("device_key", "string", "The paired device key."),
+                    Param("command", "string", "One allowlisted command."),
+                    Param("value", "string", "Volume 0-100 for volume_set only.", required=False),
+                ),
+                handler=hardware_bridge.command_text,
             )
         )
     reg.add(

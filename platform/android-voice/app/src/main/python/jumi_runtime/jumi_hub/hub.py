@@ -20,6 +20,8 @@ from ..phone_control import PermissionState, VoiceEntryRequest
 from ..phone_control.bridge import PhoneControlBridge
 from ..pocket_runtime.service import PocketRuntimeService
 from ..pocket_runtime.transport import HttpsRepoTransport
+from ..hardware_bridge import HttpSsdpTransport, LocalHardwareBridge
+from ..hardware_bridge import parse_hardware_command
 from ..personal_rules import PersonalRulesStore
 from ..security import PermissionDenied
 from ..seo_audit import SeoAuditor
@@ -108,6 +110,19 @@ def parse_jumi_command(text: str) -> ParsedIntent:
                 raw_text=raw,
             )
 
+    # Owner item #9: hardware commands need a TV/hardware word (or
+    # a paired-device name, resolved at execute time). Device-list
+    # phrasing without a command verb lists the paired registry.
+    _hw_spec = parse_hardware_command(raw, devices=())
+    if _hw_spec is not None:
+        return ParsedIntent(
+            intent="hardware_command",
+            params={"command": _hw_spec["command"], "value": _hw_spec["value"]},
+            raw_text=raw,
+        )
+    if any(k in low for k in ("hardware device", "hardware list", "paired device", "tv list", "ডিভাইস দেখাও")):
+        return ParsedIntent(intent="hardware_list", raw_text=raw)
+
     if any(k in low for k in ("voice", "mic", "মাইক", "ভয়েস")):
         return ParsedIntent(intent="check_voice_entry", raw_text=raw)
 
@@ -126,6 +141,7 @@ class JumiHub:
         initial_permissions: PermissionState | None = None,
         seo_auditor: SeoAuditor | None = None,
         personal_rules_store: PersonalRulesStore | None = None,
+        hardware_bridge: LocalHardwareBridge | None = None,
     ) -> None:
         self.root = app_private_root.resolve()
         self.root.mkdir(parents=True, exist_ok=True)
@@ -151,6 +167,13 @@ class JumiHub:
         self.personal_rules = personal_rules_store or PersonalRulesStore(
             self.root / "personal_rules.json"
         )
+        # Owner item #9: paired LAN devices only, same app-private
+        # root. Commands still need per-call confirmation at the
+        # tool gate; the hub never pairs anything by itself.
+        self.hardware = hardware_bridge or LocalHardwareBridge(
+            self.root / "hardware_devices.json",
+            transport=HttpSsdpTransport(),
+        )
         self.pocket = PocketRuntimeService(
             self.root / "pocket_workspaces",
             cloner=self.transport.fetch_and_extract,
@@ -161,11 +184,16 @@ class JumiHub:
         phone_res = self.phone.revoke_all()
         stopped_workspaces = self.copilot.revoke_all_and_stop()
         self.pocket.kill_workspace()
+        try:
+            hardware_revoked = self.hardware.revoke_all()
+        except Exception:  # noqa: BLE001 - master revoke must not die here
+            hardware_revoked = 0
         ok, chain_status = self.phone.verify_audit_integrity()
         return {
             "revoked": phone_res["revoked"],
             "stopped_copilot_workspaces": stopped_workspaces,
             "pocket_kill_switch_tripped": True,
+            "hardware_devices_revoked": hardware_revoked,
             "audit_chain_ok": ok,
             "audit_chain_status": chain_status,
         }
@@ -424,6 +452,120 @@ class JumiHub:
                     "support_level": card.support_level,
                     "security_overall_severity": card.security_overall_severity,
                     "can_run": card.can_run,
+                },
+                audit_chain_ok=self.phone.verify_audit_integrity()[0],
+            )
+
+        if parsed.intent == "hardware_list":
+            return CommandResult(
+                intent=parsed.intent,
+                status="listed",
+                workspace_id=active_workspace_id,
+                detail={
+                    "devices": self.hardware.list_devices(),
+                    "text": self.hardware.list_text(),
+                },
+                audit_chain_ok=self.phone.verify_audit_integrity()[0],
+            )
+
+        if parsed.intent == "hardware_command":
+            ws = self.copilot.create_workspace(
+                title="Local hardware",
+                mode=CopilotMode.BACKGROUND,
+                allow_personal_memory=False,
+            )
+            devices = self.hardware.list_devices()
+            spec = parse_hardware_command(parsed.raw_text, devices=devices)
+            if spec is None:
+                spec = {
+                    "command": parsed.params.get("command"),
+                    "value": parsed.params.get("value"),
+                    "device_key": devices[0]["device_key"] if len(devices) == 1 else None,
+                    "ambiguous": len(devices) > 1,
+                }
+            if spec.get("ambiguous") or not spec.get("device_key"):
+                res = {
+                    "error": "ambiguous_hardware_device",
+                    "paired_count": len(devices),
+                }
+                self.copilot.record_step(
+                    ws.workspace_id,
+                    label="Hardware command blocked",
+                    status="blocked",
+                    permission_detail="paired_device_name_required",
+                    activity_receipt=res,
+                )
+                return CommandResult(
+                    intent=parsed.intent,
+                    status="blocked:ambiguous_hardware_device",
+                    workspace_id=ws.workspace_id,
+                    detail=res,
+                    audit_chain_ok=self.phone.verify_audit_integrity()[0],
+                )
+            device_key = str(spec["device_key"])
+            command = str(spec["command"])
+            self.copilot.record_step(
+                ws.workspace_id,
+                label="Send hardware command",
+                status="active",
+                permission_detail="paired_lan_device_only",
+                activity_receipt={"device_key": device_key, "command": command},
+            )
+            try:
+                payload = self.hardware.command_text(
+                    device_key, command, spec.get("value")
+                )
+            except PermissionDenied as exc:
+                res = {"error": str(exc), "device_key": device_key, "command": command}
+                self.copilot.record_step(
+                    ws.workspace_id,
+                    label="Hardware command blocked",
+                    status="blocked",
+                    permission_detail="fail_closed_hardware_bridge",
+                    activity_receipt=res,
+                )
+                return CommandResult(
+                    intent=parsed.intent,
+                    status="blocked",
+                    workspace_id=ws.workspace_id,
+                    detail=res,
+                    audit_chain_ok=self.phone.verify_audit_integrity()[0],
+                )
+            except Exception as exc:  # noqa: BLE001 - any bridge fault fails closed
+                res = {
+                    "error": type(exc).__name__,
+                    "device_key": device_key,
+                    "command": command,
+                }
+                self.copilot.record_step(
+                    ws.workspace_id,
+                    label="Hardware command blocked",
+                    status="blocked",
+                    permission_detail="fail_closed_hardware_bridge",
+                    activity_receipt=res,
+                )
+                return CommandResult(
+                    intent=parsed.intent,
+                    status="blocked",
+                    workspace_id=ws.workspace_id,
+                    detail=res,
+                    audit_chain_ok=self.phone.verify_audit_integrity()[0],
+                )
+            self.copilot.record_step(
+                ws.workspace_id,
+                label="Hardware command verified",
+                status="completed",
+                permission_detail="postcondition_verified_on_device",
+                activity_receipt={"device_key": device_key, "command": command},
+            )
+            return CommandResult(
+                intent=parsed.intent,
+                status="command_verified",
+                workspace_id=ws.workspace_id,
+                detail={
+                    "device_key": device_key,
+                    "command": command,
+                    "result": payload,
                 },
                 audit_chain_ok=self.phone.verify_audit_integrity()[0],
             )

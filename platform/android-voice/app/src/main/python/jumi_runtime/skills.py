@@ -75,6 +75,13 @@ KNOWN_PERMISSIONS = frozenset({
     # manifest gate, policy and confirmation decide downstream.
     "personal_rules.read",
     "personal_rules.write",
+    # Local Hardware Bridge (owner item #9): the paired-device
+    # registry and control of paired LAN devices. read = list/state,
+    # write = discover/pair/unpair/command. Declaring either still
+    # grants nothing: the manifest gate, policy and confirmation
+    # decide downstream, and pairing stays an explicit owner act.
+    "hardware.read",
+    "hardware.write",
 })
 
 #: Sensitive permissions denied by default (slice 50). Declaring any of
@@ -439,6 +446,42 @@ def default_skills(allowed_tools: list[str]) -> list[Skill]:
                 enabled=True,
                 examples=("instagram 20 min limit dao", "amar rules dekhao"),
                 permissions=tuple(_rule_perms),
+            )
+        )
+
+    # Owner item #9: Local Hardware Bridge over paired LAN devices.
+    # Dynamic like the tools above - registered only when the host
+    # actually wired the bridge. Exact permission union required by
+    # the manifest gate (writes first, then reads).
+    _hw_tool_order = (
+        "hardware_device_discover",
+        "hardware_device_pair",
+        "hardware_device_unpair",
+        "hardware_device_command",
+        "hardware_device_state",
+        "hardware_device_list",
+    )
+    _hw_tools = tuple(t for t in _hw_tool_order if t in available)
+    if _hw_tools:
+        _hw_write = {
+            "hardware_device_discover", "hardware_device_pair",
+            "hardware_device_unpair", "hardware_device_command",
+        }
+        _hw_perms: list[str] = []
+        for _t in _hw_tools:
+            _p = "hardware.write" if _t in _hw_write else "hardware.read"
+            if _p not in _hw_perms:
+                _hw_perms.append(_p)
+        out.append(
+            Skill(
+                name="local_hardware",
+                version="1.0",
+                description="Discover, pair and control a smart device (for example an Android TV) on the same Wi-Fi. Pairing and commands require the user's confirmation; every command is verified against the device's own re-read state.",
+                tools=_hw_tools,
+                bangla_first=True,
+                enabled=True,
+                examples=("tv on koro", "volume barao", "hardware device dekhao"),
+                permissions=tuple(_hw_perms),
             )
         )
 

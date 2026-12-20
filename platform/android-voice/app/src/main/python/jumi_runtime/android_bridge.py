@@ -125,6 +125,8 @@ from .phone_invite import search_contacts as _search_contacts
 from .group_projects import GroupBook as _GroupBook
 from .search_web import SearchWebProvider as _SearchWebProvider
 from .personal_rules import PersonalRulesStore as _PersonalRulesStore
+from .hardware_bridge import HttpSsdpTransport as _HttpSsdpTransport
+from .hardware_bridge import LocalHardwareBridge as _LocalHardwareBridge
 from .seo_audit import SeoAuditor as _SeoAuditor
 from .seo_audit import UNVERIFIABLE as _SEO_UNVERIFIABLE
 from .agent_roster import AgentRosterService
@@ -256,6 +258,7 @@ _HUB_ROOT = None
 _SEO_AUDITOR: Any = None
 _PERSONAL_RULES: Any = None
 _PLUGIN_STORE_PATH: Any = None
+_HARDWARE_BRIDGE: Any = None
 # Slice 100: pairing ids whose SAS was verified through the secure
 # sheet in this session. RAM-only pairing-id metadata (never a code
 # or secret); cleared with the box on reset / book drop, and not a
@@ -340,6 +343,7 @@ def _roster_orchestrator() -> Orchestrator | None:
         search_provider=_SEARCH_PROVIDER,
         seo_auditor=_SEO_AUDITOR,
         personal_rule_store=_PERSONAL_RULES,
+        hardware_bridge=_HARDWARE_BRIDGE,
         plugin_store_path=_PLUGIN_STORE_PATH,
     )
 
@@ -961,7 +965,7 @@ def configure_storage(
     global _MEMORY, _VAULT, _SHADOW, _OWNER, _CURRENT, _LOCAL_NOTE_WRITER
     global _BROWSER_OPENER, _RELAY_TRANSPORT, _LOCAL_PHOTO_READER
     global _SEARCH_PROVIDER, _HUB, _HUB_ROOT
-    global _SEO_AUDITOR, _PERSONAL_RULES, _PLUGIN_STORE_PATH
+    global _SEO_AUDITOR, _PERSONAL_RULES, _PLUGIN_STORE_PATH, _HARDWARE_BRIDGE
     close_storage()
     try:
         _HUB = None
@@ -1031,10 +1035,15 @@ def configure_storage(
                 _SEO_AUDITOR = _SeoAuditor()
                 _PERSONAL_RULES = _PersonalRulesStore(_root / "personal_rules.json")
                 _PLUGIN_STORE_PATH = str(_root / "jumi_plugins.json")
+                _HARDWARE_BRIDGE = _LocalHardwareBridge(
+                    _root / "hardware_devices.json",
+                    transport=_HttpSsdpTransport(),
+                )
         except Exception:  # noqa: BLE001 - seo/rules/plugins stay unregistered
             _SEO_AUDITOR = None
             _PERSONAL_RULES = None
             _PLUGIN_STORE_PATH = None
+            _HARDWARE_BRIDGE = None
         if custody_bridge is not None:
             # Slice 104: register the Kotlin Keystore/BiometricPrompt
             # bridge. Registration itself fails closed (cleared,
@@ -1083,7 +1092,7 @@ def close_storage() -> None:
     """
     global _MEMORY, _VAULT, _SHADOW, _CURRENT, _LOCAL_NOTE_WRITER
     global _BROWSER_OPENER, _RELAY_TRANSPORT, _LOCAL_PHOTO_READER
-    global _SEARCH_PROVIDER, _SEO_AUDITOR, _PERSONAL_RULES, _PLUGIN_STORE_PATH
+    global _SEARCH_PROVIDER, _SEO_AUDITOR, _PERSONAL_RULES, _PLUGIN_STORE_PATH, _HARDWARE_BRIDGE
     _stop_lan_server()
     persist_shared_books()
     for store in (_MEMORY, _VAULT):
@@ -1104,6 +1113,7 @@ def close_storage() -> None:
     _SEO_AUDITOR = None
     _PERSONAL_RULES = None
     _PLUGIN_STORE_PATH = None
+    _HARDWARE_BRIDGE = None
     try:
         globals()["_HUB"] = None
     except Exception:  # noqa: BLE001
@@ -1559,6 +1569,7 @@ def _shared_lifecycle_orchestrator() -> Orchestrator | None:
         search_provider=_SEARCH_PROVIDER,
         seo_auditor=_SEO_AUDITOR,
         personal_rule_store=_PERSONAL_RULES,
+        hardware_bridge=_HARDWARE_BRIDGE,
         plugin_store_path=_PLUGIN_STORE_PATH,
     )
 
@@ -2938,6 +2949,7 @@ def handle(command: Any, locked: Any = False) -> dict[str, Any]:
             search_provider=_SEARCH_PROVIDER,
         seo_auditor=_SEO_AUDITOR,
         personal_rule_store=_PERSONAL_RULES,
+        hardware_bridge=_HARDWARE_BRIDGE,
         plugin_store_path=_PLUGIN_STORE_PATH,
         )
         turn = _CURRENT.handle(command, bool(locked))
@@ -4287,6 +4299,29 @@ def personal_rules_status() -> dict[str, Any]:
         }
 
 
+def hardware_bridge_status() -> dict[str, Any]:
+    """Owner item #9: honest Local Hardware Bridge state. Never
+    discovers, pairs or commands a device from a status read."""
+    try:
+        if _HARDWARE_BRIDGE is None:
+            return {
+                "ok": False, "reason": "not_configured", "configured": False,
+                "persisted": False, "load_error": "", "transport_configured": False,
+                "paired_count": 0, "enabled_count": 0, "commands_allowed": [],
+                "envelope": "same_lan_paired_devices_only_fail_closed",
+                "real_hardware_verified": False,
+            }
+        return {"ok": True, "reason": "ok", "configured": True, **_HARDWARE_BRIDGE.status()}
+    except Exception:  # noqa: BLE001 - boundary never raises into Kotlin
+        return {
+            "ok": False, "reason": "failed", "configured": False,
+            "persisted": False, "load_error": "failed", "transport_configured": False,
+            "paired_count": 0, "enabled_count": 0, "commands_allowed": [],
+            "envelope": "same_lan_paired_devices_only_fail_closed",
+            "real_hardware_verified": False,
+        }
+
+
 def skills_plugins_status() -> dict[str, Any]:
     """Owner item #4: declarative plugin library state (fresh gated
     Orchestrator over the live backends; installs/runs nothing)."""
@@ -4309,6 +4344,7 @@ def skills_plugins_status() -> dict[str, Any]:
             search_provider=_SEARCH_PROVIDER,
             seo_auditor=_SEO_AUDITOR,
             personal_rule_store=_PERSONAL_RULES,
+            hardware_bridge=_HARDWARE_BRIDGE,
             plugin_store_path=_PLUGIN_STORE_PATH,
         )
         return {
@@ -5252,6 +5288,7 @@ def _ensure_hub():
             # objects over one file would split RAM authority.
             seo_auditor=_SEO_AUDITOR,
             personal_rules_store=_PERSONAL_RULES,
+            hardware_bridge=_HARDWARE_BRIDGE,
         )
     return _HUB
 

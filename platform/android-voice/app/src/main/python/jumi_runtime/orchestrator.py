@@ -156,6 +156,7 @@ class Orchestrator:
         seo_auditor: Any = None,
         personal_rule_store: Any = None,
         plugin_store_path: Any = None,
+        hardware_bridge: Any = None,
     ) -> None:
         self.owner = owner
         self.notes = notes or NoteStore()
@@ -282,6 +283,7 @@ class Orchestrator:
         self.seo_auditor = seo_auditor
         self.personal_rule_store = personal_rule_store
         self.plugin_store_path = plugin_store_path
+        self.hardware_bridge = hardware_bridge
         self.registry = build_typed_registry(
             self.notes,
             local_note_writer=local_note_writer,
@@ -290,6 +292,7 @@ class Orchestrator:
             search_provider=search_provider,
             seo_auditor=seo_auditor,
             personal_rule_store=personal_rule_store,
+            hardware_bridge=hardware_bridge,
         )
         for tool in extra_tools or []:
             self.registry.add(tool)

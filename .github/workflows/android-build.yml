@@ -331,6 +331,7 @@ jobs:
             app/src/test/python/test_group_network_completion.py \
             app/src/test/python/test_device_proof_and_remaining.py \
             app/src/test/python/test_skills_plugins_seo_rules.py \
+            app/src/test/python/test_local_hardware_bridge.py \
             app/src/test/python/test_architecture.py \
             app/src/test/python/test_runtime_s2.py \
             app/src/test/python/tests/test_m5_bridge.py \

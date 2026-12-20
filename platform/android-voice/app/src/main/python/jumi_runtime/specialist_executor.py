@@ -227,6 +227,7 @@ def default_orchestrator(
     seo_auditor: Any = None,
     personal_rule_store: Any = None,
     plugin_store_path: Any = None,
+    hardware_bridge: Any = None,
 ) -> Orchestrator | None:
     """Fresh Orchestrator over installed books, or None fail-closed.
 
@@ -260,6 +261,7 @@ def default_orchestrator(
         seo_auditor=seo_auditor,
         personal_rule_store=personal_rule_store,
         plugin_store_path=plugin_store_path,
+        hardware_bridge=hardware_bridge,
     )
 
 

@@ -202,6 +202,22 @@ _ARCHITECTURE_POLICIES = (
                "Lists the user's own rules; no state change."),
     ToolPolicy("personal_rule_evaluate", ALLOW, ROUTINE,
                "Evaluates the user's own rules for one app; no state change."),
+    # Owner item #9: Local Hardware Bridge. Discovery/command/state
+    # touch a LAN device externally, so the user approves each one;
+    # pairing/unpairing writes the paired-device registry, also
+    # approval-gated. Listing the registry is a local read.
+    ToolPolicy("hardware_device_discover", CONFIRM, EXTERNAL,
+               "Discovers smart devices on the owner's own Wi-Fi; the user must approve it."),
+    ToolPolicy("hardware_device_pair", CONFIRM, ROUTINE,
+               "Pairs one discovered LAN device for control; the user must approve it."),
+    ToolPolicy("hardware_device_unpair", CONFIRM, ROUTINE,
+               "Stops pairing one LAN device; the user must approve it."),
+    ToolPolicy("hardware_device_list", ALLOW, ROUTINE,
+               "Lists the user's paired hardware devices; no state change."),
+    ToolPolicy("hardware_device_state", CONFIRM, EXTERNAL,
+               "Reads state from one paired LAN device; the user must approve it."),
+    ToolPolicy("hardware_device_command", CONFIRM, EXTERNAL,
+               "Sends one allowlisted command to a paired LAN device; verified by re-reading its state; the user must approve it."),
 )
 
 _BUILTIN_POLICIES = _SHIPPED_POLICIES + _ARCHITECTURE_POLICIES
