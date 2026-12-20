@@ -132,7 +132,7 @@ def test_theme_tokens_single_source_slice61():
     # near-black surfaces stay, with a slight elevation step.
     for token in (
         '<color name="jumi_background">#FF000000</color>',
-        '<color name="jumi_surface">#FF1C1C1E</color>',
+        '<color name="jumi_surface">#FF17171B</color>',
         '<color name="jumi_primary">#FFFFFFFF</color>',
         '<color name="jumi_accent">#FF8B5CF6</color>',
         '<color name="jumi_success">#FF34D399</color>',

@@ -475,7 +475,7 @@ def test_strings_tokens_guards_and_no_network_slice85():
     # Locked tokens unchanged (hex presence in colors.xml).
     colors = _read(
         "platform/android-voice/app/src/main/res/values/colors.xml").lower()
-    for hex_value in ("000000", "1c1c1e", "19191f", "2a2a34", "8b5cf6",
+    for hex_value in ("000000", "17171b", "1c1c1e", "2a2a34", "8b5cf6",
                       "22d3ee", "34d399", "fbbf24", "fb7185", "ffffff",
                       "a1a1aa", "8d8d9a"):  # Slice 87 owner A: was "737380"
         assert hex_value in colors, hex_value

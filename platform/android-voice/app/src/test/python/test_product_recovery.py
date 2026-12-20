@@ -86,7 +86,11 @@ def test_python_starts_once_in_application():
 def test_directive_colour_tokens():
     colors = _colors()
     assert colors["jumi_background"] == "#FF000000"
-    assert colors["jumi_surface"] == "#FF1C1C1E"
+    assert colors["jumi_surface"] == "#FF17171B"
+    assert colors["jumi_surface_raised"] == "#FF1C1C1E"
+    assert colors["jumi_composer_surface"] == "#FF1C1C1E"
+    assert colors["ic_launcher_background"] == "#FF050505"
+    assert colors["jumi_zozo_cyan"] == "#FF22D3EE"
     assert colors["jumi_text"] == "#FFFFFFFF"
     assert colors["jumi_text_secondary"] == "#FFA1A1AA"
     assert colors["jumi_accent"] == "#FF8B5CF6"

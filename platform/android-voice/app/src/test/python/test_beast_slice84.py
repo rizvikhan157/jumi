@@ -420,7 +420,7 @@ def test_strings_honest_labels_and_tokens_unchanged():
     assert "plaintext as encrypted" in pin_first
     colors = (res / "colors.xml").read_text()
     for hexval in (
-        "#FF000000", "#FF1C1C1E", "#FF19191F", "#FF2A2A34", "#FF8B5CF6",
+        "#FF000000", "#FF17171B", "#FF1C1C1E", "#FF2A2A34", "#FF8B5CF6",
         "#FF22D3EE", "#FF34D399", "#FFFBBF24", "#FFFB7185", "#FFFFFFFF",
         "#FFA1A1AA", "#FF8D8D9A",  # Slice 87 owner A: was "#FF737380"
     ):
