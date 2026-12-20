@@ -64,7 +64,7 @@ OWNER = "jumi-a"
 PEER = "jumi-b"
 PROJECT = "proj-1"
 SENTINEL = "slice69-private-sentinel-9f3"
-NOTICES_SHA256 = "5028f2066e074d4cefea90a02cb7a68547e73be5cfd02492724acfd1ae49e374"
+NOTICES_SHA256 = "217e7225e676ba7c06544f6471a9ff58f8d227400c13b8b98cb4a4ae2ba689e1"
 
 
 class FakeClock:
@@ -579,7 +579,7 @@ def test_snapshot_shapes_and_repo_guards_unchanged_slice69():
 
     notices = _root() / "THIRD_PARTY_NOTICES.md"
     raw = notices.read_bytes()
-    assert len(raw) == 330095
+    assert len(raw) == 336336
     assert hashlib.sha256(raw).hexdigest() == NOTICES_SHA256
 
     main_activity = (

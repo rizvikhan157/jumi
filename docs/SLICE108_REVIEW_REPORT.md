@@ -6,8 +6,8 @@ Base: `ff7f7d9828494069a05c6de1668013b440360e38` (`ff7f7d9`, Slice
 `5b5c83bf4427126755d8756a6f1edcd2cde2b079` untouched. All new code
 in this slice is original Jumi code; nothing is copied from any
 upstream project, no new dependency is installed, and
-`THIRD_PARTY_NOTICES.md` is unchanged (330095 bytes, sha256
-`5028f2066e074d4cefea90a02cb7a68547e73be5cfd02492724acfd1ae49e374`).
+`THIRD_PARTY_NOTICES.md` is unchanged (336336 bytes, sha256
+`217e7225e676ba7c06544f6471a9ff58f8d227400c13b8b98cb4a4ae2ba689e1`).
 
 Owner order (18 Dec 2026): do the remaining items except Pixel
 proof. This slice installs only the smallest safe

@@ -233,6 +233,9 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-service:2.8.4")
     implementation("androidx.work:work-runtime-ktx:2.9.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
+    // Mika seat (2026-12-20): ScreenPort/LaunchChooser use kotlinx-serialization
+    // JSON builders (JsonObject/buildJsonObject). Runtime-only use, no plugin.
+    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
     // Slice 64: ZXing core (Apache-2.0, production-proven) for QR pairing
     // encode/decode only. Maven Central com.google.zxing:core:3.5.3
     // (607650-byte jar, sha1 ca1349214a356cd7958651b2d5a0e1f3811a9c4b).

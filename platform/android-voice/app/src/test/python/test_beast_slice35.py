@@ -47,8 +47,8 @@ ORTLIBS_1282 = "5cc3d2e84d9eade2562cf29a93fa3a520a75ca57"
 # that guard only — all other guards unchanged.
 # Slice 40 supersedes that guard with the 25-entry pip-companion state; that guard only.
 # Slice 44 supersedes notices (llama.cpp MIT Appendix 2): new size/hash.
-NOTICES_SHA256 = "5028f2066e074d4cefea90a02cb7a68547e73be5cfd02492724acfd1ae49e374"
-NOTICES_BYTES = 330095
+NOTICES_SHA256 = "217e7225e676ba7c06544f6471a9ff58f8d227400c13b8b98cb4a4ae2ba689e1"
+NOTICES_BYTES = 336336
 
 
 def _root():

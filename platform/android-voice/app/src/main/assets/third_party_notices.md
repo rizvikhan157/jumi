@@ -6093,3 +6093,102 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+---
+
+## Mika (wangzan101/Mika) — seated 2026-12-20
+
+- **Upstream:** https://github.com/wangzan101/Mika, pinned at main
+  `5c54a5af75bea779fc9cbf75e576f0e2c7fb088e` (license re-verified by the
+  seating agent via the GitHub API on 2026-12-20).
+- **License:** Apache License 2.0 (SPDX `Apache-2.0`); LICENSE file SHA
+  `d645695673349e3947e8e5ae42332d0ac3164cd7`; upstream NOTICE reads
+  "Mika / Copyright 2026 wangzan101". Copyright in the seated files remains
+  wangzan101's; the Apache-2.0 terms (including this notice and the
+  statement of changes below) travel with the files.
+- **Seated files (36; real upstream code, bodies identical to upstream
+  after removing the attribution header, the renamed package line and the
+  dropped internal Mika import lines — all seated files now live in the
+  single Jumi package `dev.jumi.voice.phonecontrol.mika`; two files carry
+  one extra documented line change, noted below):**
+  - Batch 1 (display math + a11y nodes): `cap/phone/display/FrameMath.kt`,
+    `DisplayFrameGeometry.kt`, `PhoneViewport.kt`, `TouchScale.kt`,
+    `DisplayFrame.kt`; `cap/phone/a11y/FrameFreshness.kt`, `A11yNodes.kt`.
+  - Batch 2 (phone/a11y helpers): `cap/phone/a11y/AppSwitch.kt`,
+    `ChangeWait.kt`, `ContextEditMenu.kt`, `FullscreenApp.kt`,
+    `InjectedGestures.kt`, `SplashButtons.kt`, `StillFrameRead.kt`,
+    `SystemCallback.kt`, `SystemPickers.kt`;
+    `cap/phone/display/FrameGrid.kt`, `FrameTuning.kt`, `LazyDisplay.kt`
+    (its final `typealias LazyAgentDisplay` line to the unseated
+    virtual-display host is dropped; the generic class is otherwise
+    untouched).
+  - Batch 2 (core screen data/logic): `core/screen/uistate/AfterTaskMarks.kt`,
+    `AppCopies.kt`, `BackAffordance.kt`, `ElementContext.kt`, `Hant.kt`,
+    `IdleScroll.kt`, `LaunchChooser.kt`, `LimitNotice.kt`, `PageInfo.kt`,
+    `ScreenDiagnosis.kt`, `ScreenPort.kt` (one fully-qualified
+    `AppAccessPolicy` reference shortened to the same-package name),
+    `SystemAction.kt`, `UiTree.kt`, `WheelOutcome.kt`,
+    `AppAccessFallback.kt`; `core/device/access/AppAccess.kt`;
+    `core/safety/gate/Irreversible.kt` (the `IrrevAction`/`GateTarget`
+    enums only).
+  - Compile evidence (2026-12-20, seating agent): all 36 seated files
+    compile together against android-34 `android.jar` +
+    kotlinx-coroutines-core-jvm 1.8.1 + kotlinx-serialization 1.7.3 with
+    kotlinc 1.9.24; bodies verified identical to the pinned upstream
+    files under the normalization stated above. The APK build in CI is
+    the compile evidence for the wired service/policy files.
+  - New runtime dependency added for this seat:
+    `org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3`
+    (`ScreenPort`/`LaunchChooser` JSON builders only; version pinned in
+    `app/build.gradle.kts`).
+- **Jumi-original glue around the seated code (not upstream):** ancestor
+  password/clickable resolution and the frame-freshness dispatch guard in
+  `JumiAccessibilityMonitorService`; the payment-label stop in
+  `JumiPhoneControlPolicy.isPaymentActionLabel` (default-off inputs, real
+  pay labels return `payment_action_needs_user_takeover` before any tap);
+  one label-forwarding line in `PhoneControlBridgeClient`. All seated
+  actions still pass Jumi's existing default-deny gate (revoked →
+  no typed plan → accessibility disabled → password → payment, in order).
+  No seated `ScreenPort` implementation is wired: Jumi has no
+  virtual-display host, so the port interface and screen data types are
+  present as tested library code, not as a running hidden-screen driver.
+- **Rejected / not seated, with reasons (checked 2026-12-20):**
+  - `core/safety/gate/ConfirmationGate.kt` together with
+    `IrreversibleDetector.kt` (41,700 bytes), `ConfirmDecision.kt` and
+    `Approval.kt`: compile-checked and rejected as a set. The gate body
+    directly references `IrreversibleDetector` and the `Irreversible`
+    data class (both defined in the detector file, which needs Mika's
+    `CdpKeys`/`KeyCombo`/`ScreenDiagnosis`/`net.str`/`PressKeys` tool
+    layer), and `ConfirmChoice` lives in `Approval.kt`, which needs
+    `RunProvenance`/`RunOrigin`/`Attendance` from Mika's core run/session
+    layer. Seating the file would drag that runtime into Jumi. Its one
+    rule that fits Jumi's gate — a payment action is never
+    agent-approved, it goes to user takeover — is adapted in
+    `JumiPhoneControlPolicy` (labelled there) and covered by the seat
+    contract test. The detector's standalone enums (`Irreversible.kt`)
+    are seated above.
+  - `cap/phone/a11y/AndroidScreen.kt`, `ScreenAccessibility.kt`,
+    `ScreenReader.kt`, `ScreenActions.kt`, `TextInput.kt`, `SplashScan.kt`
+    (references `AndroidScreen`/`ScreenReader` in its body) and the rest
+    of Mika's phone-capability layer: coupled to MikaApp/session state
+    and Mika's own tool surface; not seatable without Mika's runtime.
+    Rejected whole.
+  - Coupled helpers checked and rejected whole: `ClickFallback.kt`
+    (needs `IrreversibleDetector`), `ClipboardInput.kt` (`AndroidScreen`
+    companion + shell `AsciiTextKeys`/`ShellService`), `FieldResolver.kt`
+    (`AndroidScreen.Field`/`FieldShape` + core relocate),
+    `MainSplashSkip.kt` (`SystemPackages` + `SplashAdSkipper` session
+    flow), `ShareChoice.kt` (`settings.AppAccessStore`), `PipInput.kt`
+    (`core.run.ManualControl`), `DwellStop.kt` (`core.run`/`core.tool` +
+    serialization), `KeyInjectDenied.kt` (`core.prompt.Feedback`).
+  - Virtual-display host (`cap/phone/display/AgentDisplay.kt`, needs
+    `diag.MikaLog`, `media.copyStridedFrame`, shell `IMikaShell` and its
+    display-owner lifecycle): deferred, not seated. The display math
+    above is seated and unit-tested, but Jumi has no virtual-display host
+    wired yet and no device claim is made for hidden-screen operation.
+  - Setup/root/Shizuku pairing (`cap/phone/setup/*`, `RootControl`,
+    `ShizukuController`): rejected on Jumi phone-fit/security grounds
+    (default-deny, no root, no Shizuku, explicit Settings enable only).
+  - Bundled binaries/alongside models (sherpa-onnx/tesseract AARs in
+    `app/libs`): rejected as duplicates; Jumi already carries its own
+    pinned sherpa-onnx AAR. No new binary was added by this seating.
