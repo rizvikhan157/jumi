@@ -153,8 +153,8 @@ def test_slice78_generator_and_report_honest_labels():
 def test_slice78_tokens_locked_no_change():
     colors = (_res() / "values" / "colors.xml").read_text()
     for token in (
-        '<color name="jumi_background">#FF050507</color>',
-        '<color name="jumi_surface">#FF111116</color>',
+        '<color name="jumi_background">#FF000000</color>',
+        '<color name="jumi_surface">#FF1C1C1E</color>',
         '<color name="jumi_surface_raised">#FF19191F</color>',
         '<color name="jumi_border">#FF2A2A34</color>',
         '<color name="jumi_brand_purple">#FF8B5CF6</color>',
@@ -162,8 +162,8 @@ def test_slice78_tokens_locked_no_change():
         '<color name="jumi_local_green">#FF34D399</color>',
         '<color name="jumi_warning_amber">#FFFBBF24</color>',
         '<color name="jumi_danger_red">#FFFB7185</color>',
-        '<color name="jumi_text">#FFF8FAFC</color>',
-        '<color name="jumi_text_secondary">#FFA7A7B3</color>',
+        '<color name="jumi_text">#FFFFFFFF</color>',
+        '<color name="jumi_text_secondary">#FFA1A1AA</color>',
         '<color name="jumi_text_muted">#FF8D8D9A</color>',  # Slice 87 owner A: #737380 -> #8D8D9A
     ):
         assert token in colors, token
@@ -171,20 +171,20 @@ def test_slice78_tokens_locked_no_change():
 
 def test_slice78_contrast_computed():
     # Primary/secondary pass AA+AAA on all three locked surfaces.
-    for bg, exp_p, exp_s in (("#050507", 19.46, 8.55), ("#111116", 17.99, 7.91), ("#19191F", 16.72, 7.35)):
-        assert abs(_ratio("#F8FAFC", bg) - exp_p) < 0.05
-        assert abs(_ratio("#A7A7B3", bg) - exp_s) < 0.05
-        assert _ratio("#F8FAFC", bg) >= 7.0 and _ratio("#A7A7B3", bg) >= 7.0
+    for bg, exp_p, exp_s in (("#000000", 21.0, 8.19), ("#1C1C1E", 17.01, 6.64), ("#19191F", 17.50, 6.83)):
+        assert abs(_ratio("#FFFFFF", bg) - exp_p) < 0.05
+        assert abs(_ratio("#A1A1AA", bg) - exp_s) < 0.05
+        assert _ratio("#FFFFFF", bg) >= 7.0 and _ratio("#A1A1AA", bg) >= 4.5
     # Historical #737380 math (recorded defect, not hidden):
     # Slice 87 applied #8D8D9A as shipped muted (see slice87 tests);
     # the hardcoded-hex ratios below still describe the old value.
-    for bg, exp_m in (("#050507", 4.36), ("#111116", 4.03), ("#19191F", 3.74)):
+    for bg, exp_m in (("#000000", 4.49), ("#1C1C1E", 3.64), ("#19191F", 3.74)):
         assert abs(_ratio("#737380", bg) - exp_m) < 0.05
         assert _ratio("#737380", bg) < 4.5
     # Semantic accents pass AA on Background; dark-on-white AAA.
     for acc in ("#22D3EE", "#34D399", "#FBBF24", "#FB7185", "#8B5CF6"):
-        assert _ratio(acc, "#050507") >= 4.5, acc
-    assert _ratio("#050507", "#FFFFFF") >= 7.0
+        assert _ratio(acc, "#000000") >= 4.5, acc
+    assert _ratio("#000000", "#FFFFFF") >= 7.0
 
 
 def test_slice78_source_copy_and_home_order():

@@ -13,8 +13,11 @@ import android.os.Bundle
 import android.graphics.drawable.GradientDrawable
 import android.provider.ContactsContract
 import android.provider.Settings
+import android.speech.RecognizerIntent
+import android.text.InputType
 import android.view.Gravity
 import android.view.View
+import android.view.ViewOutlineProvider
 import android.view.inputmethod.EditorInfo
 import android.widget.Button
 import android.widget.EditText
@@ -123,6 +126,10 @@ class MainActivity : AppCompatActivity() {
     private lateinit var detailsSegmentText: TextView
     private lateinit var detailsThemeStatusText: TextView
     private lateinit var detailsSearchText: TextView
+    // Product Recovery: honest runtime status shown in the header.
+    private lateinit var headerSubtitleText: TextView
+    private lateinit var privacyPulse: Button
+    private lateinit var homeReadySubtitle: TextView
     // Slice 71: manual-import controls (details panel only).
     private lateinit var importPasteInput: EditText
     private lateinit var importItemsText: TextView
@@ -272,6 +279,22 @@ class MainActivity : AppCompatActivity() {
         registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
             if (uri != null) {
                 Thread { importPickedPhoto(uri) }.start()
+            }
+        }
+
+    // Product Recovery: Mic is speech-to-text into the composer. The
+    // system recognizer owns the microphone permission prompt for this
+    // one user-tapped utterance; nothing is recorded in the background.
+    private val speechInputLauncher =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            val spoken = result.data
+                ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+                ?.firstOrNull { it.isNotBlank() }
+            if (result.resultCode == RESULT_OK && !spoken.isNullOrBlank()
+                && ::chatInput.isInitialized
+            ) {
+                chatInput.setText(spoken.trim())
+                chatInput.setSelection(chatInput.text.length)
             }
         }
 
@@ -626,9 +649,7 @@ class MainActivity : AppCompatActivity() {
             orientation = LinearLayout.VERTICAL
             val pad = dp(20)
             setPadding(pad, dp(8), pad, dp(24))
-            addView(buildHomeSection())
             addView(chatColumn)
-            addView(root)
         }
         val contentScroll = ScrollView(this).apply { addView(scrollColumn) }
         chatScroll = contentScroll
@@ -652,6 +673,9 @@ class MainActivity : AppCompatActivity() {
             setImageResource(R.drawable.jumi_logo)
             contentDescription = getString(R.string.app_name)
             scaleType = ImageView.ScaleType.FIT_CENTER
+            background = ovalBackground(R.color.jumi_surface_raised, null)
+            outlineProvider = ViewOutlineProvider.BACKGROUND
+            clipToOutline = true
             layoutParams = LinearLayout.LayoutParams(dp(44), dp(44))
         }
         val headerTexts = LinearLayout(this).apply {
@@ -669,18 +693,18 @@ class MainActivity : AppCompatActivity() {
             paint.isFakeBoldText = true
             setTextColor(ContextCompat.getColor(context, R.color.jumi_text))
         }
-        val headerSub = TextView(this).apply {
-            text = getString(R.string.chat_header_subtitle)
+        headerSubtitleText = TextView(this).apply {
+            text = getString(R.string.chat_header_loading)
             textSize = 12f
             setTextColor(ContextCompat.getColor(context, R.color.jumi_text_muted))
         }
         headerTexts.addView(headerTitle)
-        headerTexts.addView(headerSub)
+        headerTexts.addView(headerSubtitleText)
         header.addView(mark)
         header.addView(headerTexts)
         // Slice 68: Privacy Pulse - trust signal, real values only.
-        val privacyPulse = Button(this).apply {
-            text = getString(R.string.privacy_pulse_local)
+        privacyPulse = Button(this).apply {
+            text = getString(R.string.privacy_pulse_loading)
             contentDescription = getString(R.string.privacy_pulse_detail_header)
             setTextColor(ContextCompat.getColor(context, R.color.jumi_local_cyan))
             background = pillBackground(
@@ -695,10 +719,30 @@ class MainActivity : AppCompatActivity() {
             setOnClickListener { showPrivacyPulse() }
         }
         header.addView(privacyPulse)
+        val headerMenuButton = Button(this).apply {
+            text = "⋮"
+            contentDescription = getString(R.string.chat_menu_desc)
+            textSize = 20f
+            setTextColor(ContextCompat.getColor(context, R.color.jumi_text))
+            background = ovalBackground(R.color.jumi_surface_raised, R.color.jumi_border)
+            layoutParams = LinearLayout.LayoutParams(dp(44), dp(44)).apply {
+                marginStart = dp(8)
+            }
+            setOnClickListener { showDetails() }
+        }
+        header.addView(headerMenuButton)
         // Slice 67: tap the header/logo for the details surface.
         header.setOnClickListener { showDetails() }
         mark.setOnClickListener { showDetails() }
         detailsPanel = buildDetailsPanel()
+        // Product Recovery: the Home section and the root control
+        // panel live inside Details now, never on the clean chat.
+        val detailsContent = detailsPanel.getChildAt(0) as? LinearLayout
+        if (detailsContent != null) {
+            detailsContent.addView(buildHomeSection())
+            detailsContent.addView(root)
+        }
+        detailsPanel.visibility = View.GONE
         screenRoot.addView(header)
         screenRoot.addView(
             detailsPanel,
@@ -839,17 +883,21 @@ class MainActivity : AppCompatActivity() {
         val plusButton = Button(this).apply {
             text = "+"
             contentDescription = getString(R.string.chat_plus_desc)
-            background = ovalBackground(R.color.jumi_primary, null)
-            setTextColor(ContextCompat.getColor(context, R.color.black))
+            background = ovalBackground(R.color.jumi_surface_raised, R.color.jumi_border)
+            setTextColor(ContextCompat.getColor(context, R.color.jumi_text))
+            textSize = 22f
             layoutParams = LinearLayout.LayoutParams(dp(48), dp(48))
-            setOnClickListener { onTestVoice() }
+            setOnClickListener { v -> showAttachMenu(v) }
         }
         chatInput = EditText(this).apply {
             hint = getString(R.string.chat_hint)
             textSize = 16f
             setTextColor(ContextCompat.getColor(context, R.color.jumi_text))
             setHintTextColor(ContextCompat.getColor(context, R.color.jumi_text_muted))
-            background = pillBackground(R.color.jumi_surface_raised, R.color.jumi_border, 28)
+            background = pillBackground(R.color.jumi_surface, R.color.jumi_border, 28)
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+            minLines = 1
+            maxLines = 5
             val padH = dp(18)
             setPadding(padH, dp(12), padH, dp(12))
             imeOptions = EditorInfo.IME_ACTION_SEND
@@ -866,29 +914,44 @@ class MainActivity : AppCompatActivity() {
             lp.marginEnd = dp(10)
             layoutParams = lp
         }
+        val micButton = Button(this).apply {
+            text = "🎤"
+            contentDescription = getString(R.string.chat_mic_desc)
+            textSize = 20f
+            setTextColor(ContextCompat.getColor(context, R.color.jumi_text))
+            background = ovalBackground(R.color.jumi_surface, R.color.jumi_border)
+            layoutParams = LinearLayout.LayoutParams(dp(48), dp(48)).apply {
+                marginEnd = dp(10)
+            }
+            setOnClickListener { startSpeechInput() }
+        }
         val sendButton = Button(this).apply {
-            text = getString(R.string.chat_send)
+            text = "↑"
+            contentDescription = getString(R.string.chat_send)
+            textSize = 20f
             setTextColor(ContextCompat.getColor(context, R.color.black))
-            background = pillBackground(R.color.jumi_primary, null, 28)
+            background = ovalBackground(R.color.jumi_primary, null)
+            layoutParams = LinearLayout.LayoutParams(dp(48), dp(48))
             setOnClickListener { sendChat() }
         }
         // Slice 107: Call beside Send opens the same existing
         // on-device voice session as the + button; no telephony
         // is invented here.
         val callButton = Button(this).apply {
-            text = getString(R.string.chat_call)
+            text = "☎"
             contentDescription = getString(R.string.chat_call_desc)
+            textSize = 20f
             setTextColor(ContextCompat.getColor(context, R.color.jumi_text))
-            background = pillBackground(R.color.jumi_surface_raised, R.color.jumi_border, 28)
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { marginEnd = dp(10) }
+            background = ovalBackground(R.color.jumi_surface_raised, R.color.jumi_border)
+            layoutParams = LinearLayout.LayoutParams(dp(48), dp(48)).apply {
+                marginEnd = dp(10)
+            }
             setOnClickListener { onTestVoice() }
         }
         composerBar = composer
         composer.addView(plusButton)
         composer.addView(chatInput)
+        composer.addView(micButton)
         composer.addView(callButton)
         composer.addView(sendButton)
         screenRoot.addView(quoteBar)
@@ -897,7 +960,6 @@ class MainActivity : AppCompatActivity() {
 
         TouchFeel.configureTree(screenRoot)
         addChatBubble(getString(R.string.chat_welcome))
-        addChatBubble(greetingForHour() + "\n" + getString(R.string.home_question))
         setContentView(screenRoot)
 
         JumiStateHolder.observe(stateListener)
@@ -906,6 +968,7 @@ class MainActivity : AppCompatActivity() {
         loadHomeStatus()
         loadPermissionPanel()
         refreshSecureInputSheet()
+        maybeShowFirstLaunchSetup()
 
         maybeRequestNotificationPermission()
 
@@ -1031,6 +1094,76 @@ class MainActivity : AppCompatActivity() {
         val msg = getString(R.string.assistant_not_active)
         JumiTranscriptLog.error(msg)
         Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
+    }
+
+    /** Mic: system speech-to-text into the composer (no background recording). */
+    private fun startSpeechInput() {
+        val language = when {
+            prefs.responseLanguage.startsWith("hi") -> "hi-IN"
+            prefs.responseLanguage == "en" -> "en-US"
+            else -> "bn-BD"
+        }
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(
+                RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
+            )
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, language)
+            putExtra(RecognizerIntent.EXTRA_PROMPT, getString(R.string.chat_mic_prompt))
+        }
+        try {
+            speechInputLauncher.launch(intent)
+        } catch (_: Throwable) {
+            Toast.makeText(this, R.string.chat_mic_unavailable, Toast.LENGTH_LONG).show()
+        }
+    }
+
+    /** Plus: attachment menu over the existing pickers/screens. Camera is honestly unavailable. */
+    private fun showAttachMenu(anchor: View) {
+        AlertDialog.Builder(this)
+            .setTitle(R.string.attach_title)
+            .setItems(
+                arrayOf(
+                    getString(R.string.attach_photos),
+                    getString(R.string.attach_camera_unavailable),
+                    getString(R.string.attach_files),
+                    getString(R.string.attach_github_import),
+                    getString(R.string.attach_share_project)
+                )
+            ) { _, which ->
+                when (which) {
+                    0 -> photoPicker.launch(
+                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                    )
+                    1 -> Toast.makeText(
+                        this, R.string.attach_camera_unavailable_detail, Toast.LENGTH_LONG
+                    ).show()
+                    2 -> importFilePicker.launch(
+                        arrayOf("text/plain", "text/markdown", "text/*", "application/json")
+                    )
+                    3 -> onOpenPocketRuntime()
+                    else -> onOpenSharedProjects()
+                }
+            }
+            .show()
+    }
+
+    /** First launch only: explain, ask mic only on tap, never bypass Android restrictions. */
+    private fun maybeShowFirstLaunchSetup() {
+        if (prefs.setupCompleted) return
+        AlertDialog.Builder(this)
+            .setTitle(R.string.setup_title)
+            .setMessage(R.string.setup_message)
+            .setPositiveButton(R.string.setup_enable_mic) { _, _ ->
+                prefs.setupCompleted = true
+                if (!hasMicPermission()) {
+                    micPermission.launch(Manifest.permission.RECORD_AUDIO)
+                }
+            }
+            .setNeutralButton(R.string.setup_skip) { _, _ ->
+                prefs.setupCompleted = true
+            }
+            .show()
     }
 
     /** Opens the read-only third-party notices screen (slice 5). */
@@ -1170,15 +1303,64 @@ class MainActivity : AppCompatActivity() {
      */
     private fun loadHomeStatus() {
         Thread {
-            val transport =
-                JumiRuntime.install(applicationContext) as? JumiCoreBridge.HomeStatusTransport
-            val reply = transport?.homeStatus()
-                ?: JumiCoreBridge.UiHomeReply(ok = false, reason = "runtime_unavailable")
+            val reply = try {
+                val transport =
+                    JumiRuntime.install(applicationContext)
+                        as? JumiCoreBridge.HomeStatusTransport
+                transport?.homeStatus()
+            } catch (_: Throwable) {
+                null
+            } ?: JumiCoreBridge.UiHomeReply(ok = false, reason = "runtime_unavailable")
             runOnUiThread { renderHome(reply) }
         }.start()
     }
 
     private fun renderHome(reply: JumiCoreBridge.UiHomeReply) {
+        // Product Recovery: never claim Local/Ready while the runtime
+        // or the local model is unavailable. Ready requires a loaded model.
+        val modelReady = reply.ok && reply.modelLoaded
+        if (::headerSubtitleText.isInitialized) {
+            headerSubtitleText.text = getString(
+                when {
+                    !reply.ok -> R.string.chat_header_unavailable
+                    !reply.modelLoaded -> R.string.chat_header_model_missing
+                    else -> R.string.chat_header_subtitle
+                }
+            )
+        }
+        if (::privacyPulse.isInitialized) {
+            privacyPulse.text = getString(
+                when {
+                    !reply.ok -> R.string.privacy_pulse_unavailable
+                    !reply.modelLoaded -> R.string.privacy_pulse_model_missing
+                    else -> R.string.privacy_pulse_local
+                }
+            )
+            privacyPulse.setTextColor(
+                ContextCompat.getColor(
+                    this,
+                    if (modelReady) R.color.jumi_local_cyan else R.color.jumi_warning_amber
+                )
+            )
+        }
+        if (::homeGreetingText.isInitialized) {
+            homeGreetingText.text = greetingForHour() + " " + getString(
+                when {
+                    !reply.ok -> R.string.home_runtime_unavailable_suffix
+                    !reply.modelLoaded -> R.string.home_model_missing_suffix
+                    else -> R.string.home_ready_suffix
+                }
+            )
+        }
+        if (::homeReadySubtitle.isInitialized) {
+            homeReadySubtitle.text = getString(
+                when {
+                    !reply.ok -> R.string.home_runtime_unavailable_suffix
+                    !reply.modelLoaded -> R.string.home_model_missing_suffix
+                    else -> R.string.home_ready_subtitle
+                }
+            )
+        }
         if (!reply.ok) {
             todayText.text = getString(R.string.ui_unavailable)
             yourDataText.text = getString(R.string.ui_unavailable)
@@ -4095,19 +4277,29 @@ class MainActivity : AppCompatActivity() {
 
     private fun scrollChatToView(target: View) {
         if (!::chatScroll.isInitialized) return
-        chatScroll.post {
+        var inDetails = false
+        var ancestor: View? = target
+        while (ancestor != null) {
+            if (::detailsPanel.isInitialized && ancestor === detailsPanel) {
+                inDetails = true
+                break
+            }
+            ancestor = ancestor.parent as? View
+        }
+        val scroller = if (inDetails) detailsPanel else chatScroll
+        scroller.post {
             var y = 0
             var current: View? = target
             while (true) {
                 val node = current ?: break
-                if (node === chatScroll) break
+                if (node === scroller) break
                 y += node.top
                 current = node.parent as? View
             }
             if (TouchFeel.reducedMotion(this)) {
-                chatScroll.scrollTo(0, y)
+                scroller.scrollTo(0, y)
             } else {
-                chatScroll.smoothScrollTo(0, y)
+                scroller.smoothScrollTo(0, y)
             }
         }
     }
@@ -4411,7 +4603,9 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showHomeSection() {
+        if (!::homeSectionBody.isInitialized) return
         if (homeCollapsed) toggleHome()
+        if (::detailsPanel.isInitialized && !detailsVisible) showDetails()
     }
 
     // Slice 67: in-chat Home section at the top of the one scroll.
@@ -4438,7 +4632,7 @@ class MainActivity : AppCompatActivity() {
             setTextColor(ContextCompat.getColor(context, R.color.jumi_text))
             setPadding(0, 0, 0, dp(2))
         }
-        val homeReadySubtitle = TextView(this).apply {
+        homeReadySubtitle = TextView(this).apply {
             text = getString(R.string.home_ready_subtitle)
             textSize = 13f
             setTextColor(ContextCompat.getColor(context, R.color.jumi_text_muted))
@@ -4560,6 +4754,7 @@ class MainActivity : AppCompatActivity() {
         if (!::detailsPanel.isInitialized) return
         detailsVisible = true
         detailsPanel.visibility = View.VISIBLE
+        (detailsPanel.getChildAt(0) as? View)?.visibility = View.VISIBLE
         MotionFeel.fadeIn(detailsPanel)
         if (::chatScroll.isInitialized) chatScroll.visibility = View.GONE
         if (::composerBar.isInitialized) composerBar.visibility = View.GONE
@@ -4576,7 +4771,10 @@ class MainActivity : AppCompatActivity() {
 
     private fun hideDetails() {
         detailsVisible = false
-        if (::detailsPanel.isInitialized) detailsPanel.visibility = View.GONE
+        if (::detailsPanel.isInitialized) {
+            detailsPanel.visibility = View.GONE
+            (detailsPanel.getChildAt(0) as? View)?.visibility = View.GONE
+        }
         if (::chatScroll.isInitialized) chatScroll.visibility = View.VISIBLE
         if (::composerBar.isInitialized) composerBar.visibility = View.VISIBLE
         if (::quoteBar.isInitialized) {
@@ -4778,7 +4976,6 @@ class MainActivity : AppCompatActivity() {
         val goalsButton = Button(this).apply {
             text = getString(R.string.chat_details_goals)
             setOnClickListener {
-                hideDetails()
                 showHomeSection()
                 if (::homeTodayPanelText.isInitialized) {
                     scrollChatToView(homeTodayPanelText)
@@ -4788,7 +4985,6 @@ class MainActivity : AppCompatActivity() {
         val widgetsButton = Button(this).apply {
             text = getString(R.string.chat_details_widgets)
             setOnClickListener {
-                hideDetails()
                 showHomeSection()
                 todayCardButtonRef?.let { scrollChatToView(it) }
             }

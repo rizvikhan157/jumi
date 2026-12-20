@@ -5,7 +5,8 @@ import android.content.Context
 /**
  * Local, app-private preferences for Always-Ready Voice.
  *
- * Only two booleans are stored. No audio, transcript or wake-word data is persisted here.
+ * Only app-local setup and voice preferences are stored. No audio,
+ * transcript or wake-word data is persisted here.
  */
 class JumiPrefs(context: Context) {
 
@@ -22,6 +23,11 @@ class JumiPrefs(context: Context) {
         get() = prefs.getBoolean(KEY_PAUSED, false)
         set(value) = prefs.edit().putBoolean(KEY_PAUSED, value).apply()
 
+    /** Whether first-launch setup has been shown or skipped. */
+    var setupCompleted: Boolean
+        get() = prefs.getBoolean(KEY_SETUP_DONE, false)
+        set(value) = prefs.edit().putBoolean(KEY_SETUP_DONE, value).apply()
+
     /** Whether the user has already been shown the assistant-role request. */
     var assistantRoleRequested: Boolean
         get() = prefs.getBoolean(KEY_ASSISTANT_REQUESTED, false)
@@ -37,5 +43,6 @@ class JumiPrefs(context: Context) {
         const val KEY_PAUSED = "microphone_paused"
         const val KEY_ASSISTANT_REQUESTED = "assistant_role_requested"
         const val KEY_LANG = "response_language"
+        const val KEY_SETUP_DONE = "setup_completed"
     }
 }

@@ -193,7 +193,7 @@ def test_no_todo_markers_in_shipped_sources():
 def test_invariants_unchanged_slice89():
     colors = _read(COLORS)
     assert '<color name="jumi_text_muted">#FF8D8D9A</color>' in colors
-    assert '<color name="jumi_text_secondary">#FFA7A7B3</color>' in colors
+    assert '<color name="jumi_text_secondary">#FFA1A1AA</color>' in colors
     main = _read(MAINACTIVITY)
     assert main.count(".handle(") == 1
     assert main.count("MotionFeel.") == 7

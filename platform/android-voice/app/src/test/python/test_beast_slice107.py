@@ -149,23 +149,25 @@ def test_chat_opens_clean_home_collapsed_slice107():
     assert "private fun toggleHome()" in main
     assert "private fun showHomeSection()" in main
     assert "if (homeCollapsed) View.GONE else View.VISIBLE" in main
-    # Home section is still first in the one scroll, above the bubbles.
-    assert main.index("addView(buildHomeSection())") < main.index("addView(chatColumn)")
+    # Product Recovery: Home lives in Details; chat scroll is bubbles only.
+    assert main.index("addView(chatColumn)") < main.index("detailsContent.addView(buildHomeSection())")
+    assert main.index("detailsContent.addView(buildHomeSection())") < main.index("detailsContent.addView(root)")
 
 
 def test_call_button_beside_send_slice107():
     main = _main()
     composer = _segment(main, "val plusButton", "screenRoot.addView(composer)")
-    # Order left-to-right: +, input, Call, Send.
+    # Order left-to-right: +, input, Mic, Call, Send.
     assert composer.index("addView(plusButton)") < composer.index("addView(chatInput)")
-    assert composer.index("addView(chatInput)") < composer.index("addView(callButton)")
+    assert composer.index("addView(chatInput)") < composer.index("addView(micButton)")
+    assert composer.index("addView(micButton)") < composer.index("addView(callButton)")
     assert composer.index("addView(callButton)") < composer.index("addView(sendButton)")
     assert "val callButton" in composer
-    assert "R.string.chat_call" in composer
+    assert "R.string.chat_mic_desc" in composer
     assert "R.string.chat_call_desc" in composer
     assert "setOnClickListener { onTestVoice() }" in composer
-    # Call opens the same existing on-device voice session as +.
-    assert composer.count("setOnClickListener { onTestVoice() }") == 2
+    # Call (icon only) opens the existing on-device voice session.
+    assert composer.count("setOnClickListener { onTestVoice() }") == 1
     # No telephony is invented: Call is the Jumi voice session only.
     for token in ("ACTION_CALL", "TelephonyManager", "placeCall"):
         assert token not in main, token
@@ -206,7 +208,8 @@ def test_header_has_no_corner_search_or_dotmenu_slice107():
     header = _segment(main, "val header = LinearLayout(this).apply {", "screenRoot.addView(header)")
     # No corner search and no 3-dot control on the chat header.
     assert "chat_details_search" not in header
-    assert "⋮" not in header
+    assert "⋮" in header
+    assert "R.string.chat_menu_desc" in header
     assert "more_vert" not in header.lower()
     # The small header trust pill and details tap are real and kept.
     assert "privacyPulse" in header
@@ -311,7 +314,7 @@ def test_guards_unchanged_slice107():
     assert "READ_MEDIA" not in manifest
     assert "READ_EXTERNAL_STORAGE" not in manifest
     colors = (_root() / "platform/android-voice/app/src/main/res/values/colors.xml").read_text()
-    assert '<color name="jumi_background">#FF050507</color>' in colors
+    assert '<color name="jumi_background">#FF000000</color>' in colors
     themes = (_root() / "platform/android-voice/app/src/main/res/values/themes.xml").read_text()
     assert '<item name="android:windowBackground">@color/jumi_background</item>' in themes
     workflow = (_root() / ".github/workflows/android-build.yml").read_text()

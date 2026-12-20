@@ -563,9 +563,9 @@ def test_muted_token_unchanged_inventory_slice88():
     parsed = dict(re.findall(
         r'<color name="([^"]+)">#FF([0-9A-Fa-f]{6})</color>', colors))
     assert parsed["jumi_text_muted"] == "8D8D9A"
-    assert parsed["jumi_text_secondary"] == "A7A7B3"
-    assert parsed["jumi_text"] == "F8FAFC"
-    assert parsed["jumi_muted"] == "A7A7B3"
+    assert parsed["jumi_text_secondary"] == "A1A1AA"
+    assert parsed["jumi_text"] == "FFFFFF"
+    assert parsed["jumi_muted"] == "A1A1AA"
     # Slice 88 disclosed bump: 32 (Slice 87) + 3 new learning hint
     # inputs reusing jumi_text_muted = 35; MainActivity 29 -> 32.
     # Slice 93 disclosed bump: 35 + 3 new learned-manage panel

@@ -131,15 +131,15 @@ def test_theme_tokens_single_source_slice61():
     # cyan local, green safe, amber attention, red danger). The old
     # near-black surfaces stay, with a slight elevation step.
     for token in (
-        '<color name="jumi_background">#FF050507</color>',
-        '<color name="jumi_surface">#FF111116</color>',
+        '<color name="jumi_background">#FF000000</color>',
+        '<color name="jumi_surface">#FF1C1C1E</color>',
         '<color name="jumi_primary">#FFFFFFFF</color>',
         '<color name="jumi_accent">#FF8B5CF6</color>',
         '<color name="jumi_success">#FF34D399</color>',
         '<color name="jumi_warning">#FFFBBF24</color>',
         '<color name="jumi_danger">#FFFB7185</color>',
-        '<color name="jumi_text">#FFF8FAFC</color>',
-        '<color name="jumi_muted">#FFA7A7B3</color>',
+        '<color name="jumi_text">#FFFFFFFF</color>',
+        '<color name="jumi_muted">#FFA1A1AA</color>',
         "semantic Midnight Ownership tokens",
     ):
         assert token in colors, token

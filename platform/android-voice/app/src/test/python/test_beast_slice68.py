@@ -200,8 +200,8 @@ def test_receipt_and_bridge_shapes_slice68():
 def test_semantic_tokens_slice68():
     colors = (_res() / "values/colors.xml").read_text()
     for token in (
-        '<color name="jumi_background">#FF050507</color>',
-        '<color name="jumi_surface">#FF111116</color>',
+        '<color name="jumi_background">#FF000000</color>',
+        '<color name="jumi_surface">#FF1C1C1E</color>',
         '<color name="jumi_surface_raised">#FF19191F</color>',
         '<color name="jumi_border">#FF2A2A34</color>',
         '<color name="jumi_bubble_user">#FF26262E</color>',
@@ -216,10 +216,10 @@ def test_semantic_tokens_slice68():
         '<color name="jumi_success">#FF34D399</color>',
         '<color name="jumi_warning">#FFFBBF24</color>',
         '<color name="jumi_danger">#FFFB7185</color>',
-        '<color name="jumi_text">#FFF8FAFC</color>',
-        '<color name="jumi_text_secondary">#FFA7A7B3</color>',
+        '<color name="jumi_text">#FFFFFFFF</color>',
+        '<color name="jumi_text_secondary">#FFA1A1AA</color>',
         '<color name="jumi_text_muted">#FF8D8D9A</color>',  # Slice 87 owner A: #737380 -> #8D8D9A
-        '<color name="jumi_muted">#FFA7A7B3</color>',
+        '<color name="jumi_muted">#FFA1A1AA</color>',
         "semantic Midnight Ownership tokens",
         "no blue wash",
     ):

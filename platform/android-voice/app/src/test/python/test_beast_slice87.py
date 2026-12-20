@@ -27,10 +27,10 @@ def _discovered_test_names():
     return sorted(p.name for p in Path(__file__).resolve().parent.glob("test_*.py"))
 
 NOTICES_SHA256 = "5028f2066e074d4cefea90a02cb7a68547e73be5cfd02492724acfd1ae49e374"
-BACKGROUND, SURFACE, RAISED, BUBBLE = "#050507", "#111116", "#19191F", "#26262E"
+BACKGROUND, SURFACE, RAISED, BUBBLE = "#000000", "#1C1C1E", "#19191F", "#26262E"
 LOCKED = (BACKGROUND, SURFACE, RAISED)
 ALLS = LOCKED + (BUBBLE,)
-OLD, SEC, PRI = "#737380", "#A7A7B3", "#F8FAFC"
+OLD, SEC, PRI = "#737380", "#A1A1AA", "#FFFFFF"
 APPLIED, MINC = "#8D8D9A", "#81818E"
 COLORS_REL = "platform/android-voice/app/src/main/res/values/colors.xml"
 
@@ -94,10 +94,10 @@ def test_shipped_muted_token_applied_slice87():
 
 def test_applied_muted_passes_aa_every_surface():
     got = [_ratio(APPLIED, s) for s in LOCKED]
-    for want, have in zip((6.22, 5.74, 5.34), got):
+    for want, have in zip((6.41, 5.19, 5.34), got):
         assert abs(have - want) < 0.02, (want, have)
         assert have >= 4.5
-    assert min(got) >= 5.3
+    assert min(got) >= 5.1
     bubble = _ratio(APPLIED, BUBBLE)
     assert abs(bubble - 4.58) < 0.02, bubble
     assert bubble >= 4.5
@@ -107,7 +107,7 @@ def test_applied_muted_passes_aa_every_surface():
 
 def test_hierarchy_below_secondary_and_primary():
     assert abs(_lum(APPLIED) - 0.2705) < 0.001
-    assert abs(_lum(SEC) - 0.3911) < 0.001
+    assert abs(_lum(SEC) - 0.3597) < 0.001
     assert _lum(OLD) < _lum(APPLIED) < _lum(SEC) < _lum(PRI)
     for s in ALLS:
         assert _ratio(APPLIED, s) < _ratio(SEC, s)

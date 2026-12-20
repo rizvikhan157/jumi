@@ -246,8 +246,8 @@ def test_durations_easing_tokens_unchanged_slice76():
     assert "DecelerateInterpolator()" in feel
     colors = (_res() / "values/colors.xml").read_text()
     for token in (
-        '<color name="jumi_background">#FF050507</color>',
-        '<color name="jumi_surface">#FF111116</color>',
+        '<color name="jumi_background">#FF000000</color>',
+        '<color name="jumi_surface">#FF1C1C1E</color>',
         '<color name="jumi_surface_raised">#FF19191F</color>',
         '<color name="jumi_border">#FF2A2A34</color>',
         '<color name="jumi_brand_purple">#FF8B5CF6</color>',
@@ -255,8 +255,8 @@ def test_durations_easing_tokens_unchanged_slice76():
         '<color name="jumi_local_green">#FF34D399</color>',
         '<color name="jumi_warning_amber">#FFFBBF24</color>',
         '<color name="jumi_danger_red">#FFFB7185</color>',
-        '<color name="jumi_text">#FFF8FAFC</color>',
-        '<color name="jumi_text_secondary">#FFA7A7B3</color>',
+        '<color name="jumi_text">#FFFFFFFF</color>',
+        '<color name="jumi_text_secondary">#FFA1A1AA</color>',
         '<color name="jumi_text_muted">#FF8D8D9A</color>',  # Slice 87 owner A: #737380 -> #8D8D9A
     ):
         assert token in colors, token

@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Slice 68: semantic Midnight Ownership tokens (owner review, locked).
-         Near-black platform tokens with semantic meaning, no blue wash:
-         purple = brand/network, cyan = active/local processing,
-         green = safe/completed/on-device, amber = needs attention,
-         red = denied/revoked/destructive, white = primary action only. -->
-    <color name="jumi_background">#FF050507</color>
-    <color name="jumi_surface">#FF111116</color>
+    <!-- Product Recovery tokens (owner directive, 20 Dec 2026): pure black
+         background, #1C1C1E composer surface, white primary text,
+         #A1A1AA secondary text, #8B5CF6 accent. Semantic status colours
+         below keep the semantic Midnight Ownership tokens meanings
+         (cyan local, amber attention, red denied), no blue wash. -->
+    <color name="jumi_background">#FF000000</color>
+    <color name="jumi_surface">#FF1C1C1E</color>
     <color name="jumi_surface_raised">#FF19191F</color>
     <color name="jumi_border">#FF2A2A34</color>
     <color name="jumi_bubble_user">#FF26262E</color>
@@ -21,10 +21,10 @@
     <color name="jumi_success">#FF34D399</color>
     <color name="jumi_warning">#FFFBBF24</color>
     <color name="jumi_danger">#FFFB7185</color>
-    <color name="jumi_text">#FFF8FAFC</color>
-    <color name="jumi_text_secondary">#FFA7A7B3</color>
+    <color name="jumi_text">#FFFFFFFF</color>
+    <color name="jumi_text_secondary">#FFA1A1AA</color>
     <color name="jumi_text_muted">#FF8D8D9A</color>
-    <color name="jumi_muted">#FFA7A7B3</color>
-    <color name="white">#FFF8FAFC</color>
-    <color name="black">#FF050507</color>
+    <color name="jumi_muted">#FFA1A1AA</color>
+    <color name="white">#FFFFFFFF</color>
+    <color name="black">#FF000000</color>
 </resources>

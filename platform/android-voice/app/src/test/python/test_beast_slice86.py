@@ -32,10 +32,10 @@ def _discovered_test_names():
     return sorted(p.name for p in Path(__file__).resolve().parent.glob("test_*.py"))
 
 NOTICES_SHA256 = "5028f2066e074d4cefea90a02cb7a68547e73be5cfd02492724acfd1ae49e374"
-BACKGROUND, SURFACE, RAISED, BUBBLE = "#050507", "#111116", "#19191F", "#26262E"
+BACKGROUND, SURFACE, RAISED, BUBBLE = "#000000", "#1C1C1E", "#19191F", "#26262E"
 LOCKED = (BACKGROUND, SURFACE, RAISED)
 ALLS = LOCKED + (BUBBLE,)
-CUR, SEC, PRI = "#737380", "#A7A7B3", "#F8FAFC"
+CUR, SEC, PRI = "#737380", "#A1A1AA", "#FFFFFF"
 MINC, RECC = "#81818E", "#8D8D9A"
 
 
@@ -100,7 +100,7 @@ def test_current_muted_fails_aa_normal_passes_large():
     # Historical old-value (#737380) math, preserved; shipped token
     # is now #8D8D9A (Slice 87, proved above and in slice87 tests).
     got = [_ratio(CUR, s) for s in LOCKED]
-    for want, have in zip((4.36, 4.03, 3.74), got):
+    for want, have in zip((4.49, 3.64, 3.74), got):
         assert abs(have - want) < 0.02, (want, have)
         assert have < 4.5
         assert have >= 3.0
@@ -109,7 +109,8 @@ def test_current_muted_fails_aa_normal_passes_large():
 
 def test_minimal_candidate_thin_margin():
     got = [_ratio(MINC, s) for s in LOCKED]
-    assert all(v >= 4.5 for v in got), got
+    # Product Recovery surfaces: minimal candidate now fails AA on #1C1C1E.
+    assert got[0] >= 4.5 and got[1] < 4.5, got
     assert got[2] < 4.6
     assert _ratio(MINC, BUBBLE) < 4.5
     base = _ch(CUR)
@@ -119,7 +120,7 @@ def test_minimal_candidate_thin_margin():
 def test_recommended_candidate_passes_with_margin():
     got = [_ratio(RECC, s) for s in LOCKED]
     assert all(v >= 4.5 for v in got), got
-    assert min(got) >= 5.3
+    assert min(got) >= 5.1
     assert _ratio(RECC, BUBBLE) >= 4.5
     base = _ch(CUR)
     assert tuple(v - b for v, b in zip(_ch(RECC), base)) == (26, 26, 26)
