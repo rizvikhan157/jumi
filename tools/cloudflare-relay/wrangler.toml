@@ -1,0 +1,19 @@
+# Jumi relay Worker (tools/cloudflare-relay/worker.js) - mailbox v3.
+# Deploy (owner only, never from CI):
+#   wrangler kv namespace create MAILBOX        # paste the id below
+#   wrangler secret put RELAY_TOKEN             # long random token; never commit it
+#   wrangler deploy
+# The Python client (jumi_runtime/relay_transport.py) sends the same
+# token as "Authorization: Bearer <token>"; without it every mailbox
+# operation is refused. Rotating the token is one secret put + one
+# client reconfigure - packets already stored stay readable.
+name = "jumi-relay"
+main = "worker.js"
+compatibility_date = "2024-11-01"
+
+[[kv_namespaces]]
+binding = "MAILBOX"
+# REPLACE_WITH_MAILBOX_KV_NAMESPACE_ID is filled by
+# `wrangler kv namespace create MAILBOX` output; the placeholder
+# keeps the binding shape reviewable without inventing an account id.
+id = "00000000000000000000000000000000"

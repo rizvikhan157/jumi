@@ -21,6 +21,7 @@ from __future__ import annotations
 import hashlib
 import ipaddress
 import re
+import socket
 from pathlib import Path
 from typing import Any, Callable
 from urllib.parse import urlsplit
@@ -496,14 +497,44 @@ _HOST_LABEL_RE = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$")
 _MAX_URL_CHARS = 2048
 
 
+def _is_nonpublic_ip(ip: Any) -> bool:
+    return bool(
+        ip.is_private
+        or ip.is_loopback
+        or ip.is_link_local
+        or ip.is_multicast
+        or ip.is_reserved
+        or ip.is_unspecified
+    )
+
+
+def _resolve_host_ips(host: str) -> list[str]:
+    """Resolve one hostname to IP strings (seam for tests).
+
+    Production uses ``socket.getaddrinfo``. Tests replace this seam
+    (see ``app/src/test/python/conftest.py``) so fake hosts such as
+    ``search.example.com`` resolve without touching the network;
+    the shipped app never reads test code.
+    """
+    infos = socket.getaddrinfo(host, 443, proto=socket.IPPROTO_TCP)
+    ips: list[str] = []
+    for info in infos:
+        sockaddr = info[4]
+        if sockaddr and sockaddr[0] not in ips:
+            ips.append(str(sockaddr[0]))
+    return ips
+
+
 def validate_https_url(url: Any) -> str:
     """Validate one public https URL; return its hostname or raise.
 
     The browser tool may open only validated public https links:
     no credentials in the URL, no loopback/private/reserved IP
     literals, no localhost/.local style names, no non-https scheme,
-    no control characters, bounded length. The returned host is the
-    only part of the URL that may enter audit/receipt surfaces.
+    no control characters, bounded length. Hostnames must also
+    resolve (fail-closed) to public addresses only; see the DNS
+    TOCTOU note below. The returned host is the only part of the
+    URL that may enter audit/receipt surfaces.
     """
     if not isinstance(url, str):
         raise PermissionDenied("url must be a string")
@@ -519,7 +550,10 @@ def validate_https_url(url: Any) -> str:
         raise PermissionDenied("url is not an allowed https link") from None
     if parts.scheme != "https" or not parts.hostname:
         raise PermissionDenied("url is not an allowed https link")
-    if parts.username or parts.password:
+    # Any '@' in the netloc means userinfo is present, even empty
+    # (``https://@example.com`` gives username == '' which is falsy):
+    # credentials in URLs are never allowed here, present or not.
+    if parts.username is not None or parts.password is not None or "@" in parts.netloc:
         raise PermissionDenied("url is not an allowed https link")
     if port is not None and port != 443:
         raise PermissionDenied("url is not an allowed https link")
@@ -535,14 +569,7 @@ def validate_https_url(url: Any) -> str:
     except ValueError:
         ip = None
     if ip is not None:
-        if (
-            ip.is_private
-            or ip.is_loopback
-            or ip.is_link_local
-            or ip.is_multicast
-            or ip.is_reserved
-            or ip.is_unspecified
-        ):
+        if _is_nonpublic_ip(ip):
             raise PermissionDenied("url is not an allowed https link")
     else:
         labels = host.split(".")
@@ -550,6 +577,29 @@ def validate_https_url(url: Any) -> str:
             not _HOST_LABEL_RE.match(label) for label in labels
         ):
             raise PermissionDenied("url is not an allowed https link")
+        # DNS check: a public-looking hostname that resolves to a
+        # private/loopback/link-local/reserved address is refused,
+        # and a hostname that does not resolve at all fails closed
+        # (the fetch could not be made safely anyway). Honest limit:
+        # this is check-then-connect - urllib/the host browser
+        # resolves again when connecting (DNS TOCTOU / rebinding
+        # remains possible), so this narrows but does not pin the
+        # peer address. Redirect hops re-run this validation.
+        try:
+            resolved_ips = _resolve_host_ips(host)
+        except Exception:  # noqa: BLE001 - unresolvable host fails closed
+            raise PermissionDenied("url is not an allowed https link") from None
+        if not resolved_ips:
+            raise PermissionDenied("url is not an allowed https link")
+        for ip_text in resolved_ips:
+            try:
+                resolved_ip = ipaddress.ip_address(ip_text)
+            except ValueError:
+                raise PermissionDenied(
+                    "url is not an allowed https link"
+                ) from None
+            if _is_nonpublic_ip(resolved_ip):
+                raise PermissionDenied("url is not an allowed https link")
     return host
 
 

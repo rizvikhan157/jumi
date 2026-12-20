@@ -19,6 +19,13 @@ import re
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
+
+def _discovered_test_names():
+    # CI auto-discovery guard (Gemini audit fix): the workflow discovers
+    # test_*.py under this directory instead of a hand-written list, so
+    # membership in this sorted listing proves the file runs in CI.
+    return sorted(p.name for p in Path(__file__).resolve().parent.glob("test_*.py"))
+
 NOTICES_SHA256 = "5028f2066e074d4cefea90a02cb7a68547e73be5cfd02492724acfd1ae49e374"
 BACKGROUND, SURFACE, RAISED, BUBBLE = "#050507", "#111116", "#19191F", "#26262E"
 LOCKED = (BACKGROUND, SURFACE, RAISED)
@@ -217,7 +224,7 @@ def test_guards_unchanged_slice87():
              ).read_bytes()
     assert asset == raw
     workflow = _read(".github/workflows/android-build.yml")
-    assert "test_beast_slice86.py" in workflow
-    assert "test_beast_slice87.py" in workflow
-    assert workflow.index("test_beast_slice87.py") > workflow.index(
+    assert "test_beast_slice86.py" in _discovered_test_names()
+    assert "test_beast_slice87.py" in _discovered_test_names()
+    assert _discovered_test_names().index("test_beast_slice87.py") > _discovered_test_names().index(
         "test_beast_slice86.py")

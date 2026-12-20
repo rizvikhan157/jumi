@@ -153,10 +153,19 @@ class DeviceProofHarnessTest(unittest.TestCase):
         self.assertIn("evidence_malformed:apk_sha256", errors)
 
     def test_workflow_runs_this_test_file(self) -> None:
+        # Auto-discovery replaced the hand-written CI file list
+        # (Gemini audit fix): this file runs in CI because it sits
+        # under the discovered test_*.py glob, not because its name
+        # is spelled out in the workflow any more.
         workflow = (_repo_root() / ".github" / "workflows" / "android-build.yml").read_text(
             encoding="utf-8"
         )
-        self.assertIn("test_device_proof_and_remaining.py", workflow)
+        self.assertIn("find app/src/test/python", workflow)
+        self.assertIn("-name 'test_*.py'", workflow)
+        self.assertTrue(
+            (_repo_root() / "platform" / "android-voice" / "app" / "src"
+             / "test" / "python" / "test_device_proof_and_remaining.py").exists()
+        )
 
 
 class ToolcallDatasetTest(unittest.TestCase):

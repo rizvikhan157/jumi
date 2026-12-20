@@ -847,7 +847,11 @@ class GitHubCandidateSource:
         enriched.setdefault("fetch_error", "")
         source_url = str(candidate.get("source_url") or "")
         parts = [p for p in urlsplit_parts(source_url) if p]
-        if len(parts) < 2:
+        if len(parts) != 2:
+            # Exactly owner/repo: extra segments (tree/branch/path,
+            # releases, ...) would make the preview claim one URL
+            # while the pin below proves the repo root - refuse
+            # rather than silently taking the first two parts.
             enriched["fetch_error"] = "bad_source_url"
             return enriched
         try:

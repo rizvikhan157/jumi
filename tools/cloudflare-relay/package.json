@@ -1,0 +1,13 @@
+{
+  "name": "jumi-relay",
+  "version": "3.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Jumi opaque packet mailbox relay (Cloudflare Worker, KV). Tests run on stock Node - no wrangler needed.",
+  "scripts": {
+    "test": "node --test worker.test.mjs"
+  },
+  "devDependencies": {
+    "wrangler": "^4.0.0"
+  }
+}

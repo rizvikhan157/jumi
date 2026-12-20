@@ -20,10 +20,15 @@ on:
     branches: [main, m4-laptop-free-voice-guardian, feat/jumi-beast-architecture]
     paths:
       - 'platform/android-voice/**'
+      - 'tools/cloudflare-relay/**'
+      - 'experiments/**'
       - '.github/workflows/android-build.yml'
   pull_request:
     paths:
       - 'platform/android-voice/**'
+      - 'tools/cloudflare-relay/**'
+      - 'experiments/**'
+      - '.github/workflows/android-build.yml'
   workflow_dispatch:
 
 defaults:
@@ -54,6 +59,13 @@ jobs:
           set -euo pipefail
           curl -fsSL -o "$RUNNER_TEMP/kotlin.zip" \
             https://github.com/JetBrains/kotlin/releases/download/v1.9.24/kotlin-compiler-1.9.24.zip
+          # SHA-256 verified before unpacking (Gemini audit fix).
+          # Digest source: JetBrains' own release asset
+          # kotlin-compiler-1.9.24.zip.sha256 for v1.9.24; recomputed
+          # locally from the same official URL on 20 Dec 2026 and
+          # matched exactly. A mismatch fails the job here, loudly,
+          # instead of compiling with a substituted toolchain.
+          echo "eb7b68e01029fa67bc8d060ee54c12018f2c60ddc438cf21db14517229aa693b  $RUNNER_TEMP/kotlin.zip" | sha256sum -c -
           # $RUNNER_TEMP is writable; /opt is not on a hosted runner.
           unzip -q "$RUNNER_TEMP/kotlin.zip" -d "$RUNNER_TEMP"
           echo "$RUNNER_TEMP/kotlinc/bin" >> "$GITHUB_PATH"
@@ -185,159 +197,28 @@ jobs:
         # Android wheel exists - shipped hosts report snapshot_encrypted=False).
         run: python -m pip install "pytest==8.3.4" "cryptography==44.0.3"
 
+      # Auto-discovery (Gemini audit fix): the old hand-written
+      # file list silently dropped anything not added by hand
+      # (slice112-120 never existed - the list jumped 111 -> 121 -
+      # but every NEW test file had the same failure mode). Now
+      # every test_*.py under app/src/test/python plus
+      # app/src/test/python/tests runs, excluding only
+      # tests/test_runtime_s2.py: its basename duplicates
+      # app/src/test/python/test_runtime_s2.py and two files with
+      # the same basename in one pytest run collide on import.
+      # The discovered list and count land in the log for audit.
       - name: Run Python runtime tests
         run: |
           set -euo pipefail
-          python -m pytest -q -p no:cacheprovider \
-            app/src/test/python/test_beast.py \
-            app/src/test/python/test_beast_slice3.py \
-            app/src/test/python/test_beast_slice4.py \
-            app/src/test/python/test_beast_slice5.py \
-            app/src/test/python/test_beast_slice6.py \
-            app/src/test/python/test_beast_slice7.py \
-            app/src/test/python/test_beast_slice8.py \
-            app/src/test/python/test_beast_slice9.py \
-            app/src/test/python/test_beast_slice10.py \
-            app/src/test/python/test_beast_slice11.py \
-            app/src/test/python/test_beast_slice12.py \
-            app/src/test/python/test_beast_slice13.py \
-            app/src/test/python/test_beast_slice14.py \
-            app/src/test/python/test_beast_slice15.py \
-            app/src/test/python/test_beast_slice16.py \
-            app/src/test/python/test_beast_slice17.py \
-            app/src/test/python/test_beast_slice18.py \
-            app/src/test/python/test_beast_slice19.py \
-            app/src/test/python/test_beast_slice20.py \
-            app/src/test/python/test_beast_slice21.py \
-            app/src/test/python/test_beast_slice22.py \
-            app/src/test/python/test_beast_slice23.py \
-            app/src/test/python/test_beast_slice24.py \
-            app/src/test/python/test_beast_slice25.py \
-            app/src/test/python/test_beast_slice26.py \
-            app/src/test/python/test_beast_slice27.py \
-            app/src/test/python/test_beast_slice28.py \
-            app/src/test/python/test_beast_slice29.py \
-            app/src/test/python/test_beast_slice30.py \
-            app/src/test/python/test_beast_slice31.py \
-            app/src/test/python/test_beast_slice32.py \
-            app/src/test/python/test_beast_slice33.py \
-            app/src/test/python/test_beast_slice34.py \
-            app/src/test/python/test_beast_slice35.py \
-            app/src/test/python/test_beast_slice36.py \
-            app/src/test/python/test_beast_slice37.py \
-            app/src/test/python/test_beast_slice38.py \
-            app/src/test/python/test_beast_slice39.py \
-            app/src/test/python/test_beast_slice40.py \
-            app/src/test/python/test_beast_slice41.py \
-            app/src/test/python/test_beast_slice42.py \
-            app/src/test/python/test_beast_slice43.py \
-            app/src/test/python/test_beast_slice44.py \
-            app/src/test/python/test_beast_slice45.py \
-            app/src/test/python/test_beast_slice46.py \
-            app/src/test/python/test_beast_slice47.py \
-            app/src/test/python/test_beast_slice48.py \
-            app/src/test/python/test_beast_slice49.py \
-            app/src/test/python/test_beast_slice50.py \
-            app/src/test/python/test_beast_slice51.py \
-            app/src/test/python/test_beast_slice52.py \
-            app/src/test/python/test_beast_slice53.py \
-            app/src/test/python/test_beast_slice54.py \
-            app/src/test/python/test_beast_slice55.py \
-            app/src/test/python/test_beast_slice56.py \
-            app/src/test/python/test_beast_slice57.py \
-            app/src/test/python/test_beast_slice58.py \
-            app/src/test/python/test_beast_slice59.py \
-            app/src/test/python/test_beast_slice60.py \
-            app/src/test/python/test_beast_slice61.py \
-            app/src/test/python/test_beast_slice62.py \
-            app/src/test/python/test_beast_slice63.py \
-            app/src/test/python/test_beast_slice64.py \
-            app/src/test/python/test_beast_slice65.py \
-            app/src/test/python/test_beast_slice66.py \
-            app/src/test/python/test_beast_slice67.py \
-            app/src/test/python/test_beast_slice68.py \
-            app/src/test/python/test_beast_slice69.py \
-            app/src/test/python/test_beast_slice70.py \
-            app/src/test/python/test_beast_slice71.py \
-            app/src/test/python/test_beast_slice72.py \
-            app/src/test/python/test_beast_slice73.py \
-            app/src/test/python/test_beast_slice74.py \
-            app/src/test/python/test_beast_slice75.py \
-            app/src/test/python/test_beast_slice76.py \
-            app/src/test/python/test_beast_slice77.py \
-            app/src/test/python/test_beast_slice78.py \
-            app/src/test/python/test_beast_slice79.py \
-            app/src/test/python/test_beast_slice80.py \
-            app/src/test/python/test_beast_slice81.py \
-            app/src/test/python/test_beast_slice82.py \
-            app/src/test/python/test_beast_slice83.py \
-            app/src/test/python/test_beast_slice84.py \
-            app/src/test/python/test_beast_slice85.py \
-            app/src/test/python/test_beast_slice86.py \
-            app/src/test/python/test_beast_slice87.py \
-            app/src/test/python/test_beast_slice88.py \
-            app/src/test/python/test_beast_slice89.py \
-            app/src/test/python/test_beast_slice90.py \
-            app/src/test/python/test_beast_slice91.py \
-            app/src/test/python/test_beast_slice92.py \
-            app/src/test/python/test_beast_slice93.py \
-            app/src/test/python/test_beast_slice94.py \
-            app/src/test/python/test_beast_slice95.py \
-            app/src/test/python/test_beast_slice96.py \
-            app/src/test/python/test_beast_slice97.py \
-            app/src/test/python/test_beast_slice98.py \
-            app/src/test/python/test_beast_slice99.py \
-            app/src/test/python/test_beast_slice100.py \
-            app/src/test/python/test_beast_slice101.py \
-            app/src/test/python/test_beast_slice102.py \
-            app/src/test/python/test_beast_slice103.py \
-            app/src/test/python/test_beast_slice104.py \
-            app/src/test/python/test_beast_slice105.py \
-            app/src/test/python/test_beast_slice106.py \
-            app/src/test/python/test_beast_slice107.py \
-            app/src/test/python/test_beast_slice108.py \
-            app/src/test/python/test_beast_slice109.py \
-            app/src/test/python/test_beast_slice110.py \
-            app/src/test/python/test_beast_slice111.py \
-            app/src/test/python/test_beast_slice121.py \
-            app/src/test/python/test_beast_slice122.py \
-            app/src/test/python/test_beast_slice123.py \
-            app/src/test/python/test_beast_slice124.py \
-            app/src/test/python/test_beast_slice125.py \
-            app/src/test/python/test_beast_slice126.py \
-            app/src/test/python/test_beast_slice127.py \
-            app/src/test/python/test_beast_slice128.py \
-            app/src/test/python/test_beast_slice129.py \
-            app/src/test/python/test_beast_slice130.py \
-            app/src/test/python/test_beast_slice131.py \
-            app/src/test/python/test_beast_slice132.py \
-            app/src/test/python/test_beast_slice133.py \
-            app/src/test/python/test_beast_slice134.py \
-            app/src/test/python/test_beast_slice135.py \
-            app/src/test/python/test_beast_slice136.py \
-            app/src/test/python/test_beast_slice137.py \
-            app/src/test/python/test_beast_slice138.py \
-            app/src/test/python/test_beast_slice139.py \
-            app/src/test/python/test_beast_slice140.py \
-            app/src/test/python/test_phone_control.py \
-            app/src/test/python/test_pocket_runtime.py \
-            app/src/test/python/test_pocket_runtime_e2e.py \
-            app/src/test/python/test_copilot_live.py \
-            app/src/test/python/test_phone_control_bridge.py \
-            app/src/test/python/test_pocket_runtime_transport.py \
-            app/src/test/python/test_network_groups.py \
-            app/src/test/python/test_jumi_hub_integration.py \
-            app/src/test/python/test_host_wiring_takeover.py \
-            app/src/test/python/test_group_network_completion.py \
-            app/src/test/python/test_device_proof_and_remaining.py \
-            app/src/test/python/test_skills_plugins_seo_rules.py \
-            app/src/test/python/test_local_hardware_bridge.py \
-            app/src/test/python/test_architecture.py \
-            app/src/test/python/test_runtime_s2.py \
-            app/src/test/python/tests/test_m5_bridge.py \
-            app/src/test/python/tests/test_m5_policy.py \
-            app/src/test/python/tests/test_m5_smolagents_seam.py \
-            app/src/test/python/tests/test_m5_unification.py \
+          mapfile -t TEST_FILES < <(
+            find app/src/test/python app/src/test/python/tests \
+              -maxdepth 1 -name 'test_*.py' \
+              ! -path 'app/src/test/python/tests/test_runtime_s2.py' \
+              | sort
+          )
+          echo "Discovered ${#TEST_FILES[@]} test files:"
+          printf '  %s\n' "${TEST_FILES[@]}"
+          python -m pytest -q -p no:cacheprovider "${TEST_FILES[@]}" \
             2>&1 | tee /tmp/python-tests.log
 
       # Beast slice 46: host runtime proof (conditions (a)-runtime + (b))
@@ -374,6 +255,33 @@ jobs:
         with:
           name: host-runtime-proof-log
           path: /tmp/host-runtime-proof.log
+          if-no-files-found: warn
+          retention-days: 7
+
+  # Relay worker (protocol v3) tests on stock Node: fake KV with
+  # cursor pagination, bearer-token auth, streamed body cap,
+  # duplicate-msg_id refusal. No wrangler deploy, no network.
+  relay-test:
+    name: Cloudflare relay worker tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Run relay worker tests
+        working-directory: tools/cloudflare-relay
+        run: node --test worker.test.mjs 2>&1 | tee /tmp/relay-tests.log
+
+      - name: Upload relay test log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: relay-test-logs
+          path: /tmp/relay-tests.log
           if-no-files-found: warn
           retention-days: 7
 
@@ -506,23 +414,26 @@ jobs:
 
       - name: Install SDK packages
         run: |
+          set -euo pipefail
           sdkmanager --install \
             "platforms;android-34" \
             "build-tools;34.0.0" \
             "cmake;3.22.1" \
-            "ndk;27.0.12077973"
+            "ndk;27.0.12077973" 2>&1 | tee /tmp/lite-sdk.log
 
       - name: Ensure Gradle wrapper
         run: |
+          set -euo pipefail
           if [ ! -f gradle/wrapper/gradle-wrapper.jar ]; then
-            gradle wrapper --gradle-version 8.7
+            gradle wrapper --gradle-version 8.7 2>&1 | tee /tmp/lite-wrapper.log
           fi
           chmod +x gradlew
 
       - name: Fetch and verify build inputs
         run: |
+          set -euo pipefail
           chmod +x scripts/fetch_deps.sh
-          ./scripts/fetch_deps.sh
+          ./scripts/fetch_deps.sh 2>&1 | tee /tmp/lite-fetch.log
 
       - name: Drop the English ASR model (size reduction)
         run: |
@@ -532,7 +443,25 @@ jobs:
           du -sh app/src/main/assets/* || true
 
       - name: Build lite debug APK
-        run: ./gradlew :app:assembleDebug -PjumiLite=true --no-daemon --stacktrace
+        run: |
+          set -euo pipefail
+          ./gradlew :app:assembleDebug -PjumiLite=true --no-daemon --stacktrace 2>&1 | tee /tmp/lite-gradle.log
+
+      # Lite-job logs (Gemini audit fix): this job previously tee'd
+      # nothing and uploaded nothing, so a lite-only failure left no
+      # artifact to read. Mirrors the full build job's always-upload.
+      - name: Upload lite build logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lite-build-logs
+          path: |
+            /tmp/lite-gradle.log
+            /tmp/lite-fetch.log
+            /tmp/lite-sdk.log
+            /tmp/lite-wrapper.log
+          if-no-files-found: warn
+          retention-days: 7
 
       - name: Report lite APK
         run: |

@@ -177,20 +177,34 @@ class CloudflareRelayHttpAdapter:
         relay_base_url: str,
         timeout_seconds: float = 10.0,
         opener: Callable[..., object] | None = None,
+        token: str = "",
     ) -> None:
         self.base_url = validate_https_target(relay_base_url).rstrip("/")
         self.timeout_seconds = timeout_seconds
         self._opener = opener
+        # Relay protocol v3 bearer token (optional here: this adapter
+        # speaks its own /poll shape, but a token-bearing deployment
+        # uses the same Authorization header). Never logged.
+        cleaned = token.strip() if isinstance(token, str) else ""
+        if cleaned and (
+            len(cleaned) > 512
+            or any(ord(ch) <= 32 or ord(ch) == 127 for ch in cleaned)
+        ):
+            raise ValueError("relay_token_refused")
+        self._token = cleaned
 
     def _request_json(self, url: str, *, method: str = "GET", body: Mapping[str, Any] | None = None) -> Any:
         validate_https_target(url)
         if body is not None and contains_phone_number(body):
             raise ValueError("phone_number_rejected_in_relay_request")
         data = json.dumps(body).encode("utf-8") if body is not None else None
+        headers = {"Content-Type": "application/json", "User-Agent": "Jumi-Relay-Client/1.0"}
+        if self._token:
+            headers["Authorization"] = "Bearer " + self._token
         req = urllib.request.Request(
             url,
             data=data,
-            headers={"Content-Type": "application/json", "User-Agent": "Jumi-Relay-Client/1.0"},
+            headers=headers,
             method=method,
         )
         if self._opener is not None:

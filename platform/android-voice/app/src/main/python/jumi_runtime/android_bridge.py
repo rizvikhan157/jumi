@@ -951,6 +951,7 @@ def configure_storage(
     shared_pairing_book: Any = None,
     shared_permission_gateway: Any = None,
     shared_peer_e2e_book: Any = None,
+    relay_token: Any = "",
 ) -> bool:
     """Install durable backends. Called once at startup by the host.
 
@@ -1013,7 +1014,9 @@ def configure_storage(
             # is unchanged. No picker/MediaStore access.
             _LOCAL_PHOTO_READER = ConfinedPhotoReader(str(local_photos_dir))
         try:
-            _RELAY_TRANSPORT = _RelayTransport(str(relay_endpoint or ""))
+            _RELAY_TRANSPORT = _RelayTransport(
+                str(relay_endpoint or ""), token=str(relay_token or "")
+            )
         except Exception:  # noqa: BLE001 - bad relay endpoint refuses closed
             _RELAY_TRANSPORT = _RelayTransport()
         try:
@@ -3817,10 +3820,17 @@ def daily_learning_check_due() -> dict[str, Any]:
                 "background_available": False}
 
 
-def configure_relay_endpoint(endpoint: Any) -> dict[str, Any]:
-    """Slice 105: set the owner relay endpoint (https, validated)."""
+def configure_relay_endpoint(endpoint: Any, token: Any = "") -> dict[str, Any]:
+    """Slice 105: set the owner relay endpoint (https, validated).
+
+    Relay protocol v3: an optional bearer token may ride along; it
+    is stored only inside the transport and never echoed (status
+    reports token_configured only). Kotlin hosts still calling the
+    one-arg form keep working - the shipped v3 worker then refuses
+    mailbox ops until a token is supplied.
+    """
     try:
-        ok, reason = _RELAY_TRANSPORT.configure(endpoint)
+        ok, reason = _RELAY_TRANSPORT.configure(endpoint, str(token or ""))
     except Exception:  # noqa: BLE001
         ok, reason = False, "relay_endpoint_refused"
     return {"ok": bool(ok), "reason": reason, **_RELAY_TRANSPORT.status()}
@@ -4231,10 +4241,10 @@ def phone_invite_share_text(link: Any, name: Any) -> dict[str, Any]:
     return {"ok": True, "reason": "ok", "share_text": text}
 
 
-def relay_validate_endpoint(endpoint: Any) -> dict[str, Any]:
+def relay_validate_endpoint(endpoint: Any, token: Any = "") -> dict[str, Any]:
     """Slice 108: dry-run relay endpoint validation (configures nothing)."""
     try:
-        return {"ok": True, **_validate_relay_config(endpoint)}
+        return {"ok": True, **_validate_relay_config(endpoint, str(token or ""))}
     except Exception:  # noqa: BLE001
         return {"ok": False, "valid": False, "configured": False,
                 "reason": "relay_endpoint_refused"}

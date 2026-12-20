@@ -271,8 +271,10 @@ def test_worker_source_v2_kv_and_secret_free():
     assert "DELETE" in worker
     assert "envelope_not_opaque" in worker
     assert "202" in worker
-    assert "Authorization" not in worker
-    assert "Bearer" not in worker
+    # v3: bearer-token auth is required, but the token value is a
+    # Worker secret read from env - never a literal in this source.
+    assert "env.RELAY_TOKEN" in worker
+    assert "relay_token_not_configured" in worker
     assert "api.cloudflare.com" not in worker
 
 
