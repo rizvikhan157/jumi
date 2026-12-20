@@ -78,6 +78,49 @@ DEFAULT_PER_AGENT_BUDGET = 8
 
 _AUDIT_CAP = 1000
 
+# Recovery (multi-agent workspace): UI labels map ONLY onto the
+# actual seated states above. This runtime has no distinct state
+# for PLANNING / WAITING_PERMISSION / VERIFYING: planning is plan
+# creation by main_jumi, the permission check happens inside
+# roster.request_execution, and verification happens inside
+# _finalize_from_result. The workspace projection must therefore
+# never invent those labels. ``done`` is COMPLETED only when the
+# task is executed AND verified; anything else stays honest.
+TASK_UI_LABELS = {
+    "queued": "QUEUED",
+    "running": "RUNNING",
+    "paused": "PAUSED",
+    "failed": "FAILED",
+    "cancelled": "CANCELLED",
+    "archived": "ARCHIVED",
+}
+
+# Presentation accent token per ACTUAL roster role (never a role
+# claim): browser/search-like cyan, file/code-like violet,
+# chat/draft-like blue, memory/recall-like green. Unmapped roles
+# stay neutral. Accents are metadata for the UI badge only.
+ROLE_ACCENTS = {
+    "browser": "cyan",
+    "file": "violet",
+    "chat": "blue",
+    "memory": "green",
+}
+
+
+def task_ui_label(state: str, executed: bool, verified: bool) -> tuple[str, bool]:
+    """Map a seated task state to (ui_label, completed).
+
+    completed is True only for done + executed + verified, which
+    is exactly the merge rule. A done-but-unverified row (only
+    reachable via a hand-built snapshot) is DONE_UNVERIFIED and
+    never completed.
+    """
+    if state == "done":
+        if executed and verified:
+            return "COMPLETED", True
+        return "DONE_UNVERIFIED", False
+    return TASK_UI_LABELS.get(state, str(state or "").upper()), False
+
 
 def _clean(value: Any) -> str:
     return value.strip() if isinstance(value, str) else ""
@@ -388,6 +431,73 @@ class AgentTeamService:
                 "queued": counts.get("queued", 0),
                 "running": counts.get("running", 0),
             }
+
+    def workspace_projection(self, plan_id: Any) -> dict[str, Any]:
+        """Metadata-only per-task projection for the workspace UI.
+
+        Identity comes from the roster's public agent record (name,
+        role, mascot variant); state comes from the seated task
+        record. Instructions, executor results, pending results
+        and resource ids never leave Python through this surface:
+        the UI renders verified runtime events only, and a task is
+        COMPLETED only when executed and verified (see
+        task_ui_label). The timeline is the metadata-only audit
+        log (action/outcome/reason/agent_id/at), capped at the
+        newest 50 events.
+        """
+        pid = _clean(plan_id)
+        with self._lock:
+            plan = self._plans.get(pid)
+            if plan is None:
+                return {"ok": False, "reason": "plan_not_found",
+                        "plan_id": pid, "tasks": [], "counts": {},
+                        "total": 0, "verified_done": 0, "timeline": []}
+            getter = getattr(self._roster, "get_agent", None)
+            rows: list[dict[str, Any]] = []
+            counts: dict[str, int] = {}
+            verified_done = 0
+            for tid in plan["task_ids"]:
+                st = self._tasks.get(tid)
+                if st is None:
+                    continue
+                counts[st.state] = counts.get(st.state, 0) + 1
+                label, completed = task_ui_label(
+                    st.state, st.executed, st.verified)
+                if completed:
+                    verified_done += 1
+                pub: dict[str, Any] = {}
+                if callable(getter):
+                    try:
+                        got = getter(st.agent_id)
+                    except Exception:  # noqa: BLE001 - fault stays local
+                        got = None
+                    if isinstance(got, dict):
+                        pub = got
+                role = _clean(pub.get("role"))
+                rows.append({
+                    "task_id": st.tid,
+                    "agent_id": st.agent_id,
+                    "agent_name": _clean(pub.get("name")),
+                    "role": role,
+                    "accent": ROLE_ACCENTS.get(role, "neutral"),
+                    "mascot_variant": _clean(pub.get("mascot_variant")),
+                    "task": st.tname,
+                    "resource": st.resource,
+                    "capability": st.capability,
+                    "revision": st.revision,
+                    "attempts": st.attempts,
+                    "state": st.state,
+                    "ui_label": label,
+                    "executed": bool(st.executed),
+                    "verified": bool(st.verified),
+                    "completed": bool(completed),
+                    "active": st.state == "running",
+                    "reason": st.reason,
+                })
+            timeline = [dict(e) for e in self._audit][-50:]
+            return {"ok": True, "reason": "ok", "plan_id": pid,
+                    "tasks": rows, "counts": counts, "total": len(rows),
+                    "verified_done": verified_done, "timeline": timeline}
 
     # -- dispatch -----------------------------------------------------------
 
@@ -825,6 +935,9 @@ __all__ = [
     "DEFAULT_CONTEXT_CAP",
     "DEFAULT_MAX_CONCURRENT",
     "DEFAULT_PER_AGENT_BUDGET",
+    "ROLE_ACCENTS",
     "SubTask",
     "TASK_STATES",
+    "TASK_UI_LABELS",
+    "task_ui_label",
 ]

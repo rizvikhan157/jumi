@@ -730,6 +730,11 @@ class JumiCoreBridge(private val context: Context) {
         val failed: Int = 0,
         val paused: Int = 0,
         val cancelled: Int = 0,
+        val archived: Int = 0,
+        // Recovery multi-agent workspace: metadata-only text lines
+        // built in Python from verified runtime state. Empty when
+        // unavailable; never carries instructions or result bodies.
+        val workspaceText: String = "",
     )
 
     /**
@@ -815,8 +820,8 @@ class JumiCoreBridge(private val context: Context) {
             AgentRosterReply(ok = false, reason = "unavailable")
 
         // Slice 123: bounded multi-agent team acts. Every sub-task
-        // still runs the one roster gate inside Python; at most two
-        // run at once and the rest queue. Host-invoked only from
+        // still runs the one roster gate inside Python; one runs
+        // at a time (sequential-first) and the rest queue FIFO. Host-invoked only from
         // owner taps, never reachable from transcript text. Merge
         // counts postcondition-verified results only.
         fun agentTeamSubmit(
@@ -853,6 +858,12 @@ class JumiCoreBridge(private val context: Context) {
             AgentRosterReply(ok = false, reason = "unavailable")
 
         fun agentTeamMerge(planId: String): AgentRosterReply =
+            AgentRosterReply(ok = false, reason = "unavailable")
+
+        // Recovery: metadata-only workspace projection (who/what/
+        // actual state) from agent_team_workspace. Fail-closed
+        // default like every other team act above.
+        fun agentTeamWorkspace(planId: String): AgentRosterReply =
             AgentRosterReply(ok = false, reason = "unavailable")
     }
 

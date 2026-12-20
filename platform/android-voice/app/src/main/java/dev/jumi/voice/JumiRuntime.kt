@@ -1138,6 +1138,11 @@ object JumiRuntime {
         ): JumiCoreBridge.AgentRosterReply =
             agentRosterCall("agent_team_merge", planId)
 
+        override fun agentTeamWorkspace(
+            planId: String,
+        ): JumiCoreBridge.AgentRosterReply =
+            agentRosterCall("agent_team_workspace", planId)
+
         private fun agentRosterCall(
             fn: String,
             vararg args: Any?,
@@ -1195,6 +1200,8 @@ object JumiRuntime {
                 failed = map["failed"]?.toString()?.toIntOrNull() ?: 0,
                 paused = map["paused"]?.toString()?.toIntOrNull() ?: 0,
                 cancelled = map["cancelled"]?.toString()?.toIntOrNull() ?: 0,
+                archived = map["archived"]?.toString()?.toIntOrNull() ?: 0,
+                workspaceText = map["workspace_text"]?.toString().orEmpty(),
             )
 
         private fun agentRosterFailure(reason: String) =
