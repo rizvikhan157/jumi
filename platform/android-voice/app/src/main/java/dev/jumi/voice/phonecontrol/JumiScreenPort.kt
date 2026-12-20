@@ -97,7 +97,7 @@ class JumiScreenPort(
                 }
             }
             return UiTreeNode(
-                role = node.className?.substringAfterLast('.') ?: "node",
+                role = node.className?.toString()?.substringAfterLast('.') ?: "node",
                 bounds = listOf(bounds.left, bounds.top, bounds.right, bounds.bottom),
                 ref = ref,
                 text = if (secret) null else node.text?.toString(),
@@ -137,7 +137,7 @@ class JumiScreenPort(
         if (Build.VERSION.SDK_INT < 30) return null
         return withTimeoutOrNull(3_000) {
             suspendCancellableCoroutine { cont ->
-                val callback = object : AccessibilityService.ScreenshotCallback() {
+                val callback = object : AccessibilityService.TakeScreenshotCallback {
                     override fun onSuccess(result: AccessibilityService.ScreenshotResult) {
                         val bytes = try {
                             val bitmap = Bitmap.wrapHardwareBuffer(result.hardwareBuffer, result.colorSpace)
@@ -265,7 +265,8 @@ class JumiScreenPort(
         } else ActionResult.Failed("global_back_failed")
     }
 
-    override suspend fun pressKey(keyCode: Int): ActionResult = when (keyCode) {
+    override suspend fun pressKey(keyCode: Int): ActionResult {
+        return when (keyCode) {
         KeyEvent.KEYCODE_BACK -> back()
         KeyEvent.KEYCODE_ENTER -> {
             val focused = synchronized(nodeByRef) {
@@ -279,7 +280,8 @@ class JumiScreenPort(
         }
         // Arbitrary key injection into other apps needs Mika's shell-uid
         // helper (IMikaShell.injectKey); Jumi does not seat that helper.
-        else -> ActionResult.Failed("press_key_requires_shell_helper")
+            else -> ActionResult.Failed("press_key_requires_shell_helper")
+        }
     }
 
     override suspend fun openApp(packageName: String, cold: Boolean): ActionResult {
