@@ -158,6 +158,22 @@ jobs:
             -include-runtime -d /tmp/agentteam_contract.jar 2>&1 | tee /tmp/agentteam.log
           java -jar /tmp/agentteam_contract.jar 2>&1 | tee -a /tmp/agentteam.log
 
+      # Mika seat (2026-12-20): the seated upstream display-math files are
+      # pure JVM Kotlin (no Android imports), so they are pinned here
+      # off-device like the normaliser. DisplayFrame/A11yNodes/FrameFreshness
+      # carry Android types and are compiled by the APK jobs below.
+      - name: Mika display-math seat
+        run: |
+          set -euo pipefail
+          kotlinc \
+            app/src/main/java/dev/jumi/voice/phonecontrol/mika/FrameMath.kt \
+            app/src/main/java/dev/jumi/voice/phonecontrol/mika/DisplayFrameGeometry.kt \
+            app/src/main/java/dev/jumi/voice/phonecontrol/mika/PhoneViewport.kt \
+            app/src/main/java/dev/jumi/voice/phonecontrol/mika/TouchScale.kt \
+            app/src/test/java/dev/jumi/voice/MikaDisplayMathTest.kt \
+            -include-runtime -d /tmp/mika_display_test.jar 2>&1 | tee /tmp/mika_display.log
+          java -jar /tmp/mika_display_test.jar 2>&1 | tee -a /tmp/mika_display.log
+
       # Keep the test output whatever happens. `if: failure()` was not enough:
       # runs 44886933586 and 44887732626 both failed and produced ZERO
       # artifacts, so there was nothing to read and the failing step could not

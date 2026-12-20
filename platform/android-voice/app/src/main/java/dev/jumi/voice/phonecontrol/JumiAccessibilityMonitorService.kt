@@ -6,6 +6,9 @@ import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import dev.jumi.voice.JumiCoreBridge
 import dev.jumi.voice.JumiRuntime
+import dev.jumi.voice.phonecontrol.mika.FrameFreshness
+import dev.jumi.voice.phonecontrol.mika.ancestors
+import dev.jumi.voice.phonecontrol.mika.selfAndAncestors
 import java.util.concurrent.Executors
 
 /**
@@ -22,6 +25,11 @@ class JumiAccessibilityMonitorService : AccessibilityService() {
     @Volatile
     private var currentPermissions: PhoneControlPermissions = PhoneControlPermissions()
 
+    // Mika FrameFreshness bookkeeping: monotonic stamp of the newest accessibility
+    // frame seen, and of the newest frame already dispatched to Python.
+    @Volatile private var lastFrameAtNanos: Long = 0L
+    @Volatile private var lastDispatchedFrameAtNanos: Long = 0L
+
     override fun onServiceConnected() {
         super.onServiceConnected()
         // Service becomes enabled only after explicit user action in Android Settings.
@@ -37,6 +45,7 @@ class JumiAccessibilityMonitorService : AccessibilityService() {
             // Hard rule: never capture text or context from password screens.
             return
         }
+        lastFrameAtNanos = System.nanoTime()
         // Pattern hook: dispatch redacted package-only event to local app-private ScreenContextStore.
         onRedactedForegroundEvent(packageName = pkg, isPasswordScreen = false)
     }
@@ -55,10 +64,13 @@ class JumiAccessibilityMonitorService : AccessibilityService() {
         planApproved: Boolean,
         postconditionVerify: (AccessibilityNodeInfo) -> Boolean,
     ): Pair<Boolean, String> {
+        // Mika A11yNodes: a password ancestor blocks the whole subtree, not just the leaf.
+        val passwordGuarded = node.isPassword || node.ancestors(8).any { it.isPassword }
         val (ok, reason) = JumiPhoneControlPolicy.canPerformAccessibilityAction(
             permissions = currentPermissions,
-            isPasswordNode = node.isPassword,
+            isPasswordNode = passwordGuarded,
             planApproved = planApproved,
+            actionLabel = node.text?.toString() ?: node.contentDescription?.toString(),
         )
         if (!ok) return false to reason
 
@@ -77,14 +89,18 @@ class JumiAccessibilityMonitorService : AccessibilityService() {
         planApproved: Boolean,
         postconditionVerify: () -> Boolean,
     ): Pair<Boolean, String> {
+        // Mika A11yNodes: password-safe ancestor walk + clickable-ancestor resolution.
+        val passwordGuarded = node.isPassword || node.ancestors(8).any { it.isPassword }
+        val clickTarget = node.selfAndAncestors(8).firstOrNull { it.isClickable } ?: node
         val (ok, reason) = JumiPhoneControlPolicy.canPerformAccessibilityAction(
             permissions = currentPermissions,
-            isPasswordNode = node.isPassword,
+            isPasswordNode = passwordGuarded,
             planApproved = planApproved,
+            actionLabel = clickTarget.text?.toString() ?: clickTarget.contentDescription?.toString(),
         )
         if (!ok) return false to reason
 
-        val executed = node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+        val executed = clickTarget.performAction(AccessibilityNodeInfo.ACTION_CLICK)
         if (!executed) return false to "action_click_failed"
 
         val verified = postconditionVerify()
@@ -103,6 +119,9 @@ class JumiAccessibilityMonitorService : AccessibilityService() {
         // Python records the on-device context snapshot and evaluates
         // distraction rules behind the gate + hash-chain audit.
         if (isPasswordScreen) return
+        // Mika FrameFreshness.serve: never dispatch the same frame twice.
+        if (FrameFreshness.serve(frameAt = { lastFrameAtNanos }, since = lastDispatchedFrameAtNanos) != FrameFreshness.Serve.Fresh) return
+        lastDispatchedFrameAtNanos = lastFrameAtNanos
         eventExecutor.execute {
             val transport = JumiRuntime.install(applicationContext)
             (transport as? JumiCoreBridge.PhoneControlWireTransport)

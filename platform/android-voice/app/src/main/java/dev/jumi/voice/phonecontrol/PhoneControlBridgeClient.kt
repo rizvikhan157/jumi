@@ -63,6 +63,7 @@ class PhoneControlBridgeClient(
             permissions = permissions,
             isPasswordNode = isPasswordField,
             planApproved = reason.isNotBlank(),
+            actionLabel = parameters["action_label"],
         )
         if (!ok) return false to policyReason
         return dispatchToPython(
