@@ -29,7 +29,43 @@ data class TimelineReceiptUi(
     val permissionDetail: String,
     val localExecution: Boolean,
     val receiptSummary: String,
+    // Rendered only from real receipt payloads (Live Workspace renderer);
+    // null/empty means no producer emitted that payload for this event.
+    val agent: String? = null,
+    val previewSummary: String = "",
+    val previewText: String = "",
 )
+
+/**
+ * Which Live Workspace controls are honestly available for a workspace.
+ * Mirrors CopilotLiveManager guards exactly: a disabled control is
+ * unavailable, never a dead button. Watch (refresh) is always available.
+ */
+data class LiveControlsUiState(
+    val watch: Boolean = true,
+    val pause: Boolean = false,
+    val resume: Boolean = false,
+    val stop: Boolean = false,
+    val takeControl: Boolean = false,
+    val continueInBackground: Boolean = false,
+)
+
+private val TERMINAL_WORKSPACE_STATUSES = setOf("completed", "cancelled", "stopped_revoked")
+
+fun controlsFor(state: ActiveWorkspaceUiState): LiveControlsUiState {
+    val terminal = state.status in TERMINAL_WORKSPACE_STATUSES
+    val sharedBlocked =
+        state.mode == CopilotModeUi.SHARED_SCREEN && !state.sharedScreenConsent
+    return LiveControlsUiState(
+        watch = true,
+        pause = !terminal && state.status != "paused",
+        resume = state.status in setOf("paused", "user_control", "failed") && !sharedBlocked,
+        stop = !terminal,
+        takeControl = !terminal && state.status != "user_control",
+        continueInBackground = !terminal &&
+            !(state.mode == CopilotModeUi.BACKGROUND && state.status == "running"),
+    )
+}
 
 data class ActiveWorkspaceUiState(
     val workspaceId: String,
@@ -74,22 +110,28 @@ class CopilotLiveController {
         if (idx >= 0) workspaces[idx] = state else workspaces.add(state)
     }
 
-    fun pause(workspaceId: String) = update(workspaceId) { it.copy(status = "paused") }
+    fun pause(workspaceId: String) = update(workspaceId) {
+        if (it.status in TERMINAL_WORKSPACE_STATUSES || it.status == "paused") it
+        else it.copy(status = "paused")
+    }
 
     fun resume(workspaceId: String) = update(workspaceId) {
-        if (it.status == "stopped_revoked") it else it.copy(status = "running", controlOwner = "jumi")
+        if (!controlsFor(it).resume) it else it.copy(status = "running", controlOwner = "jumi")
     }
 
     fun stop(workspaceId: String) = update(workspaceId) {
-        it.copy(status = "cancelled", controlOwner = "user", previewState = PreviewStateUi.STOPPED)
+        // Idempotent mirror of Python: never rewrite a finished workspace.
+        if (it.status in TERMINAL_WORKSPACE_STATUSES) it
+        else it.copy(status = "cancelled", controlOwner = "user", previewState = PreviewStateUi.STOPPED)
     }
 
     fun takeControl(workspaceId: String) = update(workspaceId) {
-        it.copy(status = "user_control", controlOwner = "user")
+        if (it.status in TERMINAL_WORKSPACE_STATUSES) it
+        else it.copy(status = "user_control", controlOwner = "user")
     }
 
     fun continueInBackground(workspaceId: String) = update(workspaceId) {
-        if (it.status == "stopped_revoked") {
+        if (!controlsFor(it).continueInBackground) {
             it
         } else {
             it.copy(

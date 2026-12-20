@@ -5407,8 +5407,11 @@ def pocket_stop():
 
 def copilot_status():
     try:
+        from .copilot_live.live_workspace import build_live_workspace_view
+
         rows = []
         for ws in _ensure_hub().copilot.list_workspaces():
+            live_view = build_live_workspace_view(ws)
             rows.append({
                 "workspace_id": ws.workspace_id,
                 "title": ws.title,
@@ -5423,6 +5426,9 @@ def copilot_status():
                 "data_location": "on_device_app_private",
                 "file_access_scope": "project_only" if ws.mode.value == "independent_workspace" else "app_private",
                 "network_access": "not_used_by_workspace_state",
+                "preview_state": live_view["preview_state"],
+                "controls": live_view["controls"],
+                "agent_activity": live_view["agent_activity"],
                 "max_memory_mb": int(getattr(ws, "max_memory_mb", 256)),
                 "timeline": [
                     {
@@ -5431,9 +5437,11 @@ def copilot_status():
                         "status": ev.status,
                         "permission_detail": ev.permission_detail,
                         "local_execution": bool(ev.local_execution),
-                        "receipt_summary": json.dumps(ev.activity_receipt, sort_keys=True)[:300],
+                        "agent": entry["agent"],
+                        "preview_blocks": entry["preview_blocks"],
+                        "receipt_summary": entry["receipt_summary"],
                     }
-                    for ev in ws.timeline
+                    for ev, entry in zip(ws.timeline, live_view["timeline"])
                 ],
             })
         return {"ok": True, "reason": "", "workspaces_json": json.dumps(rows)}
