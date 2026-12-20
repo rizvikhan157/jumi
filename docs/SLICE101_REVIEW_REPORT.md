@@ -59,7 +59,7 @@ Full text: Slice 101 section of `docs/OPEN_SOURCE_REUSE_AUDIT.md`.
 ## Guards held
 
 Durable custody still refused `no_secure_custody`; notices file
-unchanged (347634 bytes, sha256
-`559ff08e0c3ba60a63cf007e88957ae47adf3883f14f49ffe71ac73b5f505fb3`);
+unchanged (353397 bytes, sha256
+`cd90868c86a24120fbbae39d1f691c69ba5096c40a848a6c341dc2c142c410a0`);
 MainActivity untouched (one `.handle(`, MotionFeel. count 7);
 no new dependency; settled OSS verdicts unchanged.

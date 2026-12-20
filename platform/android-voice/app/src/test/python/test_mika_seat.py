@@ -145,6 +145,32 @@ SEATED = [
     "WheelMath.kt",
     "WheelOutcome.kt",
     "WirelessDebuggingAvailability.kt",
+    "AppsAfterTask.kt",
+    "AtomicFiles.kt",
+    "AudioMuteLedger.kt",
+    "BitmapImageOps.kt",
+    "ClipboardInput.kt",
+    "ConfirmDecision.kt",
+    "DoEach.kt",
+    "DwellStop.kt",
+    "EvidenceLog.kt",
+    "FieldResolver.kt",
+    "KeyTools.kt",
+    "LocalHosts.kt",
+    "MainSplashSkip.kt",
+    "NodeIds.kt",
+    "PhoneGroup.kt",
+    "PhoneRun.kt",
+    "ScreenActions.kt",
+    "ScreenGraph.kt",
+    "ScreenMapGrower.kt",
+    "ScreenMapRender.kt",
+    "ScreenMapStore.kt",
+    "ScreenReader.kt",
+    "ScrollTools.kt",
+    "ShareChoice.kt",
+    "SplashScan.kt",
+    "TextInput.kt",
 ]
 
 
@@ -206,7 +232,7 @@ def test_notices_record_pin_and_rejections():
     assert "Apache-2.0" in notices
     assert "ConfirmationGate" in notices
     assert "Rejected / not seated" in notices
-    assert "128 total" in notices
+    assert "154 total" in notices
     assert "IrreversibleDetector.kt" in notices
     assert "CallSummaryGenerator" in notices
     assert "prompts/feedback/*.md" in notices
@@ -239,33 +265,16 @@ def test_pruned_items_absent():
     # Pruned/deferred upstream items must not be seated as dead code; the
     # notices record the exact reason per item (see notices test above).
     for absent in [
-        "ScrollTools.kt",
-        "KeyTools.kt",
-        "PhoneGroup.kt",
-        "PhoneRun.kt",
-        "DoEach.kt",
-        "EvidenceLog.kt",
-        "NodeIds.kt",
-        "ScreenReader.kt",
-        "LocalHosts.kt",
-        "BitmapImageOps.kt",
-        "AudioMuteLedger.kt",
-        "AppsAfterTask.kt",
         "AppAudioKey.kt",
-        "AtomicFiles.kt",
-        "ScreenGraph.kt",
-        "ScreenMapGrower.kt",
-        "ScreenMapRender.kt",
-        "ScreenMapStore.kt",
         "AndroidScreen.kt",
     ]:
         assert not (MIKA_DIR / absent).exists(), absent
 
 
-def test_seated_count_is_128():
+def test_seated_count_is_154():
     on_disk = sorted(f.name for f in MIKA_DIR.glob("*.kt"))
     assert on_disk == sorted(SEATED)
-    assert len(SEATED) == 128
+    assert len(SEATED) == 154
 
 
 def test_combined_wiring_present():
@@ -349,3 +358,54 @@ def test_track1_agent_display_public_host():
     audit = _read("docs/MIKA_TRACK1_AGENTDISPLAY_AUDIT.md")
     assert "IMikaShell" in audit
     assert "INJECT_EVENTS" in audit
+
+
+def test_integration_tracks_2_3_4_seated():
+    # Integration pass (2026-12-20): track-2 AndroidScreen/tool-run set
+    # adapted onto seated ScreenPort behind JumiPhoneControlPolicy,
+    # track-3 dependency adaptations for pinned kotlinc 1.9.24, and the
+    # track-4 Feedback text assets so the seated loader can load.
+    for name in ("ClipboardInput.kt", "ConfirmDecision.kt", "PhoneRun.kt",
+                 "ScrollTools.kt", "ScreenReader.kt", "TextInput.kt"):
+        text = (MIKA_DIR / name).read_text(encoding="utf-8")
+        assert "import okhttp3" not in text, name
+        assert "Track-2 staging only" not in text, name
+    assert "paste_unavailable_no_shell_clipboard" in (
+        MIKA_DIR / "ClipboardInput.kt").read_text(encoding="utf-8")
+    assert "JumiPhoneControlPolicy.isPaymentActionLabel" in (
+        MIKA_DIR / "ConfirmDecision.kt").read_text(encoding="utf-8")
+    assert "JumiPhoneControlPolicy.isPaymentActionLabel" in (
+        MIKA_DIR / "PhoneRun.kt").read_text(encoding="utf-8")
+    local_hosts = (MIKA_DIR / "LocalHosts.kt").read_text(encoding="utf-8")
+    assert "import okhttp3" not in local_hosts
+    assert "java.net.URI" in local_hosts
+    assert "JsonObject" in (MIKA_DIR / "ScreenGraph.kt").read_text(encoding="utf-8")
+    notices = _read("THIRD_PARTY_NOTICES.md")
+    assert "prompts/feedback/tools.md" in notices
+    assert "prompts/feedback/loop.md" in notices
+
+
+def test_feedback_assets_parse_all_seated_keys():
+    import re
+    base = APP / "src/main/resources/prompts/feedback"
+    heading = re.compile(r"^## ([a-z0-9_.]+)$")
+    keys = []
+    counts = {}
+    for fname in ("tools.md", "loop.md"):
+        text = (base / fname).read_text(encoding="utf-8")
+        found = [m.group(1) for line in text.split("\n")
+                 if (m := heading.match(line))]
+        counts[fname] = len(found)
+        keys += found
+    assert counts == {"tools.md": 263, "loop.md": 83}
+    assert len(keys) == 346
+    assert len(set(keys)) == 346
+    referenced = {
+        "args.unknown", "args.unknown_ref", "clear.point_not_cleared",
+        "clear.unseen_cleared", "clear.unseen_not_focused", "guard.ways_out",
+        "key_inject_denied", "type.point_not_typed", "type.point_switched",
+        "type.unseen_not_focused", "type.unseen_pasted",
+        "guard.no_progress", "guard.same_state", "guard.state_cycle",
+        "guard.no_new_state", "guard.read_loop", "guard.too_many_failures",
+    }
+    assert referenced <= set(keys)

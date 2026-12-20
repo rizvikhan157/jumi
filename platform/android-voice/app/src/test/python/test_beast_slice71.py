@@ -63,7 +63,7 @@ STRANGER = "jumi-stranger"
 PROJECT = "proj-1"
 SENTINEL = "slice71-personal-sentinel-9x"
 CRED = "hunter71sentinel"
-NOTICES_SHA256 = "559ff08e0c3ba60a63cf007e88957ae47adf3883f14f49ffe71ac73b5f505fb3"
+NOTICES_SHA256 = "cd90868c86a24120fbbae39d1f691c69ba5096c40a848a6c341dc2c142c410a0"
 
 
 def _root():
@@ -508,7 +508,7 @@ def test_snapshot_shapes_and_repo_guards_unchanged_slice71():
 
     notices = _root() / "THIRD_PARTY_NOTICES.md"
     raw = notices.read_bytes()
-    assert len(raw) == 347634
+    assert len(raw) == 353397
     assert hashlib.sha256(raw).hexdigest() == NOTICES_SHA256
 
     assert _main_activity().count(".handle(") == 1

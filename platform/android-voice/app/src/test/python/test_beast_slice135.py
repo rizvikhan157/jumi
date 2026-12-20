@@ -58,7 +58,7 @@ PEER = "jumi-b"
 PROJECT = "proj-135"
 SENTINEL = "slice135-private-sentinel-1a9"
 KEY_BYTES = bytes(range(32))
-NOTICES_SHA256 = "559ff08e0c3ba60a63cf007e88957ae47adf3883f14f49ffe71ac73b5f505fb3"
+NOTICES_SHA256 = "cd90868c86a24120fbbae39d1f691c69ba5096c40a848a6c341dc2c142c410a0"
 
 
 class FakeClock:

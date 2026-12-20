@@ -63,8 +63,8 @@ from jumi_runtime.pairing_link import (  # noqa: E402
 )
 from jumi_runtime.secure_custody import CustodyRegistry  # noqa: E402
 
-NOTICES_SHA256 = "559ff08e0c3ba60a63cf007e88957ae47adf3883f14f49ffe71ac73b5f505fb3"
-NOTICES_BYTES = 347634
+NOTICES_SHA256 = "cd90868c86a24120fbbae39d1f691c69ba5096c40a848a6c341dc2c142c410a0"
+NOTICES_BYTES = 353397
 BASE_HEAD95 = "bc9a1f83e149efb0e277056bd6d6757afc18e9e5"
 MAIN_HEAD = "5b5c83bf4427126755d8756a6f1edcd2cde2b079"
 

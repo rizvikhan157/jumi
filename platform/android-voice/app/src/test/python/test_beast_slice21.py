@@ -79,9 +79,9 @@ ORT_PIN = "13c2f68d48ef6df293a54e16dee0622545dbfdd5"
 # Slice 40 supersedes that guard with the 25-entry pip-companion state; that guard only.
 # Slice 44 supersedes notices (llama.cpp MIT Appendix 2): new size/hash.
 NOTICES_SHA256 = (
-    "559ff08e0c3ba60a63cf007e88957ae47adf3883f14f49ffe71ac73b5f505fb3"
+    "cd90868c86a24120fbbae39d1f691c69ba5096c40a848a6c341dc2c142c410a0"
 )
-NOTICES_BYTES = 347634
+NOTICES_BYTES = 353397
 
 
 def _repo_root() -> Path:

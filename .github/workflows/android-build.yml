@@ -199,6 +199,7 @@ jobs:
           kotlinc -J-Xmx3g \
             $(find app/src/main/java/dev/jumi/voice/phonecontrol/mika -name '*.kt' | sort) \
             app/src/main/java/dev/jumi/voice/phonecontrol/JumiVirtualDisplayHost.kt \
+            app/src/main/java/dev/jumi/voice/phonecontrol/JumiPhoneControlPolicy.kt \
             app/src/test/java/dev/jumi/voice/ConfirmationGateSeatTest.kt \
             -cp "$RUNNER_TEMP/mika_jars/coroutines.jar:$RUNNER_TEMP/mika_jars/serialization-core.jar:$RUNNER_TEMP/mika_jars/serialization-json.jar:$ANDROID_SDK_ROOT/platforms/android-34/android.jar" \
             -include-runtime -d /tmp/mika_gate_test.jar 2>&1 | tee /tmp/mika_gate.log

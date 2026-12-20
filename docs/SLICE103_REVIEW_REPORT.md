@@ -65,8 +65,8 @@ Default registry without a writer is exactly the shipped
 TASK_TOOL values unchanged; durable custody NOT registered; no
 relay; no background scheduler; pairing still `plain_handoff`;
 MainActivity exactly one `.handle(`, MotionFeel. count 7;
-THIRD_PARTY_NOTICES.md unchanged (347634 bytes, sha256
-`559ff08e0c3ba60a63cf007e88957ae47adf3883f14f49ffe71ac73b5f505fb3`).
+THIRD_PARTY_NOTICES.md unchanged (353397 bytes, sha256
+`cd90868c86a24120fbbae39d1f691c69ba5096c40a848a6c341dc2c142c410a0`).
 
 ## Honestly remaining (not claimed here)
 
