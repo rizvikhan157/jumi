@@ -24,6 +24,7 @@ import re
 from pathlib import Path
 from typing import Any, Callable
 from urllib.parse import urlsplit
+import urllib.request
 
 from .security import PermissionDenied, ToolSpec
 
@@ -550,6 +551,56 @@ def validate_https_url(url: Any) -> str:
         ):
             raise PermissionDenied("url is not an allowed https link")
     return host
+
+
+class _ValidatedRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Re-validates every redirect hop against the https policy.
+
+    urllib follows redirects by default, so validating only the first
+    URL would let a public page bounce the fetch to http, a private
+    IP, embedded credentials or a non-443 port. Every hop must pass
+    ``validate_https_url`` again, and the chain is capped.
+    """
+
+    def __init__(self, max_redirects: int = 3) -> None:
+        super().__init__()
+        self._max_redirects = max_redirects
+        self._seen = 0
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):  # type: ignore[override]
+        self._seen += 1
+        if self._seen > self._max_redirects:
+            raise PermissionDenied("too many redirects")
+        validate_https_url(newurl)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def open_validated_https(
+    url: Any,
+    headers: dict[str, str] | None = None,
+    timeout: float = 10,
+):
+    """Open one validated public https URL; return the live response.
+
+    The initial URL and every redirect hop / the final URL must pass
+    ``validate_https_url``. The caller owns closing the response.
+    Any refusal raises PermissionDenied and nothing is returned.
+    """
+    validate_https_url(url)
+    request = urllib.request.Request(
+        str(url).strip(), headers=dict(headers or {}), method="GET"
+    )
+    opener = urllib.request.build_opener(_ValidatedRedirectHandler())
+    response = opener.open(request, timeout=timeout)
+    try:
+        validate_https_url(response.geturl())
+    except Exception:  # noqa: BLE001 - final hop failed policy: fail closed
+        try:
+            response.close()
+        except Exception:  # noqa: BLE001
+            pass
+        raise PermissionDenied("url is not an allowed https link") from None
+    return response
 
 
 def make_browser_open(opener: Any, audit: list | None = None):

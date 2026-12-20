@@ -34,14 +34,14 @@ import hashlib
 import json
 import os
 import re
-import urllib.request
+import urllib.parse
 from pathlib import Path
 from typing import Any
 
 from .policy import ToolPolicyTable
 from .skill_manifest import required_permission_for
 from .skills import Skill, SkillError, SkillRegistry
-from .tools import validate_https_url
+from .tools import open_validated_https, validate_https_url
 
 _MAX_PLUGINS = 64
 _MAX_STEPS = 8
@@ -785,8 +785,11 @@ def evaluate_candidate(
 
 
 def _urllib_transport(url: str) -> bytes:
-    request = urllib.request.Request(url, headers={"User-Agent": "Jumi-Skill-Acquire/1.0"})
-    with urllib.request.urlopen(request, timeout=10) as response:  # noqa: S310
+    """Default transport: one https GET through the validated opener
+    (every redirect hop and the final URL re-checked), hard cap."""
+    with open_validated_https(
+        url, headers={"User-Agent": "Jumi-Skill-Acquire/1.0"}, timeout=10
+    ) as response:
         return response.read(_MAX_FETCH_BYTES + 1)
 
 
@@ -847,10 +850,22 @@ class GitHubCandidateSource:
         if len(parts) < 2:
             enriched["fetch_error"] = "bad_source_url"
             return enriched
+        try:
+            source_host = validate_https_url(source_url.strip())
+        except Exception:  # noqa: BLE001 - bad URL stays an explicit fetch error
+            enriched["fetch_error"] = "bad_source_url"
+            return enriched
+        if source_host != "github.com":
+            # The pin/manifest below are fetched from api.github.com for
+            # the path's owner/repo; a non-GitHub source_url would make
+            # the preview claim one repo while the pin proves another.
+            enriched["fetch_error"] = "bad_source_host"
+            return enriched
         owner, repo = parts[0], parts[1].removesuffix(".git")
         try:
             head = self._get_json(
-                "https://api.github.com/repos/%s/%s/commits/HEAD" % (owner, repo)
+                "https://api.github.com/repos/%s/%s/commits/HEAD"
+                % (urllib.parse.quote(owner, safe=""), urllib.parse.quote(repo, safe=""))
             )
             sha = str((head or {}).get("sha") or "")
             if not _PIN_RE.match(sha):
@@ -858,7 +873,9 @@ class GitHubCandidateSource:
                 return enriched
             enriched["pin"] = sha
             raw_url = "https://raw.githubusercontent.com/%s/%s/%s/jumi.plugin.json" % (
-                owner, repo, sha)
+                urllib.parse.quote(owner, safe=""),
+                urllib.parse.quote(repo, safe=""),
+                urllib.parse.quote(sha, safe=""))
             manifest = self._get_json(raw_url)
             if isinstance(manifest, dict):
                 enriched["manifest"] = manifest

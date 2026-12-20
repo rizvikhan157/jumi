@@ -290,7 +290,12 @@ class PersonalRulesStore:
         try:
             self._save()
         except Exception:
-            del self._rules[record["id"]]
+            if existing is None:
+                del self._rules[record["id"]]
+            else:
+                # Replacing a disabled rule must not lose it when the
+                # save fails: RAM has to keep matching the disk copy.
+                self._rules[record["id"]] = existing
             raise PermissionDenied("personal rules could not be saved") from None
         return dict(record)
 

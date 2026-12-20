@@ -722,5 +722,152 @@ class TestHubAndBridgeWiring(unittest.TestCase):
         self.assertFalse(bridge.personal_rules_status()["ok"])
 
 
+class TestSafeHttpsFetchAndRollback(unittest.TestCase):
+    """Redirect/final-URL discipline for the #1/#4 default fetchers,
+    GitHub pin provenance, and rules save-failure rollback."""
+
+    def test_redirect_handler_rejects_unsafe_hops(self):
+        from jumi_runtime.tools import _ValidatedRedirectHandler
+
+        bad_urls = [
+            "http://example.com/downgrade",
+            "https://192.168.1.1/private",
+            "https://10.0.0.5/private",
+            "https://user:pass@example.com/creds",
+            "https://example.com:8443/port",
+            "https://localhost/admin",
+            "https://printer.local/x",
+        ]
+        for bad in bad_urls:
+            handler = _ValidatedRedirectHandler()
+            with self.assertRaises(PermissionDenied, msg=bad):
+                handler.redirect_request(None, None, 302, "Found", {}, bad)
+
+    def test_redirect_handler_allows_public_https_and_caps_chain(self):
+        import urllib.request
+
+        from jumi_runtime.tools import _ValidatedRedirectHandler
+
+        handler = _ValidatedRedirectHandler(max_redirects=3)
+        req = urllib.request.Request("https://example.com/a")
+        nxt = handler.redirect_request(
+            req, None, 302, "Found", {}, "https://example.org/b"
+        )
+        self.assertIsNotNone(nxt)
+        self.assertEqual(nxt.full_url, "https://example.org/b")
+        for _ in range(2):
+            handler.redirect_request(
+                req, None, 302, "Found", {}, "https://example.org/b"
+            )
+        with self.assertRaises(PermissionDenied):
+            handler.redirect_request(
+                req, None, 302, "Found", {}, "https://example.org/b"
+            )
+
+    def test_open_validated_https_rejects_bad_initial_and_final_url(self):
+        from unittest import mock
+
+        import jumi_runtime.tools as tools_mod
+
+        closed = []
+
+        class _FakeResp:
+            def geturl(self):
+                return "https://192.168.0.1/final"
+
+            def close(self):
+                closed.append(True)
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+
+        class _FakeOpener:
+            def open(self, request, timeout=None):
+                return _FakeResp()
+
+        with self.assertRaises(PermissionDenied):
+            tools_mod.open_validated_https("https://10.0.0.1/x")
+        with mock.patch.object(
+            tools_mod.urllib.request, "build_opener", return_value=_FakeOpener()
+        ):
+            with self.assertRaises(PermissionDenied):
+                tools_mod.open_validated_https("https://example.com/page")
+        self.assertEqual(closed, [True])
+
+    def test_default_fetchers_go_through_validated_opener(self):
+        from unittest import mock
+
+        import jumi_runtime.plugins as plugins_mod
+        import jumi_runtime.seo_audit as seo_mod
+
+        class _FakeResp:
+            def __init__(self, data):
+                self._data = data
+
+            def read(self, n=-1):
+                return self._data if n < 0 else self._data[:n]
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+
+        with mock.patch.object(
+            seo_mod, "open_validated_https",
+            return_value=_FakeResp(b"<html>ok</html>"),
+        ) as fake:
+            self.assertEqual(
+                seo_mod._urllib_fetch("https://example.com/"), "<html>ok</html>"
+            )
+            fake.assert_called_once()
+        with mock.patch.object(
+            plugins_mod, "open_validated_https",
+            return_value=_FakeResp(b"{}"),
+        ) as fake:
+            self.assertEqual(
+                plugins_mod._urllib_transport("https://api.github.com/x"), b"{}"
+            )
+            fake.assert_called_once()
+
+    def test_github_fetch_rejects_non_github_host_without_fetching(self):
+        calls = []
+
+        def transport(url):
+            calls.append(url)
+            return b"{}"
+
+        source = GitHubCandidateSource(transport=transport)
+        out = source.fetch(
+            {"source_url": "https://example.com/owner/repo", "name": "x"}
+        )
+        self.assertEqual(out.get("fetch_error"), "bad_source_host")
+        self.assertEqual(calls, [])
+
+    def test_rules_save_failure_restores_replaced_disabled_rule(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            store = PersonalRulesStore(Path(tmp) / "rules.json")
+            store.add_app_limit("com.example.app", 20)
+            rule_id = store.list_rules()[0]["id"]
+            store.set_enabled(rule_id, False)
+
+            def boom():
+                raise OSError("disk full")
+
+            store._save = boom
+            try:
+                with self.assertRaises(PermissionDenied):
+                    store.add_app_limit("com.example.app", 45)
+            finally:
+                del store.__dict__["_save"]
+            rules = store.list_rules()
+            self.assertEqual(len(rules), 1)
+            self.assertEqual(rules[0]["daily_limit_minutes"], 20)
+            self.assertFalse(rules[0]["enabled"])
+
+
 if __name__ == "__main__":
     unittest.main()

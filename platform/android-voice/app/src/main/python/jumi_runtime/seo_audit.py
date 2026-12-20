@@ -30,13 +30,12 @@ import hashlib
 import html as _html
 import json
 import re
-import urllib.request
 from html.parser import HTMLParser
 from typing import Any, Callable
 from urllib.parse import urlsplit
 
 from .security import PermissionDenied
-from .tools import validate_https_url
+from .tools import open_validated_https, validate_https_url
 
 _MAX_FETCH_BYTES = 512 * 1024
 _MAX_HTML_CHARS = 512 * 1024
@@ -419,13 +418,15 @@ def format_report(report: dict[str, Any]) -> str:
 
 
 def _urllib_fetch(url: str) -> str:
-    """Default fetcher: one stdlib https GET, hard cap, no retry."""
-    request = urllib.request.Request(
-        url,
-        headers={"User-Agent": "Jumi-SEO-Audit/1.0"},
-        method="GET",
-    )
-    with urllib.request.urlopen(request, timeout=10) as response:  # noqa: S310
+    """Default fetcher: one https GET, hard cap, no retry.
+
+    Goes through ``open_validated_https`` so redirect hops and the
+    final URL are re-validated (no http downgrade, private targets,
+    embedded credentials or non-standard ports after a bounce).
+    """
+    with open_validated_https(
+        url, headers={"User-Agent": "Jumi-SEO-Audit/1.0"}, timeout=10
+    ) as response:
         raw = response.read(_MAX_FETCH_BYTES + 1)
     return raw[:_MAX_FETCH_BYTES].decode("utf-8", errors="replace")
 
