@@ -16,4 +16,4 @@ binding = "MAILBOX"
 # REPLACE_WITH_MAILBOX_KV_NAMESPACE_ID is filled by
 # `wrangler kv namespace create MAILBOX` output; the placeholder
 # keeps the binding shape reviewable without inventing an account id.
-id = "00000000000000000000000000000000"
+id = "e1f1faff1b094b94a56d97f7b01d84f7"
