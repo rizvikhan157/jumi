@@ -407,6 +407,8 @@
     <string name="agent_team_restore_button">Restore team plan</string>
     <string name="agent_team_merge_button">Merge team results</string>
     <string name="agent_team_status_line">Team plan %1$s: queued %2$d, running %3$d, done %4$d, failed %5$d, paused %6$d, cancelled %7$d, merged %8$d (%9$s)</string>
+    <string name="agent_team_workspace_button">Team workspace</string>
+    <string name="agent_team_results_unavailable">Results actions unavailable (no handler): Review Changes / View Files / Run Tests / Export. Use Merge for the verified count.</string>
     <string name="agent_yes">yes</string>
     <string name="agent_no">no</string>
     <string name="peere2e_intro">Encrypted Network: pin the other Jumi by its public key below. With no peer pinned, sync stays fail-closed and nothing is sent as encrypted. Local chat on this phone is not E2E.</string>

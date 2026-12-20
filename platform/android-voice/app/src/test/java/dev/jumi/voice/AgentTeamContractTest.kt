@@ -31,11 +31,13 @@ object AgentTeamContractTest {
         "agent_team_submit", "agent_team_status", "agent_team_pause",
         "agent_team_resume", "agent_team_cancel", "agent_team_reassign",
         "agent_team_archive", "agent_team_restore", "agent_team_merge",
+        "agent_team_workspace",
     )
     private val teamMethods = listOf(
         "agentTeamSubmit", "agentTeamStatus", "agentTeamPause",
         "agentTeamResume", "agentTeamCancel", "agentTeamReassign",
         "agentTeamArchive", "agentTeamRestore", "agentTeamMerge",
+        "agentTeamWorkspace",
     )
 
     @JvmStatic
@@ -60,7 +62,8 @@ object AgentTeamContractTest {
                 "val planId: String", "val taskId: String",
                 "val taskIds: String", "val queued: Int",
                 "val running: Int", "val done: Int", "val failed: Int",
-                "val paused: Int", "val cancelled: Int",
+                "val paused: Int", "val cancelled: Int", "val archived: Int",
+                "val workspaceText: String",
             )) {
                 check("reply field $field", core.contains(field))
             }
@@ -88,7 +91,7 @@ object AgentTeamContractTest {
                 )
             }
             for (key in listOf(
-                "\"plan_id\"", "\"task_ids\"", "\"queued\"", "\"cancelled\"",
+                "\"plan_id\"", "\"task_ids\"", "\"queued\"", "\"cancelled\"", "\"workspace_text\"", "\"archived\"",
             )) {
                 check("$hostName parses $key", src.contains(key))
             }
@@ -111,7 +114,8 @@ object AgentTeamContractTest {
                 "agent_team_resume_button", "agent_team_cancel_button",
                 "agent_team_reassign_button", "agent_team_archive_button",
                 "agent_team_restore_button", "agent_team_merge_button",
-                "agent_team_status_line",
+                "agent_team_status_line", "agent_team_workspace_button",
+                "agent_team_results_unavailable",
             )) {
                 check(
                     "string $name",

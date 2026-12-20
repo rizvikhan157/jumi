@@ -95,7 +95,10 @@ def test_bridge_default_team_binds_live_roster_slice122():
     assert team is not None
     assert team._roster is bridge._AGENT_ROSTER
     assert team._roster._scope_registry is bridge._SCOPE_REGISTRY
-    assert team._max_concurrent == 2
+    # Recovery: sequential-first bridge default (matches the live
+    # roster's one-in-flight limit; explicit-injection tests below
+    # still exercise higher limits inside the service itself).
+    assert team._max_concurrent == 1
     _clear_team()
 
 

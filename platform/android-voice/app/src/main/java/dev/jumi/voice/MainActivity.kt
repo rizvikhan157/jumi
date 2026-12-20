@@ -3352,8 +3352,9 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    // Slice 123: bounded multi-agent team acts. At most two
-    // sub-tasks run at once inside Python and the rest queue;
+    // Slice 123: bounded multi-agent team acts. One sub-task
+    // runs at a time inside Python (sequential-first) and the
+    // rest queue FIFO;
     // every sub-task re-runs the one roster gate with
     // confirmed=false (file/read, same as the Check above).
     // Host-invoked only from owner taps, never from transcript.
@@ -3373,6 +3374,18 @@ class MainActivity : AppCompatActivity() {
         val planId = agentInputText(agentTeamPlanInput)
         Thread {
             val reply = agentRosterTransport()?.agentTeamStatus(planId)
+            runOnUiThread { renderAgentTeam(reply) }
+        }.start()
+    }
+
+    // Recovery: metadata-only workspace (who is doing what, in
+    // which actual runtime state). Renders only what Python's
+    // verified projection returns; result actions with no real
+    // handler are labelled unavailable, never shown as buttons.
+    private fun showAgentTeamWorkspace() {
+        val planId = agentInputText(agentTeamPlanInput)
+        Thread {
+            val reply = agentRosterTransport()?.agentTeamWorkspace(planId)
             runOnUiThread { renderAgentTeam(reply) }
         }.start()
     }
@@ -3441,6 +3454,11 @@ class MainActivity : AppCompatActivity() {
         if (reply == null) {
             agentStatusText.text =
                 getString(R.string.agent_status_failed, "unavailable")
+            return
+        }
+        if (reply.workspaceText.isNotBlank()) {
+            agentStatusText.text = reply.workspaceText + "\n" +
+                getString(R.string.agent_team_results_unavailable)
             return
         }
         val base = getString(
@@ -5147,6 +5165,12 @@ class MainActivity : AppCompatActivity() {
             minimumHeight = dp(48)
             setOnClickListener { mergeAgentTeamPlan() }
         }
+        val agentTeamWorkspaceButton = Button(this).apply {
+            text = getString(R.string.agent_team_workspace_button)
+            contentDescription = getString(R.string.agent_team_workspace_button)
+            minimumHeight = dp(48)
+            setOnClickListener { showAgentTeamWorkspace() }
+        }
         agentListContainer = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
         }
@@ -6172,6 +6196,7 @@ class MainActivity : AppCompatActivity() {
         rows.addView(agentTeamArchiveButton)
         rows.addView(agentTeamRestoreButton)
         rows.addView(agentTeamMergeButton)
+        rows.addView(agentTeamWorkspaceButton)
         rows.addView(agentListContainer)
         rows.addView(agentStatusText)
         rows.addView(sectionHeader(R.string.chat_details_privacy_ownership))

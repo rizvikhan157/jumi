@@ -390,7 +390,12 @@ _AGENT_TEAM: Any = None
 def _agent_team() -> AgentTeamService:
     global _AGENT_TEAM
     if _AGENT_TEAM is None:
-        _AGENT_TEAM = AgentTeamService(_AGENT_ROSTER, max_concurrent=2)
+        # Recovery: sequential-first. The live roster allows one
+        # in-flight specialist by default, so a team limit of 2 only
+        # made the second dispatch fail with concurrency_limit
+        # instead of waiting FIFO. One at a time matches the gate,
+        # the phone-fit design and the sequential-specialist order.
+        _AGENT_TEAM = AgentTeamService(_AGENT_ROSTER, max_concurrent=1)
     return _AGENT_TEAM
 
 # Slice 81: phone/chat wiring for the slice-74 session-time
@@ -4867,8 +4872,9 @@ def agent_team_submit(
     """Create one bounded team plan and start dispatching it.
 
     ``agent_ids_text``/``tasks_text`` are comma-separated lists of
-    equal length (1..8 sub-tasks). At most two run at once; the rest
-    wait in the plan queue. Every sub-task re-runs the full roster
+    equal length (1..8 sub-tasks). One runs at a time
+    (sequential-first, matching the roster in-flight limit); the
+    rest wait FIFO in the plan queue. Every sub-task re-runs the full roster
     gate with ``confirmed=False`` inside AgentTeamService.
     """
     try:
@@ -4899,6 +4905,74 @@ def agent_team_status(plan_id: Any) -> dict[str, Any]:
     """Content-free per-plan counts for the owner's specialist panel."""
     ok, reason, counts = _agent_team_status_counts(plan_id)
     return _agent_team_flat(ok, reason, plan_id, counts=counts)
+
+
+def _agent_team_nonneg_int(value: Any) -> int:
+    try:
+        return max(0, int(value or 0))
+    except (TypeError, ValueError):
+        return 0
+
+
+def agent_team_workspace(plan_id: Any) -> dict[str, Any]:
+    """Metadata-only workspace projection for the owner's panel.
+
+    New backward-compatible surface (the existing flat status
+    contract is unchanged): per-task identity/state/reason tokens
+    plus a bounded metadata timeline, rendered as plain text lines.
+    Instructions, executor results and task text never cross this
+    boundary. UI labels map onto actual seated states only;
+    COMPLETED requires executed+verified inside Python, and only a
+    running task is marked ACTIVE.
+    """
+    try:
+        proj = _agent_team().workspace_projection(plan_id)
+    except Exception:  # noqa: BLE001 - boundary never raises into Kotlin
+        proj = {"ok": False, "reason": "failed",
+                "tasks": [], "counts": {}, "timeline": []}
+    if not isinstance(proj, dict) or not proj.get("ok"):
+        reason = "plan_not_found"
+        if isinstance(proj, dict) and proj.get("reason"):
+            reason = str(proj.get("reason"))
+        flat = _agent_team_flat(False, reason, plan_id)
+        flat["archived"] = 0
+        flat["workspace_text"] = ""
+        return flat
+    counts = proj.get("counts") if isinstance(proj.get("counts"), dict) else {}
+    lines = [
+        f"Plan {proj.get('plan_id', '')}: total "
+        f"{_agent_team_nonneg_int(proj.get('total'))}, verified done "
+        f"{_agent_team_nonneg_int(proj.get('verified_done'))}"
+    ]
+    for row in proj.get("tasks") or []:
+        if not isinstance(row, dict):
+            continue
+        who = row.get("agent_name") or row.get("agent_id") or "?"
+        role = row.get("role") or "unknown"
+        accent = row.get("accent") or "neutral"
+        mark = "ACTIVE " if row.get("active") else ""
+        reason = row.get("reason") or "-"
+        lines.append(
+            f"{mark}{who} ({role}/{accent}) \u00b7 {row.get('task', '')} "
+            f"\u00b7 {row.get('ui_label', '')} \u00b7 rev "
+            f"{_agent_team_nonneg_int(row.get('revision'))} \u00b7 tries "
+            f"{_agent_team_nonneg_int(row.get('attempts'))} \u00b7 {reason}"
+        )
+    timeline = proj.get("timeline") or []
+    if timeline:
+        lines.append("Recent activity:")
+        for ev in timeline[-10:]:
+            if isinstance(ev, dict):
+                lines.append(
+                    "- " + " ".join(
+                        str(ev.get(k) or "") for k in
+                        ("action", "outcome", "reason", "agent_id")
+                    ).strip()
+                )
+    flat = _agent_team_flat(True, "ok", plan_id, counts=counts)
+    flat["archived"] = _agent_team_nonneg_int(counts.get("archived"))
+    flat["workspace_text"] = "\n".join(lines)
+    return flat
 
 
 def agent_team_pause(task_id: Any) -> dict[str, Any]:
