@@ -6106,89 +6106,156 @@ SOFTWARE.
   "Mika / Copyright 2026 wangzan101". Copyright in the seated files remains
   wangzan101's; the Apache-2.0 terms (including this notice and the
   statement of changes below) travel with the files.
-- **Seated files (36; real upstream code, bodies identical to upstream
-  after removing the attribution header, the renamed package line and the
-  dropped internal Mika import lines — all seated files now live in the
-  single Jumi package `dev.jumi.voice.phonecontrol.mika`; two files carry
-  one extra documented line change, noted below):**
-  - Batch 1 (display math + a11y nodes): `cap/phone/display/FrameMath.kt`,
-    `DisplayFrameGeometry.kt`, `PhoneViewport.kt`, `TouchScale.kt`,
-    `DisplayFrame.kt`; `cap/phone/a11y/FrameFreshness.kt`, `A11yNodes.kt`.
-  - Batch 2 (phone/a11y helpers): `cap/phone/a11y/AppSwitch.kt`,
-    `ChangeWait.kt`, `ContextEditMenu.kt`, `FullscreenApp.kt`,
-    `InjectedGestures.kt`, `SplashButtons.kt`, `StillFrameRead.kt`,
-    `SystemCallback.kt`, `SystemPickers.kt`;
-    `cap/phone/display/FrameGrid.kt`, `FrameTuning.kt`, `LazyDisplay.kt`
-    (its final `typealias LazyAgentDisplay` line to the unseated
-    virtual-display host is dropped; the generic class is otherwise
-    untouched).
-  - Batch 2 (core screen data/logic): `core/screen/uistate/AfterTaskMarks.kt`,
-    `AppCopies.kt`, `BackAffordance.kt`, `ElementContext.kt`, `Hant.kt`,
-    `IdleScroll.kt`, `LaunchChooser.kt`, `LimitNotice.kt`, `PageInfo.kt`,
-    `ScreenDiagnosis.kt`, `ScreenPort.kt` (one fully-qualified
-    `AppAccessPolicy` reference shortened to the same-package name),
-    `SystemAction.kt`, `UiTree.kt`, `WheelOutcome.kt`,
-    `AppAccessFallback.kt`; `core/device/access/AppAccess.kt`;
-    `core/safety/gate/Irreversible.kt` (the `IrrevAction`/`GateTarget`
-    enums only).
-  - Compile evidence (2026-12-20, seating agent): all 36 seated files
+- **Seated files (122 total: the first seat of 36 files at
+  `bd2bde046f94aea4457db75f928d432ff2de63c8`, plus 86 files seated in the
+  expanded pass on 2026-12-20; real upstream code, bodies identical to
+  upstream after removing the attribution header, the renamed package line
+  and the dropped internal Mika import lines — all seated files now live in
+  the single Jumi package `dev.jumi.voice.phonecontrol.mika`, and each
+  file's header records its exact upstream path). Documented line changes
+  vs upstream: first seat dropped `LazyDisplay.kt`'s final
+  `typealias LazyAgentDisplay` line (its target host is not seated) and
+  shortened one fully-qualified reference in `ScreenPort.kt`; the expanded
+  pass only shortened fully-qualified same-package Mika references in
+  `AppPacing.kt`, `AppTempo.kt`, `DeviceKeys.kt`, `DisplayAwake.kt`,
+  `KeyInjectDenied.kt`, `OutwardPacing.kt`, `Pace.kt`, `PlacePace.kt` and
+  `Observation.kt`. Body identity was verified at BADCOUNT 0 under that
+  normalization (plain-`\n` line split preserving U+2028/U+2029 literals,
+  Mika import lines dropped, package renamed, the shortened references
+  above). Inventory by upstream directory (relative to
+  `com/wangzan101/mika/`; the exact `core/src/main/kotlin/...` or
+  `app/src/main/java/...` prefix per file is in its header):
+  - `cap/phone/a11y/` (14): `A11yNodes.kt`, `AppSwitch.kt`, `ChangeWait.kt`, `ClickFallback.kt`, `ContextEditMenu.kt`, `ContextPastePolicy.kt`, `FrameFreshness.kt`, `FullscreenApp.kt`, `InjectedGestures.kt`, `MainScreenSpill.kt`, `SplashButtons.kt`, `StillFrameRead.kt`, `SystemCallback.kt`, `SystemPickers.kt`.
+  - `core/screen/uistate/` (32): `Accuracy.kt`, `AfterTaskMarks.kt`, `AppAccessFallback.kt`, `AppCopies.kt`, `BackAffordance.kt`, `Described.kt`, `EffectTuning.kt`, `ElementContext.kt`, `Hant.kt`, `IdleScroll.kt`, `InterfaceUpdate.kt`, `KeyCombos.kt`, `KeyInjectDenied.kt`, `LaunchChooser.kt`, `LimitNotice.kt`, `Pace.kt`, `PageInfo.kt`, `PlacePace.kt`, `PressKeys.kt`, `RefStabilizer.kt`, `ScreenDiagnosis.kt`, `ScreenJson.kt`, `ScreenMap.kt`, `ScreenPort.kt`, `Surface.kt`, `SystemAction.kt`, `TreeQuality.kt`, `UiTree.kt`, `UiTreeJson.kt`, `UnseenField.kt`, `VisibleText.kt`, `WheelOutcome.kt`.
+  - `core/tool/` (9): `ActionPass.kt`, `Args.kt`, `AskPort.kt`, `LinkPolicy.kt`, `OutputClip.kt`, `StepTimer.kt`, `ToolDef.kt`, `ToolSchema.kt`, `Until.kt`.
+  - `cap/phone/shell/` (13): `ActivityQuery.kt`, `AsciiTextKeys.kt`, `AudiblePlayback.kt`, `CoalescedScan.kt`, `ColdStart.kt`, `DeviceFilePolicy.kt`, `DisplayAwake.kt`, `DisplayOrientation.kt`, `MainScreenLog.kt`, `ScreenInspectTree.kt`, `SettleBehind.kt`, `ShareIntent.kt`, `ShellFiles.kt`.
+  - `core/device/access/` (1): `AppAccess.kt`.
+  - `core/cap/phone/` (9): `AppPacePlan.kt`, `AppPacing.kt`, `AppTempo.kt`, `CommandSteer.kt`, `GesturePacing.kt`, `OperatingPace.kt`, `PhoneAutomationEngine.kt`, `TypingPacing.kt`, `WheelMath.kt`.
+  - `core/screen/user/` (4): `AssistScreenText.kt`, `UserScreen.kt`, `UserScreenMessage.kt`, `UserScreenText.kt`.
+  - `core/device/` (4): `DeviceAccess.kt`, `DeviceAccessJson.kt`, `DeviceIdentity.kt`, `DeviceProfile.kt`.
+  - `cap/phone/` (1): `DeviceKeys.kt`.
+  - `cap/phone/display/` (6): `DisplayFrame.kt`, `DisplayFrameGeometry.kt`, `FrameMath.kt`, `LazyDisplay.kt`, `PhoneViewport.kt`, `TouchScale.kt`.
+  - `core/prompt/` (2): `Feedback.kt`, `Prompts.kt`.
+  - `core/screen/visual/` (2): `FrameGrid.kt`, `FrameTuning.kt`.
+  - `core/safety/verify/` (1): `Grounding.kt`.
+  - `core/safety/guard/` (3): `GuardRules.kt`, `JsSource.kt`, `OperationGuards.kt`.
+  - `core/screen/vision/` (2): `ImageOps.kt`, `LocateRegistry.kt`.
+  - `core/safety/gate/` (5): `Irreversible.kt`, `IrreversibleDetector.kt`, `NumericKeypadEditing.kt`, `ScreenRecoveryRequired.kt`, `TargetAppRestoreFailed.kt`.
+  - `core/net/` (2): `JsonFields.kt`, `UrlHost.kt`.
+  - `core/device/shell/` (2): `KeyInjection.kt`, `WirelessDebuggingAvailability.kt`.
+  - `core/model/` (2): `Messages.kt`, `TextCut.kt`.
+  - `core/screen/observation/` (2): `Observation.kt`, `Untrusted.kt`.
+  - `core/action/` (2): `Origin.kt`, `OutwardPacing.kt`.
+  - `core/screen/map/` (2): `ScreenNode.kt`, `ScreenRecognizer.kt`.
+  - `media/` (2): `ShareableFile.kt`, `StridedFrame.kt`.
+  - Expanded-pass additions (86): `Accuracy.kt`, `ActionPass.kt`, `ActivityQuery.kt`, `AppPacePlan.kt`, `AppPacing.kt`, `AppTempo.kt`, `Args.kt`, `AsciiTextKeys.kt`, `AskPort.kt`, `AssistScreenText.kt`, `AudiblePlayback.kt`, `ClickFallback.kt`, `CoalescedScan.kt`, `ColdStart.kt`, `CommandSteer.kt`, `ContextPastePolicy.kt`, `Described.kt`, `DeviceAccess.kt`, `DeviceAccessJson.kt`, `DeviceFilePolicy.kt`, `DeviceIdentity.kt`, `DeviceKeys.kt`, `DeviceProfile.kt`, `DisplayAwake.kt`, `DisplayOrientation.kt`, `EffectTuning.kt`, `Feedback.kt`, `GesturePacing.kt`, `Grounding.kt`, `GuardRules.kt`, `ImageOps.kt`, `InterfaceUpdate.kt`, `IrreversibleDetector.kt`, `JsSource.kt`, `JsonFields.kt`, `KeyCombos.kt`, `KeyInjectDenied.kt`, `KeyInjection.kt`, `LinkPolicy.kt`, `LocateRegistry.kt`, `MainScreenLog.kt`, `MainScreenSpill.kt`, `Messages.kt`, `NumericKeypadEditing.kt`, `Observation.kt`, `OperatingPace.kt`, `OperationGuards.kt`, `Origin.kt`, `OutputClip.kt`, `OutwardPacing.kt`, `Pace.kt`, `PhoneAutomationEngine.kt`, `PlacePace.kt`, `PressKeys.kt`, `Prompts.kt`, `RefStabilizer.kt`, `ScreenInspectTree.kt`, `ScreenJson.kt`, `ScreenMap.kt`, `ScreenNode.kt`, `ScreenRecognizer.kt`, `ScreenRecoveryRequired.kt`, `SettleBehind.kt`, `ShareIntent.kt`, `ShareableFile.kt`, `ShellFiles.kt`, `StepTimer.kt`, `StridedFrame.kt`, `Surface.kt`, `TargetAppRestoreFailed.kt`, `TextCut.kt`, `ToolDef.kt`, `ToolSchema.kt`, `TreeQuality.kt`, `TypingPacing.kt`, `UiTreeJson.kt`, `UnseenField.kt`, `Until.kt`, `Untrusted.kt`, `UrlHost.kt`, `UserScreen.kt`, `UserScreenMessage.kt`, `UserScreenText.kt`, `VisibleText.kt`, `WheelMath.kt`, `WirelessDebuggingAvailability.kt`.
+  - Key expanded capability seated: `IrreversibleDetector.kt` with its leaf
+    chain (`Args.kt`/`LOCATED_REF`, `ToolDef.kt`, `Messages.kt`,
+    `Observation.kt`, `TextCut.kt`, `KeyCombos.kt`, `PressKeys.kt`,
+    `JsonFields.kt`, `NumericKeypadEditing.kt`), `ClickFallback.kt`,
+    `KeyInjectDenied.kt`, the pacing family (`GesturePacing.kt`,
+    `TypingPacing.kt`, `Pace.kt`, `WheelMath.kt`, `AppPacePlan.kt`,
+    `AppPacing.kt`, `AppTempo.kt`, `OperatingPace.kt`, `PlacePace.kt`,
+    `OutwardPacing.kt`, `StepTimer.kt`), `PhoneAutomationEngine.kt`,
+    `CommandSteer.kt`, the screen uistate/user/map/vision leaves, the safety
+    guards (`GuardRules.kt`, `JsSource.kt`, `OperationGuards.kt`,
+    `Grounding.kt`), the tool leaf helpers (`ToolSchema.kt`, `ActionPass.kt`,
+    `AskPort.kt`, `LinkPolicy.kt`, `OutputClip.kt`, `Until.kt`), the
+    `Feedback.kt` + `Prompts.kt` loader, the `DeviceAccess` family
+    (`DeviceAccess.kt`, `DeviceAccessJson.kt`, `DeviceFilePolicy.kt`,
+    `DeviceIdentity.kt`, `DeviceKeys.kt`, `DeviceProfile.kt`) and
+    `StridedFrame.kt`/`ShareableFile.kt`.
+  - Compile evidence (2026-12-20, seating agent): the first 36 seated files
     compile together against android-34 `android.jar` +
     kotlinx-coroutines-core-jvm 1.8.1 + kotlinx-serialization 1.7.3 with
-    kotlinc 1.9.24; bodies verified identical to the pinned upstream
-    files under the normalization stated above. The APK build in CI is
-    the compile evidence for the wired service/policy files.
-  - New runtime dependency added for this seat:
-    `org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3`
-    (`ScreenPort`/`LaunchChooser` JSON builders only; version pinned in
-    `app/build.gradle.kts`).
+    kotlinc 1.9.24. The expanded 122-file set compiles clean with 0 errors
+    (compile experiment 5, kotlinc 1.9.24 matching the Jumi Gradle pin, no
+    serialization plugin, matching the app build), and the seated
+    repository files compiled as-is with exit 0 (`mika_compile_repo122`).
+    The APK build in CI is the compile evidence for the wired
+    service/policy files.
+  - Runtime dependency (added at the first seat, unchanged by the expanded
+    pass): `org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3`
+    (`ScreenPort`/`LaunchChooser` and the expanded detector/engine JSON
+    builders only; version pinned in `app/build.gradle.kts`). No new
+    dependency was added by the expanded pass; the SBOM
+    (`docs/SBOM.json`, 42 components) is unaffected.
 - **Jumi-original glue around the seated code (not upstream):** ancestor
   password/clickable resolution and the frame-freshness dispatch guard in
   `JumiAccessibilityMonitorService`; the payment-label stop in
   `JumiPhoneControlPolicy.isPaymentActionLabel` (default-off inputs, real
   pay labels return `payment_action_needs_user_takeover` before any tap);
   one label-forwarding line in `PhoneControlBridgeClient`. All seated
-  actions still pass Jumi's existing default-deny gate (revoked →
-  no typed plan → accessibility disabled → password → payment, in order).
-  No seated `ScreenPort` implementation is wired: Jumi has no
-  virtual-display host, so the port interface and screen data types are
-  present as tested library code, not as a running hidden-screen driver.
+  actions still pass Jumi's existing default-deny gate (revoked → no typed
+  plan → accessibility disabled → password → payment, in order). No seated
+  `ScreenPort` implementation is wired and no virtual-display host is
+  wired: Jumi has no virtual-display host, so the port interface, screen
+  data types and the expanded engine/detector code are present as tested
+  library code behind Jumi's gate patterns, not as a running
+  hidden-screen driver, and no device claim is made for hidden-screen
+  operation.
 - **Rejected / not seated, with reasons (checked 2026-12-20):**
-  - `core/safety/gate/ConfirmationGate.kt` together with
-    `IrreversibleDetector.kt` (41,700 bytes), `ConfirmDecision.kt` and
-    `Approval.kt`: compile-checked and rejected as a set. The gate body
-    directly references `IrreversibleDetector` and the `Irreversible`
-    data class (both defined in the detector file, which needs Mika's
-    `CdpKeys`/`KeyCombo`/`ScreenDiagnosis`/`net.str`/`PressKeys` tool
-    layer), and `ConfirmChoice` lives in `Approval.kt`, which needs
-    `RunProvenance`/`RunOrigin`/`Attendance` from Mika's core run/session
-    layer. Seating the file would drag that runtime into Jumi. Its one
-    rule that fits Jumi's gate — a payment action is never
-    agent-approved, it goes to user takeover — is adapted in
-    `JumiPhoneControlPolicy` (labelled there) and covered by the seat
-    contract test. The detector's standalone enums (`Irreversible.kt`)
-    are seated above.
-  - `cap/phone/a11y/AndroidScreen.kt`, `ScreenAccessibility.kt`,
-    `ScreenReader.kt`, `ScreenActions.kt`, `TextInput.kt`, `SplashScan.kt`
-    (references `AndroidScreen`/`ScreenReader` in its body) and the rest
-    of Mika's phone-capability layer: coupled to MikaApp/session state
-    and Mika's own tool surface; not seatable without Mika's runtime.
-    Rejected whole.
-  - Coupled helpers checked and rejected whole: `ClickFallback.kt`
-    (needs `IrreversibleDetector`), `ClipboardInput.kt` (`AndroidScreen`
-    companion + shell `AsciiTextKeys`/`ShellService`), `FieldResolver.kt`
-    (`AndroidScreen.Field`/`FieldShape` + core relocate),
-    `MainSplashSkip.kt` (`SystemPackages` + `SplashAdSkipper` session
-    flow), `ShareChoice.kt` (`settings.AppAccessStore`), `PipInput.kt`
-    (`core.run.ManualControl`), `DwellStop.kt` (`core.run`/`core.tool` +
-    serialization), `KeyInjectDenied.kt` (`core.prompt.Feedback`).
-  - Virtual-display host (`cap/phone/display/AgentDisplay.kt`, needs
-    `diag.MikaLog`, `media.copyStridedFrame`, shell `IMikaShell` and its
-    display-owner lifecycle): deferred, not seated. The display math
+  - `ConfirmationGate.kt` together with `ConfirmDecision.kt` and the
+    `Approval` set (`ConfirmChoice`): deferred as a set. The gate body
+    directly references the `Irreversible` data class and `ConfirmChoice`,
+    which need Mika's core run/session layer (`RunProvenance`/`RunOrigin`/
+    `Attendance`); seating the set would drag that runtime into Jumi. The
+    detector itself (`IrreversibleDetector.kt`) and its standalone enums
+    (`Irreversible.kt`) are seated above, and the one gate rule that fits
+    Jumi — a payment action is never agent-approved, it goes to user
+    takeover — is adapted in `JumiPhoneControlPolicy` (labelled there) and
+    covered by the seat contract test.
+  - `AndroidScreen.kt` family (`ScreenAccessibility.kt`, `ScreenReader.kt`,
+    `ScreenActions.kt`, `TextInput.kt`, `SplashScan.kt`, which references
+    `AndroidScreen`/`ScreenReader` in its body) and the rest of Mika's
+    phone-capability layer: coupled to MikaApp/session state and Mika's own
+    tool surface; not seatable without Mika's runtime. Rejected whole.
+  - The virtual-display host (`AgentDisplay.kt`, needs `diag.MikaLog`,
+    `media.copyStridedFrame`, the shell `IMikaShell` AIDL helper and its
+    display-owner lifecycle): deferred, not seated. The `IMikaShell` AIDL
+    helper is absent by design (no root, no Shizuku), the display math
     above is seated and unit-tested, but Jumi has no virtual-display host
-    wired yet and no device claim is made for hidden-screen operation.
+    wired and no device claim is made for hidden-screen operation. No
+    `ScreenPort` implementation is wired for the same reason.
+  - Tool-run cluster pruned in the expanded pass: `ScrollTools.kt`,
+    `KeyTools.kt`, `PhoneGroup.kt`, `PhoneRun.kt`, `DoEach.kt`,
+    `EvidenceLog.kt`, `NodeIds.kt`, `ScreenReader.kt` — 196 errors against
+    the pinned kotlinc in compile experiment 2; they are Mika's
+    ToolDispatcher/run layer and do not seat without that runtime.
+  - `LocalHosts.kt`: pruned — needs `okhttp3`, which is not a Jumi
+    dependency, and no new dependency was added for it.
+  - `UntilWait.kt`: pruned — needs the run-layer `SteerSignal`. (The
+    separate tool leaf `Until.kt` is seated above.)
+  - `BitmapImageOps.kt`, `AudioMuteLedger.kt`, `AppsAfterTask.kt`,
+    `AppAudioKey.kt`, `AtomicFiles.kt`: pruned — upstream Kotlin 2.x
+    idioms that fail the pinned kotlinc 1.9.24.
+  - `ScreenGraph.kt`, `ScreenMapGrower.kt`, `ScreenMapRender.kt`,
+    `ScreenMapStore.kt`: pruned — `serializer()` needs the serialization
+    compiler plugin (absent from the app build) and the pinned runtime
+    1.7.3 metadata requires Kotlin 2.0.
+  - `CallSummaryGenerator` and Mika's model-provider layer: deferred, not
+    seated — they need Mika's provider/session wiring. Mika has no own
+    model or server; it calls external providers with a user-supplied API
+    key, so seating that layer would still give Jumi no trained model.
+  - Feedback text assets: `Feedback.kt`/`Prompts.kt` loader code is seated,
+    but the upstream `prompts/feedback/*.md` text assets are not seated, so
+    `Feedback` entries cannot load at runtime. Labelled unavailable; no
+    fake or dead capability is claimed for it.
+  - Coupled helpers checked and rejected whole: `ClipboardInput.kt`
+    (`AndroidScreen` companion + shell `AsciiTextKeys`/`ShellService`),
+    `FieldResolver.kt` (`AndroidScreen.Field`/`FieldShape` + core
+    relocate), `MainSplashSkip.kt` (`SystemPackages` + `SplashAdSkipper`
+    session flow), `ShareChoice.kt` (`settings.AppAccessStore`),
+    `PipInput.kt` (`core.run.ManualControl`), `DwellStop.kt`
+    (`core.run`/`core.tool` + serialization).
   - Setup/root/Shizuku pairing (`cap/phone/setup/*`, `RootControl`,
     `ShizukuController`): rejected on Jumi phone-fit/security grounds
     (default-deny, no root, no Shizuku, explicit Settings enable only).
   - Bundled binaries/alongside models (sherpa-onnx/tesseract AARs in
     `app/libs`): rejected as duplicates; Jumi already carries its own
     pinned sherpa-onnx AAR. No new binary was added by this seating.
+- **Honest limits:** seating this code gives Jumi no trained model (Mika has
+  none; it is BYO-API-key against external providers), no running
+  hidden-screen driver (no `ScreenPort` implementation and no
+  virtual-display/`IMikaShell` host wired), no Pixel/device proof and no
+  Grok parity. Phone proof and model training remain later gates.

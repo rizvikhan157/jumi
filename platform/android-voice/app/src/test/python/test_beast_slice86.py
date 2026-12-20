@@ -31,7 +31,7 @@ def _discovered_test_names():
     # membership in this sorted listing proves the file runs in CI.
     return sorted(p.name for p in Path(__file__).resolve().parent.glob("test_*.py"))
 
-NOTICES_SHA256 = "217e7225e676ba7c06544f6471a9ff58f8d227400c13b8b98cb4a4ae2ba689e1"
+NOTICES_SHA256 = "30b1c747cca56b92badda984124c0eaad3655fd060293281e172c401011c3682"
 # Brand Eng1 (20 Dec 2026): Midnight Ownership 2.0 token split -
 # surface #17171B / raised+composer #1C1C1E; guards bumped per
 # the slice87 precedent.
@@ -208,7 +208,7 @@ def test_guards_unchanged_slice86():
     assert main.count(".handle(") == 1
     assert main.count("MotionFeel.") == 7
     raw = (_root() / "THIRD_PARTY_NOTICES.md").read_bytes()
-    assert len(raw) == 336336
+    assert len(raw) == 344015
     assert hashlib.sha256(raw).hexdigest() == NOTICES_SHA256
     workflow = _read(".github/workflows/android-build.yml")
     assert "test_beast_slice86.py" in _discovered_test_names()

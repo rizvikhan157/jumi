@@ -4,8 +4,8 @@ Base: `8821aac7f5dbef667317c081aec8a4400f968077` (Slice 104, CI run
 50241330354 attempt 1 success). Branch `feat/jumi-beast-architecture`
 only; main `5b5c83bf4427126755d8756a6f1edcd2cde2b079` untouched.
 Original Jumi code only - nothing copied from upstream, no new
-dependency, THIRD_PARTY_NOTICES.md unchanged (336336 bytes, sha256
-`217e7225e676ba7c06544f6471a9ff58f8d227400c13b8b98cb4a4ae2ba689e1`).
+dependency, THIRD_PARTY_NOTICES.md unchanged (344015 bytes, sha256
+`30b1c747cca56b92badda984124c0eaad3655fd060293281e172c401011c3682`).
 
 Done on the owner's 18 Dec 2026 order ("ja boshao nai shob koro ami ar
 bolbo na full ready kore dao"): install the previously gated

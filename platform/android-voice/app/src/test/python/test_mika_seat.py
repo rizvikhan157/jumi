@@ -17,42 +17,128 @@ MIKA_DIR = APP / "src/main/java/dev/jumi/voice/phonecontrol/mika"
 PIN = "5c54a5af75bea779fc9cbf75e576f0e2c7fb088e"
 
 SEATED = [
-    "FrameMath.kt",
-    "DisplayFrameGeometry.kt",
-    "PhoneViewport.kt",
-    "TouchScale.kt",
-    "DisplayFrame.kt",
-    "FrameFreshness.kt",
     "A11yNodes.kt",
+    "Accuracy.kt",
+    "ActionPass.kt",
+    "ActivityQuery.kt",
     "AfterTaskMarks.kt",
     "AppAccess.kt",
     "AppAccessFallback.kt",
     "AppCopies.kt",
+    "AppPacePlan.kt",
+    "AppPacing.kt",
     "AppSwitch.kt",
+    "AppTempo.kt",
+    "Args.kt",
+    "AsciiTextKeys.kt",
+    "AskPort.kt",
+    "AssistScreenText.kt",
+    "AudiblePlayback.kt",
     "BackAffordance.kt",
     "ChangeWait.kt",
+    "ClickFallback.kt",
+    "CoalescedScan.kt",
+    "ColdStart.kt",
+    "CommandSteer.kt",
     "ContextEditMenu.kt",
+    "ContextPastePolicy.kt",
+    "Described.kt",
+    "DeviceAccess.kt",
+    "DeviceAccessJson.kt",
+    "DeviceFilePolicy.kt",
+    "DeviceIdentity.kt",
+    "DeviceKeys.kt",
+    "DeviceProfile.kt",
+    "DisplayAwake.kt",
+    "DisplayFrame.kt",
+    "DisplayFrameGeometry.kt",
+    "DisplayOrientation.kt",
+    "EffectTuning.kt",
     "ElementContext.kt",
+    "Feedback.kt",
+    "FrameFreshness.kt",
     "FrameGrid.kt",
+    "FrameMath.kt",
     "FrameTuning.kt",
     "FullscreenApp.kt",
+    "GesturePacing.kt",
+    "Grounding.kt",
+    "GuardRules.kt",
     "Hant.kt",
     "IdleScroll.kt",
+    "ImageOps.kt",
     "InjectedGestures.kt",
+    "InterfaceUpdate.kt",
     "Irreversible.kt",
+    "IrreversibleDetector.kt",
+    "JsSource.kt",
+    "JsonFields.kt",
+    "KeyCombos.kt",
+    "KeyInjectDenied.kt",
+    "KeyInjection.kt",
     "LaunchChooser.kt",
     "LazyDisplay.kt",
     "LimitNotice.kt",
+    "LinkPolicy.kt",
+    "LocateRegistry.kt",
+    "MainScreenLog.kt",
+    "MainScreenSpill.kt",
+    "Messages.kt",
+    "NumericKeypadEditing.kt",
+    "Observation.kt",
+    "OperatingPace.kt",
+    "OperationGuards.kt",
+    "Origin.kt",
+    "OutputClip.kt",
+    "OutwardPacing.kt",
+    "Pace.kt",
     "PageInfo.kt",
+    "PhoneAutomationEngine.kt",
+    "PhoneViewport.kt",
+    "PlacePace.kt",
+    "PressKeys.kt",
+    "Prompts.kt",
+    "RefStabilizer.kt",
     "ScreenDiagnosis.kt",
+    "ScreenInspectTree.kt",
+    "ScreenJson.kt",
+    "ScreenMap.kt",
+    "ScreenNode.kt",
     "ScreenPort.kt",
+    "ScreenRecognizer.kt",
+    "ScreenRecoveryRequired.kt",
+    "SettleBehind.kt",
+    "ShareIntent.kt",
+    "ShareableFile.kt",
+    "ShellFiles.kt",
     "SplashButtons.kt",
+    "StepTimer.kt",
     "StillFrameRead.kt",
+    "StridedFrame.kt",
+    "Surface.kt",
     "SystemAction.kt",
     "SystemCallback.kt",
     "SystemPickers.kt",
+    "TargetAppRestoreFailed.kt",
+    "TextCut.kt",
+    "ToolDef.kt",
+    "ToolSchema.kt",
+    "TouchScale.kt",
+    "TreeQuality.kt",
+    "TypingPacing.kt",
     "UiTree.kt",
+    "UiTreeJson.kt",
+    "UnseenField.kt",
+    "Until.kt",
+    "Untrusted.kt",
+    "UrlHost.kt",
+    "UserScreen.kt",
+    "UserScreenMessage.kt",
+    "UserScreenText.kt",
+    "VisibleText.kt",
+    "WheelMath.kt",
     "WheelOutcome.kt",
+    "WirelessDebuggingAvailability.kt",
 ]
 
 
@@ -114,6 +200,16 @@ def test_notices_record_pin_and_rejections():
     assert "Apache-2.0" in notices
     assert "ConfirmationGate" in notices
     assert "Rejected / not seated" in notices
+    assert "122 total" in notices
+    assert "IrreversibleDetector.kt" in notices
+    assert "CallSummaryGenerator" in notices
+    assert "prompts/feedback/*.md" in notices
+    assert "ScrollTools.kt" in notices
+    assert "LocalHosts.kt" in notices
+    assert "UntilWait.kt" in notices
+    assert "ScreenMapStore.kt" in notices
+    assert "AgentDisplay.kt" in notices
+    assert "no `ScreenPort` implementation" in notices
 
 
 def test_main_unchanged_pin_recorded():
@@ -121,3 +217,48 @@ def test_main_unchanged_pin_recorded():
     # exact live check is done outside this test (GitHub API at push time).
     notices = _read("THIRD_PARTY_NOTICES.md")
     assert "feat/jumi-beast-architecture" in notices
+
+def test_expanded_capability_present():
+    detector = (MIKA_DIR / "IrreversibleDetector.kt").read_text(encoding="utf-8")
+    assert "object IrreversibleDetector" in detector
+    assert "object ClickFallback" in (MIKA_DIR / "ClickFallback.kt").read_text(encoding="utf-8")
+    assert "object KeyInjectDenied" in (MIKA_DIR / "KeyInjectDenied.kt").read_text(encoding="utf-8")
+    assert "object PhoneAutomationEngine" in (MIKA_DIR / "PhoneAutomationEngine.kt").read_text(encoding="utf-8")
+    assert "object GuardRules" in (MIKA_DIR / "GuardRules.kt").read_text(encoding="utf-8")
+    assert "object Feedback" in (MIKA_DIR / "Feedback.kt").read_text(encoding="utf-8")
+
+
+def test_pruned_items_absent():
+    # Pruned/deferred upstream items must not be seated as dead code; the
+    # notices record the exact reason per item (see notices test above).
+    for absent in [
+        "ScrollTools.kt",
+        "KeyTools.kt",
+        "PhoneGroup.kt",
+        "PhoneRun.kt",
+        "DoEach.kt",
+        "EvidenceLog.kt",
+        "NodeIds.kt",
+        "ScreenReader.kt",
+        "LocalHosts.kt",
+        "UntilWait.kt",
+        "BitmapImageOps.kt",
+        "AudioMuteLedger.kt",
+        "AppsAfterTask.kt",
+        "AppAudioKey.kt",
+        "AtomicFiles.kt",
+        "ScreenGraph.kt",
+        "ScreenMapGrower.kt",
+        "ScreenMapRender.kt",
+        "ScreenMapStore.kt",
+        "ConfirmationGate.kt",
+        "AndroidScreen.kt",
+        "AgentDisplay.kt",
+    ]:
+        assert not (MIKA_DIR / absent).exists(), absent
+
+
+def test_seated_count_is_122():
+    on_disk = sorted(f.name for f in MIKA_DIR.glob("*.kt"))
+    assert on_disk == sorted(SEATED)
+    assert len(SEATED) == 122
