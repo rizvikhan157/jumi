@@ -33,6 +33,14 @@
             android:text="Preview: UNAVAILABLE" />
 
         <TextView
+            android:id="@+id/copilot_preview_detail_text"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:fontFamily="monospace"
+            android:text="No terminal/file/test preview payload in the latest real event. Structured timeline only." />
+
+        <TextView
             android:id="@+id/copilot_privacy_text"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"

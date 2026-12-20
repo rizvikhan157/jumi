@@ -48,6 +48,16 @@ class CopilotLiveActivity : Activity() {
                     if (tl != null) {
                         for (j in 0 until tl.length()) {
                             val ev = tl.optJSONObject(j) ?: continue
+                            val previewLines = mutableListOf<String>()
+                            val blocks = ev.optJSONArray("preview_blocks")
+                            if (blocks != null) {
+                                for (b in 0 until blocks.length()) {
+                                    val block = blocks.optJSONObject(b) ?: continue
+                                    val kind = block.optString("kind").ifBlank { "preview" }
+                                    val text = block.optString("text")
+                                    if (text.isNotBlank()) previewLines.add("[$kind] $text")
+                                }
+                            }
                             timeline.add(
                                 TimelineReceiptUi(
                                     stepIndex = ev.optInt("step_index", j + 1),
@@ -56,6 +66,9 @@ class CopilotLiveActivity : Activity() {
                                     permissionDetail = ev.optString("permission_detail"),
                                     localExecution = ev.optBoolean("local_execution", true),
                                     receiptSummary = ev.optString("receipt_summary"),
+                                    agent = ev.optString("agent").takeIf { it.isNotBlank() },
+                                    previewSummary = previewLines.firstOrNull()?.take(160).orEmpty(),
+                                    previewText = previewLines.joinToString("\n"),
                                 )
                             )
                         }
@@ -128,16 +141,30 @@ class CopilotLiveActivity : Activity() {
 
         val workspacesText = findViewById<TextView>(id("copilot_workspaces_text"))
         val previewText = findViewById<TextView>(id("copilot_preview_status_text"))
+        val previewDetailText = findViewById<TextView>(id("copilot_preview_detail_text"))
         val timelineText = findViewById<TextView>(id("copilot_timeline_text"))
         val privacyText = findViewById<TextView>(id("copilot_privacy_text"))
+        val viewLiveButton = findViewById<Button>(id("copilot_view_live_button"))
+        val pauseButton = findViewById<Button>(id("copilot_pause_button"))
+        val resumeButton = findViewById<Button>(id("copilot_resume_button"))
+        val stopButton = findViewById<Button>(id("copilot_stop_button"))
+        val takeControlButton = findViewById<Button>(id("copilot_take_control_button"))
+        val continueBgButton = findViewById<Button>(id("copilot_continue_bg_button"))
 
         renderAction = {
             val active = controller.activeWorkspaces()
             if (active.isEmpty()) {
                 workspacesText.text = "No active workspaces."
                 previewText.text = "Preview: UNAVAILABLE"
+                previewDetailText.text = "No workspace selected. Structured timeline only."
                 privacyText.text = "Privacy: Local execution | Network: not used by workspace state | Files: app-private"
                 timelineText.text = "Live Action Timeline will show steps and receipts here."
+                viewLiveButton.isEnabled = true
+                pauseButton.isEnabled = false
+                resumeButton.isEnabled = false
+                stopButton.isEnabled = false
+                takeControlButton.isEnabled = false
+                continueBgButton.isEnabled = false
             } else {
                 val current = active.firstOrNull { it.workspaceId == selectedWorkspaceId } ?: active.first()
                 selectedWorkspaceId = current.workspaceId
@@ -146,12 +173,25 @@ class CopilotLiveActivity : Activity() {
                 }
                 privacyText.text = "Privacy: Local execution | Network: ${current.networkAccess} | Files: ${current.fileAccessScope} | Personal memory: ${if (current.allowPersonalMemory) "allowed" else "off by default"}" 
                 previewText.text = "Preview: ${current.previewState.name}"
+                // Preview detail comes only from real event payloads emitted
+                // by a producer; otherwise the structured timeline is the view.
+                val latestPreview = current.timeline.lastOrNull { it.previewText.isNotBlank() }
+                previewDetailText.text = latestPreview?.previewText
+                    ?: "No terminal/file/test preview payload in the latest real event. Structured timeline only."
+                val controls = controlsFor(current)
+                viewLiveButton.isEnabled = controls.watch
+                pauseButton.isEnabled = controls.pause
+                resumeButton.isEnabled = controls.resume
+                stopButton.isEnabled = controls.stop
+                takeControlButton.isEnabled = controls.takeControl
+                continueBgButton.isEnabled = controls.continueInBackground
                 timelineText.text = buildString {
                     appendLine("Current step: ${current.currentStep}")
                     appendLine("Completed: ${current.completedSteps.size}")
                     current.timeline.forEach { ev ->
                         val exec = if (ev.localExecution) "LOCAL" else "REMOTE"
-                        appendLine("#${ev.stepIndex} [${ev.status} | $exec] ${ev.label} (${ev.permissionDetail}) -> ${ev.receiptSummary}")
+                        val agentPrefix = ev.agent?.let { "[$it] " }.orEmpty()
+                        appendLine("#${ev.stepIndex} [${ev.status} | $exec] $agentPrefix${ev.label} (${ev.permissionDetail}) -> ${ev.receiptSummary}")
                     }
                 }
             }

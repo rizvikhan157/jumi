@@ -46,6 +46,18 @@ class ControlOwner(str, Enum):
 
 _HIDDEN_REASONING_KEYS = frozenset({"hidden_reasoning", "thought", "thoughts", "cot", "chain_of_thought", "scratchpad"})
 
+#: Workspace states where no control may resurrect or mutate the workspace.
+#: FAILED is deliberately absent: a failed workspace may resume/retry.
+TERMINAL_WORKSPACE_STATUSES = frozenset(
+    {WorkspaceStatus.COMPLETED, WorkspaceStatus.CANCELLED, WorkspaceStatus.STOPPED_REVOKED}
+)
+
+#: Honest Live Workspace preview states (mirror the Kotlin contract).
+PREVIEW_STATE_UNAVAILABLE = "unavailable"
+PREVIEW_STATE_CONSENT_REQUIRED = "consent_required"
+PREVIEW_STATE_VISIBLE_LIVE = "visible_live"
+PREVIEW_STATE_STOPPED = "stopped"
+
 
 def _sanitize_receipt(raw: Mapping[str, Any]) -> dict[str, Any]:
     cleaned = {k: v for k, v in raw.items() if str(k).lower() not in _HIDDEN_REASONING_KEYS}
@@ -189,6 +201,10 @@ class CopilotLiveManager:
 
     def pause(self, workspace_id: str) -> CopilotWorkspaceRecord:
         ws = self._require(workspace_id)
+        if ws.status in TERMINAL_WORKSPACE_STATUSES:
+            raise RuntimeError(f"Cannot pause a finished workspace ({ws.status.value}).")
+        if ws.status == WorkspaceStatus.PAUSED:
+            return ws
         ws.status = WorkspaceStatus.PAUSED
         ws.updated_at_epoch = time.time()
         self.save_state()
@@ -198,6 +214,10 @@ class CopilotLiveManager:
         ws = self._require(workspace_id)
         if ws.status == WorkspaceStatus.STOPPED_REVOKED:
             raise PermissionError("Cannot resume a workspace stopped by permission revocation.")
+        if ws.status in {WorkspaceStatus.CANCELLED, WorkspaceStatus.COMPLETED}:
+            raise RuntimeError(f"Cannot resume a finished workspace ({ws.status.value}).")
+        if ws.status == WorkspaceStatus.RUNNING:
+            return ws
         if ws.mode == CopilotMode.SHARED_SCREEN and not ws.shared_screen_consent:
             raise PermissionError("SHARED_SCREEN consent is required to resume.")
         ws.control_owner = ControlOwner.JUMI
@@ -208,6 +228,10 @@ class CopilotLiveManager:
 
     def stop(self, workspace_id: str) -> CopilotWorkspaceRecord:
         ws = self._require(workspace_id)
+        # Idempotent: stopping an already-finished workspace is a no-op and
+        # never rewrites STOPPED_REVOKED/COMPLETED into CANCELLED.
+        if ws.status in TERMINAL_WORKSPACE_STATUSES:
+            return ws
         ws.status = WorkspaceStatus.CANCELLED
         ws.shared_screen_consent = False
         ws.shared_screen_preview_active = False
@@ -219,6 +243,8 @@ class CopilotLiveManager:
     def take_control(self, workspace_id: str) -> CopilotWorkspaceRecord:
         """Give exclusive input control to the user (prevents conflicting input)."""
         ws = self._require(workspace_id)
+        if ws.status in TERMINAL_WORKSPACE_STATUSES:
+            raise RuntimeError(f"Cannot take control of a finished workspace ({ws.status.value}).")
         ws.control_owner = ControlOwner.USER
         ws.status = WorkspaceStatus.USER_CONTROL
         ws.updated_at_epoch = time.time()
@@ -230,6 +256,8 @@ class CopilotLiveManager:
         ws = self._require(workspace_id)
         if ws.status == WorkspaceStatus.STOPPED_REVOKED:
             raise PermissionError("Cannot continue revoked workspace.")
+        if ws.status in {WorkspaceStatus.CANCELLED, WorkspaceStatus.COMPLETED}:
+            raise RuntimeError(f"Cannot continue a finished workspace ({ws.status.value}).")
         ws.mode = CopilotMode.BACKGROUND
         ws.shared_screen_consent = False
         ws.shared_screen_preview_active = False
