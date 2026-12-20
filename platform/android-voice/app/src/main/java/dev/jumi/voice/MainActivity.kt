@@ -3999,6 +3999,14 @@ class MainActivity : AppCompatActivity() {
                 val replyId = addChatBubble(result.spoken)
                 if (replyId > 0) setAutoReaction(replyId, "👍")
                 showOutcomeReceiptIfAny()
+                // Contextual navigation (hub wire, closed label set):
+                // open the existing screen the phrase asked for. The
+                // screen keeps its own permission/approval gates;
+                // nothing was fetched, connected or run by the hub.
+                when (result.navigation) {
+                    "pocket_runtime" -> onOpenPocketRuntime()
+                    "jumi_network" -> onOpenSharedProjects()
+                }
             }
             is JumiCoreBridge.Result.Refused -> addChatBubble(result.spoken)
             is JumiCoreBridge.Result.Unavailable -> addChatBubble(result.spoken)
@@ -5011,6 +5019,63 @@ class MainActivity : AppCompatActivity() {
             paint.isFakeBoldText = true
             setTextColor(ContextCompat.getColor(context, R.color.jumi_accent))
             setPadding(0, dp(10), 0, dp(4))
+        }
+        // Product Recovery menu mapping: explicit Menu/Settings
+        // rows wired ONLY to existing destinations. No Focus row:
+        // Personal Rules focus windows exist in the Python rules
+        // store, but there is no Android screen for them to open.
+        val menuNetworkButton = Button(this).apply {
+            text = getString(R.string.menu_network)
+            setOnClickListener { onOpenSharedProjects() }
+        }
+        val menuMemoryButton = Button(this).apply {
+            text = getString(R.string.menu_memory)
+            setOnClickListener {
+                hideDetails()
+                loadHomeStatus()
+                addChatBubble(
+                    (memoryHomeText.text.toString() + "\n" +
+                        yourDataText.text.toString()).trim()
+                )
+            }
+        }
+        val menuProjectsButton = Button(this).apply {
+            text = getString(R.string.menu_projects)
+            setOnClickListener { onOpenSharedProjects() }
+        }
+        val menuWorkspacesButton = Button(this).apply {
+            text = getString(R.string.menu_workspaces)
+            setOnClickListener { onOpenCopilotLive() }
+        }
+        val settingsPrivacyButton = Button(this).apply {
+            text = getString(R.string.menu_privacy_permissions)
+            setOnClickListener {
+                hideDetails()
+                loadPermissionPanel()
+                addChatBubble(permissionsHomeText.text.toString())
+            }
+        }
+        // Voice settings and Advanced diagnostics are the existing
+        // root-panel controls appended below this panel (language /
+        // assistant role / voice test; mic + wake-word diagnostics).
+        // The rows scroll to those real controls; no new screen.
+        val settingsVoiceButton = Button(this).apply {
+            text = getString(R.string.menu_voice_settings)
+            setOnClickListener {
+                refresh()
+                if (::languageButton.isInitialized) {
+                    scrollChatToView(languageButton)
+                }
+            }
+        }
+        val settingsDeveloperButton = Button(this).apply {
+            text = getString(R.string.menu_developer_tools)
+            setOnClickListener {
+                refresh()
+                if (::micStatusText.isInitialized) {
+                    scrollChatToView(micStatusText)
+                }
+            }
         }
         val identityButton = Button(this).apply {
             text = getString(R.string.chat_details_identity_voice)
@@ -6139,6 +6204,15 @@ class MainActivity : AppCompatActivity() {
             text = getString(R.string.chat_details_local_activity)
             setOnClickListener { showDetailsChats() }
         }
+        rows.addView(sectionHeader(R.string.menu_section_menu))
+        rows.addView(menuNetworkButton)
+        rows.addView(menuMemoryButton)
+        rows.addView(menuProjectsButton)
+        rows.addView(menuWorkspacesButton)
+        rows.addView(sectionHeader(R.string.menu_section_settings))
+        rows.addView(settingsPrivacyButton)
+        rows.addView(settingsVoiceButton)
+        rows.addView(settingsDeveloperButton)
         rows.addView(sectionHeader(R.string.chat_details_your_jumi))
         rows.addView(identityButton)
         rows.addView(goalsButton)

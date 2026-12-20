@@ -1559,6 +1559,7 @@ class ChaquopyVoiceTransport : JumiCoreBridge.VoiceTransport,
                 spoken = map["spoken"]?.toString().orEmpty(),
                 status = map["status"]?.toString() ?: "failed",
                 pendingToken = map["pending_token"]?.toString(),
+                navigation = map["navigation"]?.toString().orEmpty(),
             )
         } catch (t: Throwable) {
             // A Python exception must never escape into the voice session.

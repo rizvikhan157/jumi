@@ -200,6 +200,15 @@
     <string name="chat_home_network_panel">Jumi Network opens Shared Projects. Access stays off until you grant it there.</string>
     <string name="chat_quick_actions">Quick actions</string>
     <string name="chat_details_back">Back</string>
+    <string name="menu_section_menu">Menu</string>
+    <string name="menu_section_settings">Settings</string>
+    <string name="menu_network">Network</string>
+    <string name="menu_memory">Memory</string>
+    <string name="menu_projects">Projects</string>
+    <string name="menu_workspaces">Workspaces</string>
+    <string name="menu_privacy_permissions">Privacy &amp; Permissions</string>
+    <string name="menu_voice_settings">Voice settings</string>
+    <string name="menu_developer_tools">Developer tools</string>
     <string name="chat_details_goals">Goals</string>
     <string name="chat_details_theme">Chat theme</string>
     <string name="chat_details_widgets">Widgets</string>
