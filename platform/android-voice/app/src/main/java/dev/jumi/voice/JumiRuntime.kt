@@ -175,6 +175,15 @@ object JumiRuntime {
             } catch (t: Throwable) {
                 DEFAULT_RELAY_ENDPOINT
             }
+            // Relay v3 bearer token (Keystore-encrypted at rest,
+            // see RelayTokenStore) + snapshot Keystore bridge,
+            // mirroring the direct host exactly.
+            val relayToken = try {
+                RelayTokenStore.load(context.applicationContext)
+            } catch (t: Throwable) {
+                ""
+            }
+            val snapshotBridge = SnapshotKeystoreBridge()
             // Slice 109: owner search template from prefs
             // (empty = unconfigured, fail-closed); restored
             // reflectively below after configure_storage.
@@ -222,6 +231,10 @@ object JumiRuntime {
                         // Slice 106: app-private confined photos
                         // folder (12th positional; metadata only).
                         "$base/jumi-photos",
+                        // Relay v3 token (13th) + snapshot
+                        // Keystore bridge (14th positional).
+                        relayToken,
+                        snapshotBridge,
                     ),
                 )
                 // Slice 109: restore the owner search template
@@ -806,8 +819,9 @@ object JumiRuntime {
 
         override fun configureRelayEndpoint(
             endpoint: String,
+            relayToken: String,
         ): JumiCoreBridge.RelayReply =
-            relayCall("configure_relay_endpoint", endpoint)
+            relayCall("configure_relay_endpoint", endpoint, relayToken)
 
         override fun relaySendEnvelope(
             packetJson: String,

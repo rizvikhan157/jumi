@@ -102,6 +102,17 @@ class ChaquopyVoiceTransport : JumiCoreBridge.VoiceTransport,
         } catch (t: Throwable) {
             DEFAULT_RELAY_ENDPOINT
         }
+        // Relay v3 bearer token: Keystore-encrypted at rest (see
+        // RelayTokenStore); empty stays fail-closed. The value is
+        // handed straight to Python and never logged here.
+        val relayToken = try {
+            RelayTokenStore.load(context.applicationContext)
+        } catch (t: Throwable) {
+            ""
+        }
+        // Snapshot Keystore bridge: Python uses it only when the
+        // cryptography wheel cannot load on this device.
+        val snapshotBridge = SnapshotKeystoreBridge()
         // Slice 109: owner search template from prefs (empty =
         // unconfigured, fail-closed). Restored onto the Python
         // provider right after configure_storage below via the
@@ -152,6 +163,10 @@ class ChaquopyVoiceTransport : JumiCoreBridge.VoiceTransport,
                 // Slice 106: app-private confined photos folder
                 // (12th positional; metadata only, no library access).
                 "$base/jumi-photos",
+                // Relay v3 token (13th positional) + snapshot
+                // Keystore bridge (14th positional).
+                relayToken,
+                snapshotBridge,
             ) ?: return false
             // PyObject has no asBoolean() in Chaquopy 16; the Python bool
             // stringifies to "True"/"False".
@@ -757,8 +772,9 @@ class ChaquopyVoiceTransport : JumiCoreBridge.VoiceTransport,
 
     override fun configureRelayEndpoint(
         endpoint: String,
+        relayToken: String,
     ): JumiCoreBridge.RelayReply =
-        relayCall("configure_relay_endpoint", endpoint)
+        relayCall("configure_relay_endpoint", endpoint, relayToken)
 
     override fun relaySendEnvelope(
         packetJson: String,

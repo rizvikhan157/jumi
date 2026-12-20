@@ -72,10 +72,13 @@ def test_kotlin_hosts_fall_back_to_builtin_default():
 def test_main_activity_blank_save_restores_default():
     main = _read("src/main/java/dev/jumi/voice/MainActivity.kt")
     start = main.index("private fun saveRelayEndpoint")
-    body = main[start:start + 900]
+    body = main[start:start + 1700]
     assert "trimmed.ifBlank { DEFAULT_RELAY_ENDPOINT }" in body
     assert 'prefs.edit().remove("endpoint")' in body
-    assert "configureRelayEndpoint(effective)" in body
+    # Relay v3: the token threads alongside the endpoint now.
+    assert "effective, effectiveToken" in body
+    assert "RelayTokenStore.save(this, enteredToken)" in body
+    assert "RelayTokenStore.load(this)" in body
 
 
 def test_strings_honestly_name_builtin_relay():

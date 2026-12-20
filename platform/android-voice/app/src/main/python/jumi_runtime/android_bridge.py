@@ -652,6 +652,7 @@ def configure_shared_books(
     encryption_key: Any = None,
     peer_e2e_book: Any = None,
     peer_e2e_private_key_bytes: Any = None,
+    snapshot_bridge: Any = None,
 ) -> bool:
     """Install shared slice-48/49 books for every future invocation.
 
@@ -702,7 +703,8 @@ def configure_shared_books(
             ):
                 return False
             db = SqliteSharedBookStore(
-                str(sqlite_path), clock=clock, encryption_key=encryption_key
+                str(sqlite_path), clock=clock, encryption_key=encryption_key,
+                snapshot_bridge=snapshot_bridge,
             )
             loader = getattr(db, "load_with_peer_pins", None)
             if not callable(loader):
@@ -943,6 +945,8 @@ def configure_storage(
     browser_opener: Any = None,
     relay_endpoint: Any = "",
     local_photos_dir: Any = None,
+    relay_token: Any = "",
+    snapshot_bridge: Any = None,
     *,
     search_web_template: Any = "",
     shared_scoped_memory: Any = None,
@@ -951,7 +955,6 @@ def configure_storage(
     shared_pairing_book: Any = None,
     shared_permission_gateway: Any = None,
     shared_peer_e2e_book: Any = None,
-    relay_token: Any = "",
 ) -> bool:
     """Install durable backends. Called once at startup by the host.
 
@@ -997,10 +1000,13 @@ def configure_storage(
             )
         if shared_encryption_key_path and _aes_gcm_available():
             # Slice 64: probe first - if the cryptography wheel cannot
-            # load on this device/build, degrade to plain honestly
-            # (snapshot_encrypted=False) rather than failing all
-            # storage closed. With the wheel present the key file is
-            # loaded/created exactly as slice 63 designed.
+            # load on this device/build, the host snapshot bridge
+            # (Kotlin AndroidKeyStore AES-GCM, snapshot_bridge below)
+            # takes over the same envelope when usable; with neither,
+            # degrade to plain honestly (snapshot_encrypted=False)
+            # rather than failing all storage closed. With the wheel
+            # present the key file is loaded/created exactly as
+            # slice 63 designed and the bridge stays unused.
             encryption_key = _load_or_create_encryption_key(
                 str(shared_encryption_key_path)
             )
@@ -1067,6 +1073,7 @@ def configure_storage(
         or shared_permission_gateway is not None
         or shared_peer_e2e_book is not None
         or shared_encryption_key_path is not None
+        or snapshot_bridge is not None
         or (shared_peer_e2e_key_path is not None and shared_books_path is not None)
     ):
         if not configure_shared_books(
@@ -1079,6 +1086,7 @@ def configure_storage(
             encryption_key=encryption_key,
             peer_e2e_book=shared_peer_e2e_book,
             peer_e2e_private_key_bytes=peer_e2e_private_key_bytes,
+            snapshot_bridge=snapshot_bridge,
         ):
             close_storage()
             return False
@@ -3823,11 +3831,12 @@ def daily_learning_check_due() -> dict[str, Any]:
 def configure_relay_endpoint(endpoint: Any, token: Any = "") -> dict[str, Any]:
     """Slice 105: set the owner relay endpoint (https, validated).
 
-    Relay protocol v3: an optional bearer token may ride along; it
-    is stored only inside the transport and never echoed (status
-    reports token_configured only). Kotlin hosts still calling the
-    one-arg form keep working - the shipped v3 worker then refuses
-    mailbox ops until a token is supplied.
+    Relay protocol v3: the bearer token rides along from the
+    Kotlin host (Keystore-encrypted at rest in the relay prefs,
+    loaded at startup and on panel save); it is stored only
+    inside the transport and never echoed (status reports
+    token_configured only). An empty token stays fail-closed
+    against the v3 worker.
     """
     try:
         ok, reason = _RELAY_TRANSPORT.configure(endpoint, str(token or ""))

@@ -109,7 +109,64 @@ def encrypt_snapshot_payload(plain_payload: str, key: Any) -> str:
     )
 
 
-def decrypt_snapshot_payload(stored_payload: str, key: Any) -> str:
+# Host snapshot bridge (Kotlin AndroidKeyStore AES-GCM): used only
+# when the `cryptography` wheel cannot load on the device/build
+# (missing or refused .so). The bridge does the AES-GCM under a
+# Keystore-held key that never leaves the device; Python keeps
+# owning the envelope format and the random nonce. Bridge protocol
+# (duck-typed, base64 text in/out, failures raise or return ""):
+#   snapshot_bridge_available() -> bool
+#   snapshot_encrypt_b64(nonce_b64, plain_b64) -> ct_b64
+#   snapshot_decrypt_b64(nonce_b64, ct_b64) -> plain_b64
+def snapshot_bridge_usable(bridge: Any) -> bool:
+    """True only when a supplied host bridge reports itself usable."""
+    if bridge is None:
+        return False
+    probe = getattr(bridge, "snapshot_bridge_available", None)
+    if not callable(probe):
+        return False
+    try:
+        result = probe()
+    except Exception:  # noqa: BLE001 - unusable bridge fails closed
+        return False
+    return result is True or (
+        isinstance(result, str) and result.lower() == "true"
+    )
+
+
+def encrypt_snapshot_payload_with_bridge(plain_payload: str, bridge: Any) -> str:
+    """Encrypt via the host Keystore bridge into the same envelope."""
+    if not snapshot_bridge_usable(bridge):
+        raise ValueError("encryption_unavailable")
+    nonce = os.urandom(12)
+    ct_b64 = bridge.snapshot_encrypt_b64(
+        base64.b64encode(nonce).decode("ascii"),
+        base64.b64encode(plain_payload.encode("utf-8")).decode("ascii"),
+    )
+    if not isinstance(ct_b64, str) or not ct_b64:
+        raise ValueError("encryption_unavailable")
+    # Validate shape without trusting it: must be clean base64 with
+    # at least a GCM tag plus one ciphertext byte.
+    try:
+        raw_ct = base64.b64decode(ct_b64, validate=True)
+    except Exception as exc:  # noqa: BLE001
+        raise ValueError("encryption_unavailable") from exc
+    if len(raw_ct) <= 16:
+        raise ValueError("encryption_unavailable")
+    return json.dumps(
+        {
+            _ENVELOPE_MARKER: 1,
+            "alg": ENCRYPTION_ALGORITHM,
+            "nonce": base64.b64encode(nonce).decode("ascii"),
+            "ct": ct_b64,
+        },
+        sort_keys=True,
+    )
+
+
+def decrypt_snapshot_payload(
+    stored_payload: str, key: Any, bridge: Any = None
+) -> str:
     """Plain payloads pass through; envelopes need the correct key.
 
     Any failure raises the same generic ValueError - no partial data,
@@ -124,16 +181,26 @@ def decrypt_snapshot_payload(stored_payload: str, key: Any) -> str:
     try:
         if parsed.get(_ENVELOPE_MARKER) != 1 or parsed.get("alg") != ENCRYPTION_ALGORITHM:
             raise ValueError("bad_shared_books_snapshot")
-        if key is None:
-            raise ValueError("bad_shared_books_snapshot")
         nonce = base64.b64decode(str(parsed["nonce"]), validate=True)
         ciphertext = base64.b64decode(str(parsed["ct"]), validate=True)
         if len(nonce) != 12:
             raise ValueError("bad_shared_books_snapshot")
-        plain = _aesgcm(_validate_encryption_key(key)).decrypt(
-            nonce, ciphertext, None
-        )
-        return plain.decode("utf-8")
+        if key is not None:
+            plain = _aesgcm(_validate_encryption_key(key)).decrypt(
+                nonce, ciphertext, None
+            )
+            return plain.decode("utf-8")
+        if bridge is not None:
+            if not snapshot_bridge_usable(bridge):
+                raise ValueError("bad_shared_books_snapshot")
+            plain_b64 = bridge.snapshot_decrypt_b64(
+                base64.b64encode(nonce).decode("ascii"),
+                base64.b64encode(ciphertext).decode("ascii"),
+            )
+            if not isinstance(plain_b64, str) or not plain_b64:
+                raise ValueError("bad_shared_books_snapshot")
+            return base64.b64decode(plain_b64, validate=True).decode("utf-8")
+        raise ValueError("bad_shared_books_snapshot")
     except ValueError:
         # Re-raise our own generic reasons (incl. bad key shape) as the
         # one snapshot error so no detail about the failure leaks.
@@ -338,6 +405,7 @@ class SqliteSharedBookStore:
     def __init__(
         self, path: str, clock: Callable[[], float] | None = None,
         encryption_key: Any = None,
+        snapshot_bridge: Any = None,
     ) -> None:
         if not isinstance(path, str) or not path:
             raise ValueError("path_required")
@@ -347,6 +415,14 @@ class SqliteSharedBookStore:
             None if encryption_key is None
             else _validate_encryption_key(encryption_key)
         )
+        # Host Keystore bridge fallback: engaged only when no
+        # cryptography key is held. A supplied-but-unusable bridge
+        # makes save() refuse (False, nothing written) rather than
+        # silently writing plaintext - see save().
+        self._snapshot_bridge = (
+            None if self._encryption_key is not None else snapshot_bridge
+        )
+        self._bridge_usable = snapshot_bridge_usable(self._snapshot_bridge)
         self._lock = threading.Lock()
         self._closed = False
         self._db = sqlite3.connect(path, check_same_thread=False)
@@ -365,12 +441,18 @@ class SqliteSharedBookStore:
             ).fetchone()
         if row is None:
             return None
-        stored = decrypt_snapshot_payload(row[0], self._encryption_key)
+        stored = decrypt_snapshot_payload(
+            row[0], self._encryption_key, bridge=self._snapshot_bridge
+        )
         return json.loads(stored)
 
     def is_encrypted(self) -> bool:
-        """True when this store writes AES-256-GCM envelopes (key held)."""
-        return self._encryption_key is not None
+        """True when this store writes AES-256-GCM envelopes.
+
+        Key-held cryptography path, or a usable host Keystore
+        bridge. A supplied-but-unusable bridge reports False.
+        """
+        return self._encryption_key is not None or self._bridge_usable
 
     def load(self) -> tuple[
         ScopedMemoryStore, NetworkPermissionLedger, SharedProjectFlow
@@ -437,11 +519,25 @@ class SqliteSharedBookStore:
             ),
             sort_keys=True,
         )
-        payload = (
-            encrypt_snapshot_payload(plain_payload, self._encryption_key)
-            if self._encryption_key is not None
-            else plain_payload
-        )
+        if self._encryption_key is not None:
+            payload = encrypt_snapshot_payload(
+                plain_payload, self._encryption_key
+            )
+        elif self._snapshot_bridge is not None:
+            # Bridge engaged: fail closed. An unusable bridge or a
+            # failed bridge encryption refuses the save (False,
+            # nothing written) - never a silent plaintext write
+            # under an encrypted store.
+            if not self._bridge_usable:
+                return False
+            try:
+                payload = encrypt_snapshot_payload_with_bridge(
+                    plain_payload, self._snapshot_bridge
+                )
+            except Exception:  # noqa: BLE001 - refuse, write nothing
+                return False
+        else:
+            payload = plain_payload
         with self._lock:
             self._db.execute(
                 "INSERT OR REPLACE INTO shared_books (id, payload) VALUES (1, ?)",

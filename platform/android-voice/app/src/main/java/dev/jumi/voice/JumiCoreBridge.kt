@@ -584,7 +584,10 @@ class JumiCoreBridge(private val context: Context) {
         fun relayStatus(): RelayReply =
             RelayReply(ok = false, reason = "unavailable")
 
-        fun configureRelayEndpoint(endpoint: String): RelayReply =
+        fun configureRelayEndpoint(
+            endpoint: String,
+            relayToken: String = "",
+        ): RelayReply =
             RelayReply(ok = false, reason = "unavailable")
 
         fun relaySendEnvelope(packetJson: String): RelayReply =

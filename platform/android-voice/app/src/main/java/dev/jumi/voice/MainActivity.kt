@@ -1528,7 +1528,7 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun saveRelayEndpoint(endpoint: String) {
+    private fun saveRelayEndpoint(endpoint: String, relayToken: String) {
         val trimmed = endpoint.trim()
         val prefs = getSharedPreferences("jumi_relay", Context.MODE_PRIVATE)
         val effective = trimmed.ifBlank { DEFAULT_RELAY_ENDPOINT }
@@ -1537,8 +1537,21 @@ class MainActivity : AppCompatActivity() {
         } else {
             prefs.edit().putString("endpoint", trimmed).apply()
         }
+        // Relay v3 token: a non-blank field replaces the stored
+        // token (Keystore-encrypted, see RelayTokenStore); blank
+        // keeps the saved one. The value itself is never shown in
+        // status, chat or logs - status reports configured only.
+        val enteredToken = relayToken.trim()
+        val effectiveToken = if (enteredToken.isNotBlank()) {
+            RelayTokenStore.save(this, enteredToken)
+            enteredToken
+        } else {
+            RelayTokenStore.load(this)
+        }
         Thread {
-            val reply = relayTransport()?.configureRelayEndpoint(effective)
+            val reply = relayTransport()?.configureRelayEndpoint(
+                effective, effectiveToken
+            )
             runOnUiThread { renderRelayStatus(reply) }
         }.start()
     }
@@ -5254,12 +5267,29 @@ class MainActivity : AppCompatActivity() {
                     .getString("endpoint", "").orEmpty()
             )
         }
+        val relayTokenInput = EditText(this).apply {
+            hint = getString(R.string.relay_token_hint)
+            contentDescription = getString(R.string.relay_token_hint)
+            setSingleLine(true)
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or
+                android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+            textSize = 14f
+            setTextColor(ContextCompat.getColor(context, R.color.jumi_text))
+            setHintTextColor(
+                ContextCompat.getColor(context, R.color.jumi_text_muted)
+            )
+            minHeight = dp(48)
+        }
         val relaySaveButton = Button(this).apply {
             text = getString(R.string.relay_save_button)
             contentDescription = getString(R.string.relay_save_button)
             minimumHeight = dp(48)
             setOnClickListener {
-                saveRelayEndpoint(relayEndpointInput.text.toString())
+                saveRelayEndpoint(
+                    relayEndpointInput.text.toString(),
+                    relayTokenInput.text.toString(),
+                )
+                relayTokenInput.text.clear()
             }
         }
         relayStatusText = TextView(this).apply {
@@ -5981,6 +6011,7 @@ class MainActivity : AppCompatActivity() {
         rows.addView(custodyRetrieveButton)
         rows.addView(custodyRetrievedText)
         rows.addView(relayEndpointInput)
+        rows.addView(relayTokenInput)
         rows.addView(relaySaveButton)
         rows.addView(relayStatusText)
         rows.addView(relayFlowInput)
