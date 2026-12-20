@@ -5627,6 +5627,12 @@ def _hub_spoken(result):
         return f"Limit bosano jay ni: {detail.get('reason', status)}"
     if intent == "open_settings_toggle":
         return f"Android Settings khulte hobe nije: {detail.get('target', '')}. Jumi silent-enable kore na."
+    if intent == "open_pocket_runtime":
+        return "Pocket Runtime khulchi - repo link dao. Kichu fetch ba run kori ni; approval pore lagbe."
+    if intent == "open_network_connect":
+        _who = str(detail.get("person") or "").strip()
+        _label = f"{_who}-r Jumi" if _who else "Jumi Network"
+        return f"{_label} connect screen khulchi. Kichu connect kori ni - okhane pairing/permission confirm koro."
     if intent in ("copilot_pause", "copilot_resume", "copilot_take_control", "copilot_continue_bg"):
         return f"Workspace {status} ({intent})."
     if intent == "check_voice_entry":
@@ -5659,6 +5665,7 @@ _HUB_VOICE_INTENTS = frozenset({
     "revoke_all", "pocket_inspect_repo", "set_distraction_rule", "seo_audit",
     "open_settings_toggle", "copilot_pause", "copilot_resume",
     "copilot_take_control", "copilot_continue_bg",
+    "open_pocket_runtime", "open_network_connect",
 })
 
 
@@ -5675,11 +5682,28 @@ def _hub_voice_reply(command, locked=False):
     res = hub_execute(str(command), "")
     status = str(res.get("status") or "")
     if status in ("configured", "audited", "revoked_all", "settings_deep_link",
-                  "running", "paused", "user_control"):
+                  "running", "paused", "user_control", "navigation_opened"):
         wire = Status.SUCCEEDED.value
     elif status == "awaiting_user_approval":
         wire = "blocked"
     else:
         wire = "blocked"
-    return {"spoken": str(res.get("spoken") or ""), "status": wire,
-            "pending_token": None}
+    navigation = ""
+    if status == "navigation_opened":
+        # Frozen wire key: the destination label only (no activity
+        # class, person or detail). The chat host maps the closed
+        # set {pocket_runtime, jumi_network} to existing screens.
+        try:
+            _detail = json.loads(str(res.get("detail_json") or "{}"))
+            _dest = str(_detail.get("destination") or "")
+            if _dest in ("pocket_runtime", "jumi_network"):
+                navigation = _dest
+        except Exception:  # noqa: BLE001 - malformed detail navigates nowhere
+            navigation = ""
+    reply = {"spoken": str(res.get("spoken") or ""), "status": wire,
+             "pending_token": None}
+    # The "navigation" wire key is present only on a navigation-open:
+    # every other hub reply keeps its exact shipped key set.
+    if navigation:
+        reply["navigation"] = navigation
+    return reply

@@ -1621,6 +1621,7 @@ object JumiRuntime {
                 spoken = map["spoken"]?.toString().orEmpty(),
                 status = map["status"]?.toString() ?: "failed",
                 pendingToken = map["pending_token"]?.toString(),
+                navigation = map["navigation"]?.toString().orEmpty(),
             )
         }
 

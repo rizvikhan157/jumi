@@ -96,6 +96,58 @@ def parse_jumi_command(text: str) -> ParsedIntent:
     if url_match and any(k in low for k in ("repo", "github", "clone", "inspect", "check", "রিপো")):
         return ParsedIntent(intent="pocket_inspect_repo", params={"url": url_match.group(0)}, raw_text=raw)
 
+    # Contextual navigation only (Product Recovery P5): a repo word
+    # plus an opening action, WITHOUT a URL, opens the existing
+    # Pocket Runtime repo-import screen. The URL branch above keeps
+    # precedence; this branch never fetches, clones or runs anything.
+    _repo_words = ("repo", "github", "রিপো", "রিপোজিটরি")
+    _open_words = (
+        "run", "open", "import", "clone",
+        "khol", "khul", "chala", "dekha", "dekh",
+        "খোল", "খুল", "চালা", "চালাও", "দেখা",
+    )
+    if not url_match and any(k in low for k in _repo_words) and any(k in low for k in _open_words):
+        return ParsedIntent(
+            intent="open_pocket_runtime",
+            params={"destination": "pocket_runtime", "target": "repo_import"},
+            raw_text=raw,
+        )
+
+    # Contextual navigation only: a connect phrase naming Jumi/the
+    # network opens the existing Network connect/create screen.
+    # Wi-Fi connection asks are not Jumi Network asks, and a bare
+    # "connect koro" without a Jumi/network word stays unknown.
+    _connect_words = ("connect", "কানেক্ট", "যুক্ত কর", "যোগ কর")
+    _network_words = ("jumi", "network", "নেটওয়ার্ক", "sathe", "সাথে", "সঙ্গে", "জুমি")
+    if (
+        any(k in low for k in _connect_words)
+        and any(k in low for k in _network_words)
+        and "wifi" not in low
+        and "wi-fi" not in low
+    ):
+        _stop = {
+            "jumi", "network", "sathe", "connect", "koro", "koren", "kor",
+            "please", "amar", "amr", "the", "with", "r", "er",
+            "জুমি", "নেটওয়ার্ক", "সাথে", "সঙ্গে", "কানেক্ট", "করো", "কর", "আমার",
+        }
+        _toks = re.findall(r"[^\s\-',.]+", low)
+        _person = ""
+        for _i, _tok in enumerate(_toks):
+            if _tok in _stop:
+                continue
+            if _i + 1 < len(_toks) and _toks[_i + 1] == "r":
+                _person = _tok
+                break
+        return ParsedIntent(
+            intent="open_network_connect",
+            params={
+                "destination": "jumi_network",
+                "target": "connect",
+                "person": _person,
+            },
+            raw_text=raw,
+        )
+
     min_match = _LIMIT_MINUTES_RE.search(raw)
     if min_match and any(k in low for k in ("limit", "block", "লিমিট", "ব্লক")):
         pkg = ""
@@ -229,6 +281,30 @@ class JumiHub:
                 status="settings_deep_link",
                 workspace_id=active_workspace_id,
                 detail={"target": target, "android_intent": intent_action, "silent_enable": False},
+                audit_chain_ok=self.phone.verify_audit_integrity()[0],
+            )
+
+        if parsed.intent in {"open_pocket_runtime", "open_network_connect"}:
+            # Navigation only: no workspace is created, nothing is
+            # fetched, cloned, connected or run. The opened Android
+            # screen keeps its own permission/approval gates.
+            _activity = {
+                "pocket_runtime": "PocketRuntimeActivity",
+                "jumi_network": "SharedProjectsActivity",
+            }.get(str(parsed.params.get("destination") or ""), "")
+            return CommandResult(
+                intent=parsed.intent,
+                status="navigation_opened",
+                workspace_id=active_workspace_id,
+                detail={
+                    "destination": parsed.params.get("destination", ""),
+                    "target": parsed.params.get("target", ""),
+                    "android_activity": _activity,
+                    "person": parsed.params.get("person", ""),
+                    "permission_gate_intact": True,
+                    "navigation_only": True,
+                    "note": "Navigation only: nothing was fetched, cloned, connected or run. The opened screen keeps its own permission/approval gates.",
+                },
                 audit_chain_ok=self.phone.verify_audit_integrity()[0],
             )
 

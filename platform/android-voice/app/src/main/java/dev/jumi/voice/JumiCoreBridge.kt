@@ -40,7 +40,14 @@ class JumiCoreBridge(private val context: Context) {
         abstract val state: JumiState
 
         /** The runtime executed (or verified) the request. */
-        data class Ok(override val spoken: String) : Result() {
+        data class Ok(
+            override val spoken: String,
+            // Contextual-navigation destination label from the hub
+            // wire (closed set: "pocket_runtime", "jumi_network";
+            // empty elsewhere). The chat host opens the matching
+            // existing screen; nothing here runs or connects.
+            val navigation: String = "",
+        ) : Result() {
             override val state: JumiState = JumiState.READY
         }
 
@@ -82,6 +89,10 @@ class JumiCoreBridge(private val context: Context) {
         val spoken: String,
         val status: String,
         val pendingToken: String? = null,
+        // Hub contextual-navigation destination label (closed set,
+        // empty when the reply navigates nowhere). Wire key:
+        // "navigation" in the Python reply dict.
+        val navigation: String = "",
     )
 
     /**
@@ -1262,7 +1273,7 @@ class JumiCoreBridge(private val context: Context) {
         return try {
             val reply = call(t)
             when (reply.status) {
-                "succeeded", "cancelled" -> Result.Ok(reply.spoken)
+                "succeeded", "cancelled" -> Result.Ok(reply.spoken, reply.navigation)
                 "needs_confirmation" -> {
                     val token = reply.pendingToken
                     if (token.isNullOrBlank()) {
