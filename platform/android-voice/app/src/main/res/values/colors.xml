@@ -1,18 +1,28 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Product Recovery tokens (owner directive, 20 Dec 2026): pure black
-         background, #1C1C1E composer surface, white primary text,
-         #A1A1AA secondary text, #8B5CF6 accent. Semantic status colours
-         below keep the semantic Midnight Ownership tokens meanings
+    <!-- Midnight Ownership 2.0 tokens (owner directive, 20 Dec 2026):
+         Background #000000, Surface #17171B, raised/composer surface
+         #1C1C1E, Primary text #FFFFFF, Secondary text #A1A1AA,
+         Jumi Purple #8B5CF6, Zozo Cyan #22D3EE, Success #34D399.
+         Usage: ~90% black/neutral, 8% white/type, 2% signature accent;
+         purple/cyan only for meaningful interaction states.
+         Token map: jumi_surface is the base surface (#17171B);
+         jumi_surface_raised and jumi_composer_surface are the raised
+         composer/card surface (#1C1C1E). Semantic status colours below
+         keep the semantic Midnight Ownership tokens meanings
          (cyan local, amber attention, red denied), no blue wash. -->
     <color name="jumi_background">#FF000000</color>
-    <color name="jumi_surface">#FF1C1C1E</color>
-    <color name="jumi_surface_raised">#FF19191F</color>
+    <color name="jumi_surface">#FF17171B</color>
+    <color name="jumi_surface_raised">#FF1C1C1E</color>
+    <color name="jumi_composer_surface">#FF1C1C1E</color>
+    <color name="jumi_icon_background">#FF050505</color>
+    <color name="ic_launcher_background">#FF050505</color>
     <color name="jumi_border">#FF2A2A34</color>
     <color name="jumi_bubble_user">#FF26262E</color>
     <color name="jumi_primary">#FFFFFFFF</color>
     <color name="jumi_brand_purple">#FF8B5CF6</color>
     <color name="jumi_network_cyan">#FF22D3EE</color>
+    <color name="jumi_zozo_cyan">#FF22D3EE</color>
     <color name="jumi_local_green">#FF34D399</color>
     <color name="jumi_warning_amber">#FFFBBF24</color>
     <color name="jumi_danger_red">#FFFB7185</color>

@@ -27,7 +27,10 @@ def _discovered_test_names():
     return sorted(p.name for p in Path(__file__).resolve().parent.glob("test_*.py"))
 
 NOTICES_SHA256 = "5028f2066e074d4cefea90a02cb7a68547e73be5cfd02492724acfd1ae49e374"
-BACKGROUND, SURFACE, RAISED, BUBBLE = "#000000", "#1C1C1E", "#19191F", "#26262E"
+# Brand Eng1 (20 Dec 2026): Midnight Ownership 2.0 token split -
+# surface #17171B / raised+composer #1C1C1E; guards bumped per
+# the slice87 precedent.
+BACKGROUND, SURFACE, RAISED, BUBBLE = "#000000", "#17171B", "#1C1C1E", "#26262E"
 LOCKED = (BACKGROUND, SURFACE, RAISED)
 ALLS = LOCKED + (BUBBLE,)
 OLD, SEC, PRI = "#737380", "#A1A1AA", "#FFFFFF"
@@ -94,7 +97,7 @@ def test_shipped_muted_token_applied_slice87():
 
 def test_applied_muted_passes_aa_every_surface():
     got = [_ratio(APPLIED, s) for s in LOCKED]
-    for want, have in zip((6.41, 5.19, 5.34), got):
+    for want, have in zip((6.41, 5.46, 5.19), got):  # Eng1 token split surfaces
         assert abs(have - want) < 0.02, (want, have)
         assert have >= 4.5
     assert min(got) >= 5.1

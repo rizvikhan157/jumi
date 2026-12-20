@@ -1,0 +1,19 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Permission/trust icon for permission screens: shield only,
+         no Zozo mascot there (brand directive). White shield with a
+         dark check for dark-theme surfaces. -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M54,12 L86,24 V48 C86,70 72,86 54,96 C36,86 22,70 22,48 V24 Z" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M38,53 L49,64 L71,40"
+        android:strokeWidth="7"
+        android:strokeColor="#FF000000"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+</vector>

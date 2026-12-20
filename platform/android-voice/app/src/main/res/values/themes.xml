@@ -1,5 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- Midnight Ownership 2.0: colorSurface resolves to jumi_surface
+         (#17171B); raised/composer surfaces use jumi_surface_raised /
+         jumi_composer_surface (#1C1C1E) from code. -->
     <style name="Theme.JumiVoice" parent="Theme.Material3.DayNight.NoActionBar">
         <item name="colorPrimary">@color/jumi_primary</item>
         <!-- Slice 66: white primary on pure black carries black labels. -->

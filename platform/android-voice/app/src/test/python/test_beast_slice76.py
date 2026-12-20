@@ -247,8 +247,8 @@ def test_durations_easing_tokens_unchanged_slice76():
     colors = (_res() / "values/colors.xml").read_text()
     for token in (
         '<color name="jumi_background">#FF000000</color>',
-        '<color name="jumi_surface">#FF1C1C1E</color>',
-        '<color name="jumi_surface_raised">#FF19191F</color>',
+        '<color name="jumi_surface">#FF17171B</color>',
+        '<color name="jumi_surface_raised">#FF1C1C1E</color>',
         '<color name="jumi_border">#FF2A2A34</color>',
         '<color name="jumi_brand_purple">#FF8B5CF6</color>',
         '<color name="jumi_network_cyan">#FF22D3EE</color>',
