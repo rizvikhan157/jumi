@@ -3362,7 +3362,7 @@ Nous Research; fork notice is OAuth-client only, not this module);
 `drop_expired`/`evict_oldest`/`publish_lru` copied verbatim into
 `jumi_runtime/bounded_cache.py` (stdlib only, no new dependency;
 `live_loop_table` not copied). THIRD_PARTY_NOTICES.md is now
-346030 bytes, sha256 `7c5bea82a0135191ca41fcbad0291531e955c0bb3e6e1afb1ebd3585c78fb7d3`, root == bundled asset
+347634 bytes, sha256 `559ff08e0c3ba60a63cf007e88957ae47adf3883f14f49ffe71ac73b5f505fb3`, root == bundled asset
 (Appendix 5, Slice 99; superseding the Slice 97 state of 327308 bytes /
 `07ce95f8cdc747a2f200a3fa84b98fe399051c8ba6f9fdb8b9edc70638e50f48`, Appendix 4). Historical slice 64-68 records above retain
 their then-current 324932-byte / `b917f9cbcc076a0ac2d5e545c404cafcc8cb44df96d0dfe02aaf1e4b54522106` evidence; only this
@@ -3872,8 +3872,8 @@ copied (MIT). Upstream `agent/iteration_budget.py` at pinned commit
 `normalize_budget_warning_ratio` + `IterationBudget` verbatim,
 `allows_another_model_call` deliberately omitted (Hermes model-loop
 specific, documented in module + Appendix 5). Attribution:
-THIRD_PARTY_NOTICES.md Appendix 5; new notices state 346030 bytes,
-sha256 `7c5bea82a0135191ca41fcbad0291531e955c0bb3e6e1afb1ebd3585c78fb7d3`
+THIRD_PARTY_NOTICES.md Appendix 5; new notices state 347634 bytes,
+sha256 `559ff08e0c3ba60a63cf007e88957ae47adf3883f14f49ffe71ac73b5f505fb3`
 (root == APK asset). WIRED into AgentRosterService (consume after
 gateway ALLOW, refund on executor exception) with explicit bridge
 supply IterationBudget(64); constructor default None = unbounded.
@@ -3893,8 +3893,8 @@ copied):** pairing-link phone wiring only (Kotlin transports +
 SharedProjectsActivity buttons over the existing Jumi-original
 Slice 95/96 `pairing_link.py` / bridge surfaces). No package,
 wheel or native dependency was added; THIRD_PARTY_NOTICES.md
-unchanged at 346030 bytes, sha256
-`7c5bea82a0135191ca41fcbad0291531e955c0bb3e6e1afb1ebd3585c78fb7d3`
+unchanged at 347634 bytes, sha256
+`559ff08e0c3ba60a63cf007e88957ae47adf3883f14f49ffe71ac73b5f505fb3`
 (root == APK asset). Base HEAD
 `69b43d8c424080178f41ea95b04bd410ec1f72d0` (Slice 100, CI
 `50125400578` success); main
@@ -3912,8 +3912,8 @@ copied):** remaining host-surface wiring only
 scalars, delegate-chain/budget-reset/secure-custody UI callers)
 over existing Jumi-original Python/Kotlin surfaces. No package,
 wheel or native dependency was added; THIRD_PARTY_NOTICES.md
-unchanged at 346030 bytes, sha256
-`7c5bea82a0135191ca41fcbad0291531e955c0bb3e6e1afb1ebd3585c78fb7d3`
+unchanged at 347634 bytes, sha256
+`559ff08e0c3ba60a63cf007e88957ae47adf3883f14f49ffe71ac73b5f505fb3`
 (root == APK asset). Base HEAD
 `d2b576bdae4141f75a87129f7ac4852326805578` (Slice 101, CI
 `50202112456` attempt 2 success); main
@@ -3932,8 +3932,8 @@ login + API key only) with shipped durable custody still refused
 the host supplies its confined writer; learning stays
 `session_time` (no scheduler); pairing stays `plain_handoff`.
 No package, wheel or native dependency was added;
-THIRD_PARTY_NOTICES.md unchanged at 346030 bytes, sha256
-`7c5bea82a0135191ca41fcbad0291531e955c0bb3e6e1afb1ebd3585c78fb7d3`
+THIRD_PARTY_NOTICES.md unchanged at 347634 bytes, sha256
+`559ff08e0c3ba60a63cf007e88957ae47adf3883f14f49ffe71ac73b5f505fb3`
 (root == APK asset). Base HEAD
 `7ac05d7e5b69c9ec2d1786865bc47f09e94d21bf` (Slice 102, CI
 `50204805898` attempt 1 success); main

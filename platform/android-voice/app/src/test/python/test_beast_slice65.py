@@ -63,8 +63,8 @@ from jumi_runtime.shared_books import make_shared_books  # noqa: E402
 HEAD64 = "9e3e9b604c9dc2b3c48dd20468f4daaec801e3c4"
 PARENT64 = "b81a4d32bd183da43e7de357b9c1a2ed000d4df6"
 MAIN_HEAD = "5b5c83bf4427126755d8756a6f1edcd2cde2b079"
-NOTICES_SHA256 = "7c5bea82a0135191ca41fcbad0291531e955c0bb3e6e1afb1ebd3585c78fb7d3"
-NOTICES_BYTES = 346030
+NOTICES_SHA256 = "559ff08e0c3ba60a63cf007e88957ae47adf3883f14f49ffe71ac73b5f505fb3"
+NOTICES_BYTES = 347634
 OWNER65 = "jumi-a65"
 PEER65 = "jumi-b65"
 PROJECT65 = "proj-65"

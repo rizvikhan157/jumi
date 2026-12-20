@@ -103,9 +103,9 @@ LITERTLM_PIN = "61c2248d536c4f7519490df43dae367baf0c38ef"
 # Slice 40 supersedes that guard with the 25-entry pip-companion state; that guard only.
 # Slice 44 supersedes notices (llama.cpp MIT Appendix 2): new size/hash.
 NOTICES_SHA256 = (
-    "7c5bea82a0135191ca41fcbad0291531e955c0bb3e6e1afb1ebd3585c78fb7d3"
+    "559ff08e0c3ba60a63cf007e88957ae47adf3883f14f49ffe71ac73b5f505fb3"
 )
-NOTICES_BYTES = 346030
+NOTICES_BYTES = 347634
 
 
 def _repo_root() -> Path:

@@ -21,6 +21,7 @@ SEATED = [
     "Accuracy.kt",
     "ActionPass.kt",
     "ActivityQuery.kt",
+    "AgentDisplay.kt",
     "AfterTaskMarks.kt",
     "AppAccess.kt",
     "AppAccessFallback.kt",
@@ -205,7 +206,7 @@ def test_notices_record_pin_and_rejections():
     assert "Apache-2.0" in notices
     assert "ConfirmationGate" in notices
     assert "Rejected / not seated" in notices
-    assert "127 total" in notices
+    assert "128 total" in notices
     assert "IrreversibleDetector.kt" in notices
     assert "CallSummaryGenerator" in notices
     assert "prompts/feedback/*.md" in notices
@@ -257,15 +258,14 @@ def test_pruned_items_absent():
         "ScreenMapRender.kt",
         "ScreenMapStore.kt",
         "AndroidScreen.kt",
-        "AgentDisplay.kt",
     ]:
         assert not (MIKA_DIR / absent).exists(), absent
 
 
-def test_seated_count_is_127():
+def test_seated_count_is_128():
     on_disk = sorted(f.name for f in MIKA_DIR.glob("*.kt"))
     assert on_disk == sorted(SEATED)
-    assert len(SEATED) == 127
+    assert len(SEATED) == 128
 
 
 def test_combined_wiring_present():
@@ -311,3 +311,41 @@ def test_combined_wiring_present():
     gate = (MIKA_DIR / "ConfirmationGate.kt").read_text(encoding="utf-8")
     assert "class ConfirmationGate" in gate
     assert "fun declare" in gate or "fun declare(" in gate
+
+
+def test_track1_agent_display_public_host():
+    # Track 1 (2026-12-20): Mika's AgentDisplay frame pipeline seated
+    # adapted behind the Jumi-original public-API host; the shell-uid
+    # helper dependency must stay out (no root, no Shizuku).
+    display = (MIKA_DIR / "AgentDisplay.kt").read_text(encoding="utf-8")
+    assert "class AgentDisplay(" in display
+    assert "JumiVirtualDisplayHost" in display
+    assert "IMikaShell" not in display
+    assert "MikaLog" not in display
+    host = _read(
+        "platform/android-voice/app/src/main/java/dev/jumi/voice/phonecontrol/"
+        "JumiVirtualDisplayHost.kt"
+    )
+    assert "interface JumiVirtualDisplayHost" in host
+    assert "class PublicVirtualDisplayHost" in host
+    assert "VIRTUAL_DISPLAY_FLAG_PUBLIC" in host
+    assert "VIRTUAL_DISPLAY_FLAG_OWN_CONTENT_ONLY" in host
+    assert "setLaunchDisplayId" in host
+    for banned in ("FLAG_TRUSTED", "injectInputEvent", "Class.forName", "IMikaShell"):
+        assert banned not in host, banned
+    sessions = _read(
+        "platform/android-voice/app/src/main/java/dev/jumi/voice/phonecontrol/"
+        "JumiPhoneSessions.kt"
+    )
+    for op in (
+        '"agent_display_status"',
+        '"agent_display_create"',
+        '"agent_display_launch"',
+        '"agent_display_release"',
+    ):
+        assert op in sessions, op
+    assert "virtual_display_needs_capture_consent" in sessions
+    assert "virtual_display_input_requires_shell_helper" in sessions
+    audit = _read("docs/MIKA_TRACK1_AGENTDISPLAY_AUDIT.md")
+    assert "IMikaShell" in audit
+    assert "INJECT_EVENTS" in audit

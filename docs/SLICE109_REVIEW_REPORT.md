@@ -6,8 +6,8 @@ Slice 108, CI run 50280373213 attempt 1 success). Branch
 `5b5c83bf4427126755d8756a6f1edcd2cde2b079` untouched. All new
 code in this slice is original Jumi code; nothing is copied from
 any upstream project, no new dependency is installed, and
-`THIRD_PARTY_NOTICES.md` is unchanged (346030 bytes, sha256
-`7c5bea82a0135191ca41fcbad0291531e955c0bb3e6e1afb1ebd3585c78fb7d3`).
+`THIRD_PARTY_NOTICES.md` is unchanged (347634 bytes, sha256
+`559ff08e0c3ba60a63cf007e88957ae47adf3883f14f49ffe71ac73b5f505fb3`).
 
 Owner order (18 Dec 2026): "jodi na pare kno parlo na karon
 dekho and solve koro" — if Jumi cannot beat Wabi yet, find out

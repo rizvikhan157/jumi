@@ -6101,16 +6101,20 @@ SOFTWARE.
 - **Upstream:** https://github.com/wangzan101/Mika, pinned at main
   `5c54a5af75bea779fc9cbf75e576f0e2c7fb088e` (license re-verified by the
   seating agent via the GitHub API on 2026-12-20).
-- **License:** Apache License 2.0 (SPDX `Apache-2.0`); LICENSE file SHA
-  `d645695673349e3947e8e5ae42332d0ac3164cd7`; upstream NOTICE reads
-  "Mika / Copyright 2026 wangzan101". Copyright in the seated files remains
+- **License:** Apache License 2.0 (SPDX `Apache-2.0`); LICENSE file
+  SHA-256 `cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30`
+  (git blob `d645695673349e3947e8e5ae42332d0ac3164cd7` at the pin; corrected
+  2026-12-20 — the earlier text recorded the blob id alone); upstream
+  NOTICE reads "Mika / Copyright 2026 wangzan101". Copyright in the seated files remains
   wangzan101's; the Apache-2.0 terms (including this notice and the
   statement of changes below) travel with the files.
-- **Seated files (127 total: the first seat of 36 files at
+- **Seated files (128 total: the first seat of 36 files at
   `bd2bde046f94aea4457db75f928d432ff2de63c8`, plus 86 files seated in the
   expanded pass on 2026-12-20, plus 5 wiring-pass files seated on
   2026-12-20 (`ConfirmationGate.kt`, `Approval.kt`, `RunProvenance.kt`,
-  `SteerSignal.kt`, `UntilWait.kt`); real upstream code, bodies identical to
+  `SteerSignal.kt`, `UntilWait.kt`), plus 1 track-1 file seated on
+  2026-12-20 (`AgentDisplay.kt`, adapted — see below); real upstream
+  code, bodies identical to
   upstream after removing the attribution header, the renamed package line
   and the dropped internal Mika import lines — all seated files now live in
   the single Jumi package `dev.jumi.voice.phonecontrol.mika`, and each
@@ -6123,7 +6127,10 @@ SOFTWARE.
   `KeyInjectDenied.kt`, `OutwardPacing.kt`, `Pace.kt`, `PlacePace.kt` and
   `Observation.kt`; the wiring pass shortened fully-qualified references
   in KDoc comments only in `ConfirmationGate.kt`, `Approval.kt` and
-  `RunProvenance.kt`. Body identity was verified at BADCOUNT 0 under that
+  `RunProvenance.kt`; the track-1 pass seated `AgentDisplay.kt` with the
+  upstream shell-uid service dependency replaced by the Jumi-original
+  `JumiVirtualDisplayHost` interface and its single upstream log call
+  replaced by `android.util.Log.w` (frame pipeline logic untouched). Body identity was verified at BADCOUNT 0 under that
   normalization (plain-`\n` line split preserving U+2028/U+2029 literals,
   Mika import lines dropped, package renamed, the shortened references
   above). Inventory by upstream directory (relative to
@@ -6138,7 +6145,7 @@ SOFTWARE.
   - `core/screen/user/` (4): `AssistScreenText.kt`, `UserScreen.kt`, `UserScreenMessage.kt`, `UserScreenText.kt`.
   - `core/device/` (4): `DeviceAccess.kt`, `DeviceAccessJson.kt`, `DeviceIdentity.kt`, `DeviceProfile.kt`.
   - `cap/phone/` (1): `DeviceKeys.kt`.
-  - `cap/phone/display/` (6): `DisplayFrame.kt`, `DisplayFrameGeometry.kt`, `FrameMath.kt`, `LazyDisplay.kt`, `PhoneViewport.kt`, `TouchScale.kt`.
+  - `cap/phone/display/` (7): `AgentDisplay.kt`, `DisplayFrame.kt`, `DisplayFrameGeometry.kt`, `FrameMath.kt`, `LazyDisplay.kt`, `PhoneViewport.kt`, `TouchScale.kt`.
   - `core/prompt/` (2): `Feedback.kt`, `Prompts.kt`.
   - `core/screen/visual/` (2): `FrameGrid.kt`, `FrameTuning.kt`.
   - `core/safety/verify/` (1): `Grounding.kt`.
@@ -6178,7 +6185,10 @@ SOFTWARE.
     serialization plugin, matching the app build), and the seated
     repository files compiled as-is with exit 0 (`mika_compile_repo122`).
     The APK build in CI is the compile evidence for the wired
-    service/policy files.
+    service/policy files. Track 1 re-verified the full seated set
+    (128 files) plus `JumiVirtualDisplayHost.kt` against android-34 +
+    coroutines 1.8.1 + serialization 1.7.3 with kotlinc 1.9.24 before
+    pushing.
   - Runtime dependency (added at the first seat, unchanged by the expanded
     pass): `org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3`
     (`ScreenPort`/`LaunchChooser` and the expanded detector/engine JSON
@@ -6214,11 +6224,19 @@ SOFTWARE.
   All seated actions still pass Jumi's existing default-deny gate (revoked
   → no typed plan → accessibility disabled → password → payment, in
   order). This is on-device only: no cloud server or hosting is involved.
-  Honest limit: `JumiScreenPort` drives the main display; it is not
-  Mika's hidden virtual-display host. Separate hidden screens per agent
-  still need Mika's `AgentDisplay` + `IMikaShell` shell-uid helper (see
-  rejected list), and arbitrary key injection needs that helper too
-  (`pressKey` supports BACK/ENTER only here). No device claim is made.
+  Track 1 (2026-12-20) additionally seats Mika's `AgentDisplay` frame
+  pipeline (adapted) driven by `PublicVirtualDisplayHost` (Jumi-original,
+  public APIs only: `VIRTUAL_DISPLAY_FLAG_PUBLIC |
+  VIRTUAL_DISPLAY_FLAG_OWN_CONTENT_ONLY`), wired into per-session ops
+  `agent_display_status` / `agent_display_create` / `agent_display_launch`
+  / `agent_display_release` behind revoked -> typed-plan ->
+  capture-consent checks, with revoke-all releasing every display.
+  Honest limit: this gives each session its own public virtual-display
+  capture surface, but operating apps on it (touch/key injection,
+  trusted-display flags, task moves) still needs Mika's `IMikaShell`
+  shell-uid helper (see rejected list and
+  `docs/MIKA_TRACK1_AGENTDISPLAY_AUDIT.md`); `pressKey` on the main
+  display supports BACK/ENTER only here. No device claim is made.
 - **Rejected / not seated, with reasons (checked 2026-12-20):**
   - `ConfirmationGate.kt`, `Approval.kt` (`ConfirmChoice`/`Risk`/
     `Approval`) and `RunProvenance.kt` (`RunProvenance`/`RunOrigin`/
@@ -6233,13 +6251,17 @@ SOFTWARE.
     `AndroidScreen`/`ScreenReader` in its body) and the rest of Mika's
     phone-capability layer: coupled to MikaApp/session state and Mika's own
     tool surface; not seatable without Mika's runtime. Rejected whole.
-  - The virtual-display host (`AgentDisplay.kt`, needs `diag.MikaLog`,
-    `media.copyStridedFrame`, the shell `IMikaShell` AIDL helper and its
-    display-owner lifecycle): deferred, not seated. The `IMikaShell` AIDL
-    helper is absent by design (no root, no Shizuku), the display math
-    above is seated and unit-tested, but Jumi has no virtual-display host
-    wired and no device claim is made for hidden-screen operation. No
-    `ScreenPort` implementation is wired for the same reason.
+  - The virtual-display host (`AgentDisplay.kt` + the shell `IMikaShell`
+    AIDL helper and its display-owner lifecycle): `AgentDisplay.kt` seated
+    in the track-1 pass adapted to the Jumi-original public-API host (see
+    glue above); the `IMikaShell` shell-uid helper itself remains not
+    seated — absent by design (no root, no Shizuku). Precisely blocked
+    without that helper: trusted/own-focus display-group flags, touch/key
+    injection into the virtual display (`INJECT_EVENTS`), hidden-binder
+    task moves and shell `am start --display` launches, fullscreen
+    windowing/IME policy and rotation-freeze shell operations; evidence
+    in `docs/MIKA_TRACK1_AGENTDISPLAY_AUDIT.md`. No device claim is made
+    for hidden-screen operation.
   - Tool-run cluster pruned in the expanded pass: `ScrollTools.kt`,
     `KeyTools.kt`, `PhoneGroup.kt`, `PhoneRun.kt`, `DoEach.kt`,
     `EvidenceLog.kt`, `NodeIds.kt`, `ScreenReader.kt` — 196 errors against
@@ -6279,9 +6301,11 @@ SOFTWARE.
     `app/libs`): rejected as duplicates; Jumi already carries its own
     pinned sherpa-onnx AAR. No new binary was added by this seating.
 - **Honest limits:** seating this code gives Jumi no trained model (Mika has
-  none; it is BYO-API-key against external providers), no running
-  hidden-screen driver (no virtual-display/`IMikaShell` host wired;
-  `JumiScreenPort` drives the main display through the accessibility
-  service behind Jumi's gate, and per-agent sessions share that one
-  display serialized by a mutex), no Pixel/device proof and no
-  Grok parity. Phone proof and model training remain later gates.
+  none; it is BYO-API-key against external providers), no proven
+  hidden-screen operation (track 1 seats a public-API virtual-display
+  capture surface per session, but driving apps on it still needs the
+  `IMikaShell` shell-uid helper; `JumiScreenPort` drives the main display
+  through the accessibility service behind Jumi's gate, and per-agent
+  main-display sessions share that one display serialized by a mutex), no
+  Pixel/device proof and no Grok parity. Phone proof and model training
+  remain later gates.

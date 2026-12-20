@@ -1,6 +1,9 @@
 package dev.jumi.voice.phonecontrol
 
+import android.hardware.display.DisplayManager
+import android.util.Log
 import dev.jumi.voice.phonecontrol.mika.ActionResult
+import dev.jumi.voice.phonecontrol.mika.AgentDisplay
 import dev.jumi.voice.phonecontrol.mika.ConfirmationGate
 import dev.jumi.voice.phonecontrol.mika.ConfirmationRequest
 import dev.jumi.voice.phonecontrol.mika.DeclareResult
@@ -22,16 +25,22 @@ import kotlinx.coroutines.sync.withLock
  * Multi-agent honesty: each agentId gets its own session state (typed-plan
  * flag, ConfirmationGate, snapshot/ref tables inside its own JumiScreenPort),
  * so 2-3 agents keep isolated sessions. Device mutations are serialized
- * through one mutex because there is one main display driven through one
- * accessibility service; true separate hidden screens per agent would need
- * Mika's AgentDisplay + IMikaShell shell-uid helper, which is not seated.
- * No cloud/server is involved at any point.
+ * through one mutex because main-display mutations go through one
+ * accessibility service. Track 1 (2026-12-20) additionally seats each
+ * session's own public virtual-display capture surface: the seated Mika
+ * AgentDisplay frame pipeline driven by the Jumi-original
+ * PublicVirtualDisplayHost (public APIs only). Driving apps on that
+ * surface (input injection, trusted flags, task moves) still needs
+ * Mika's shell-uid helper, absent by design (no root/Shizuku) — see
+ * docs/MIKA_TRACK1_AGENTDISPLAY_AUDIT.md. No cloud/server is involved.
  */
 object JumiPhoneSessions {
 
     private class Session(val agentId: String) {
         @Volatile var planApproved: Boolean = false
         @Volatile var port: JumiScreenPort? = null
+        @Volatile var agentDisplay: AgentDisplay? = null
+        @Volatile var displayHost: PublicVirtualDisplayHost? = null
         val gate = ConfirmationGate()
     }
 
@@ -44,7 +53,30 @@ object JumiPhoneSessions {
         sessions.values.forEach {
             it.planApproved = false
             it.gate.reset()
+            releaseAgentDisplay(it)
         }
+    }
+
+    private fun releaseAgentDisplay(s: Session) {
+        runCatching { s.agentDisplay?.release() }
+        s.agentDisplay = null
+        runCatching { s.displayHost?.releaseAll() }
+        s.displayHost = null
+    }
+
+    /**
+     * Gate for the track-1 virtual-display ops, in order: revoked ->
+     * missing typed plan -> missing capture consent. Capture consent is
+     * the existing per-session MediaProjection consent flag; creating a
+     * capture surface without it would silently record the screen.
+     * Returns the failure reason, or null when allowed.
+     */
+    private fun displayGateFailure(s: Session, service: JumiAccessibilityMonitorService): String? {
+        val perms = service.currentGatePermissions()
+        if (perms.revoked) return "permissions_revoked"
+        if (!s.planApproved) return "missing_typed_plan"
+        if (!perms.mediaProjectionSessionConsent) return "virtual_display_needs_capture_consent"
+        return null
     }
 
     private fun session(agentId: String): Session =
@@ -150,6 +182,66 @@ object JumiPhoneSessions {
                     "list_apps" -> {
                         val apps = port.listApps()
                         true to apps.joinToString(",") { it.first }.take(4000)
+                    }
+                    "agent_display_status" -> {
+                        val d = s.agentDisplay
+                        if (d == null) {
+                            true to "agent_display_none;virtual_display_input_requires_shell_helper"
+                        } else {
+                            true to "agent_display_id=${d.displayId};" +
+                                "has_frame=${d.lastFrameAt() != null};" +
+                                "virtual_display_input_requires_shell_helper"
+                        }
+                    }
+                    "agent_display_create" -> {
+                        displayGateFailure(s, service)?.let { return@withLock false to it }
+                        if (s.agentDisplay != null) {
+                            return@withLock false to "agent_display_already_created_release_first"
+                        }
+                        val dm = service.getSystemService(DisplayManager::class.java)
+                            ?: return@withLock false to "virtual_display_create_failed"
+                        val host = s.displayHost ?: PublicVirtualDisplayHost(
+                            service.applicationContext,
+                        ).also { s.displayHost = it }
+                        val display = try {
+                            AgentDisplay(
+                                shell = host,
+                                bufferWidth = params["width"]?.toIntOrNull() ?: 720,
+                                bufferHeight = params["height"]?.toIntOrNull() ?: 1280,
+                                dpi = params["dpi"]?.toIntOrNull() ?: 320,
+                                displayManager = dm,
+                            )
+                        } catch (t: Throwable) {
+                            Log.w(
+                                "JumiPhoneSessions",
+                                "agent_display_create failed: ${t.javaClass.simpleName}",
+                            )
+                            null
+                        }
+                        if (display == null) {
+                            false to "virtual_display_create_failed"
+                        } else {
+                            s.agentDisplay = display
+                            true to "agent_display_created_id=${display.displayId};" +
+                                "virtual_display_input_requires_shell_helper"
+                        }
+                    }
+                    "agent_display_launch" -> {
+                        displayGateFailure(s, service)?.let { return@withLock false to it }
+                        val pkg = params["package"] ?: return@withLock false to "missing_package"
+                        val display = s.agentDisplay
+                            ?: return@withLock false to "agent_display_not_created"
+                        val host = s.displayHost
+                            ?: return@withLock false to "virtual_display_create_failed"
+                        if (host.launchOnDisplay(pkg, display.displayId)) {
+                            true to "launch_dispatched_public_api_unverified_on_device"
+                        } else {
+                            false to "virtual_display_launch_failed"
+                        }
+                    }
+                    "agent_display_release" -> {
+                        releaseAgentDisplay(s)
+                        true to "agent_display_released"
                     }
                     else -> false to "unknown_phone_op"
                 }

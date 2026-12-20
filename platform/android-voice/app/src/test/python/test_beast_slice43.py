@@ -43,8 +43,8 @@ LLAMA_LICENSE_BLOB = "e7dca554bcb802f98408383a864404e3aa4eacca"
 KLEIDIAI_MD5 = "05f1953428ffe8e8c7f585dc6d508887"
 # Slice 43 does not edit notices; the slice-42 state stands.
 # Slice 44 supersedes notices (llama.cpp MIT Appendix 2): new size/hash.
-NOTICES_SHA256 = "7c5bea82a0135191ca41fcbad0291531e955c0bb3e6e1afb1ebd3585c78fb7d3"
-NOTICES_BYTES = 346030
+NOTICES_SHA256 = "559ff08e0c3ba60a63cf007e88957ae47adf3883f14f49ffe71ac73b5f505fb3"
+NOTICES_BYTES = 347634
 
 
 def _root():

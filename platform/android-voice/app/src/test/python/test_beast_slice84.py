@@ -58,7 +58,7 @@ OWNER = "jumi-a"
 PEER = "jumi-b"
 PROJECT = "proj-84"
 SENTINEL = "slice84-private-sentinel-7c1"
-NOTICES_SHA256 = "7c5bea82a0135191ca41fcbad0291531e955c0bb3e6e1afb1ebd3585c78fb7d3"
+NOTICES_SHA256 = "559ff08e0c3ba60a63cf007e88957ae47adf3883f14f49ffe71ac73b5f505fb3"
 KEY_BYTES = bytes(range(32))
 
 
@@ -426,7 +426,7 @@ def test_strings_honest_labels_and_tokens_unchanged():
     ):
         assert hexval in colors, hexval
     notices = (_root() / "THIRD_PARTY_NOTICES.md").read_bytes()
-    assert len(notices) == 346030
+    assert len(notices) == 347634
     assert hashlib.sha256(notices).hexdigest() == NOTICES_SHA256
 
 

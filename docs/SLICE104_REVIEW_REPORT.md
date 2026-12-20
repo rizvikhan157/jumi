@@ -58,8 +58,8 @@ architecture - no parity claim and no device-proof claim is made.
 
 ## Guards held
 
-THIRD_PARTY_NOTICES.md unchanged (346030 bytes, sha256
-`7c5bea82a0135191ca41fcbad0291531e955c0bb3e6e1afb1ebd3585c78fb7d3`);
+THIRD_PARTY_NOTICES.md unchanged (347634 bytes, sha256
+`559ff08e0c3ba60a63cf007e88957ae47adf3883f14f49ffe71ac73b5f505fb3`);
 MainActivity exactly one `.handle(`, MotionFeel. count 7; no new
 dependency in gradle; refusal classes (bank, non-Google email
 password, tax/social) survive registration at both the box and

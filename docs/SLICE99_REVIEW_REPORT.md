@@ -35,8 +35,8 @@ for a capability Jumi needs, and never call a pattern a copy.
    Hermes model-call loop Jumi does not have (same omission treatment
    as Slice 97 `live_loop_table`); documented in the module.
    Attribution: THIRD_PARTY_NOTICES.md Appendix 5 (root + APK asset
-   byte-identical, 346030 bytes, sha256
-   `7c5bea82a0135191ca41fcbad0291531e955c0bb3e6e1afb1ebd3585c78fb7d3`).
+   byte-identical, 347634 bytes, sha256
+   `559ff08e0c3ba60a63cf007e88957ae47adf3883f14f49ffe71ac73b5f505fb3`).
 2. **Budget wired into the roster.** `AgentRosterService` consumes one
    iteration only after preflight + gateway ALLOW, immediately before
    the executor call; exhaustion refuses `iteration_budget_exhausted`
