@@ -234,8 +234,8 @@ def test_home_and_privacy_pulse_slice68():
     assert '<string name="permissions_header">Privacy</string>' in strings
     home = _segment(main, "private fun buildHomeSection", "private fun showDetails()")
     for needle in (
-        'greetingForHour() + " " + getString(R.string.home_ready_suffix)',
-        "R.string.home_ready_subtitle",
+        'greetingForHour() + " " + getString(R.string.chat_home_loading)',
+        "R.string.chat_home_loading",
         "val shortcutRow1",
         "val shortcutRow2",
         "shortcutRow1.addView(permissionsCard)",

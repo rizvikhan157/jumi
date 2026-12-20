@@ -509,6 +509,10 @@ class MainActivity : AppCompatActivity() {
             textSize = 16f
             setPadding(0, 8, 0, 4)
             setTextColor(ContextCompat.getColor(context, R.color.jumi_accent))
+            // Brand directive: permission surfaces carry the shield
+            // trust icon, never the Zozo companion.
+            setCompoundDrawablesWithIntrinsicBounds(R.drawable.ic_shield_jumi, 0, 0, 0)
+            setCompoundDrawablePadding(dp(8))
         }
         permissionsHomeText = TextView(this).apply {
             textSize = 13f
@@ -799,7 +803,7 @@ class MainActivity : AppCompatActivity() {
             setTextColor(ContextCompat.getColor(context, R.color.jumi_text))
             setHintTextColor(ContextCompat.getColor(context, R.color.jumi_text_muted))
             background = pillBackground(
-                R.color.jumi_surface, R.color.jumi_border, 16
+                R.color.jumi_composer_surface, R.color.jumi_border, 16
             )
             minimumHeight = dp(48)
             val padH = dp(16)
@@ -894,7 +898,7 @@ class MainActivity : AppCompatActivity() {
             textSize = 16f
             setTextColor(ContextCompat.getColor(context, R.color.jumi_text))
             setHintTextColor(ContextCompat.getColor(context, R.color.jumi_text_muted))
-            background = pillBackground(R.color.jumi_surface, R.color.jumi_border, 28)
+            background = pillBackground(R.color.jumi_composer_surface, R.color.jumi_border, 28)
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
             minLines = 1
             maxLines = 5
@@ -919,7 +923,7 @@ class MainActivity : AppCompatActivity() {
             contentDescription = getString(R.string.chat_mic_desc)
             textSize = 20f
             setTextColor(ContextCompat.getColor(context, R.color.jumi_text))
-            background = ovalBackground(R.color.jumi_surface, R.color.jumi_border)
+            background = ovalBackground(R.color.jumi_composer_surface, R.color.jumi_border)
             layoutParams = LinearLayout.LayoutParams(dp(48), dp(48)).apply {
                 marginEnd = dp(10)
             }
@@ -4050,6 +4054,10 @@ class MainActivity : AppCompatActivity() {
             textSize = 15f
             setTextColor(ContextCompat.getColor(context, R.color.jumi_text))
             setTextIsSelectable(true)
+            // Brand directive: permission approval carries the
+            // shield trust icon, never the Zozo companion.
+            setCompoundDrawablesWithIntrinsicBounds(R.drawable.ic_shield_jumi, 0, 0, 0)
+            setCompoundDrawablePadding(dp(8))
         }
         // Slice 68: exact action/resource/scope/purpose/duration
         // detail, fetched non-consuming for this token. Fields the
@@ -4650,7 +4658,7 @@ class MainActivity : AppCompatActivity() {
             layoutParams = lp
         }
         homeGreetingText = TextView(this).apply {
-            text = greetingForHour() + " " + getString(R.string.home_ready_suffix)
+            text = greetingForHour() + " " + getString(R.string.chat_home_loading)
             // Slice 68: greeting height cut ~25% (20sp -> 16sp,
             // tighter padding) so Home density drops.
             textSize = 16f
@@ -4659,7 +4667,7 @@ class MainActivity : AppCompatActivity() {
             setPadding(0, 0, 0, dp(2))
         }
         homeReadySubtitle = TextView(this).apply {
-            text = getString(R.string.home_ready_subtitle)
+            text = getString(R.string.chat_home_loading)
             textSize = 13f
             setTextColor(ContextCompat.getColor(context, R.color.jumi_text_muted))
             setPadding(0, 0, 0, dp(4))

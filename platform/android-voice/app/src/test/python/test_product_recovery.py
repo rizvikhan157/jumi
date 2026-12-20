@@ -237,3 +237,24 @@ def test_first_launch_setup_persisted_no_bypass():
 
 def test_single_bridge_seam_preserved():
     assert _main().count(".handle(") == 1
+
+
+def test_integrator_placeholder_shield_composer_surface():
+    main = _main()
+    # Eng4 defect: buildHomeSection initial texts are loading, never
+    # the ready strings; Ready remains renderHome-only (modelLoaded gate).
+    home = _segment(main, "private fun buildHomeSection", "private fun showDetails()")
+    assert "R.string.chat_home_loading" in home
+    assert "home_ready_suffix" not in home
+    assert "home_ready_subtitle" not in home
+    render = _segment(main, "private fun renderHome", "private fun permissionTransport")
+    assert "R.string.home_ready_suffix" in render
+    assert "R.string.home_ready_subtitle" in render
+    # Eng1 wiring: composer cluster uses the composer surface token.
+    composer = _segment(main, "val plusButton", "screenRoot.addView(composer)")
+    assert "R.color.jumi_composer_surface" in composer
+    # Shield on permission surfaces, Zozo never on the approval card.
+    approval = _segment(main, "private fun addApprovalBubble", "private fun formatChatTime")
+    assert "R.drawable.ic_shield_jumi" in approval
+    assert "jumi_logo" not in approval
+    assert "R.drawable.ic_shield_jumi" in main
