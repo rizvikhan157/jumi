@@ -22,6 +22,19 @@ import java.util.concurrent.Executors
  */
 class JumiAccessibilityMonitorService : AccessibilityService() {
 
+    companion object {
+        @Volatile
+        var instance: JumiAccessibilityMonitorService? = null
+            private set
+    }
+
+    fun currentGatePermissions(): PhoneControlPermissions = currentPermissions
+
+    fun updateGatePermissions(next: PhoneControlPermissions) {
+        currentPermissions = next
+    }
+
+
     @Volatile
     private var currentPermissions: PhoneControlPermissions = PhoneControlPermissions()
 
@@ -33,6 +46,7 @@ class JumiAccessibilityMonitorService : AccessibilityService() {
     override fun onServiceConnected() {
         super.onServiceConnected()
         // Service becomes enabled only after explicit user action in Android Settings.
+        instance = this
         currentPermissions = currentPermissions.copy(accessibilityEnabled = true, revoked = false)
     }
 
@@ -110,6 +124,7 @@ class JumiAccessibilityMonitorService : AccessibilityService() {
     private val eventExecutor = Executors.newSingleThreadExecutor()
 
     override fun onUnbind(intent: android.content.Intent?): Boolean {
+        if (instance === this) instance = null
         eventExecutor.shutdownNow()
         return super.onUnbind(intent)
     }

@@ -26,7 +26,7 @@ def _discovered_test_names():
     # membership in this sorted listing proves the file runs in CI.
     return sorted(p.name for p in Path(__file__).resolve().parent.glob("test_*.py"))
 
-NOTICES_SHA256 = "30b1c747cca56b92badda984124c0eaad3655fd060293281e172c401011c3682"
+NOTICES_SHA256 = "7c5bea82a0135191ca41fcbad0291531e955c0bb3e6e1afb1ebd3585c78fb7d3"
 # Brand Eng1 (20 Dec 2026): Midnight Ownership 2.0 token split -
 # surface #17171B / raised+composer #1C1C1E; guards bumped per
 # the slice87 precedent.
@@ -220,7 +220,7 @@ def test_guards_unchanged_slice87():
     assert main.count(".handle(") == 1
     assert main.count("MotionFeel.") == 7
     raw = (_root() / "THIRD_PARTY_NOTICES.md").read_bytes()
-    assert len(raw) == 344015
+    assert len(raw) == 346030
     assert hashlib.sha256(raw).hexdigest() == NOTICES_SHA256
     asset = (_root()
              / "platform/android-voice/app/src/main/assets/third_party_notices.md"

@@ -61,7 +61,7 @@ def _discovered_test_names():
     return sorted(p.name for p in Path(__file__).resolve().parent.glob("test_*.py"))
 
 NOTICES_SHA256 = (
-    "30b1c747cca56b92badda984124c0eaad3655fd060293281e172c401011c3682"
+    "7c5bea82a0135191ca41fcbad0291531e955c0bb3e6e1afb1ebd3585c78fb7d3"
 )
 MAIN = "platform/android-voice/app/src/main"
 JAVA = MAIN + "/java/dev/jumi/voice"
@@ -198,7 +198,7 @@ def test_invariants_unchanged_slice89():
     assert main.count(".handle(") == 1
     assert main.count("MotionFeel.") == 7
     raw = (_root() / "THIRD_PARTY_NOTICES.md").read_bytes()
-    assert len(raw) == 344015
+    assert len(raw) == 346030
     assert hashlib.sha256(raw).hexdigest() == NOTICES_SHA256
     asset = (_root() / MAIN / "assets/third_party_notices.md").read_bytes()
     assert asset == raw

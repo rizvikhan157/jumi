@@ -53,8 +53,8 @@ object JumiPhoneControlPolicy {
         if (isPasswordNode) return false to "password_field_blocked"
         // Mika rule (ConfirmationGate.declare: pay is never approved here, it goes
         // to user takeover): a pay/order action label stops the agent before the
-        // tap. The gate class itself is not seated (its dependency chain pulls in
-        // Mika's core session/tool/serialization layer); see THIRD_PARTY_NOTICES.md.
+        // tap. The seated ConfirmationGate is also declared in
+        // JumiPhoneSessions for the same stop; see THIRD_PARTY_NOTICES.md.
         if (isPaymentActionLabel(actionLabel)) return false to "payment_action_needs_user_takeover"
         return true to "allowed"
     }

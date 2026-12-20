@@ -49,8 +49,8 @@ ORT_PIN = "13c2f68d48ef6df293a54e16dee0622545dbfdd5"
 # Slice 41 supersedes the live constants below with the Chaquopy
 # 16.1.0 repoint state; historical record asserts keep literals.
 # Slice 44 supersedes notices (llama.cpp MIT Appendix 2): new size/hash.
-NOTICES_SHA256 = "30b1c747cca56b92badda984124c0eaad3655fd060293281e172c401011c3682"
-NOTICES_BYTES = 344015
+NOTICES_SHA256 = "7c5bea82a0135191ca41fcbad0291531e955c0bb3e6e1afb1ebd3585c78fb7d3"
+NOTICES_BYTES = 346030
 OLD_NOTICES_SHA256 = "4007923610caa7164c343852d4667e86af6f6d88697dfa8abb7fb70047937703"
 LIBJPEG_WHEEL_SHA = "5555be57a2633fb5a3c0c810e89c8b705c471e3dabd95aa596fc7fdd48322728"
 FREETYPE_WHEEL_SHA = "c2261797b0162e4015f1f26d6a667df890c07e86ea0ddfc93c852cc0d54dda2f"  # slice 42: build-1 URL pin supersedes build 2 (7a8262dc...)

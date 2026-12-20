@@ -3,12 +3,16 @@
   Jumi AccessibilityService configuration (DISABLED by default until user enables in Android Settings).
   Wire into AndroidManifest.xml with android.permission.BIND_ACCESSIBILITY_SERVICE during reconciliation.
   Never collect passwords; never upload screen context off-device.
+  Gestures/screenshot were enabled 2026-12-20 for the JumiScreenPort wiring;
+  every action still passes JumiPhoneControlPolicy (default-deny, typed plan,
+  password guard, stop-before-pay) before dispatch.
 -->
 <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
     android:accessibilityEventTypes="typeWindowStateChanged|typeWindowContentChanged"
     android:accessibilityFeedbackType="feedbackGeneric"
     android:accessibilityFlags="flagDefault"
-    android:canPerformGestures="false"
+    android:canPerformGestures="true"
+    android:canTakeScreenshot="true"
     android:canRetrieveWindowContent="true"
     android:notificationTimeout="150"
     android:settingsActivity="dev.jumi.voice.MainActivity" />

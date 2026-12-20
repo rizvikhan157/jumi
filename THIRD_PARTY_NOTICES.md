@@ -6106,9 +6106,11 @@ SOFTWARE.
   "Mika / Copyright 2026 wangzan101". Copyright in the seated files remains
   wangzan101's; the Apache-2.0 terms (including this notice and the
   statement of changes below) travel with the files.
-- **Seated files (122 total: the first seat of 36 files at
+- **Seated files (127 total: the first seat of 36 files at
   `bd2bde046f94aea4457db75f928d432ff2de63c8`, plus 86 files seated in the
-  expanded pass on 2026-12-20; real upstream code, bodies identical to
+  expanded pass on 2026-12-20, plus 5 wiring-pass files seated on
+  2026-12-20 (`ConfirmationGate.kt`, `Approval.kt`, `RunProvenance.kt`,
+  `SteerSignal.kt`, `UntilWait.kt`); real upstream code, bodies identical to
   upstream after removing the attribution header, the renamed package line
   and the dropped internal Mika import lines — all seated files now live in
   the single Jumi package `dev.jumi.voice.phonecontrol.mika`, and each
@@ -6119,7 +6121,9 @@ SOFTWARE.
   pass only shortened fully-qualified same-package Mika references in
   `AppPacing.kt`, `AppTempo.kt`, `DeviceKeys.kt`, `DisplayAwake.kt`,
   `KeyInjectDenied.kt`, `OutwardPacing.kt`, `Pace.kt`, `PlacePace.kt` and
-  `Observation.kt`. Body identity was verified at BADCOUNT 0 under that
+  `Observation.kt`; the wiring pass shortened fully-qualified references
+  in KDoc comments only in `ConfirmationGate.kt`, `Approval.kt` and
+  `RunProvenance.kt`. Body identity was verified at BADCOUNT 0 under that
   normalization (plain-`\n` line split preserving U+2028/U+2029 literals,
   Mika import lines dropped, package renamed, the shortened references
   above). Inventory by upstream directory (relative to
@@ -6140,7 +6144,8 @@ SOFTWARE.
   - `core/safety/verify/` (1): `Grounding.kt`.
   - `core/safety/guard/` (3): `GuardRules.kt`, `JsSource.kt`, `OperationGuards.kt`.
   - `core/screen/vision/` (2): `ImageOps.kt`, `LocateRegistry.kt`.
-  - `core/safety/gate/` (5): `Irreversible.kt`, `IrreversibleDetector.kt`, `NumericKeypadEditing.kt`, `ScreenRecoveryRequired.kt`, `TargetAppRestoreFailed.kt`.
+  - `core/safety/gate/` (6): `ConfirmationGate.kt`, `Irreversible.kt`, `IrreversibleDetector.kt`, `NumericKeypadEditing.kt`, `ScreenRecoveryRequired.kt`, `TargetAppRestoreFailed.kt`.
+  - `core/action/` gains `Approval.kt` (ConfirmChoice/Risk/Approval set; total 3 with `Origin.kt`, `OutwardPacing.kt`), `core/run/` (2): `RunProvenance.kt`, `SteerSignal.kt`; `UntilWait.kt` joins `core/screen/uistate/` (total 33).
   - `core/net/` (2): `JsonFields.kt`, `UrlHost.kt`.
   - `core/device/shell/` (2): `KeyInjection.kt`, `WirelessDebuggingAvailability.kt`.
   - `core/model/` (2): `Messages.kt`, `TextCut.kt`.
@@ -6185,26 +6190,44 @@ SOFTWARE.
   `JumiAccessibilityMonitorService`; the payment-label stop in
   `JumiPhoneControlPolicy.isPaymentActionLabel` (default-off inputs, real
   pay labels return `payment_action_needs_user_takeover` before any tap);
-  one label-forwarding line in `PhoneControlBridgeClient`. All seated
-  actions still pass Jumi's existing default-deny gate (revoked → no typed
-  plan → accessibility disabled → password → payment, in order). No seated
-  `ScreenPort` implementation is wired and no virtual-display host is
-  wired: Jumi has no virtual-display host, so the port interface, screen
-  data types and the expanded engine/detector code are present as tested
-  library code behind Jumi's gate patterns, not as a running
-  hidden-screen driver, and no device claim is made for hidden-screen
-  operation.
+  one label-forwarding line in `PhoneControlBridgeClient`.
+  Combined-architecture wiring (2026-12-20, Jumi-original glue, not
+  upstream): `JumiScreenPort` (new) implements the seated Mika `ScreenPort`
+  interface on Jumi's main display through `JumiAccessibilityMonitorService`
+  (instance accessor + gate-permission mirror added to the service;
+  `canPerformGestures`/`canTakeScreenshot` enabled in
+  `jumi_accessibility_service_config.xml`, still disabled-by-default until
+  the user enables the service in Android Settings). `JumiPhoneSessions`
+  (new) is the multi-agent dispatcher: one isolated session per agentId
+  (own typed-plan flag, own `ConfirmationGate`, own ref tables), device
+  mutations serialized through one mutex, pay declarations stopped through
+  the seated `ConfirmationGate` (`IrrevAction.pay` -> `Unsupported` ->
+  user takeover) and independently through `JumiPhoneControlPolicy`.
+  `PhoneControlSettingsActivity` dispatch now executes
+  `phone_screen_action` payloads through that dispatcher instead of
+  returning `accessibility_action_requires_service_gate` for every
+  execution action; revoke-all also revokes the service + sessions.
+  Voice entry is unchanged and separate: transcripts still reach the
+  Python hub/phone_control gate through the existing voice transports
+  (`JumiVoiceInteractionSession` -> `JumiCoreBridge.handle`); no ASR,
+  model inference or device behaviour is claimed from that path here.
+  All seated actions still pass Jumi's existing default-deny gate (revoked
+  → no typed plan → accessibility disabled → password → payment, in
+  order). This is on-device only: no cloud server or hosting is involved.
+  Honest limit: `JumiScreenPort` drives the main display; it is not
+  Mika's hidden virtual-display host. Separate hidden screens per agent
+  still need Mika's `AgentDisplay` + `IMikaShell` shell-uid helper (see
+  rejected list), and arbitrary key injection needs that helper too
+  (`pressKey` supports BACK/ENTER only here). No device claim is made.
 - **Rejected / not seated, with reasons (checked 2026-12-20):**
-  - `ConfirmationGate.kt` together with `ConfirmDecision.kt` and the
-    `Approval` set (`ConfirmChoice`): deferred as a set. The gate body
-    directly references the `Irreversible` data class and `ConfirmChoice`,
-    which need Mika's core run/session layer (`RunProvenance`/`RunOrigin`/
-    `Attendance`); seating the set would drag that runtime into Jumi. The
-    detector itself (`IrreversibleDetector.kt`) and its standalone enums
-    (`Irreversible.kt`) are seated above, and the one gate rule that fits
-    Jumi — a payment action is never agent-approved, it goes to user
-    takeover — is adapted in `JumiPhoneControlPolicy` (labelled there) and
-    covered by the seat contract test.
+  - `ConfirmationGate.kt`, `Approval.kt` (`ConfirmChoice`/`Risk`/
+    `Approval`) and `RunProvenance.kt` (`RunProvenance`/`RunOrigin`/
+    `Attendance`): seated in the 2026-12-20 wiring pass — the earlier
+    deferral reason (needs Mika's run/session types) dissolved because
+    those three types are leaf files with no other dependencies; the gate
+    is consumed by `JumiPhoneSessions` for the pay stop. `ConfirmDecision.kt`
+    remains deferred: it imports Mika's `ToolDispatcher`/`Verb` run layer,
+    which is not seated (see tool-run cluster below).
   - `AndroidScreen.kt` family (`ScreenAccessibility.kt`, `ScreenReader.kt`,
     `ScreenActions.kt`, `TextInput.kt`, `SplashScan.kt`, which references
     `AndroidScreen`/`ScreenReader` in its body) and the rest of Mika's
@@ -6224,8 +6247,9 @@ SOFTWARE.
     ToolDispatcher/run layer and do not seat without that runtime.
   - `LocalHosts.kt`: pruned — needs `okhttp3`, which is not a Jumi
     dependency, and no new dependency was added for it.
-  - `UntilWait.kt`: pruned — needs the run-layer `SteerSignal`. (The
-    separate tool leaf `Until.kt` is seated above.)
+  - `UntilWait.kt` + `SteerSignal.kt`: seated in the 2026-12-20 wiring
+    pass (`SteerSignal` is a leaf coroutines file; the earlier prune reason
+    no longer holds).
   - `BitmapImageOps.kt`, `AudioMuteLedger.kt`, `AppsAfterTask.kt`,
     `AppAudioKey.kt`, `AtomicFiles.kt`: pruned — upstream Kotlin 2.x
     idioms that fail the pinned kotlinc 1.9.24.
@@ -6256,6 +6280,8 @@ SOFTWARE.
     pinned sherpa-onnx AAR. No new binary was added by this seating.
 - **Honest limits:** seating this code gives Jumi no trained model (Mika has
   none; it is BYO-API-key against external providers), no running
-  hidden-screen driver (no `ScreenPort` implementation and no
-  virtual-display/`IMikaShell` host wired), no Pixel/device proof and no
+  hidden-screen driver (no virtual-display/`IMikaShell` host wired;
+  `JumiScreenPort` drives the main display through the accessibility
+  service behind Jumi's gate, and per-agent sessions share that one
+  display serialized by a mutex), no Pixel/device proof and no
   Grok parity. Phone proof and model training remain later gates.

@@ -81,9 +81,9 @@ MEDIAPIPE_SHA = "d94719827cf7103eea9af86968f8112acfba0251"
 # Slice 40 supersedes that guard with the 25-entry pip-companion state; that guard only.
 # Slice 44 supersedes notices (llama.cpp MIT Appendix 2): new size/hash.
 NOTICES_SHA256 = (
-    "30b1c747cca56b92badda984124c0eaad3655fd060293281e172c401011c3682"
+    "7c5bea82a0135191ca41fcbad0291531e955c0bb3e6e1afb1ebd3585c78fb7d3"
 )
-NOTICES_BYTES = 344015
+NOTICES_BYTES = 346030
 
 
 def _repo_root() -> Path:

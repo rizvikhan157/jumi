@@ -29,6 +29,7 @@ SEATED = [
     "AppPacing.kt",
     "AppSwitch.kt",
     "AppTempo.kt",
+    "Approval.kt",
     "Args.kt",
     "AsciiTextKeys.kt",
     "AskPort.kt",
@@ -40,6 +41,7 @@ SEATED = [
     "CoalescedScan.kt",
     "ColdStart.kt",
     "CommandSteer.kt",
+    "ConfirmationGate.kt",
     "ContextEditMenu.kt",
     "ContextPastePolicy.kt",
     "Described.kt",
@@ -99,6 +101,7 @@ SEATED = [
     "PressKeys.kt",
     "Prompts.kt",
     "RefStabilizer.kt",
+    "RunProvenance.kt",
     "ScreenDiagnosis.kt",
     "ScreenInspectTree.kt",
     "ScreenJson.kt",
@@ -112,6 +115,7 @@ SEATED = [
     "ShareableFile.kt",
     "ShellFiles.kt",
     "SplashButtons.kt",
+    "SteerSignal.kt",
     "StepTimer.kt",
     "StillFrameRead.kt",
     "StridedFrame.kt",
@@ -130,6 +134,7 @@ SEATED = [
     "UiTreeJson.kt",
     "UnseenField.kt",
     "Until.kt",
+    "UntilWait.kt",
     "Untrusted.kt",
     "UrlHost.kt",
     "UserScreen.kt",
@@ -200,7 +205,7 @@ def test_notices_record_pin_and_rejections():
     assert "Apache-2.0" in notices
     assert "ConfirmationGate" in notices
     assert "Rejected / not seated" in notices
-    assert "122 total" in notices
+    assert "127 total" in notices
     assert "IrreversibleDetector.kt" in notices
     assert "CallSummaryGenerator" in notices
     assert "prompts/feedback/*.md" in notices
@@ -209,7 +214,8 @@ def test_notices_record_pin_and_rejections():
     assert "UntilWait.kt" in notices
     assert "ScreenMapStore.kt" in notices
     assert "AgentDisplay.kt" in notices
-    assert "no `ScreenPort` implementation" in notices
+    assert "JumiScreenPort" in notices
+    assert "JumiPhoneSessions" in notices
 
 
 def test_main_unchanged_pin_recorded():
@@ -241,7 +247,6 @@ def test_pruned_items_absent():
         "NodeIds.kt",
         "ScreenReader.kt",
         "LocalHosts.kt",
-        "UntilWait.kt",
         "BitmapImageOps.kt",
         "AudioMuteLedger.kt",
         "AppsAfterTask.kt",
@@ -251,14 +256,58 @@ def test_pruned_items_absent():
         "ScreenMapGrower.kt",
         "ScreenMapRender.kt",
         "ScreenMapStore.kt",
-        "ConfirmationGate.kt",
         "AndroidScreen.kt",
         "AgentDisplay.kt",
     ]:
         assert not (MIKA_DIR / absent).exists(), absent
 
 
-def test_seated_count_is_122():
+def test_seated_count_is_127():
     on_disk = sorted(f.name for f in MIKA_DIR.glob("*.kt"))
     assert on_disk == sorted(SEATED)
-    assert len(SEATED) == 122
+    assert len(SEATED) == 127
+
+
+def test_combined_wiring_present():
+    # 2026-12-20 combined architecture: JumiScreenPort implements the seated
+    # Mika ScreenPort interface behind JumiPhoneControlPolicy; the session
+    # dispatcher isolates per-agent state and stops pay through the seated
+    # ConfirmationGate; settings dispatch executes phone_screen_action.
+    port = _read(
+        "platform/android-voice/app/src/main/java/dev/jumi/voice/phonecontrol/"
+        "JumiScreenPort.kt"
+    )
+    assert "class JumiScreenPort" in port
+    assert ": ScreenPort" in port
+    assert "canPerformAccessibilityAction" in port
+    assert "ancestors(8)" in port
+    assert "press_key_requires_shell_helper" in port
+    sessions = _read(
+        "platform/android-voice/app/src/main/java/dev/jumi/voice/phonecontrol/"
+        "JumiPhoneSessions.kt"
+    )
+    assert "object JumiPhoneSessions" in sessions
+    assert "ConfirmationGate" in sessions
+    assert "DeclareResult.Unsupported" in sessions
+    assert "payment_action_needs_user_takeover" in sessions
+    assert "PhoneAutomationEngine.find" in sessions
+    svc = _read(
+        "platform/android-voice/app/src/main/java/dev/jumi/voice/phonecontrol/"
+        "JumiAccessibilityMonitorService.kt"
+    )
+    assert "var instance" in svc
+    assert "currentGatePermissions" in svc
+    settings = _read(
+        "platform/android-voice/app/src/main/java/dev/jumi/voice/phonecontrol/"
+        "PhoneControlSettingsActivity.kt"
+    )
+    assert '"phone_screen_action"' in settings
+    assert "JumiPhoneSessions.execute" in settings
+    cfg = _read(
+        "platform/android-voice/app/src/main/res/xml/"
+        "jumi_accessibility_service_config.xml"
+    )
+    assert 'canPerformGestures="true"' in cfg
+    gate = (MIKA_DIR / "ConfirmationGate.kt").read_text(encoding="utf-8")
+    assert "class ConfirmationGate" in gate
+    assert "fun declare" in gate or "fun declare(" in gate

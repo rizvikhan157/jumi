@@ -30,6 +30,8 @@ class PhoneControlSettingsActivity : Activity() {
         val transport = wireTransport() ?: return false to "runtime_not_loaded"
         return when (payload.action) {
             "revoke_all" -> {
+                JumiAccessibilityMonitorService.instance?.revokeImmediately()
+                JumiPhoneSessions.revokeAllSessions()
                 val r = transport.phoneControlRevokeAll()
                 r.ok to r.reason.ifBlank { if (r.ok) "revoked" else "revoke_failed" }
             }
@@ -56,7 +58,26 @@ class PhoneControlSettingsActivity : Activity() {
                     payload.parameters["overlay_permission_granted"]?.toBooleanStrictOrNull() ?: false,
                     payload.parameters["media_projection_consent"]?.toBooleanStrictOrNull() ?: false,
                 )
+                JumiAccessibilityMonitorService.instance?.updateGatePermissions(
+                    PhoneControlPermissions(
+                        accessibilityEnabled = payload.parameters["accessibility_enabled"]?.toBooleanStrictOrNull() ?: false,
+                        usageAccessEnabled = payload.parameters["usage_access_enabled"]?.toBooleanStrictOrNull() ?: false,
+                        overlayPermissionGranted = payload.parameters["overlay_permission_granted"]?.toBooleanStrictOrNull() ?: false,
+                        mediaProjectionSessionConsent = payload.parameters["media_projection_consent"]?.toBooleanStrictOrNull() ?: false,
+                    ),
+                )
                 r.ok to r.reason
+            }
+            "phone_screen_action" -> {
+                // 2026-12-20 combined wiring: bridge-client phone actions now
+                // execute locally through the permission-gated dispatcher
+                // (JumiPhoneSessions -> JumiScreenPort) instead of stopping
+                // at the service gate. Permission policy is re-checked in
+                // PhoneControlBridgeClient.submitAccessibilityAction and
+                // again per action inside JumiScreenPort.
+                val agentId = payload.parameters["agent_id"] ?: "voice"
+                val op = payload.parameters["op"] ?: ""
+                JumiPhoneSessions.execute(agentId, op, payload.parameters, payload.reason)
             }
             else -> false to "accessibility_action_requires_service_gate"
         }

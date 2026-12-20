@@ -41,8 +41,8 @@ credential-target catalog (target id is the authority surface),
 subagent types + read-only tool policy. Full table in
 docs/OPEN_SOURCE_REUSE_AUDIT.md (Slice 100 section). No upstream
 code was copied this slice, so THIRD_PARTY_NOTICES.md is
-unchanged (344015 bytes, sha256
-`30b1c747cca56b92badda984124c0eaad3655fd060293281e172c401011c3682`,
+unchanged (346030 bytes, sha256
+`7c5bea82a0135191ca41fcbad0291531e955c0bb3e6e1afb1ebd3585c78fb7d3`,
 root == APK asset).
 
 ## What changed

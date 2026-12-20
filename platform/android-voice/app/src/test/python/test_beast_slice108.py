@@ -83,8 +83,8 @@ from jumi_runtime.specialist_executor import (  # noqa: E402
 from jumi_runtime.tool_registry import build_typed_registry  # noqa: E402
 from jumi_runtime.tools import ConfinedPhotoReader, validate_tool_args  # noqa: E402
 
-NOTICES_SHA256 = "30b1c747cca56b92badda984124c0eaad3655fd060293281e172c401011c3682"
-NOTICES_BYTES = 344015
+NOTICES_SHA256 = "7c5bea82a0135191ca41fcbad0291531e955c0bb3e6e1afb1ebd3585c78fb7d3"
+NOTICES_BYTES = 346030
 BASE_HEAD = "ff7f7d9828494069a05c6de1668013b440360e38"
 GOOD_TEMPLATE = "https://search.example.com/find?q={query}"
 

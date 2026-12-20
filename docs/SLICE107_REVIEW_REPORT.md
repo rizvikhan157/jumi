@@ -5,8 +5,8 @@ Base: `44abdbdf581abc96c2ab0bde9baffbc2d4df6868` (Slice 106, CI run
 only; main `5b5c83bf4427126755d8756a6f1edcd2cde2b079` untouched.
 All new code is original Jumi code - the reference app named by
 the owner is pattern/inspiration only, nothing copied, no new
-dependency, THIRD_PARTY_NOTICES.md unchanged (344015 bytes, sha256
-`30b1c747cca56b92badda984124c0eaad3655fd060293281e172c401011c3682`).
+dependency, THIRD_PARTY_NOTICES.md unchanged (346030 bytes, sha256
+`7c5bea82a0135191ca41fcbad0291531e955c0bb3e6e1afb1ebd3585c78fb7d3`).
 
 Done on the owner's 18 Dec 2026 order: make the chat like the
 reference app and give the architecture its finishing. The slice

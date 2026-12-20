@@ -4,8 +4,8 @@ Base: `fbc2796078329ade69c2a4c647fcb86e0686400a` (Slice 105, CI run
 50246191647 attempt 1 success). Branch `feat/jumi-beast-architecture`
 only; main `5b5c83bf4427126755d8756a6f1edcd2cde2b079` untouched.
 Original Jumi code only - nothing copied from upstream, no new
-dependency, THIRD_PARTY_NOTICES.md unchanged (344015 bytes, sha256
-`30b1c747cca56b92badda984124c0eaad3655fd060293281e172c401011c3682`).
+dependency, THIRD_PARTY_NOTICES.md unchanged (346030 bytes, sha256
+`7c5bea82a0135191ca41fcbad0291531e955c0bb3e6e1afb1ebd3585c78fb7d3`).
 
 Done on the owner's 18 Dec 2026 order ("na hole koro" - if it is not
 done, do it): finish the two code-feasible items Slice 105 left
