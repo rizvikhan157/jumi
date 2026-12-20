@@ -180,6 +180,8 @@ jobs:
           packages: 'platform-tools platforms;android-34'
           accept-android-sdk-licenses: true
 
+      # -J-Xmx3g: compiling all seated Mika files OOMs the default
+      # kotlinc heap on the runner (run 50650049408, SystemPickers).
       # Mika wiring pass (2026-12-20): ConfirmationGate/RunProvenance are
       # pure JVM apart from ScreenSnapshot types, pinned off-device with the
       # seated Mika set + pinned coroutines/serialization jars. No device
@@ -194,7 +196,7 @@ jobs:
             https://repo1.maven.org/maven2/org/jetbrains/kotlinx/kotlinx-serialization-core-jvm/1.7.3/kotlinx-serialization-core-jvm-1.7.3.jar
           curl -fsSL -o "$RUNNER_TEMP/mika_jars/serialization-json.jar" \
             https://repo1.maven.org/maven2/org/jetbrains/kotlinx/kotlinx-serialization-json-jvm/1.7.3/kotlinx-serialization-json-jvm-1.7.3.jar
-          kotlinc \
+          kotlinc -J-Xmx3g \
             $(find app/src/main/java/dev/jumi/voice/phonecontrol/mika -name '*.kt' | sort) \
             app/src/test/java/dev/jumi/voice/ConfirmationGateSeatTest.kt \
             -cp "$RUNNER_TEMP/mika_jars/coroutines.jar:$RUNNER_TEMP/mika_jars/serialization-core.jar:$RUNNER_TEMP/mika_jars/serialization-json.jar:$ANDROID_SDK_ROOT/platforms/android-34/android.jar" \
