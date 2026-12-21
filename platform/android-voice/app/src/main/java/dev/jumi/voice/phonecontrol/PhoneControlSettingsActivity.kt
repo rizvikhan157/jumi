@@ -7,7 +7,9 @@ import android.widget.EditText
 import android.widget.TextView
 import dev.jumi.voice.JumiCoreBridge
 import dev.jumi.voice.JumiRuntime
+import dev.jumi.voice.phonecontrol.shell.JumiShellHandoffProvider
 import java.util.concurrent.Executors
+import kotlinx.coroutines.CoroutineScope
 
 /**
  * Settings deep-link & Distraction Rules UI for Jumi Deep Phone Control.
@@ -30,6 +32,7 @@ class PhoneControlSettingsActivity : Activity() {
         val transport = wireTransport() ?: return false to "runtime_not_loaded"
         return when (payload.action) {
             "revoke_all" -> {
+                hideLivePreview()
                 JumiAccessibilityMonitorService.instance?.revokeImmediately()
                 JumiPhoneSessions.revokeAllSessions()
                 val r = transport.phoneControlRevokeAll()
@@ -58,12 +61,15 @@ class PhoneControlSettingsActivity : Activity() {
                     payload.parameters["overlay_permission_granted"]?.toBooleanStrictOrNull() ?: false,
                     payload.parameters["media_projection_consent"]?.toBooleanStrictOrNull() ?: false,
                 )
+                val alreadyRevoked = JumiAccessibilityMonitorService.instance
+                    ?.currentGatePermissions()?.revoked ?: false
                 JumiAccessibilityMonitorService.instance?.updateGatePermissions(
                     PhoneControlPermissions(
                         accessibilityEnabled = payload.parameters["accessibility_enabled"]?.toBooleanStrictOrNull() ?: false,
                         usageAccessEnabled = payload.parameters["usage_access_enabled"]?.toBooleanStrictOrNull() ?: false,
                         overlayPermissionGranted = payload.parameters["overlay_permission_granted"]?.toBooleanStrictOrNull() ?: false,
                         mediaProjectionSessionConsent = payload.parameters["media_projection_consent"]?.toBooleanStrictOrNull() ?: false,
+                        revoked = alreadyRevoked,
                     ),
                 )
                 r.ok to r.reason
@@ -214,7 +220,64 @@ class PhoneControlSettingsActivity : Activity() {
         syncPermissionsToPython()
     }
 
+    private var liveOverlay: JumiHorizontalLiveOverlay? = null
+
+    /**
+     * Checks whether all founder-mandated accesses for hidden-screen mode are
+     * granted via [JumiAccessOnboardingGate] (default-deny until granted).
+     */
+    fun hiddenScreenAccessCheck(
+        mediaProjectionConsent: Boolean = false,
+        wirelessDebuggingPaired: Boolean = false,
+    ): JumiAccessCheckResult {
+        val perms = currentAndroidPermissions()
+        val revoked = JumiAccessibilityMonitorService.instance
+            ?.currentGatePermissions()?.revoked ?: false
+        return JumiAccessOnboardingGate.checkHiddenScreenReady(
+            JumiRequiredAccessState(
+                accessibilityEnabled = perms.accessibilityEnabled,
+                overlayPermissionGranted = perms.overlayPermissionGranted,
+                mediaProjectionSessionConsent = mediaProjectionConsent,
+                wirelessDebuggingPaired = wirelessDebuggingPaired,
+                revoked = revoked,
+            ),
+        )
+    }
+
+    fun prepareShellHandoffToken(nonce: String): Boolean {
+        JumiShellHandoffProvider.onBinderAccepted = { client ->
+            JumiPhoneSessions.setWirelessDebuggingPaired(true)
+            JumiPhoneSessions.attachShellHelper(client)
+        }
+        return JumiShellHandoffProvider.expectToken(nonce)
+    }
+
+    fun showLivePreview(
+        agentId: String,
+        scope: CoroutineScope,
+        mediaProjectionConsent: Boolean = false,
+        wirelessDebuggingPaired: Boolean = JumiPhoneSessions.isWirelessDebuggingPaired(),
+    ): Pair<Boolean, String> {
+        val check = hiddenScreenAccessCheck(
+            mediaProjectionConsent = mediaProjectionConsent,
+            wirelessDebuggingPaired = wirelessDebuggingPaired,
+        )
+        if (!check.ready) return false to check.reason
+        val frames = JumiPhoneSessions.currentDisplayFrames(agentId)
+            ?: return false to "agent_display_not_created"
+        val overlay = liveOverlay ?: JumiHorizontalLiveOverlay(this) {
+            JumiPhoneSessions.execute(agentId, "agent_display_release", emptyMap(), "overlay_stop")
+        }.also { liveOverlay = it }
+        return overlay.show(frames, scope)
+    }
+
+    fun hideLivePreview() {
+        liveOverlay?.hide()
+        liveOverlay = null
+    }
+
     override fun onDestroy() {
+        hideLivePreview()
         executor.shutdownNow()
         super.onDestroy()
     }

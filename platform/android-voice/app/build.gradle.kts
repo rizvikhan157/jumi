@@ -11,6 +11,10 @@ android {
     namespace = "dev.jumi.voice"
     compileSdk = 34
 
+    buildFeatures {
+        aidl = true
+    }
+
     defaultConfig {
         applicationId = "dev.jumi.voice"
         minSdk = 26          // Android 8.0 - required for foreground service + VoiceInteractionService

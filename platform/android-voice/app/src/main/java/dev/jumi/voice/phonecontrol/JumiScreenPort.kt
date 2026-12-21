@@ -74,6 +74,15 @@ class JumiScreenPort(
     }
 
     override suspend fun snapshot(): ScreenSnapshot {
+        if (permissionsProvider().revoked) {
+            nodeByRef.clear()
+            lastSnapshot = null
+            return ScreenSnapshot(
+                snapshotId = "jumi-${counter.getAndIncrement()}",
+                packageName = null, elements = emptyList(), width = 0, height = 0,
+                hasWindow = false, captureError = "permissions_revoked",
+            )
+        }
         val root = try { service.rootInActiveWindow } catch (t: Throwable) { null }
         if (root == null) {
             return ScreenSnapshot(
@@ -134,6 +143,8 @@ class JumiScreenPort(
 
     override suspend fun screenshotPng(): ByteArray? {
         // API 30+ accessibility screenshot; on-device only, never uploaded.
+        val (ok, _) = gate(null)
+        if (!ok) return null
         if (Build.VERSION.SDK_INT < 30) return null
         return withTimeoutOrNull(3_000) {
             suspendCancellableCoroutine { cont ->

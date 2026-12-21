@@ -28,6 +28,9 @@
          Normal permission only; no biometric is requested unless
          a durable-secret submit is already in progress. -->
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
+    <!-- Opt-in floating horizontal live-preview overlay. Never silent-enabled;
+         user grants Display over other apps manually in Android Settings. -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
 
     <uses-feature android:name="android.hardware.microphone" android:required="true" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
@@ -165,6 +168,16 @@
                 android:name="android.accessibilityservice"
                 android:resource="@xml/jumi_accessibility_service_config" />
         </service>
+
+        <!-- Opt-in Wireless Debugging shell-uid (2000) helper binder handoff.
+             exported="true" lets the shell helper invoke getContentProviderExternal;
+             call() enforces Binder.getCallingUid() == 2000 and a one-shot session
+             nonce token (default-deny). No root or Shizuku is used. -->
+        <provider
+            android:name=".phonecontrol.shell.JumiShellHandoffProvider"
+            android:authorities="${applicationId}.shell.handoff"
+            android:exported="true"
+            android:multiprocess="false" />
 
     </application>
 </manifest>
