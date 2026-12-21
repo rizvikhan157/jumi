@@ -35,7 +35,8 @@ class JumiShellService(
 
     private val injectMethod: Pair<Any, Method>? by lazy { resolveInjectMethod() }
 
-    private fun resolveInjectMethod(): Pair<Any, Method>? = try {
+    private fun resolveInjectMethod(): Pair<Any, Method>? {
+        return try {
         val managerInstance: Any = if (Build.VERSION.SDK_INT >= 34) {
             val globalClass = Class.forName("android.hardware.input.InputManagerGlobal")
             globalClass.getMethod("getInstance").invoke(null) ?: return null
@@ -51,6 +52,7 @@ class JumiShellService(
         managerInstance to method
     } catch (_: Throwable) {
         null
+    }
     }
 
     @Synchronized
