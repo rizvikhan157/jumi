@@ -43,16 +43,24 @@ interface JumiVirtualDisplayHost {
     fun launchOnDisplay(packageName: String, displayId: Int): Boolean
 }
 
+/** Narrow seam kept independent of the app's Binder bridge for host-side compilation. */
+interface JumiShellDisplayTransport {
+    fun createDisplay(surface: Surface, width: Int, height: Int, dpi: Int): Pair<Int, String>
+    fun resizeDisplay(displayId: Int, surface: Surface, width: Int, height: Int, dpi: Int): Pair<Boolean, String>
+    fun releaseDisplay(displayId: Int)
+    fun launchOnDisplay(packageName: String, displayId: Int): Pair<Boolean, String>
+}
+
 /** Session-owned facade over the confirmed shell-uid helper connection. */
 class ShellVirtualDisplayHost(
-    private val bridge: JumiShellHelperBridge,
+    private val bridge: JumiShellDisplayTransport,
 ) : JumiVirtualDisplayHost {
     private val ownedIds = linkedSetOf<Int>()
 
     @Synchronized
     override fun createDisplay(surface: Surface, width: Int, height: Int, dpi: Int): Int {
         val (id, _) = bridge.createDisplay(surface, width, height, dpi)
-        if (id >= 0) ownedIds += id
+        if (id >= 0) ownedIds.add(id)
         return id
     }
 
@@ -71,7 +79,7 @@ class ShellVirtualDisplayHost(
 
     @Synchronized
     fun releaseAll() {
-        ownedIds.toList().forEach(bridge::releaseDisplay)
+        ownedIds.toList().forEach { bridge.releaseDisplay(it) }
         ownedIds.clear()
     }
 }

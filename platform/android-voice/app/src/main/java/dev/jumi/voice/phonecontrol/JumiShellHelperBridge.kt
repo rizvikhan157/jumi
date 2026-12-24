@@ -40,7 +40,7 @@ sealed interface HelperBridgeState {
 
 class JumiShellHelperBridge(
     private val accessStateProvider: () -> JumiRequiredAccessState,
-) {
+) : JumiShellDisplayTransport {
     @Volatile
     private var transport: JumiShellHelperTransport? = null
 
@@ -101,7 +101,7 @@ class JumiShellHelperBridge(
     }
 
     @Synchronized
-    fun createDisplay(surface: Surface, width: Int, height: Int, dpi: Int): Pair<Int, String> {
+    override fun createDisplay(surface: Surface, width: Int, height: Int, dpi: Int): Pair<Int, String> {
         val (t, reason) = requireReady()
         if (t == null) return -1 to reason
         if (activeDisplayIds.size >= MAX_ACTIVE_DISPLAYS) return -1 to "shell_display_limit_reached"
@@ -114,7 +114,7 @@ class JumiShellHelperBridge(
     }
 
     @Synchronized
-    fun resizeDisplay(displayId: Int, surface: Surface, width: Int, height: Int, dpi: Int): Pair<Boolean, String> {
+    override fun resizeDisplay(displayId: Int, surface: Surface, width: Int, height: Int, dpi: Int): Pair<Boolean, String> {
         val (t, reason) = requireReady()
         if (t == null) return false to reason
         if (displayId !in activeDisplayIds) return false to "shell_display_not_owned"
@@ -158,7 +158,7 @@ class JumiShellHelperBridge(
     }
 
     @Synchronized
-    fun launchOnDisplay(packageName: String, displayId: Int): Pair<Boolean, String> {
+    override fun launchOnDisplay(packageName: String, displayId: Int): Pair<Boolean, String> {
         if (packageName.isBlank()) return false to "missing_package"
         val (t, reason) = requireReady()
         if (t == null) return false to reason
@@ -168,7 +168,7 @@ class JumiShellHelperBridge(
     }
 
     @Synchronized
-    fun releaseDisplay(displayId: Int) {
+    override fun releaseDisplay(displayId: Int) {
         activeDisplayIds.remove(displayId)
         runCatching { transport?.releaseDisplay(displayId) }
     }
