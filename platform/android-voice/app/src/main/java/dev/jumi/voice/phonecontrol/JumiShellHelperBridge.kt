@@ -104,6 +104,7 @@ class JumiShellHelperBridge(
     fun createDisplay(surface: Surface, width: Int, height: Int, dpi: Int): Pair<Int, String> {
         val (t, reason) = requireReady()
         if (t == null) return -1 to reason
+        if (activeDisplayIds.size >= MAX_ACTIVE_DISPLAYS) return -1 to "shell_display_limit_reached"
         val id = t.createDisplay(surface, width, height, dpi)
         if (id >= 0) {
             activeDisplayIds.add(id)
@@ -111,6 +112,21 @@ class JumiShellHelperBridge(
         }
         return -1 to "shell_display_create_failed"
     }
+
+    @Synchronized
+    fun resizeDisplay(displayId: Int, surface: Surface, width: Int, height: Int, dpi: Int): Pair<Boolean, String> {
+        val (t, reason) = requireReady()
+        if (t == null) return false to reason
+        if (displayId !in activeDisplayIds) return false to "shell_display_not_owned"
+        if (width !in 1..4096 || height !in 1..4096 || dpi !in 72..1000 || !surface.isValid) {
+            return false to "invalid_display_dimensions_or_surface"
+        }
+        return if (t.resizeDisplay(displayId, surface, width, height, dpi)) true to "ok"
+        else false to "shell_display_resize_failed"
+    }
+
+    @Synchronized
+    fun ownsDisplay(displayId: Int): Boolean = displayId in activeDisplayIds
 
     @Synchronized
     fun injectTap(
@@ -122,6 +138,7 @@ class JumiShellHelperBridge(
     ): Pair<Boolean, String> {
         val (t, reason) = requireReady(actionLabel = actionLabel, isPasswordField = isPasswordField)
         if (t == null) return false to reason
+        if (displayId !in activeDisplayIds) return false to "shell_display_not_owned"
         return if (t.injectTap(displayId, x, y)) true to "ok"
         else false to "shell_inject_tap_failed"
     }
@@ -135,6 +152,7 @@ class JumiShellHelperBridge(
     ): Pair<Boolean, String> {
         val (t, reason) = requireReady(actionLabel = actionLabel, isPasswordField = isPasswordField)
         if (t == null) return false to reason
+        if (displayId !in activeDisplayIds) return false to "shell_display_not_owned"
         return if (t.injectKey(displayId, keyCode)) true to "ok"
         else false to "shell_inject_key_failed"
     }
@@ -144,6 +162,7 @@ class JumiShellHelperBridge(
         if (packageName.isBlank()) return false to "missing_package"
         val (t, reason) = requireReady()
         if (t == null) return false to reason
+        if (displayId !in activeDisplayIds) return false to "shell_display_not_owned"
         return if (t.launchOnDisplay(packageName, displayId)) true to "launch_dispatched"
         else false to "shell_launch_failed"
     }
@@ -164,5 +183,9 @@ class JumiShellHelperBridge(
         activeDisplayIds.clear()
         runCatching { t?.disconnect() }
         _state.value = HelperBridgeState.Revoked
+    }
+
+    private companion object {
+        const val MAX_ACTIVE_DISPLAYS = 3
     }
 }

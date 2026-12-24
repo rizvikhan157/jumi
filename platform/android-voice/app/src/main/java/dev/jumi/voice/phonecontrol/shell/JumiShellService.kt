@@ -23,14 +23,15 @@ import android.view.Surface
 import java.lang.reflect.Method
 
 class JumiShellService(
-    private val context: Context? = null,
+    private val context: Context,
 ) : IJumiShell.Stub() {
 
     private val displays = mutableMapOf<Int, VirtualDisplay>()
     private var nextId = 1
 
-    private val displayManager: DisplayManager? by lazy {
-        context?.getSystemService(DisplayManager::class.java)
+    private val displayManager: DisplayManager by lazy {
+        context.getSystemService(DisplayManager::class.java)
+            ?: throw IllegalStateException("display_manager_unavailable")
     }
 
     private val injectMethod: Pair<Any, Method>? by lazy { resolveInjectMethod() }
@@ -59,7 +60,7 @@ class JumiShellService(
     override fun createDisplay(surface: Surface?, width: Int, height: Int, dpi: Int): Int {
         if (surface == null || !surface.isValid) return -1
         if (width !in 1..MAX_DIM || height !in 1..MAX_DIM || dpi !in MIN_DPI..MAX_DPI) return -1
-        val dm = displayManager ?: return -1
+        val dm = runCatching { displayManager }.getOrNull() ?: return -1
         val name = "jumi-hidden-$nextId"
         val trustedFlags = buildVirtualDisplayFlags(trusted = true)
         val vd = try {
@@ -105,7 +106,7 @@ class JumiShellService(
 
     override fun startApp(displayId: Int, packageName: String?): Int {
         if (packageName.isNullOrBlank() || displayId < 0) return START_ERROR
-        val ctx = context ?: return START_ERROR
+        val ctx = context
         val intent = ctx.packageManager.getLaunchIntentForPackage(packageName) ?: return START_NO_LAUNCHER
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         val opts = ActivityOptions.makeBasic().setLaunchDisplayId(displayId)

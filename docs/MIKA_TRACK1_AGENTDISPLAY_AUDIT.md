@@ -70,12 +70,10 @@ operations depend on shell uid:
   `android.util.Log.w`; logic otherwise untouched, verified byte-identical
   to upstream under that normalization). It reuses the already-seated
   `copyStridedFrame`, `uprightDisplayFrame`, `DisplayFrameGeometry`.
-- `phonecontrol/JumiVirtualDisplayHost.kt` — Jumi-original interface plus
-  `PublicVirtualDisplayHost`: creates/resizes/releases virtual displays
-  with public flags only (`PUBLIC | OWN_CONTENT_ONLY`), range-validates
-  size/dpi/surface, and dispatches launches via the public
-  `setLaunchDisplayId` API. No reflection, no hidden APIs, no helper
-  process.
+- `phonecontrol/JumiVirtualDisplayHost.kt` — Jumi-original interface,
+  `PublicVirtualDisplayHost` for capture-only use, and
+  `ShellVirtualDisplayHost`, a per-session facade over the confirmed
+  shell-uid helper bridge. The public host never claims touch capability.
 - `JumiPhoneSessions` ops per agent session: `agent_display_status`
   (read-only; reports id/has-frame plus the constant
   `virtual_display_input_requires_shell_helper`), `agent_display_create`
@@ -86,7 +84,28 @@ operations depend on shell uid:
   `agent_display_release` (ungated cleanup; revoke-all also releases
   every session display).
 
-## Precisely blocked without the shell-uid helper
+## Confirmed shell-helper path and limits
+
+The helper starts only in Android's Wireless Debugging shell uid (2000),
+checks an app-created one-shot nonce plus the Binder caller uid, and becomes
+paired only after the provider accepts a live helper Binder whose identity
+reports uid 2000. The helper resolves a real package `Context` before it
+starts and exits if that resolution fails; it never creates a display service
+with a null context. There is no root or Shizuku path. The Jumi bridge owns
+at most three active display ids and rejects launch, resize, tap, or key calls
+for ids it did not create. Revocation releases all owned displays and drops
+the Binder.
+
+The seated Mika frame pipeline now receives those shell-created display
+surfaces. Its `agent_display_launch` and shell input operations target the
+agent's owned display. Main-screen `JumiScreenPort` operations still use the
+single accessibility service and remain serialized by `deviceMutex`; the
+hidden display host can hold up to three distinct session displays, but
+dispatcher actions are not parallelized. App launch is reported as dispatched,
+not as a verified task placement or completed user action. No Pixel/device
+proof is claimed.
+
+## Remaining platform limits
 
 1. Trusted-display behaviour: TRUSTED / OWN_DISPLAY_GROUP /
    ALWAYS_UNLOCKED / OWN_FOCUS / STEAL_TOP_FOCUS_DISABLED are hidden flag
@@ -110,11 +129,11 @@ operations depend on shell uid:
    differs from Mika's, though the seated frame pipeline still uprights
    frames by the reported rotation.
 
-Conclusion: each agent session can now own a public virtual-display
-*capture surface* on-device (no cloud, no helper process), seated behind
-Jumi's existing permission gate. Operating apps on that surface —
-taps, keys, scrolls, trusted focus — remains blocked on the shell-uid
-helper by design, and is documented here instead of being faked.
-Main-display operation stays as wired before (`JumiScreenPort` through
-the accessibility service, serialized per session). No Pixel/device
-proof is claimed for any of this.
+Up to three per-agent virtual-display surfaces can be hosted concurrently
+after the explicit Wireless Debugging shell-helper handoff, subject to
+Android device policy and display-resource limits. Their actions are
+serialized by the current dispatcher. This is code-level support, not
+device verification or proof that every third-party app accepts a hidden
+display launch. Payment remains stop-before-pay; typed plans, permissions,
+capture consent, password blocking, and content-free audit checks remain in
+force.

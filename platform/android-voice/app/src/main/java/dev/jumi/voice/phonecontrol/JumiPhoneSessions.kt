@@ -27,17 +27,11 @@ import kotlinx.coroutines.sync.withLock
  * (ScreenPort interface + PhoneAutomationEngine queries + pacing +
  * ConfirmationGate) here, on-device only.
  *
- * Multi-agent honesty: each agentId gets its own session state (typed-plan
- * flag, ConfirmationGate, snapshot/ref tables inside its own JumiScreenPort),
- * so 2-3 agents keep isolated sessions. Device mutations are serialized
- * through one mutex because main-display mutations go through one
- * accessibility service. Track 1 (2026-12-20) additionally seats each
- * session's own public virtual-display capture surface: the seated Mika
- * AgentDisplay frame pipeline driven by the Jumi-original
- * PublicVirtualDisplayHost (public APIs only). Driving apps on that
- * surface (input injection, trusted flags, task moves) still needs
- * Mika's shell-uid helper, absent by design (no root/Shizuku) — see
- * docs/MIKA_TRACK1_AGENTDISPLAY_AUDIT.md. No cloud/server is involved.
+ * Each agentId gets isolated session state and, when the confirmed shell
+ * helper is attached, its own virtual display (up to three displays). The
+ * dispatcher remains serialized because main-display accessibility control
+ * uses one service. Hidden-display support requires the opt-in Wireless
+ * Debugging shell-uid handoff; no root or Shizuku is used.
  */
 object JumiPhoneSessions {
 
@@ -54,7 +48,7 @@ object JumiPhoneSessions {
         @Volatile var lifecycleState: SessionLifecycleState = SessionLifecycleState.IDLE
         @Volatile var port: JumiScreenPort? = null
         @Volatile var agentDisplay: AgentDisplay? = null
-        @Volatile var displayHost: PublicVirtualDisplayHost? = null
+        @Volatile var displayHost: ShellVirtualDisplayHost? = null
         val gate = ConfirmationGate()
     }
 
@@ -325,13 +319,13 @@ object JumiPhoneSessions {
                         "agent_display_status" -> {
                             val d = s.agentDisplay
                             if (d == null) {
-                                true to "agent_display_none;virtual_display_input_requires_shell_helper"
+                                true to "agent_display_none;execution_mode=confirmed_wireless_debug_shell_helper;device_proven=false"
                             } else {
                                 val orient = if (d.width > d.height) "horizontal" else "vertical"
                                 true to "agent_display_id=${d.displayId};" +
                                     "has_frame=${d.lastFrameAt() != null};" +
                                     "orientation=$orient;w=${d.width};h=${d.height};" +
-                                    "virtual_display_input_requires_shell_helper"
+                                    "helper=${shellHelperBridge.state.value.javaClass.simpleName};max_hidden_displays=3;execution_mode=serial_dispatcher;device_proven=false"
                             }
                         }
                         "agent_display_create" -> {
@@ -341,8 +335,8 @@ object JumiPhoneSessions {
                             }
                             val dm = service.getSystemService(DisplayManager::class.java)
                                 ?: return@withLock false to "virtual_display_create_failed"
-                            val host = s.displayHost ?: PublicVirtualDisplayHost(
-                                service.applicationContext,
+                            val host = s.displayHost ?: ShellVirtualDisplayHost(
+                                shellHelperBridge,
                             ).also { s.displayHost = it }
                             val display = try {
                                 AgentDisplay(
@@ -364,7 +358,7 @@ object JumiPhoneSessions {
                             } else {
                                 s.agentDisplay = display
                                 true to "agent_display_created_id=${display.displayId};" +
-                                    "virtual_display_input_requires_shell_helper"
+                                    "execution_mode=confirmed_wireless_debug_shell_helper;device_proven=false"
                             }
                         }
                         "agent_display_launch" -> {
@@ -375,7 +369,7 @@ object JumiPhoneSessions {
                             val host = s.displayHost
                                 ?: return@withLock false to "virtual_display_create_failed"
                             if (host.launchOnDisplay(pkg, display.displayId)) {
-                                true to "launch_dispatched_public_api_unverified_on_device"
+                                true to "launch_dispatched_unverified_on_device;device_proven=false"
                             } else {
                                 false to "virtual_display_launch_failed"
                             }

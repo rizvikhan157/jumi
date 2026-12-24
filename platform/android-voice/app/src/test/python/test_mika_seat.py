@@ -322,10 +322,9 @@ def test_combined_wiring_present():
     assert "fun declare" in gate or "fun declare(" in gate
 
 
-def test_track1_agent_display_public_host():
-    # Track 1 (2026-12-20): Mika's AgentDisplay frame pipeline seated
-    # adapted behind the Jumi-original public-API host; the shell-uid
-    # helper dependency must stay out (no root, no Shizuku).
+def test_track1_agent_display_hosts():
+    # Public capture remains available for preview; interactive hidden
+    # sessions use only the confirmed shell-uid helper bridge.
     display = (MIKA_DIR / "AgentDisplay.kt").read_text(encoding="utf-8")
     assert "class AgentDisplay(" in display
     assert "JumiVirtualDisplayHost" in display
@@ -342,6 +341,9 @@ def test_track1_agent_display_public_host():
     assert "setLaunchDisplayId" in host
     for banned in ("FLAG_TRUSTED", "injectInputEvent", "Class.forName", "IMikaShell"):
         assert banned not in host, banned
+    assert "class ShellVirtualDisplayHost" in host
+    assert "bridge.createDisplay" in host
+    assert "bridge.resizeDisplay" in host
     sessions = _read(
         "platform/android-voice/app/src/main/java/dev/jumi/voice/phonecontrol/"
         "JumiPhoneSessions.kt"
@@ -354,7 +356,16 @@ def test_track1_agent_display_public_host():
     ):
         assert op in sessions, op
     assert "virtual_display_needs_capture_consent" in sessions
-    assert "virtual_display_input_requires_shell_helper" in sessions
+    assert "confirmed_wireless_debug_shell_helper" in sessions
+    assert "max_hidden_displays=3" in sessions
+    assert "ShellVirtualDisplayHost(" in sessions
+    bridge = _read("platform/android-voice/app/src/main/java/dev/jumi/voice/phonecontrol/JumiShellHelperBridge.kt")
+    assert "MAX_ACTIVE_DISPLAYS = 3" in bridge
+    assert "shell_display_not_owned" in bridge
+    helper_main = _read("platform/android-voice/app/src/main/java/dev/jumi/voice/phonecontrol/shell/JumiShellHelperMain.kt")
+    assert "createTargetPackageContext(targetPackage)" in helper_main
+    assert 'JumiShellService(context)' in helper_main
+    assert 'JumiShellService(context = null)' not in helper_main
     audit = _read("docs/MIKA_TRACK1_AGENTDISPLAY_AUDIT.md")
     assert "IMikaShell" in audit
     assert "INJECT_EVENTS" in audit

@@ -1,5 +1,6 @@
 package dev.jumi.voice.phonecontrol.shell
 
+import android.content.Context
 import android.os.Bundle
 import android.os.Looper
 import android.os.Process
@@ -38,17 +39,38 @@ object JumiShellHelperMain {
             exitProcess(3)
         }
 
+        val targetPackage = parsed["package"] ?: "dev.jumi.voice"
+        val context = createTargetPackageContext(targetPackage)
+        if (context == null || context.packageName != targetPackage) {
+            System.err.println("JumiShellHelperMain refused: target context unavailable")
+            exitProcess(4)
+        }
+
         @Suppress("DEPRECATION")
         Looper.prepareMainLooper()
-        val service = JumiShellService(context = null)
+        val service = JumiShellService(context)
         val bundle = Bundle().apply {
             putBinder(KEY_BINDER, service.asBinder())
             putString(KEY_TOKEN, token)
             putInt(KEY_UID, uid)
             putInt(KEY_PID, Process.myPid())
         }
-        handoffToApp(parsed["package"] ?: "dev.jumi.voice", bundle)
+        handoffToApp(targetPackage, bundle)
         Looper.loop()
+    }
+
+    /** Resolve a real package context from the shell process; never hand off a null-context service. */
+    private fun createTargetPackageContext(targetPackage: String): Context? = try {
+        val activityThread = Class.forName("android.app.ActivityThread")
+            .getMethod("currentActivityThread").invoke(null) ?: return null
+        val systemContext = activityThread.javaClass.getMethod("getSystemContext")
+            .invoke(activityThread) as? Context ?: return null
+        systemContext.createPackageContext(
+            targetPackage,
+            Context.CONTEXT_INCLUDE_CODE or Context.CONTEXT_IGNORE_SECURITY,
+        )
+    } catch (_: Throwable) {
+        null
     }
 
     internal fun parseArgs(args: Array<String>): Map<String, String> {

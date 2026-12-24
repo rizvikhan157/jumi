@@ -43,6 +43,39 @@ interface JumiVirtualDisplayHost {
     fun launchOnDisplay(packageName: String, displayId: Int): Boolean
 }
 
+/** Session-owned facade over the confirmed shell-uid helper connection. */
+class ShellVirtualDisplayHost(
+    private val bridge: JumiShellHelperBridge,
+) : JumiVirtualDisplayHost {
+    private val ownedIds = linkedSetOf<Int>()
+
+    @Synchronized
+    override fun createDisplay(surface: Surface, width: Int, height: Int, dpi: Int): Int {
+        val (id, _) = bridge.createDisplay(surface, width, height, dpi)
+        if (id >= 0) ownedIds += id
+        return id
+    }
+
+    @Synchronized
+    override fun resizeDisplay(displayId: Int, surface: Surface, width: Int, height: Int, dpi: Int): Boolean =
+        displayId in ownedIds && bridge.resizeDisplay(displayId, surface, width, height, dpi).first
+
+    @Synchronized
+    override fun releaseDisplay(displayId: Int) {
+        if (ownedIds.remove(displayId)) bridge.releaseDisplay(displayId)
+    }
+
+    @Synchronized
+    override fun launchOnDisplay(packageName: String, displayId: Int): Boolean =
+        displayId in ownedIds && bridge.launchOnDisplay(packageName, displayId).first
+
+    @Synchronized
+    fun releaseAll() {
+        ownedIds.toList().forEach(bridge::releaseDisplay)
+        ownedIds.clear()
+    }
+}
+
 /**
  * Public-API [JumiVirtualDisplayHost] backed by [DisplayManager].
  * One instance per agent session (owned by `JumiPhoneSessions`); every
