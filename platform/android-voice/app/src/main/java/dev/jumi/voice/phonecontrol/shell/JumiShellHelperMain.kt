@@ -60,17 +60,19 @@ object JumiShellHelperMain {
     }
 
     /** Resolve a real package context from the shell process; never hand off a null-context service. */
-    private fun createTargetPackageContext(targetPackage: String): Context? = try {
-        val activityThread = Class.forName("android.app.ActivityThread")
-            .getMethod("currentActivityThread").invoke(null) ?: return null
-        val systemContext = activityThread.javaClass.getMethod("getSystemContext")
-            .invoke(activityThread) as? Context ?: return null
-        systemContext.createPackageContext(
-            targetPackage,
-            Context.CONTEXT_INCLUDE_CODE or Context.CONTEXT_IGNORE_SECURITY,
-        )
-    } catch (_: Throwable) {
-        null
+    private fun createTargetPackageContext(targetPackage: String): Context? {
+        return try {
+            val activityThread = Class.forName("android.app.ActivityThread")
+                .getMethod("currentActivityThread").invoke(null) ?: return null
+            val systemContext = activityThread.javaClass.getMethod("getSystemContext")
+                .invoke(activityThread) as? Context ?: return null
+            systemContext.createPackageContext(
+                targetPackage,
+                Context.CONTEXT_INCLUDE_CODE or Context.CONTEXT_IGNORE_SECURITY,
+            )
+        } catch (_: Throwable) {
+            null
+        }
     }
 
     internal fun parseArgs(args: Array<String>): Map<String, String> {
