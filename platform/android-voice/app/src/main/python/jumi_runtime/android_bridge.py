@@ -2945,6 +2945,9 @@ def handle(command: Any, locked: Any = False) -> dict[str, Any]:
         if _FAST_KILL_SWITCH.is_stop_command(command):
             _FAST_KILL_SWITCH.trigger("instant_stop_triggered")
             _ACCESSIBILITY_LEASE.release()
+            _record_fast_action(
+                "stop_all", "blocked" if bool(locked) else "succeeded", "instant_stop"
+            )
             if bool(locked):
                 return {
                     "spoken": "Device locked. Fast actions stopped and nothing else was changed.",
@@ -5838,15 +5841,52 @@ def _hub_voice_reply(command, locked=False):
 _FAST_KILL_SWITCH = _SimpleCommandKillSwitch()
 _ACCESSIBILITY_LEASE = _AccessibilityLease()
 _FAST_ACTION_DISPATCHER: Any = None
+_FAST_ACTION_AUDIT: list[dict[str, str]] = []
 
 
 def configure_fast_action_dispatcher(dispatcher: Any = None) -> dict[str, Any]:
-    """Host-invoked hook for executing allowlisted local Android intents."""
+    """Install a host dispatcher for the small Android intent allowlist."""
     global _FAST_ACTION_DISPATCHER
-    if dispatcher is not None and not callable(dispatcher):
+    if dispatcher is not None and not callable(dispatcher) and not callable(
+        getattr(dispatcher, "dispatch", None)
+    ):
         return {"ok": False, "reason": "dispatcher_not_callable"}
-    _FAST_ACTION_DISPATCHER = dispatcher
+    _FAST_ACTION_DISPATCHER = (
+        dispatcher if dispatcher is None or callable(dispatcher)
+        else _AndroidFastActionDispatcher(dispatcher)
+    )
     return {"ok": True, "configured": dispatcher is not None}
+
+
+class _AndroidFastActionDispatcher:
+    """JSON-only adapter for the Kotlin host; never forwards private text."""
+
+    def __init__(self, host: Any) -> None:
+        self._host = host
+
+    def __call__(self, action: str, params: dict[str, Any]) -> dict[str, Any]:
+        try:
+            raw = self._host.dispatch(
+                str(action), json.dumps(params, separators=(",", ":"))
+            )
+            value = json.loads(raw if isinstance(raw, str) else str(raw))
+            return value if isinstance(value, dict) else {"ok": False, "reason": "bad_host_reply"}
+        except Exception:  # noqa: BLE001 - host bridge errors fail closed
+            return {"ok": False, "reason": "host_dispatch_failed"}
+
+
+def fast_action_audit() -> list[dict[str, str]]:
+    """Return bounded, content-free fast-action audit metadata."""
+    return [dict(row) for row in _FAST_ACTION_AUDIT]
+
+
+def _record_fast_action(action: str, status: str, reason: str) -> None:
+    _FAST_ACTION_AUDIT.append({
+        "action": str(action)[:32],
+        "status": str(status)[:32],
+        "reason": str(reason)[:64],
+    })
+    del _FAST_ACTION_AUDIT[:-100]
 
 
 def fast_action_route(command: Any) -> dict[str, Any]:
@@ -5950,10 +5990,38 @@ def verify_fast_postcondition(
     }
 
 
+def _fast_action_permission(action: str) -> tuple[bool, str]:
+    """Require the installed default-deny gateway for every host action."""
+    gateway = _ensure_bridge_gateway()
+    if gateway is None or _GATEWAY_OPT_OUT:
+        return False, "permission_gateway_unavailable"
+    resource, capability = {
+        "notes": ("file", "write"),
+        "link": ("browser", "execute"),
+        "alarm": ("calendar", "write"),
+        "timer": ("calendar", "write"),
+        "calendar": ("calendar", "write"),
+        "settings": ("browser", "execute"),
+    }.get(action, ("", ""))
+    if not resource:
+        return False, "action_scope_unknown"
+    try:
+        decision = gateway.check(
+            _OWNER, "local", resource, capability,
+            resource_id="jumi-notes" if action == "notes" else "",
+            confirmed=False,
+        )
+    except Exception:  # noqa: BLE001 - policy faults fail closed
+        return False, "permission_check_failed"
+    return bool(getattr(decision, "allowed", False)), str(
+        getattr(decision, "reason", "permission_denied")
+    )
+
+
 def _fast_action_reply(command: str, locked: bool = False) -> dict[str, Any] | None:
     """Route allowlisted local tool-first commands before Orchestrator.
 
-    Returns None for non-allowlisted / screen-requiring requests so they fall
+    Returns None for non-allowlisted / screen-requiring commands so they fall
     through unchanged to Orchestrator. Never copies third-party code, never
     logs note text/queries/secrets, and never fakes execution when no host
     handler is attached.
@@ -5963,6 +6031,7 @@ def _fast_action_reply(command: str, locked: bool = False) -> dict[str, Any] | N
         return None
     if route.route == "stop":
         _ACCESSIBILITY_LEASE.release()
+        _record_fast_action("stop_all", "blocked" if locked else "succeeded", "instant_stop")
         if locked:
             return {
                 "spoken": "Device locked. Fast actions stopped and nothing else was changed.",
@@ -5979,6 +6048,7 @@ def _fast_action_reply(command: str, locked: bool = False) -> dict[str, Any] | N
             probe = _route_fast_action(str(command or ""), kill_switch=_SimpleCommandKillSwitch())
             if probe.route == "screen_or_model":
                 return None
+        _record_fast_action(route.action, "blocked", route.reason)
         return {
             "spoken": f"Blocked: {route.reason}.",
             "status": Status.BLOCKED.value,
@@ -5987,6 +6057,7 @@ def _fast_action_reply(command: str, locked: bool = False) -> dict[str, Any] | N
     if route.route != "local_tool" or route.action not in _ALLOWLISTED_FAST_ACTIONS:
         return None
     if locked:
+        _record_fast_action(route.action, "locked", "device_locked")
         return {
             "spoken": "The phone is locked, so I can't do that right now.",
             "status": Status.LOCKED.value,
@@ -5994,6 +6065,7 @@ def _fast_action_reply(command: str, locked: bool = False) -> dict[str, Any] | N
         }
     risk = _classify_action_risk(label=str(command or ""), action=route.action)
     if risk.risk_class == "blocked" or risk.stop_before_pay:
+        _record_fast_action(route.action, "blocked", risk.reason)
         return {
             "spoken": f"Blocked: {risk.reason}.",
             "status": Status.BLOCKED.value,
@@ -6002,6 +6074,7 @@ def _fast_action_reply(command: str, locked: bool = False) -> dict[str, Any] | N
     if route.action == "phone_status":
         ks = _FAST_KILL_SWITCH.status()
         lease = _ACCESSIBILITY_LEASE.status()
+        _record_fast_action(route.action, "succeeded", "read_only_status")
         return {
             "spoken": (
                 f"Phone status (read-only, unmeasured on device): "
@@ -6011,8 +6084,17 @@ def _fast_action_reply(command: str, locked: bool = False) -> dict[str, Any] | N
             "status": Status.SUCCEEDED.value,
             "pending_token": None,
         }
+    allowed, permission_reason = _fast_action_permission(route.action)
+    if not allowed:
+        _record_fast_action(route.action, "blocked", permission_reason)
+        return {
+            "spoken": "That local action is blocked because its permission check did not pass.",
+            "status": Status.BLOCKED.value,
+            "pending_token": None,
+        }
     if route.action == "notes":
         if _LOCAL_NOTE_WRITER is None:
+            _record_fast_action(route.action, "blocked", "note_writer_unavailable")
             return {
                 "spoken": "Local notes aren't configured on this host yet.",
                 "status": Status.BLOCKED.value,
@@ -6020,6 +6102,7 @@ def _fast_action_reply(command: str, locked: bool = False) -> dict[str, Any] | N
             }
         note_text = str(route.params.get("text") or "").strip()
         if not note_text:
+            _record_fast_action(route.action, "blocked", "empty_note")
             return {
                 "spoken": "Note text was empty. Nothing was saved.",
                 "status": Status.BLOCKED.value,
@@ -6028,13 +6111,22 @@ def _fast_action_reply(command: str, locked: bool = False) -> dict[str, Any] | N
         digest = hashlib.sha256(note_text.encode("utf-8")).hexdigest()[:8]
         filename = f"quick_note_{digest}.txt"
         try:
-            _LOCAL_NOTE_WRITER.write(filename, note_text)
+            stored = _LOCAL_NOTE_WRITER.write(filename, note_text)
         except Exception:  # noqa: BLE001 - fail closed without leaking note text
+            _record_fast_action(route.action, "blocked", "note_write_failed")
             return {
                 "spoken": "Couldn't save that local note.",
                 "status": Status.BLOCKED.value,
                 "pending_token": None,
             }
+        if not isinstance(stored, str) or not stored:
+            _record_fast_action(route.action, "blocked", "note_write_unverified")
+            return {
+                "spoken": "Couldn't verify that local note was saved.",
+                "status": Status.BLOCKED.value,
+                "pending_token": None,
+            }
+        _record_fast_action(route.action, "succeeded", "note_verified")
         return {
             "spoken": "Saved your local note.",
             "status": Status.SUCCEEDED.value,
@@ -6043,6 +6135,7 @@ def _fast_action_reply(command: str, locked: bool = False) -> dict[str, Any] | N
     if route.action == "link":
         url = str(route.params.get("url") or "")
         if _BROWSER_OPENER is None:
+            _record_fast_action(route.action, "blocked", "browser_opener_unavailable")
             return {
                 "spoken": "No browser opener is configured on this host yet.",
                 "status": Status.BLOCKED.value,
@@ -6051,17 +6144,20 @@ def _fast_action_reply(command: str, locked: bool = False) -> dict[str, Any] | N
         try:
             opened = _BROWSER_OPENER(url)
         except Exception:  # noqa: BLE001 - fail closed
+            _record_fast_action(route.action, "blocked", "browser_open_failed")
             return {
                 "spoken": "Couldn't open that link.",
                 "status": Status.BLOCKED.value,
                 "pending_token": None,
             }
         if opened is False:
+            _record_fast_action(route.action, "blocked", "browser_open_failed")
             return {
                 "spoken": "Couldn't open that link.",
                 "status": Status.BLOCKED.value,
                 "pending_token": None,
             }
+        _record_fast_action(route.action, "succeeded", "https_link_opened")
         return {
             "spoken": "Opened the https link.",
             "status": Status.SUCCEEDED.value,
@@ -6069,6 +6165,7 @@ def _fast_action_reply(command: str, locked: bool = False) -> dict[str, Any] | N
         }
     # Host-dispatched Android system intents: alarm, timer, calendar, settings.
     if _FAST_ACTION_DISPATCHER is None:
+        _record_fast_action(route.action, "blocked", "dispatcher_unavailable")
         return {
             "spoken": f"No host action dispatcher is configured for {route.action}.",
             "status": Status.BLOCKED.value,
@@ -6077,6 +6174,7 @@ def _fast_action_reply(command: str, locked: bool = False) -> dict[str, Any] | N
     try:
         res = _FAST_ACTION_DISPATCHER(route.action, dict(route.params))
     except Exception:  # noqa: BLE001 - fail closed
+        _record_fast_action(route.action, "blocked", "host_dispatch_failed")
         return {
             "spoken": f"Couldn't run {route.action}.",
             "status": Status.BLOCKED.value,
@@ -6089,14 +6187,23 @@ def _fast_action_reply(command: str, locked: bool = False) -> dict[str, Any] | N
     else:
         ok, detail = bool(res), ""
     if not ok:
-        reason = detail or "dispatch_failed"
+        reason = "host_action_failed"
+        _record_fast_action(route.action, "blocked", reason)
         return {
             "spoken": f"Couldn't run {route.action}: {reason}.",
             "status": Status.BLOCKED.value,
             "pending_token": None,
         }
+    if detail == "confirmation_ui_opened":
+        _record_fast_action(route.action, "succeeded", detail)
+        return {
+            "spoken": f"Opened Android's {route.action} screen. Review it and confirm there; the change is not complete yet.",
+            "status": Status.SUCCEEDED.value,
+            "pending_token": None,
+        }
+    _record_fast_action(route.action, "succeeded", "system_screen_opened")
     return {
-        "spoken": f"Dispatched {route.action} locally.",
+        "spoken": f"Opened the Android {route.action} screen.",
         "status": Status.SUCCEEDED.value,
         "pending_token": None,
     }

@@ -175,6 +175,21 @@ class ChaquopyVoiceTransport : JumiCoreBridge.VoiceTransport,
             Log.w(TAG, "persistent storage not configured; staying RAM-only", t)
             false
         }
+        // Slice 142: install the narrow Android alarm/timer/calendar/settings
+        // dispatcher. Python owns routing and the default-deny permission
+        // check; this host accepts only the fixed action allowlist and opens
+        // Android-owned confirmation/editor screens for changes.
+        try {
+            val configured = mod.callAttr(
+                "configure_fast_action_dispatcher",
+                AndroidFastActionDispatcher(context.applicationContext),
+            )
+            if (!configured.toString().equals("true", ignoreCase = true)) {
+                Log.w(TAG, "Android fast-action dispatcher was not accepted; actions stay blocked")
+            }
+        } catch (t: Throwable) {
+            Log.w(TAG, "Android fast-action dispatcher unavailable; actions stay blocked", t)
+        }
         // Slice 109: restore the owner search template (best
         // effort, separately caught; an invalid stored template
         // is refused by Python validation and the provider
