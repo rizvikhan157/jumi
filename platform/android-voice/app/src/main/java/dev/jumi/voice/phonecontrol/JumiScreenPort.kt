@@ -251,7 +251,13 @@ class JumiScreenPort(
         else ActionResult.Failed("gesture_dispatch_failed_or_timeout")
     }
 
+    private fun isStaleSnapshot(snapshotId: String?): Boolean {
+        val last = lastSnapshot ?: return false
+        return !snapshotId.isNullOrBlank() && snapshotId != last.snapshotId
+    }
+
     override suspend fun tapRef(ref: String, snapshotId: String): ActionResult {
+        if (isStaleSnapshot(snapshotId)) return ActionResult.Failed("stale_snapshot")
         val node = synchronized(nodeByRef) { nodeByRef[ref] }
             ?: return ActionResult.Failed("ref_not_found")
         val target = node.selfAndAncestors(8).firstOrNull { it.isClickable } ?: node
@@ -272,6 +278,7 @@ class JumiScreenPort(
     }
 
     override suspend fun typeText(ref: String?, snapshotId: String?, text: String): ActionResult {
+        if (isStaleSnapshot(snapshotId)) return ActionResult.Failed("stale_snapshot")
         val node = (ref?.let { synchronized(nodeByRef) { nodeByRef[it] } })
             ?: synchronized(nodeByRef) { nodeByRef.values.firstOrNull { it.isEditable && it.isFocused } }
             ?: synchronized(nodeByRef) { nodeByRef.values.firstOrNull { it.isEditable } }
@@ -297,6 +304,7 @@ class JumiScreenPort(
         typeText(ref, snapshotId, "")
 
     override suspend fun scroll(ref: String?, snapshotId: String?, down: Boolean): ActionResult {
+        if (isStaleSnapshot(snapshotId)) return ActionResult.Failed("stale_snapshot")
         val node = (ref?.let { synchronized(nodeByRef) { nodeByRef[it] } })
             ?: synchronized(nodeByRef) { nodeByRef.values.firstOrNull { it.isScrollable } }
             ?: return ActionResult.Failed("no_scrollable_node")

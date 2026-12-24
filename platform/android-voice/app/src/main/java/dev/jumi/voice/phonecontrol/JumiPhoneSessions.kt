@@ -85,8 +85,11 @@ object JumiPhoneSessions {
 
     fun isWirelessDebuggingPaired(): Boolean = wirelessDebuggingPaired
 
-    fun attachShellHelper(client: JumiShellHelperTransport): Pair<Boolean, String> =
-        shellHelperBridge.attach(client)
+    fun attachShellHelper(
+        client: JumiShellHelperTransport,
+        pairedConfirmed: Boolean = false,
+    ): Pair<Boolean, String> =
+        shellHelperBridge.attach(client, pairedConfirmed = pairedConfirmed)
 
     fun registerKnowledgeEntry(entry: JumiKnowledgeEntry) {
         knowledgeEntries.removeAll { it.id == entry.id && it.kind == entry.kind }
@@ -157,9 +160,53 @@ object JumiPhoneSessions {
         params: Map<String, String>,
         planReason: String,
     ): Pair<Boolean, String> {
+        val s = session(agentId)
+        val previewSecretMarkers = listOf("password", "passcode", "otp", "pin_code", "pin code")
+        when (op) {
+            "session_stop" -> return runBlocking {
+                deviceMutex.withLock {
+                    s.lifecycleState = SessionLifecycleState.STOPPED
+                    s.planApproved = false
+                    releaseAgentDisplay(s)
+                    true to "state=stopped;agent_id=${s.agentId};execution_mode=serial_device_mutex;device_proven=false"
+                }
+            }
+            "session_cancel" -> return runBlocking {
+                deviceMutex.withLock {
+                    s.lifecycleState = SessionLifecycleState.CANCELLED
+                    s.planApproved = false
+                    releaseAgentDisplay(s)
+                    true to "state=cancelled;agent_id=${s.agentId};execution_mode=serial_device_mutex;device_proven=false"
+                }
+            }
+            "session_status" -> {
+                val d = s.agentDisplay
+                return true to "state=${s.lifecycleState.name.lowercase()};agent_id=${s.agentId};" +
+                    "has_display=${d != null};display_id=${d?.displayId ?: -1};" +
+                    "sessions=${sessions.size};execution_mode=serial_device_mutex;" +
+                    "paired=$wirelessDebuggingPaired;device_proven=false"
+            }
+            "session_preview_action" -> {
+                val previewOp = params["preview_op"] ?: params["op"] ?: op
+                val label = params["action_label"] ?: params["label"] ?: params["target"] ?: ""
+                val lowerLabel = label.lowercase()
+                val isSecret = previewSecretMarkers.any { it in lowerLabel }
+                val stopBeforePay = !isSecret && JumiPhoneControlPolicy.isPaymentActionLabel(label)
+                val editsData = previewOp in setOf(
+                    "type_text", "tap_ref", "shell_tap", "shell_key", "delete_note",
+                )
+                val risk = when {
+                    isSecret -> "blocked"
+                    stopBeforePay -> "stop_before_pay"
+                    editsData -> "confirm_required"
+                    else -> "safe"
+                }
+                return true to "executed=false;op=$previewOp;risk=$risk;stop_before_pay=$stopBeforePay;" +
+                    "edits_data=$editsData;target=${label.take(80)};execution_mode=serial_device_mutex"
+            }
+        }
         val service = JumiAccessibilityMonitorService.instance
             ?: return false to "accessibility_service_not_running_enable_in_settings"
-        val s = session(agentId)
         return runBlocking {
             deviceMutex.withLock {
                 // Scope typed-plan approval strictly to this serialized execution
@@ -213,44 +260,12 @@ object JumiPhoneSessions {
                                 true to "state=running;agent_id=${s.agentId};execution_mode=serial_device_mutex;device_proven=false"
                             }
                         }
-                        "session_stop" -> {
-                            s.lifecycleState = SessionLifecycleState.STOPPED
-                            s.planApproved = false
-                            releaseAgentDisplay(s)
-                            true to "state=stopped;agent_id=${s.agentId};execution_mode=serial_device_mutex;device_proven=false"
-                        }
-                        "session_cancel" -> {
-                            s.lifecycleState = SessionLifecycleState.CANCELLED
-                            s.planApproved = false
-                            releaseAgentDisplay(s)
-                            true to "state=cancelled;agent_id=${s.agentId};execution_mode=serial_device_mutex;device_proven=false"
-                        }
-                        "session_status" -> {
-                            val d = s.agentDisplay
-                            true to "state=${s.lifecycleState.name.lowercase()};agent_id=${s.agentId};" +
-                                "has_display=${d != null};display_id=${d?.displayId ?: -1};" +
-                                "sessions=${sessions.size};execution_mode=serial_device_mutex;" +
-                                "paired=$wirelessDebuggingPaired;device_proven=false"
-                        }
-                        "session_preview_action" -> {
-                            val previewOp = params["preview_op"] ?: params["op"] ?: op
-                            val label = params["action_label"] ?: params["label"] ?: params["target"] ?: ""
-                            val stopBeforePay = JumiPhoneControlPolicy.isPaymentActionLabel(label)
-                            val editsData = previewOp in setOf(
-                                "type_text", "tap_ref", "shell_tap", "shell_key", "delete_note",
-                            )
-                            val risk = when {
-                                stopBeforePay -> "stop_before_pay"
-                                editsData -> "confirm_required"
-                                else -> "safe"
-                            }
-                            true to "executed=false;op=$previewOp;risk=$risk;stop_before_pay=$stopBeforePay;" +
-                                "edits_data=$editsData;target=${label.take(80)};execution_mode=serial_device_mutex"
-                        }
                         "compact_snapshot" -> {
                             val maxNodes = (params["max_nodes"]?.toIntOrNull() ?: 80).coerceIn(1, 200)
                             val maxTextLen = (params["max_text_len"]?.toIntOrNull() ?: 80).coerceIn(8, 200)
-                            true to port.compactSnapshot(maxNodes, maxTextLen)
+                            val compact = port.compactSnapshot(maxNodes, maxTextLen)
+                            val ok = !compact.startsWith("ok=false;")
+                            ok to compact
                         }
                         "snapshot" -> {
                             val snap = port.snapshot()

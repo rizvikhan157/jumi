@@ -256,8 +256,11 @@ class PhoneControlSettingsActivity : Activity() {
 
     fun prepareShellHandoffToken(nonce: String): Boolean {
         JumiShellHandoffProvider.onBinderAccepted = { client ->
-            JumiPhoneSessions.setWirelessDebuggingPaired(true)
-            JumiPhoneSessions.attachShellHelper(client)
+            val result = JumiPhoneSessions.attachShellHelper(client, pairedConfirmed = true)
+            if (result.first) {
+                JumiPhoneSessions.setWirelessDebuggingPaired(true)
+            }
+            result
         }
         return JumiShellHandoffProvider.expectToken(nonce)
     }

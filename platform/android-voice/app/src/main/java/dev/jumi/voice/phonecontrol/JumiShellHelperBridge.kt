@@ -50,8 +50,13 @@ class JumiShellHelperBridge(
     private val activeDisplayIds = mutableSetOf<Int>()
 
     @Synchronized
-    fun attach(helper: JumiShellHelperTransport): Pair<Boolean, String> {
-        val check = JumiAccessOnboardingGate.checkHiddenScreenReady(accessStateProvider())
+    fun attach(
+        helper: JumiShellHelperTransport,
+        pairedConfirmed: Boolean = false,
+    ): Pair<Boolean, String> {
+        val base = accessStateProvider()
+        val effective = if (pairedConfirmed) base.copy(wirelessDebuggingPaired = true) else base
+        val check = JumiAccessOnboardingGate.checkHiddenScreenReady(effective)
         if (!check.ready) {
             _state.value = if (check.reason == "permissions_revoked") {
                 HelperBridgeState.Revoked
@@ -60,10 +65,13 @@ class JumiShellHelperBridge(
             }
             return false to check.reason
         }
+        if (!helper.isConnected()) {
+            _state.value = HelperBridgeState.Disconnected
+            return false to "shell_helper_not_connected"
+        }
         transport = helper
-        _state.value = if (helper.isConnected()) HelperBridgeState.Ready else HelperBridgeState.Disconnected
-        return if (helper.isConnected()) true to "shell_helper_connected"
-        else false to "shell_helper_not_connected"
+        _state.value = HelperBridgeState.Ready
+        return true to "shell_helper_connected"
     }
 
     private fun requireReady(

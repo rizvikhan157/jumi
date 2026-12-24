@@ -160,8 +160,12 @@ class SimpleCommandKillSwitch:
         if normalized in _STOP_PHRASES:
             return True
         for phrase in _STOP_PHRASES:
-            if len(phrase) > 4 and phrase in normalized:
-                return True
+            if len(phrase) > 4:
+                if phrase.isascii():
+                    if re.search(r"\b" + re.escape(phrase) + r"\b", normalized):
+                        return True
+                elif phrase in normalized:
+                    return True
         tokens = set(re.findall(r"[a-z0-9_]+", normalized))
         tokens.update(normalized.split())
         return bool(tokens & _STOP_PHRASES)

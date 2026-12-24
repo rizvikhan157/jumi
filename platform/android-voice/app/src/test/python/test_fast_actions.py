@@ -223,3 +223,135 @@ def test_kotlin_hidden_screen_and_wireless_debugging_route_contracts():
 
     layout = LAYOUT.read_text()
     assert "@+id/pc_open_wireless_debugging_settings" in layout
+
+
+def test_android_bridge_fast_actions_wiring_end_to_end(tmp_path):
+    from jumi_runtime import android_bridge as ab
+    from jumi_runtime.tools import LocalNoteWriter
+
+    ab.reset()
+    ab.reset_kill_switch()
+    ab.configure_fast_action_dispatcher(None)
+
+    # Fallback command still goes to Orchestrator (no_model when _MODEL is None).
+    fb = ab.handle("order a pizza", locked=False)
+    assert set(fb.keys()) == {"spoken", "status", "pending_token"}
+    assert fb["status"] == "unknown"
+
+    # Word-boundary fix: "cancellation policy" must NOT trigger kill switch.
+    switch = SimpleCommandKillSwitch()
+    assert switch.is_stop_command("cancellation policy") is False
+    assert switch.is_stop_command("cancel") is True
+
+    # Read-only phone_status works locally without a model or dispatcher.
+    st = ab.handle("battery status", locked=False)
+    assert set(st.keys()) == {"spoken", "status", "pending_token"}
+    assert st["status"] == "succeeded"
+    assert "unmeasured on device" in st["spoken"]
+
+    # Locked device blocks allowlisted local actions.
+    lk = ab.handle("set alarm 07:30", locked=True)
+    assert lk["status"] == "locked"
+
+    # Unconfigured host dispatcher fails closed (no fake success).
+    no_disp = ab.handle("set alarm 07:30", locked=False)
+    assert no_disp["status"] == "blocked"
+
+    # Configured host dispatcher runs alarm/timer/calendar/settings locally.
+    calls = []
+
+    def fake_dispatcher(action, params):
+        calls.append((action, params))
+        return True, "ok"
+
+    assert ab.configure_fast_action_dispatcher(fake_dispatcher)["configured"] is True
+    try:
+        r_alarm = ab.handle("set alarm 07:30", locked=False)
+        assert r_alarm["status"] == "succeeded"
+        assert calls[-1][0] == "alarm"
+
+        r_timer = ab.handle("timer 5 minutes", locked=False)
+        assert r_timer["status"] == "succeeded"
+        assert calls[-1][0] == "timer"
+
+        r_cal = ab.handle("add calendar meeting tomorrow", locked=False)
+        assert r_cal["status"] == "succeeded"
+        assert calls[-1][0] == "calendar"
+
+        r_set = ab.handle("open wireless debugging settings", locked=False)
+        assert r_set["status"] == "succeeded"
+        assert calls[-1][0] == "settings"
+    finally:
+        ab.configure_fast_action_dispatcher(None)
+
+    # HTTP link is always blocked.
+    r_http = ab.handle("open http://example.com", locked=False)
+    assert r_http["status"] == "blocked"
+
+    # HTTPS link uses configured browser opener; fails closed when absent.
+    assert ab.handle("open https://example.com", locked=False)["status"] == "blocked"
+    opened = []
+    ab._BROWSER_OPENER = lambda url: opened.append(url) or True
+    try:
+        r_https = ab.handle("open https://example.com", locked=False)
+        assert r_https["status"] == "succeeded"
+        assert opened == ["https://example.com"]
+    finally:
+        ab._BROWSER_OPENER = None
+
+    # Local note uses configured LocalNoteWriter and never leaks note text.
+    assert ab.handle("take a note: secret phrase 123", locked=False)["status"] == "blocked"
+    writer = LocalNoteWriter(tmp_path / "notes")
+    ab._LOCAL_NOTE_WRITER = writer
+    try:
+        r_note = ab.handle("take a note: secret phrase 123", locked=False)
+        assert r_note["status"] == "succeeded"
+        assert "secret phrase" not in r_note["spoken"]
+        assert "secret phrase" not in str(writer.audit())
+    finally:
+        ab._LOCAL_NOTE_WRITER = None
+
+    # Deterministic stop triggers kill switch & releases accessibility lease.
+    lease_ok = ab.acquire_accessibility_lease("agent-1", "typed plan")
+    assert lease_ok["ok"] is True
+    r_stop = ab.handle("stop everything", locked=False)
+    assert r_stop["status"] == "succeeded"
+    assert ab.kill_switch_status()["active"] is True
+    assert ab.accessibility_lease_status()["held"] is False
+    r_blocked = ab.handle("battery status", locked=False)
+    assert r_blocked["status"] == "blocked"
+    ab.reset_kill_switch()
+    assert ab.handle("battery status", locked=False)["status"] == "succeeded"
+
+    # Host helper wrappers.
+    prev = ab.fast_action_preview("tap_ref", "Enter password")
+    assert prev["executed"] is False
+    assert prev["risk"]["risk_class"] == "blocked"
+    assert ab.fast_action_route("set alarm 08:00")["action"] == "alarm"
+    snap = ab.compact_ui_tree_snapshot({"ref": "n1", "text": "pw", "secret": True})
+    assert snap["ok"] is True
+    assert snap["nodes"][0]["text"] == "[REDACTED]"
+    post = ab.verify_fast_postcondition(snap, snap)
+    assert post["ok_claimed"] is False
+
+
+def test_kotlin_wiring_hardening_contracts():
+    bridge = (PC / "JumiShellHelperBridge.kt").read_text(encoding="utf-8")
+    assert "pairedConfirmed: Boolean = false" in bridge
+
+    provider = (PC / "shell" / "JumiShellHandoffProvider.kt").read_text(encoding="utf-8")
+    assert "attachShellHelper(client, pairedConfirmed = true)" in provider
+    assert "if (result.first)" in provider
+
+    activity = (PC / "PhoneControlSettingsActivity.kt").read_text(encoding="utf-8")
+    assert "attachShellHelper(client, pairedConfirmed = true)" in activity
+    assert "if (result.first)" in activity
+
+    sessions = (PC / "JumiPhoneSessions.kt").read_text(encoding="utf-8")
+    assert "previewSecretMarkers" in sessions
+    assert 'isSecret -> "blocked"' in sessions
+    assert '!compact.startsWith("ok=false;")' in sessions
+
+    port = (PC / "JumiScreenPort.kt").read_text(encoding="utf-8")
+    assert "isStaleSnapshot(snapshotId)" in port
+    assert '"stale_snapshot"' in port

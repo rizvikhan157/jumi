@@ -61,8 +61,11 @@ class JumiShellHandoffProvider : ContentProvider() {
         val (ok, reason) = if (listener != null) {
             listener(client)
         } else {
-            JumiPhoneSessions.setWirelessDebuggingPaired(true)
-            JumiPhoneSessions.attachShellHelper(client)
+            val result = JumiPhoneSessions.attachShellHelper(client, pairedConfirmed = true)
+            if (result.first) {
+                JumiPhoneSessions.setWirelessDebuggingPaired(true)
+            }
+            result
         }
         return response(ok, reason)
     }

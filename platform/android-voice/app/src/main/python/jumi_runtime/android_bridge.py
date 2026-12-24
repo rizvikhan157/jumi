@@ -141,6 +141,16 @@ from .shadow_mode import ShadowMode
 from .shared_books import SqliteSharedBookStore, make_shared_books
 from .lan_pairing import LanPairingServer, lan_status as _lan_status, send_pairing_invite as _lan_send_invite, send_shared_envelope as _lan_send_envelope
 from .tone import casual_line
+from .fast_actions import (
+    ALLOWLISTED_FAST_ACTIONS as _ALLOWLISTED_FAST_ACTIONS,
+    AccessibilityLease as _AccessibilityLease,
+    SimpleCommandKillSwitch as _SimpleCommandKillSwitch,
+    build_action_preview as _build_action_preview,
+    classify_action_risk as _classify_action_risk,
+    compact_ui_tree as _compact_ui_tree,
+    route_fast_action as _route_fast_action,
+    verify_postcondition as _verify_postcondition,
+)
 
 # Model seam. Left as None => UnconfiguredProvider, which proposes nothing and
 # makes the runtime answer "I don't have a model configured yet". Nothing here
@@ -2929,6 +2939,23 @@ def handle(command: Any, locked: Any = False) -> dict[str, Any]:
                 "status": Status.FAILED.value,
                 "pending_token": None,
             }
+        # Deterministic stop / kill-switch (OpenDive pattern-only): runs before
+        # hub or orchestrator so "stop everything" always trips the kill switch
+        # and releases any active accessibility lease immediately.
+        if _FAST_KILL_SWITCH.is_stop_command(command):
+            _FAST_KILL_SWITCH.trigger("instant_stop_triggered")
+            _ACCESSIBILITY_LEASE.release()
+            if bool(locked):
+                return {
+                    "spoken": "Device locked. Fast actions stopped and nothing else was changed.",
+                    "status": "blocked",
+                    "pending_token": None,
+                }
+            return {
+                "spoken": "Stopped. Fast actions are paused until reset.",
+                "status": Status.SUCCEEDED.value,
+                "pending_token": None,
+            }
         # Host wiring: deterministic JumiHub intents run through the hub
         # (same permission/audit gates). Anything else falls through to
         # the unchanged Orchestrator path below.
@@ -2938,6 +2965,16 @@ def handle(command: Any, locked: Any = False) -> dict[str, Any]:
             _hub_reply = None
         if _hub_reply is not None:
             return _hub_reply
+        # Fast local tool-first route (Eta pattern-only, zero copied code):
+        # allowlisted local actions & deterministic stop/kill-switch run
+        # behind the permission/lock gate with no model round-trip. Unknown
+        # or screen-requiring commands return None and fall through cleanly.
+        try:
+            _fast_reply = _fast_action_reply(command, bool(locked))
+        except Exception:  # noqa: BLE001 - fast-route fault fails closed
+            _fast_reply = None
+        if _fast_reply is not None:
+            return _fast_reply
         # Any previous runtime is dropped before a new one is created.
         # The backends are shared host configuration (like the model);
         # the working state and approvals inside the Orchestrator are not.
@@ -3058,6 +3095,8 @@ def reset() -> None:
     _LAST = None
     _SECURE_INPUT_BOX.reset()
     _PAIRING_SAS_VERIFIED.clear()
+    _ACCESSIBILITY_LEASE.release()
+    _FAST_KILL_SWITCH.reset()
     _MANUAL_IMPORT_SERVICE.reset()
     # Slice 110: a reset session gets a fresh scope book, and the live
     # roster is re-pointed at it. The roster's own agent list is kept
@@ -5789,3 +5828,275 @@ def _hub_voice_reply(command, locked=False):
     if navigation:
         reply["navigation"] = navigation
     return reply
+
+
+# ---------------------------------------------------------------------------
+# Fast local tool-first wiring (pattern-only from Eta GPL-3.0, Pinky
+# Apache-2.0, DroidPilot MIT, Freedive MIT, OpenDive MIT; zero copied code).
+# ---------------------------------------------------------------------------
+
+_FAST_KILL_SWITCH = _SimpleCommandKillSwitch()
+_ACCESSIBILITY_LEASE = _AccessibilityLease()
+_FAST_ACTION_DISPATCHER: Any = None
+
+
+def configure_fast_action_dispatcher(dispatcher: Any = None) -> dict[str, Any]:
+    """Host-invoked hook for executing allowlisted local Android intents."""
+    global _FAST_ACTION_DISPATCHER
+    if dispatcher is not None and not callable(dispatcher):
+        return {"ok": False, "reason": "dispatcher_not_callable"}
+    _FAST_ACTION_DISPATCHER = dispatcher
+    return {"ok": True, "configured": dispatcher is not None}
+
+
+def fast_action_route(command: Any) -> dict[str, Any]:
+    """Inspect how a command would route without executing anything."""
+    route = _route_fast_action(str(command or ""), kill_switch=_FAST_KILL_SWITCH)
+    return {
+        "route": route.route,
+        "action": route.action,
+        "params": dict(route.params),
+        "requires_permission": route.requires_permission,
+        "requires_screen": route.requires_screen,
+        "reason": route.reason,
+        "pattern_source": route.pattern_source,
+    }
+
+
+def fast_action_preview(
+    action: Any,
+    target: Any = "",
+    label: Any = None,
+) -> dict[str, Any]:
+    """Build a non-executing risk preview (Freedive + Pinky patterns)."""
+    preview = _build_action_preview(
+        str(action or ""),
+        str(target or ""),
+        None if label is None else str(label),
+    )
+    return {
+        "action": preview.action,
+        "target": preview.target,
+        "summary": preview.summary,
+        "executed": preview.executed,
+        "risk": {
+            "risk_class": preview.risk.risk_class,
+            "requires_approval": preview.risk.requires_approval,
+            "stop_before_pay": preview.risk.stop_before_pay,
+            "edits_data": preview.risk.edits_data,
+            "reason": preview.risk.reason,
+        },
+    }
+
+
+def kill_switch_status() -> dict[str, Any]:
+    return _FAST_KILL_SWITCH.status()
+
+
+def reset_kill_switch() -> dict[str, Any]:
+    _FAST_KILL_SWITCH.reset()
+    return {"ok": True, "active": _FAST_KILL_SWITCH.is_active}
+
+
+def accessibility_lease_status() -> dict[str, Any]:
+    return _ACCESSIBILITY_LEASE.status()
+
+
+def acquire_accessibility_lease(
+    agent_id: Any,
+    reason: Any,
+    ttl_s: Any = 120.0,
+) -> dict[str, Any]:
+    ok, detail = _ACCESSIBILITY_LEASE.acquire(
+        str(agent_id or ""),
+        str(reason or ""),
+        float(ttl_s),
+    )
+    return {"ok": ok, "reason": detail, "status": _ACCESSIBILITY_LEASE.status()}
+
+
+def release_accessibility_lease(agent_id: Any = None) -> dict[str, Any]:
+    ok = _ACCESSIBILITY_LEASE.release(None if agent_id is None else str(agent_id))
+    return {"ok": ok, "status": _ACCESSIBILITY_LEASE.status()}
+
+
+def compact_ui_tree_snapshot(
+    tree: Any,
+    max_nodes: Any = 80,
+    max_text_len: Any = 80,
+) -> dict[str, Any]:
+    return _compact_ui_tree(tree, max_nodes=max_nodes, max_text_len=max_text_len)
+
+
+def verify_fast_postcondition(
+    before_compact: Any,
+    after_compact: Any,
+    expected_text: Any = None,
+    expected_package: Any = None,
+    actual_package: Any = None,
+) -> dict[str, Any]:
+    res = _verify_postcondition(
+        before_compact,
+        after_compact,
+        expected_text=expected_text,
+        expected_package=expected_package,
+        actual_package=actual_package,
+    )
+    return {
+        "status": res.status,
+        "ok_claimed": res.ok_claimed,
+        "reason": res.reason,
+        "changed_nodes": res.changed_nodes,
+    }
+
+
+def _fast_action_reply(command: str, locked: bool = False) -> dict[str, Any] | None:
+    """Route allowlisted local tool-first commands before Orchestrator.
+
+    Returns None for non-allowlisted / screen-requiring requests so they fall
+    through unchanged to Orchestrator. Never copies third-party code, never
+    logs note text/queries/secrets, and never fakes execution when no host
+    handler is attached.
+    """
+    route = _route_fast_action(str(command or ""), kill_switch=_FAST_KILL_SWITCH)
+    if route.route == "screen_or_model":
+        return None
+    if route.route == "stop":
+        _ACCESSIBILITY_LEASE.release()
+        if locked:
+            return {
+                "spoken": "Device locked. Fast actions stopped and nothing else was changed.",
+                "status": "blocked",
+                "pending_token": None,
+            }
+        return {
+            "spoken": "Stopped. Fast actions are paused until reset.",
+            "status": Status.SUCCEEDED.value,
+            "pending_token": None,
+        }
+    if route.route == "blocked":
+        if route.reason == "kill_switch_active":
+            probe = _route_fast_action(str(command or ""), kill_switch=_SimpleCommandKillSwitch())
+            if probe.route == "screen_or_model":
+                return None
+        return {
+            "spoken": f"Blocked: {route.reason}.",
+            "status": Status.BLOCKED.value,
+            "pending_token": None,
+        }
+    if route.route != "local_tool" or route.action not in _ALLOWLISTED_FAST_ACTIONS:
+        return None
+    if locked:
+        return {
+            "spoken": "The phone is locked, so I can't do that right now.",
+            "status": Status.LOCKED.value,
+            "pending_token": None,
+        }
+    risk = _classify_action_risk(label=str(command or ""), action=route.action)
+    if risk.risk_class == "blocked" or risk.stop_before_pay:
+        return {
+            "spoken": f"Blocked: {risk.reason}.",
+            "status": Status.BLOCKED.value,
+            "pending_token": None,
+        }
+    if route.action == "phone_status":
+        ks = _FAST_KILL_SWITCH.status()
+        lease = _ACCESSIBILITY_LEASE.status()
+        return {
+            "spoken": (
+                f"Phone status (read-only, unmeasured on device): "
+                f"kill_switch={'active' if ks['active'] else 'off'}, "
+                f"accessibility_lease={'held' if lease['held'] else 'released'}."
+            ),
+            "status": Status.SUCCEEDED.value,
+            "pending_token": None,
+        }
+    if route.action == "notes":
+        if _LOCAL_NOTE_WRITER is None:
+            return {
+                "spoken": "Local notes aren't configured on this host yet.",
+                "status": Status.BLOCKED.value,
+                "pending_token": None,
+            }
+        note_text = str(route.params.get("text") or "").strip()
+        if not note_text:
+            return {
+                "spoken": "Note text was empty. Nothing was saved.",
+                "status": Status.BLOCKED.value,
+                "pending_token": None,
+            }
+        digest = hashlib.sha256(note_text.encode("utf-8")).hexdigest()[:8]
+        filename = f"quick_note_{digest}.txt"
+        try:
+            _LOCAL_NOTE_WRITER.write(filename, note_text)
+        except Exception:  # noqa: BLE001 - fail closed without leaking note text
+            return {
+                "spoken": "Couldn't save that local note.",
+                "status": Status.BLOCKED.value,
+                "pending_token": None,
+            }
+        return {
+            "spoken": "Saved your local note.",
+            "status": Status.SUCCEEDED.value,
+            "pending_token": None,
+        }
+    if route.action == "link":
+        url = str(route.params.get("url") or "")
+        if _BROWSER_OPENER is None:
+            return {
+                "spoken": "No browser opener is configured on this host yet.",
+                "status": Status.BLOCKED.value,
+                "pending_token": None,
+            }
+        try:
+            opened = _BROWSER_OPENER(url)
+        except Exception:  # noqa: BLE001 - fail closed
+            return {
+                "spoken": "Couldn't open that link.",
+                "status": Status.BLOCKED.value,
+                "pending_token": None,
+            }
+        if opened is False:
+            return {
+                "spoken": "Couldn't open that link.",
+                "status": Status.BLOCKED.value,
+                "pending_token": None,
+            }
+        return {
+            "spoken": "Opened the https link.",
+            "status": Status.SUCCEEDED.value,
+            "pending_token": None,
+        }
+    # Host-dispatched Android system intents: alarm, timer, calendar, settings.
+    if _FAST_ACTION_DISPATCHER is None:
+        return {
+            "spoken": f"No host action dispatcher is configured for {route.action}.",
+            "status": Status.BLOCKED.value,
+            "pending_token": None,
+        }
+    try:
+        res = _FAST_ACTION_DISPATCHER(route.action, dict(route.params))
+    except Exception:  # noqa: BLE001 - fail closed
+        return {
+            "spoken": f"Couldn't run {route.action}.",
+            "status": Status.BLOCKED.value,
+            "pending_token": None,
+        }
+    if isinstance(res, tuple) and len(res) == 2:
+        ok, detail = bool(res[0]), str(res[1])
+    elif isinstance(res, dict):
+        ok, detail = bool(res.get("ok")), str(res.get("reason") or "")
+    else:
+        ok, detail = bool(res), ""
+    if not ok:
+        reason = detail or "dispatch_failed"
+        return {
+            "spoken": f"Couldn't run {route.action}: {reason}.",
+            "status": Status.BLOCKED.value,
+            "pending_token": None,
+        }
+    return {
+        "spoken": f"Dispatched {route.action} locally.",
+        "status": Status.SUCCEEDED.value,
+        "pending_token": None,
+    }
