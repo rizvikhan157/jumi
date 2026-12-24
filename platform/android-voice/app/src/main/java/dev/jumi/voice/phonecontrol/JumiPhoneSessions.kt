@@ -9,6 +9,7 @@ import dev.jumi.voice.phonecontrol.mika.ConfirmationGate
 import dev.jumi.voice.phonecontrol.mika.ConfirmationRequest
 import dev.jumi.voice.phonecontrol.mika.DeclareResult
 import dev.jumi.voice.phonecontrol.mika.IrrevAction
+import dev.jumi.voice.phonecontrol.mika.Verification
 import dev.jumi.voice.phonecontrol.mika.PhoneAutomationEngine
 import dev.jumi.voice.phonecontrol.shell.JumiShellHandoffProvider
 import java.util.concurrent.ConcurrentHashMap
@@ -40,8 +41,17 @@ import kotlinx.coroutines.sync.withLock
  */
 object JumiPhoneSessions {
 
+    enum class SessionLifecycleState { IDLE, RUNNING, PAUSED, STOPPED, CANCELLED }
+
+    private val mutatingOps = setOf(
+        "open_app", "tap_xy", "tap_ref", "type_text", "scroll", "swipe", "back",
+        "agent_display_create", "agent_display_launch",
+        "shell_tap", "shell_key", "shell_launch",
+    )
+
     private class Session(val agentId: String) {
         @Volatile var planApproved: Boolean = false
+        @Volatile var lifecycleState: SessionLifecycleState = SessionLifecycleState.IDLE
         @Volatile var port: JumiScreenPort? = null
         @Volatile var agentDisplay: AgentDisplay? = null
         @Volatile var displayHost: PublicVirtualDisplayHost? = null
@@ -88,11 +98,15 @@ object JumiPhoneSessions {
 
     fun sessionIds(): Set<String> = sessions.keys.toSet()
 
+    fun sessionState(agentId: String): SessionLifecycleState =
+        sessions[agentId]?.lifecycleState ?: SessionLifecycleState.IDLE
+
     fun revokeAllSessions() {
         wirelessDebuggingPaired = false
         JumiShellHandoffProvider.clearPendingToken()
         shellHelperBridge.revokeAll()
         sessions.values.forEach {
+            it.lifecycleState = SessionLifecycleState.STOPPED
             it.planApproved = false
             it.gate.reset()
             releaseAgentDisplay(it)
@@ -154,6 +168,14 @@ object JumiPhoneSessions {
                 s.planApproved = planReason.isNotBlank()
                 try {
                     val port = portFor(s, service)
+                    if (op in mutatingOps) {
+                        when (s.lifecycleState) {
+                            SessionLifecycleState.PAUSED -> return@withLock false to "session_paused"
+                            SessionLifecycleState.STOPPED -> return@withLock false to "session_stopped"
+                            SessionLifecycleState.CANCELLED -> return@withLock false to "session_cancelled"
+                            SessionLifecycleState.IDLE, SessionLifecycleState.RUNNING -> Unit
+                        }
+                    }
                     // Stop-before-pay through the seated Mika ConfirmationGate: a pay
                     // declaration is never agent-approved (DeclareResult.Unsupported),
                     // matching independently the JumiPhoneControlPolicy label stop.
@@ -174,6 +196,62 @@ object JumiPhoneSessions {
                         }
                     }
                     when (op) {
+                        "session_start" -> {
+                            s.lifecycleState = SessionLifecycleState.RUNNING
+                            true to "state=running;agent_id=${s.agentId};execution_mode=serial_device_mutex;device_proven=false"
+                        }
+                        "session_pause" -> {
+                            s.lifecycleState = SessionLifecycleState.PAUSED
+                            s.planApproved = false
+                            true to "state=paused;agent_id=${s.agentId};execution_mode=serial_device_mutex;device_proven=false"
+                        }
+                        "session_resume" -> {
+                            if (s.lifecycleState != SessionLifecycleState.PAUSED) {
+                                false to "session_not_paused_cannot_resume"
+                            } else {
+                                s.lifecycleState = SessionLifecycleState.RUNNING
+                                true to "state=running;agent_id=${s.agentId};execution_mode=serial_device_mutex;device_proven=false"
+                            }
+                        }
+                        "session_stop" -> {
+                            s.lifecycleState = SessionLifecycleState.STOPPED
+                            s.planApproved = false
+                            releaseAgentDisplay(s)
+                            true to "state=stopped;agent_id=${s.agentId};execution_mode=serial_device_mutex;device_proven=false"
+                        }
+                        "session_cancel" -> {
+                            s.lifecycleState = SessionLifecycleState.CANCELLED
+                            s.planApproved = false
+                            releaseAgentDisplay(s)
+                            true to "state=cancelled;agent_id=${s.agentId};execution_mode=serial_device_mutex;device_proven=false"
+                        }
+                        "session_status" -> {
+                            val d = s.agentDisplay
+                            true to "state=${s.lifecycleState.name.lowercase()};agent_id=${s.agentId};" +
+                                "has_display=${d != null};display_id=${d?.displayId ?: -1};" +
+                                "sessions=${sessions.size};execution_mode=serial_device_mutex;" +
+                                "paired=$wirelessDebuggingPaired;device_proven=false"
+                        }
+                        "session_preview_action" -> {
+                            val previewOp = params["preview_op"] ?: params["op"] ?: op
+                            val label = params["action_label"] ?: params["label"] ?: params["target"] ?: ""
+                            val stopBeforePay = JumiPhoneControlPolicy.isPaymentActionLabel(label)
+                            val editsData = previewOp in setOf(
+                                "type_text", "tap_ref", "shell_tap", "shell_key", "delete_note",
+                            )
+                            val risk = when {
+                                stopBeforePay -> "stop_before_pay"
+                                editsData -> "confirm_required"
+                                else -> "safe"
+                            }
+                            true to "executed=false;op=$previewOp;risk=$risk;stop_before_pay=$stopBeforePay;" +
+                                "edits_data=$editsData;target=${label.take(80)};execution_mode=serial_device_mutex"
+                        }
+                        "compact_snapshot" -> {
+                            val maxNodes = (params["max_nodes"]?.toIntOrNull() ?: 80).coerceIn(1, 200)
+                            val maxTextLen = (params["max_text_len"]?.toIntOrNull() ?: 80).coerceIn(8, 200)
+                            true to port.compactSnapshot(maxNodes, maxTextLen)
+                        }
                         "snapshot" -> {
                             val snap = port.snapshot()
                             true to (snap.packageName ?: snap.captureError ?: "ok")
@@ -356,7 +434,11 @@ object JumiPhoneSessions {
     }
 
     private fun resultOf(result: ActionResult): Pair<Boolean, String> = when (result) {
-        is ActionResult.Ok -> true to "ok"
+        is ActionResult.Ok -> if (result.verification == Verification.MISMATCH) {
+            false to "postcondition_mismatch"
+        } else {
+            true to "ok"
+        }
         is ActionResult.Failed -> false to result.reason
     }
 }

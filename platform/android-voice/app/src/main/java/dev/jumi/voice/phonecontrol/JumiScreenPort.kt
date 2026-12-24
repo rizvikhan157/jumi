@@ -141,6 +141,54 @@ class JumiScreenPort(
         return snap
     }
 
+    /**
+     * Compact low-token snapshot (DroidPilot MIT pattern, reimplemented
+     * Jumi-original): interactive/text nodes only, capped node count and
+     * text length, secret/password nodes masked as [REDACTED]. No screenshot.
+     */
+    suspend fun compactSnapshot(maxNodes: Int = 80, maxTextLen: Int = 80): String {
+        val nodeCap = maxNodes.coerceIn(1, 200)
+        val textCap = maxTextLen.coerceIn(8, 200)
+        val snap = snapshot()
+        if (snap.captureError != null && snap.windows.isEmpty()) {
+            return "ok=false;reason=${snap.captureError};nodes=0;pattern_source=jumi_original_droidpilot_pattern_only"
+        }
+        val lines = mutableListOf<String>()
+        fun flagsOf(n: UiTreeNode): String = buildString {
+            if (n.clickable) append('c')
+            if (n.editable) append('e')
+            if (n.scrollable) append('s')
+            if (n.checkable) append('k')
+            if (n.focused) append('f')
+            if (n.secret) append('x')
+        }
+        fun walk(n: UiTreeNode, depth: Int) {
+            if (lines.size >= nodeCap || depth > 40) return
+            val rawText = when {
+                n.secret -> "[REDACTED]"
+                !n.text.isNullOrBlank() -> n.text.orEmpty()
+                !n.description.isNullOrBlank() -> n.description.orEmpty()
+                !n.hintText.isNullOrBlank() -> n.hintText.orEmpty()
+                else -> ""
+            }.trim()
+            val interactive = n.clickable || n.editable || n.scrollable || n.checkable ||
+                n.longClickable || n.focused || n.selected
+            if (interactive || rawText.isNotBlank()) {
+                val bounds = n.bounds.joinToString(",")
+                lines += "${n.ref ?: "-"}|${n.role}|${flagsOf(n)}|$bounds|${rawText.take(textCap)}"
+            }
+            for (child in n.children) {
+                walk(child, depth + 1)
+                if (lines.size >= nodeCap) return
+            }
+        }
+        for (window in snap.windows) {
+            for (root in window.nodes) walk(root, 0)
+        }
+        return "ok=true;nodes=${lines.size};package=${snap.packageName ?: ""};" +
+            "pattern_source=jumi_original_droidpilot_pattern_only\n" + lines.joinToString("\n")
+    }
+
     override suspend fun screenshotPng(): ByteArray? {
         // API 30+ accessibility screenshot; on-device only, never uploaded.
         val (ok, _) = gate(null)

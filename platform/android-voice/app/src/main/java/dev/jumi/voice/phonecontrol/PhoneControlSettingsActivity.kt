@@ -149,6 +149,16 @@ class PhoneControlSettingsActivity : Activity() {
             startActivity(JumiPhoneControlPolicy.overlaySettingsIntent(this))
             statusText.text = "Grant Display over other apps manually for distraction warning overlays."
         }
+        findViewById<Button>(id("pc_open_wireless_debugging_settings")).setOnClickListener {
+            val intent = JumiAccessOnboardingGate.settingsIntentFor(
+                JumiRequiredAccess.WIRELESS_DEBUGGING_PAIRING,
+            )
+            if (intent != null) {
+                startActivity(intent)
+            }
+            statusText.text =
+                "Wireless Debugging stays unpaired until the pairing handoff succeeds in Android Settings."
+        }
 
         findViewById<Button>(id("pc_save_rule_button")).setOnClickListener {
             val pkg = pkgInput.text.toString().trim()
