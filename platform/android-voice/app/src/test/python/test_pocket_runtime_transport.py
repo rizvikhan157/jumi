@@ -52,6 +52,12 @@ class _FakeResponse:
 class TestPocketRuntimeTransport(unittest.TestCase):
     def test_url_validation_and_github_tarball_rewrite(self) -> None:
         self.assertEqual(
+            validate_https_target("https://relay.jumi.example/v1"),
+            "https://relay.jumi.example/v1",
+        )
+        with self.assertRaises(ValueError):
+            validate_https_target("https://relay.jumi.example/v1", allowed_hosts=frozenset({"github.com"}))
+        self.assertEqual(
             github_repo_to_tarball_url("https://github.com/example/demo"),
             "https://codeload.github.com/example/demo/tar.gz/HEAD",
         )

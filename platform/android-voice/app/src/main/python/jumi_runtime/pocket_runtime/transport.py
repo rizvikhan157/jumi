@@ -29,8 +29,8 @@ _FORBIDDEN_CHARS = re.compile(r"[\s;&|`$<>]")
 _BLOCKED_HOSTS = frozenset({"localhost", "localhost.localdomain"})
 
 
-def validate_https_target(url: str) -> str:
-    """Fail-closed validation for HTTPS repo / archive URLs."""
+def validate_https_target(url: str, *, allowed_hosts: frozenset[str] | None = None) -> str:
+    """Validate a public HTTPS endpoint; callers can supply a strict host allowlist."""
     raw = url.strip()
     if not raw:
         raise ValueError("Repository URL must not be empty.")
@@ -43,8 +43,10 @@ def validate_https_target(url: str) -> str:
     if "@" in parsed.netloc or parsed.username or parsed.password:
         raise ValueError("Embedded credentials in repository URLs are not allowed.")
     host = (parsed.hostname or "").strip().lower()
-    if not host or host in _BLOCKED_HOSTS or host not in _ALLOWED_HOSTS:
+    if not host or host in _BLOCKED_HOSTS:
         raise ValueError("Loopback or empty host is not allowed.")
+    if allowed_hosts is not None and host not in allowed_hosts:
+        raise ValueError("HTTPS host is not on the allowed-host list.")
     if parsed.port not in (None, 443):
         raise ValueError("Non-standard ports are not allowed.")
     try:
@@ -63,15 +65,16 @@ def validate_https_target(url: str) -> str:
 class _SafeRedirectHandler(urllib.request.HTTPRedirectHandler):
     """Re-validates every HTTP redirect target against the HTTPS policy."""
 
-    def __init__(self, max_redirects: int = 3) -> None:
+    def __init__(self, max_redirects: int = 3, allowed_hosts: frozenset[str] = _ALLOWED_HOSTS) -> None:
         self._max_redirects = max_redirects
+        self._allowed_hosts = allowed_hosts
         self._seen = 0
 
     def redirect_request(self, req, fp, code, msg, headers, newurl):  # type: ignore[override]
         self._seen += 1
         if self._seen > self._max_redirects:
             raise urllib.error.HTTPError(newurl, code, "Too many redirects", headers, fp)
-        validate_https_target(newurl)
+        validate_https_target(newurl, allowed_hosts=self._allowed_hosts)
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
@@ -110,7 +113,7 @@ def _safe_extract_zip(data: bytes, target_dir: Path, *, max_extracted_bytes: int
 
 def github_repo_to_tarball_url(url: str) -> str:
     """Convert a https://github.com/<owner>/<repo> URL into a tarball URL when applicable."""
-    validated = validate_https_target(url)
+    validated = validate_https_target(url, allowed_hosts=_ALLOWED_HOSTS)
     parsed = urlparse(validated)
     if (parsed.hostname or "").lower() == "github.com":
         parts = [p for p in parsed.path.strip("/").split("/") if p]
@@ -140,7 +143,7 @@ class HttpsRepoTransport:
 
     def fetch_and_extract(self, repo_url: str, target_dir: Path) -> None:
         archive_url = github_repo_to_tarball_url(repo_url)
-        validate_https_target(archive_url)
+        validate_https_target(archive_url, allowed_hosts=_ALLOWED_HOSTS)
         target_dir.mkdir(parents=True, exist_ok=True)
 
         req = urllib.request.Request(
@@ -151,12 +154,12 @@ class HttpsRepoTransport:
         if self._opener is not None:
             resp_ctx = self._opener(req, timeout=self.timeout_seconds)
         else:
-            opener = urllib.request.build_opener(_SafeRedirectHandler(self.max_redirects))
+            opener = urllib.request.build_opener(_SafeRedirectHandler(self.max_redirects, _ALLOWED_HOSTS))
             resp_ctx = opener.open(req, timeout=self.timeout_seconds)
 
         with resp_ctx as resp:  # type: ignore[union-attr]
             final_url = getattr(resp, "geturl", lambda: archive_url)()
-            validate_https_target(final_url)
+            validate_https_target(final_url, allowed_hosts=_ALLOWED_HOSTS)
             content_length = resp.headers.get("Content-Length") if getattr(resp, "headers", None) else None
             if content_length is not None:
                 try:
