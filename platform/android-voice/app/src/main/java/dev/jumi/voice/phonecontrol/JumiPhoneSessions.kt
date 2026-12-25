@@ -93,6 +93,9 @@ object JumiPhoneSessions {
     fun currentDisplayFrames(agentId: String): StateFlow<Bitmap?>? =
         sessions[agentId]?.agentDisplay?.frames
 
+    fun currentDisplayFrameTimestampNanos(agentId: String): Long? =
+        sessions[agentId]?.agentDisplay?.lastFrameAt()
+
     fun sessionIds(): Set<String> = sessions.keys.toSet()
 
     fun sessionState(agentId: String): SessionLifecycleState =
@@ -209,6 +212,13 @@ object JumiPhoneSessions {
                 s.planApproved = planReason.isNotBlank()
                 try {
                     val port = portFor(s, service)
+                    val hidden = s.agentDisplay
+                    if (hidden != null && op in setOf(
+                        "snapshot", "compact_snapshot", "find", "tap_ref",
+                        "type_text", "scroll", "swipe",
+                    )) {
+                        return@withLock false to "hidden_display_accessibility_operation_unavailable"
+                    }
                     if (op in mutatingOps) {
                         when (s.lifecycleState) {
                             SessionLifecycleState.PAUSED -> return@withLock false to "session_paused"
@@ -276,14 +286,33 @@ object JumiPhoneSessions {
                         }
                         "open_app" -> {
                             val pkg = params["package"] ?: return@withLock false to "missing_package"
-                            resultOf(port.openApp(pkg, params["cold"]?.toBooleanStrictOrNull() ?: false))
+                            if (hidden != null) {
+                                val host = s.displayHost ?: return@withLock false to "virtual_display_host_missing"
+                                if (host.launchOnDisplay(pkg, hidden.displayId)) {
+                                    true to "launch_dispatched_unverified_on_device;device_proven=false"
+                                } else {
+                                    false to "hidden_display_launch_failed"
+                                }
+                            } else {
+                                resultOf(port.openApp(pkg, params["cold"]?.toBooleanStrictOrNull() ?: false))
+                            }
                         }
-                        "tap_xy" -> resultOf(
-                            port.tapXY(
-                                params["x"]?.toIntOrNull() ?: return@withLock false to "missing_x",
-                                params["y"]?.toIntOrNull() ?: return@withLock false to "missing_y",
-                            ),
-                        )
+                        "tap_xy" -> {
+                            val x = params["x"]?.toIntOrNull() ?: return@withLock false to "missing_x"
+                            val y = params["y"]?.toIntOrNull() ?: return@withLock false to "missing_y"
+                            if (hidden != null) {
+                                if (x !in 0 until hidden.width || y !in 0 until hidden.height) {
+                                    return@withLock false to "hidden_display_coordinates_out_of_bounds"
+                                }
+                                shellHelperBridge.injectTap(
+                                    hidden.displayId, x, y,
+                                    actionLabel = params["action_label"],
+                                    isPasswordField = params["is_password_field"]?.toBooleanStrictOrNull() ?: false,
+                                )
+                            } else {
+                                resultOf(port.tapXY(x, y))
+                            }
+                        }
                         "tap_ref" -> resultOf(
                             port.tapRef(
                                 params["ref"] ?: return@withLock false to "missing_ref",
@@ -311,7 +340,9 @@ object JumiPhoneSessions {
                                 params["duration_ms"]?.toLongOrNull() ?: 400L,
                             ),
                         )
-                        "back" -> resultOf(port.back())
+                        "back" -> if (hidden != null) {
+                            shellHelperBridge.injectKey(hidden.displayId, 4, actionLabel = params["action_label"])
+                        } else resultOf(port.back())
                         "list_apps" -> {
                             val apps = port.listApps()
                             true to apps.joinToString(",") { it.first }.take(4000)
@@ -341,8 +372,8 @@ object JumiPhoneSessions {
                             val display = try {
                                 AgentDisplay(
                                     shell = host,
-                                    bufferWidth = params["width"]?.toIntOrNull() ?: 720,
-                                    bufferHeight = params["height"]?.toIntOrNull() ?: 1280,
+                                    bufferWidth = params["width"]?.toIntOrNull() ?: 1280,
+                                    bufferHeight = params["height"]?.toIntOrNull() ?: 720,
                                     dpi = params["dpi"]?.toIntOrNull() ?: 320,
                                     displayManager = dm,
                                 )
@@ -389,9 +420,11 @@ object JumiPhoneSessions {
                             true to "bridge=$state;paired=$wirelessDebuggingPaired;orientation=$orient"
                         }
                         "shell_tap" -> {
+                            val ownDisplayId = s.agentDisplay?.displayId
+                                ?: return@withLock false to "agent_display_not_created"
                             val displayId = params["display_id"]?.toIntOrNull()
-                                ?: s.agentDisplay?.displayId
-                                ?: return@withLock false to "missing_display_id"
+                                ?: ownDisplayId
+                            if (displayId != ownDisplayId) return@withLock false to "session_display_mismatch"
                             val x = params["x"]?.toIntOrNull() ?: return@withLock false to "missing_x"
                             val y = params["y"]?.toIntOrNull() ?: return@withLock false to "missing_y"
                             val isPassword = params["is_password_field"]?.toBooleanStrictOrNull() ?: false
@@ -404,9 +437,11 @@ object JumiPhoneSessions {
                             )
                         }
                         "shell_key" -> {
+                            val ownDisplayId = s.agentDisplay?.displayId
+                                ?: return@withLock false to "agent_display_not_created"
                             val displayId = params["display_id"]?.toIntOrNull()
-                                ?: s.agentDisplay?.displayId
-                                ?: return@withLock false to "missing_display_id"
+                                ?: ownDisplayId
+                            if (displayId != ownDisplayId) return@withLock false to "session_display_mismatch"
                             val keyCode = params["key_code"]?.toIntOrNull()
                                 ?: return@withLock false to "missing_key_code"
                             val isPassword = params["is_password_field"]?.toBooleanStrictOrNull() ?: false
@@ -419,9 +454,11 @@ object JumiPhoneSessions {
                         }
                         "shell_launch" -> {
                             val pkg = params["package"] ?: return@withLock false to "missing_package"
+                            val ownDisplayId = s.agentDisplay?.displayId
+                                ?: return@withLock false to "agent_display_not_created"
                             val displayId = params["display_id"]?.toIntOrNull()
-                                ?: s.agentDisplay?.displayId
-                                ?: return@withLock false to "missing_display_id"
+                                ?: ownDisplayId
+                            if (displayId != ownDisplayId) return@withLock false to "session_display_mismatch"
                             shellHelperBridge.launchOnDisplay(pkg, displayId)
                         }
                         "knowledge_hint" -> {

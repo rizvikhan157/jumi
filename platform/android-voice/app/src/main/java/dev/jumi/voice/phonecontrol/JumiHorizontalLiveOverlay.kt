@@ -6,6 +6,9 @@ import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
 import android.provider.Settings
 import android.view.Gravity
 import android.view.View
@@ -34,26 +37,45 @@ import kotlinx.coroutines.launch
  */
 class JumiHorizontalLiveOverlay(
     private val context: Context,
-    private val onPauseOrStop: () -> Unit = {},
+    private val onControl: (String) -> Pair<Boolean, String> = { false to "control_unavailable" },
 ) {
     private val windowManager = context.getSystemService(WindowManager::class.java)
     private var rootView: FrameLayout? = null
     private var imageView: ImageView? = null
     private var badgeView: TextView? = null
+    private var pauseButton: TextView? = null
+    private var resumeButton: TextView? = null
+    private var resizeButton: TextView? = null
     private var collectorJob: Job? = null
+    private var timestampProvider: (() -> Long?)? = null
+    private var paused = false
     private var expanded = false
     private var lastFrameWidth = 0
     private var lastFrameHeight = 0
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val freshnessCheck = object : Runnable {
+        override fun run() {
+            refreshFreshness()
+            if (rootView != null) mainHandler.postDelayed(this, FRESHNESS_POLL_MS)
+        }
+    }
 
     val isShowing: Boolean get() = rootView != null
 
-    fun show(frames: StateFlow<Bitmap?>, scope: CoroutineScope): Pair<Boolean, String> {
+    fun show(
+        frames: StateFlow<Bitmap?>,
+        scope: CoroutineScope,
+        frameTimestampNanos: () -> Long?,
+    ): Pair<Boolean, String> {
         if (!Settings.canDrawOverlays(context)) {
             return false to "overlay_permission_required"
         }
         if (rootView != null) {
+            timestampProvider = frameTimestampNanos
             return true to "already_showing"
         }
+        timestampProvider = frameTimestampNanos
+        paused = false
         val wm = windowManager ?: return false to "window_manager_unavailable"
         val density = context.resources.displayMetrics.density
 
@@ -77,23 +99,60 @@ class JumiHorizontalLiveOverlay(
         }
 
         val badge = TextView(context).apply {
-            text = "Jumi Live"
+            text = "Disconnected"
             setTextColor(Color.WHITE)
             textSize = 11f
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         }
         badgeView = badge
 
-        val toggleBtn = TextView(context).apply {
-            text = "[+]"
+        val pauseBtn = TextView(context).apply {
+            text = "Pause"
             setTextColor(Color.parseColor("#93C5FD"))
             textSize = 11f
             val h = (6f * density).toInt()
             setPadding(h, 0, h, 0)
             setOnClickListener {
+                if (dispatchControl("pause")) setPaused(true, "Paused")
+            }
+        }
+        pauseButton = pauseBtn
+
+        val resumeBtn = TextView(context).apply {
+            text = "Resume"
+            visibility = View.GONE
+            setTextColor(Color.parseColor("#86EFAC"))
+            textSize = 11f
+            val h = (6f * density).toInt()
+            setPadding(h, 0, h, 0)
+            setOnClickListener {
+                if (dispatchControl("resume")) setPaused(false)
+            }
+        }
+        resumeButton = resumeBtn
+
+        val resizeBtn = TextView(context).apply {
+            text = "Expand"
+            setTextColor(Color.parseColor("#CBD5E1"))
+            textSize = 11f
+            val h = (6f * density).toInt()
+            setPadding(h, 0, h, 0)
+            setOnClickListener {
                 expanded = !expanded
-                text = if (expanded) "[-]" else "[+]"
+                text = if (expanded) "Collapse" else "Expand"
                 resizeForFrame(lastFrameWidth, lastFrameHeight)
+            }
+        }
+        resizeButton = resizeBtn
+
+        val takeControlBtn = TextView(context).apply {
+            text = "Take control"
+            setTextColor(Color.parseColor("#FDE68A"))
+            textSize = 11f
+            val h = (6f * density).toInt()
+            setPadding(h, 0, h, 0)
+            setOnClickListener {
+                if (dispatchControl("take_control")) setPaused(true, "Paused · user control")
             }
         }
 
@@ -104,13 +163,15 @@ class JumiHorizontalLiveOverlay(
             val h = (6f * density).toInt()
             setPadding(h, 0, h, 0)
             setOnClickListener {
-                onPauseOrStop()
-                hide()
+                if (dispatchControl("stop")) hide()
             }
         }
 
         header.addView(badge)
-        header.addView(toggleBtn)
+        header.addView(resizeBtn)
+        header.addView(pauseBtn)
+        header.addView(resumeBtn)
+        header.addView(takeControlBtn)
         header.addView(stopBtn)
 
         val preview = ImageView(context).apply {
@@ -154,7 +215,7 @@ class JumiHorizontalLiveOverlay(
             rootView = container
             collectorJob = scope.launch(Dispatchers.Main.immediate) {
                 frames.collect { bmp ->
-                    imageView?.setImageBitmap(bmp)
+                    if (!paused) imageView?.setImageBitmap(bmp)
                     if (bmp != null && (bmp.width != lastFrameWidth || bmp.height != lastFrameHeight)) {
                         lastFrameWidth = bmp.width
                         lastFrameHeight = bmp.height
@@ -162,6 +223,8 @@ class JumiHorizontalLiveOverlay(
                     }
                 }
             }
+            refreshFreshness()
+            mainHandler.post(freshnessCheck)
             true to "overlay_shown"
         } catch (t: Throwable) {
             rootView = null
@@ -193,17 +256,58 @@ class JumiHorizontalLiveOverlay(
         )
         lp.width = size.width.toInt().coerceAtLeast(1)
         lp.height = (size.height + 24f * density).toInt().coerceAtLeast(1)
-        badgeView?.text = if (horizontal) "Jumi Live (Horizontal)" else "Jumi Live"
         runCatching { wm.updateViewLayout(view, lp) }
     }
 
     fun hide() {
+        mainHandler.removeCallbacks(freshnessCheck)
         collectorJob?.cancel()
         collectorJob = null
         val view = rootView ?: return
         rootView = null
         imageView = null
         badgeView = null
+        pauseButton = null
+        resumeButton = null
+        resizeButton = null
+        timestampProvider = null
         runCatching { windowManager?.removeView(view) }
+    }
+
+    private fun dispatchControl(action: String): Boolean =
+        runCatching { onControl(action).first }.getOrDefault(false)
+
+    private fun setPaused(value: Boolean, label: String = "") {
+        paused = value
+        pauseButton?.visibility = if (value) View.GONE else View.VISIBLE
+        resumeButton?.visibility = if (value) View.VISIBLE else View.GONE
+        if (value) {
+            badgeView?.text = label.ifBlank { "Paused" }
+        } else {
+            refreshFreshness()
+        }
+    }
+
+    private fun refreshFreshness() {
+        if (paused) return
+        val timestamp = timestampProvider?.invoke()
+        val age = if (timestamp != null && timestamp > 0L) {
+            SystemClock.elapsedRealtimeNanos() - timestamp
+        } else {
+            Long.MAX_VALUE
+        }
+        val fresh = age in 0L..FRAME_STALE_AFTER_NANOS
+        if (!fresh) {
+            imageView?.setImageDrawable(null)
+            badgeView?.text = "Disconnected"
+            return
+        }
+        val horizontal = JumiHorizontalPreviewSizing.isHorizontal(lastFrameWidth, lastFrameHeight)
+        badgeView?.text = if (horizontal) "Live · Horizontal" else "Live"
+    }
+
+    private companion object {
+        const val FRESHNESS_POLL_MS = 500L
+        const val FRAME_STALE_AFTER_NANOS = 1_500_000_000L
     }
 }

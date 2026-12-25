@@ -1158,6 +1158,11 @@ class JumiCoreBridge(private val context: Context) {
         val killedBySwitch: Boolean = false,
         val timedOut: Boolean = false,
         val dependencyDownloadApproved: Boolean = false,
+        val filesJson: String = "",
+        val fileContent: String = "",
+        val fileSha256: String = "",
+        val newSha256: String = "",
+        val diffText: String = "",
     )
 
     interface PocketTransport {
@@ -1171,6 +1176,11 @@ class JumiCoreBridge(private val context: Context) {
         fun pocketRun(workspaceId: String, commandJson: String): PocketReply =
             PocketReply(ok = false, reason = "unavailable")
         fun pocketStop(): PocketReply = PocketReply(ok = false, reason = "unavailable")
+        fun pocketListFiles(workspaceId: String): PocketReply = PocketReply(ok = false, reason = "unavailable")
+        fun pocketReadFile(workspaceId: String, relativePath: String): PocketReply = PocketReply(ok = false, reason = "unavailable")
+        fun pocketSearchFiles(workspaceId: String, query: String): PocketReply = PocketReply(ok = false, reason = "unavailable")
+        fun pocketPreviewEdit(workspaceId: String, relativePath: String, replacement: String): PocketReply = PocketReply(ok = false, reason = "unavailable")
+        fun pocketApplyEdit(workspaceId: String, relativePath: String, replacement: String, expectedSha256: String, userConfirmed: Boolean): PocketReply = PocketReply(ok = false, reason = "unavailable")
     }
 
     data class CopilotWireReply(
@@ -1370,6 +1380,11 @@ internal object WireReplyParsers {
             killedBySwitch = truthy(map["killed_by_switch"]),
             timedOut = truthy(map["timed_out"]),
             dependencyDownloadApproved = truthy(map["dependency_download_approved"]),
+            filesJson = map["files_json"]?.toString().orEmpty(),
+            fileContent = map["file_content"]?.toString().orEmpty(),
+            fileSha256 = map["file_sha256"]?.toString().orEmpty(),
+            newSha256 = map["new_sha256"]?.toString().orEmpty(),
+            diffText = map["diff_text"]?.toString().orEmpty(),
         )
 
     fun copilot(map: Map<String, Any?>): JumiCoreBridge.CopilotWireReply =

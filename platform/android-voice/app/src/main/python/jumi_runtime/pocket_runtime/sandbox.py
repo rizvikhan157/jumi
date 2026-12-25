@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import os
 import subprocess
+import sys
 import threading
 import time
 from dataclasses import dataclass, field
@@ -77,6 +78,10 @@ class IsolatedWorkspaceRunner:
     def _validate_request(self, req: ExecutionRequest) -> tuple[bool, str]:
         if not req.user_approved:
             return False, "explicit_user_approval_required"
+        if hasattr(sys, "getandroidapilevel") or (
+            os.environ.get("ANDROID_ROOT") and os.environ.get("ANDROID_DATA")
+        ):
+            return False, "blocked_android_no_kernel_isolated_runner"
         if req.requires_dependency_download and not req.dependency_download_approved:
             return False, "dependency_download_requires_explicit_approval"
         if req.allow_network:

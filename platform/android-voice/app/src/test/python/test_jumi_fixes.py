@@ -49,8 +49,8 @@ def test_horizontal_preview_sizing_pure_math_no_new_deps():
     src = _read("JumiHorizontalPreviewSizing.kt")
     assert "object JumiHorizontalPreviewSizing" in src
     assert "fun isHorizontal(" in src
-    assert "HORIZONTAL_EXPANDED_WIDTH_DP = 320f" in src
-    assert "HORIZONTAL_COLLAPSED_WIDTH_DP = 220f" in src
+    assert "HORIZONTAL_EXPANDED_WIDTH_DP = 380f" in src
+    assert "HORIZONTAL_COLLAPSED_WIDTH_DP = 340f" in src
     assert "fun fit(" in src
     assert "import androidx." not in src
     assert "import okhttp3" not in src
@@ -62,8 +62,13 @@ def test_horizontal_live_overlay_contract():
     assert "Settings.canDrawOverlays(context)" in src
     assert "JumiHorizontalPreviewSizing.isHorizontal" in src
     assert "JumiHorizontalPreviewSizing.fit(" in src
-    assert "Jumi Live (Horizontal)" in src
-    assert "onPauseOrStop()" in src
+    assert "Live · Horizontal" in src
+    assert 'dispatchControl("pause")' in src
+    assert 'dispatchControl("resume")' in src
+    assert 'dispatchControl("take_control")' in src
+    assert 'dispatchControl("stop")' in src
+    assert "FRESHNESS_POLL_MS" in src
+    assert 'badgeView?.text = "Disconnected"' in src
     assert "import androidx." not in src
 
 

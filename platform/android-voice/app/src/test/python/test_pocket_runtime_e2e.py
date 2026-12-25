@@ -43,6 +43,15 @@ class TestPocketRuntimeEndToEnd(unittest.TestCase):
             validate_repo_link("https://user:token@github.com/example/repo")
         with self.assertRaises(ValueError):
             validate_repo_link("https://github.com/example/repo;rm -rf /")
+        for unsafe in (
+            "https://github.com/example/repo/tree/main",
+            "https://github.com/example/repo?tab=readme",
+            "https://github.enterprise.test/example/repo",
+            "https://127.0.0.1/example/repo",
+            "https://github.com@example.com/example/repo",
+        ):
+            with self.assertRaises(ValueError):
+                validate_repo_link(unsafe)
 
     def test_end_to_end_https_link_with_injected_cloner(self) -> None:
         sample = self._make_repo("sample_py", {"main.py": "print('pocket-e2e-ok')\n"})
@@ -72,7 +81,7 @@ class TestPocketRuntimeEndToEnd(unittest.TestCase):
 
     def test_unsupported_docker_repo_fails_closed(self) -> None:
         docker_repo = self._make_repo("docker_app", {"Dockerfile": "FROM ubuntu:24.04\n"})
-        card = self.service.submit_repo_link(str(docker_repo))
+        card = self.service.submit_local_snapshot(docker_repo)
         self.assertEqual(card.support_level, "unsupported")
         self.assertFalse(card.can_run)
 
@@ -81,6 +90,50 @@ class TestPocketRuntimeEndToEnd(unittest.TestCase):
 
         receipt = self.service.run_workspace(card.workspace_id, (sys.executable, "-c", "print(1)"))
         self.assertEqual(receipt.status, "denied:unsupported_repo")
+
+    def test_workspace_read_search_diff_apply_is_confined_and_explicit(self) -> None:
+        repo = self._make_repo("editable", {"src/main.py": "print('before')\n"})
+        card = self.service.submit_local_snapshot(repo)
+        files = self.service.list_files(card.workspace_id)
+        self.assertEqual(files, ["src/main.py"])
+        content, digest = self.service.read_file(card.workspace_id, "src/main.py")
+        self.assertIn("before", content)
+        self.assertEqual(self.service.search_files(card.workspace_id, "before"), ["src/main.py"])
+        _, new_digest, diff = self.service.preview_edit(
+            card.workspace_id, "src/main.py", "print('after')\n",
+        )
+        self.assertIn("-print('before')", diff)
+        self.assertNotEqual(digest, new_digest)
+        with self.assertRaises(PermissionError):
+            self.service.apply_edit(
+                card.workspace_id, "src/main.py", "print('after')\n",
+                expected_sha256=digest, user_confirmed=False,
+            )
+        applied = self.service.apply_edit(
+            card.workspace_id, "src/main.py", "print('after')\n",
+            expected_sha256=digest, user_confirmed=True,
+        )
+        self.assertEqual(applied, new_digest)
+        self.assertIn("after", self.service.read_file(card.workspace_id, "src/main.py")[0])
+        with self.assertRaises(ValueError):
+            self.service.read_file(card.workspace_id, "../editable/src/main.py")
+
+    def test_android_runner_is_blocked_without_kernel_isolation(self) -> None:
+        repo = self._make_repo("runtime_check", {"main.py": "print(1)\n"})
+        card = self.service.submit_local_snapshot(repo)
+        self.service.approve_inspection(card.workspace_id, user_confirmed=True)
+        import jumi_runtime.pocket_runtime.sandbox as sandbox
+
+        old = getattr(sandbox.sys, "getandroidapilevel", None)
+        sandbox.sys.getandroidapilevel = lambda: 35
+        try:
+            receipt = self.service.run_workspace(card.workspace_id, (sys.executable, "main.py"))
+        finally:
+            if old is None:
+                del sandbox.sys.getandroidapilevel
+            else:
+                sandbox.sys.getandroidapilevel = old
+        self.assertEqual(receipt.status, "denied:blocked_android_no_kernel_isolated_runner")
 
 
 if __name__ == "__main__":

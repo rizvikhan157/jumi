@@ -10,6 +10,9 @@ import dev.jumi.voice.JumiRuntime
 import dev.jumi.voice.phonecontrol.shell.JumiShellHandoffProvider
 import java.util.concurrent.Executors
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 
 /**
  * Settings deep-link & Distraction Rules UI for Jumi Deep Phone Control.
@@ -23,6 +26,7 @@ class PhoneControlSettingsActivity : Activity() {
     var bridgeClient: PhoneControlBridgeClient? = null
 
     private val executor = Executors.newSingleThreadExecutor()
+    private val previewScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     private fun wireTransport(): JumiCoreBridge.PhoneControlWireTransport? =
         JumiRuntime.install(applicationContext) as? JumiCoreBridge.PhoneControlWireTransport
@@ -160,6 +164,35 @@ class PhoneControlSettingsActivity : Activity() {
                 "Wireless Debugging stays unpaired until the pairing handoff succeeds in Android Settings."
         }
 
+        findViewById<Button>(id("pc_start_hidden_display_button")).setOnClickListener {
+            statusText.text = "Checking permissions and confirmed Wireless Debugging handoff..."
+            executor.execute {
+                val started = JumiPhoneSessions.execute("voice", "session_start", emptyMap(), "owner_start_hidden_session")
+                val created = if (started.first) {
+                    JumiPhoneSessions.execute("voice", "agent_display_create", emptyMap(), "owner_start_hidden_display")
+                } else started
+                runOnUiThread {
+                    statusText.text = if (created.first) {
+                        "Hidden display created for the voice session. The phone tool dispatcher remains serial."
+                    } else {
+                        "Hidden display blocked: ${created.second}"
+                    }
+                }
+            }
+        }
+
+        findViewById<Button>(id("pc_live_preview_button")).setOnClickListener {
+            val perms = JumiAccessibilityMonitorService.instance?.currentGatePermissions()
+                ?: PhoneControlPermissions()
+            val (ok, reason) = showLivePreview(
+                agentId = "voice",
+                scope = previewScope,
+                mediaProjectionConsent = perms.mediaProjectionSessionConsent,
+                wirelessDebuggingPaired = JumiPhoneSessions.isWirelessDebuggingPaired(),
+            )
+            statusText.text = if (ok) "Horizontal live preview active for the voice session." else "Preview unavailable: $reason"
+        }
+
         findViewById<Button>(id("pc_save_rule_button")).setOnClickListener {
             val pkg = pkgInput.text.toString().trim()
             val limit = limitInput.text.toString().trim().toIntOrNull()
@@ -231,6 +264,7 @@ class PhoneControlSettingsActivity : Activity() {
     }
 
     private var liveOverlay: JumiHorizontalLiveOverlay? = null
+    private var liveOverlayAgentId: String? = null
 
     /**
      * Checks whether all founder-mandated accesses for hidden-screen mode are
@@ -278,19 +312,38 @@ class PhoneControlSettingsActivity : Activity() {
         if (!check.ready) return false to check.reason
         val frames = JumiPhoneSessions.currentDisplayFrames(agentId)
             ?: return false to "agent_display_not_created"
-        val overlay = liveOverlay ?: JumiHorizontalLiveOverlay(this) {
-            JumiPhoneSessions.execute(agentId, "agent_display_release", emptyMap(), "overlay_stop")
-        }.also { liveOverlay = it }
-        return overlay.show(frames, scope)
+        if (liveOverlayAgentId != null && liveOverlayAgentId != agentId) {
+            liveOverlay?.hide()
+            liveOverlay = null
+            liveOverlayAgentId = null
+        }
+        val overlay = liveOverlay ?: JumiHorizontalLiveOverlay(this) { action ->
+            val op = when (action) {
+                "pause", "take_control" -> "session_pause"
+                "resume" -> "session_resume"
+                "stop" -> "session_stop"
+                else -> null
+            }
+            if (op == null) false to "unknown_preview_control"
+            else JumiPhoneSessions.execute(agentId, op, emptyMap(), "owner_live_preview_control")
+        }.also {
+            liveOverlay = it
+            liveOverlayAgentId = agentId
+        }
+        return overlay.show(frames, scope) {
+            JumiPhoneSessions.currentDisplayFrameTimestampNanos(agentId)
+        }
     }
 
     fun hideLivePreview() {
         liveOverlay?.hide()
         liveOverlay = null
+        liveOverlayAgentId = null
     }
 
     override fun onDestroy() {
         hideLivePreview()
+        previewScope.cancel()
         executor.shutdownNow()
         super.onDestroy()
     }

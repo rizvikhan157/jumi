@@ -359,6 +359,10 @@ def test_track1_agent_display_hosts():
     assert "confirmed_wireless_debug_shell_helper" in sessions
     assert "max_hidden_displays=3" in sessions
     assert "ShellVirtualDisplayHost(" in sessions
+    assert "hidden_display_accessibility_operation_unavailable" in sessions
+    assert "session_display_mismatch" in sessions
+    assert "host.launchOnDisplay(pkg, hidden.displayId)" in sessions
+    assert "shellHelperBridge.injectTap(" in sessions
     bridge = _read("platform/android-voice/app/src/main/java/dev/jumi/voice/phonecontrol/JumiShellHelperBridge.kt")
     assert "MAX_ACTIVE_DISPLAYS = 3" in bridge
     assert "shell_display_not_owned" in bridge
@@ -366,6 +370,9 @@ def test_track1_agent_display_hosts():
     assert "createTargetPackageContext(targetPackage)" in helper_main
     assert 'JumiShellService(context)' in helper_main
     assert 'JumiShellService(context = null)' not in helper_main
+    settings = _read("platform/android-voice/app/src/main/java/dev/jumi/voice/phonecontrol/PhoneControlSettingsActivity.kt")
+    assert 'id("pc_start_hidden_display_button")' in settings
+    assert 'id("pc_live_preview_button")' in settings
     audit = _read("docs/MIKA_TRACK1_AGENTDISPLAY_AUDIT.md")
     assert "IMikaShell" in audit
     assert "INJECT_EVENTS" in audit

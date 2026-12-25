@@ -39,18 +39,85 @@
             android:layout_marginTop="12dp"
             android:text="Paste an https:// repository link to inspect before running." />
 
+        <EditText
+            android:id="@+id/pocket_search_input"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:hint="Search imported files"
+            android:inputType="text" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal">
+            <Button
+                android:id="@+id/pocket_list_files_button"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="Files" />
+            <Button
+                android:id="@+id/pocket_search_button"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="Search" />
+        </LinearLayout>
+
+        <EditText
+            android:id="@+id/pocket_file_path_input"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:hint="Relative file path"
+            android:inputType="textNoSuggestions" />
+
+        <Button
+            android:id="@+id/pocket_read_file_button"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Open file" />
+
+        <EditText
+            android:id="@+id/pocket_file_editor"
+            android:layout_width="match_parent"
+            android:layout_height="240dp"
+            android:gravity="top|start"
+            android:fontFamily="monospace"
+            android:inputType="textMultiLine|textNoSuggestions"
+            android:scrollbars="vertical" />
+
+        <Button
+            android:id="@+id/pocket_preview_edit_button"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Preview diff" />
+
+        <TextView
+            android:id="@+id/pocket_diff_text"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:fontFamily="monospace"
+            android:text="Diff preview appears here." />
+
+        <Button
+            android:id="@+id/pocket_apply_edit_button"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Apply reviewed diff" />
+
         <CheckBox
             android:id="@+id/pocket_approve_run_checkbox"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="12dp"
-            android:text="I approve running this compatible workspace isolated on-device" />
+            android:text="I approve a run request (Android runs stay blocked without kernel isolation)" />
 
         <CheckBox
             android:id="@+id/pocket_approve_deps_checkbox"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="Allow dependency download (separate approval; network off by default)" />
+            android:text="Dependency downloads are unavailable; network remains off" />
 
         <LinearLayout
             android:layout_width="match_parent"

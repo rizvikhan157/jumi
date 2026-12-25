@@ -44,8 +44,21 @@ class PocketRuntimeActivity : Activity() {
         val runBtn = findViewById<Button>(id("pocket_run_button"))
         val stopBtn = findViewById<Button>(id("pocket_stop_button"))
         val receiptText = findViewById<TextView>(id("pocket_receipt_text"))
+        val searchInput = findViewById<EditText>(id("pocket_search_input"))
+        val filePathInput = findViewById<EditText>(id("pocket_file_path_input"))
+        val fileEditor = findViewById<EditText>(id("pocket_file_editor"))
+        val diffText = findViewById<TextView>(id("pocket_diff_text"))
+        val listFilesBtn = findViewById<Button>(id("pocket_list_files_button"))
+        val searchBtn = findViewById<Button>(id("pocket_search_button"))
+        val readFileBtn = findViewById<Button>(id("pocket_read_file_button"))
+        val previewEditBtn = findViewById<Button>(id("pocket_preview_edit_button"))
+        val applyEditBtn = findViewById<Button>(id("pocket_apply_edit_button"))
+        var pendingEditSha = ""
+        var pendingEditPath = ""
+        var pendingEditText = ""
 
         runBtn.isEnabled = false
+        depsBox.isEnabled = false
 
         inspectBtn.setOnClickListener {
             val (ok, result) = controller.validateHttpsRepoLink(repoInput.text.toString())
@@ -104,6 +117,118 @@ class PocketRuntimeActivity : Activity() {
             }
         }
 
+        listFilesBtn.setOnClickListener {
+            val wid = controller.activeInspection?.workspaceId ?: return@setOnClickListener
+            val transport = pocketTransport() ?: run {
+                diffText.text = "Pocket Runtime transport unavailable."
+                return@setOnClickListener
+            }
+            diffText.text = "Listing imported workspace files..."
+            executor.execute {
+                val reply = transport.pocketListFiles(wid)
+                runOnUiThread {
+                    diffText.text = if (reply.ok) parseStringArray(reply.filesJson).joinToString("\n")
+                    else "Blocked: ${reply.reason}"
+                }
+            }
+        }
+
+        searchBtn.setOnClickListener {
+            val wid = controller.activeInspection?.workspaceId ?: return@setOnClickListener
+            val transport = pocketTransport() ?: run {
+                diffText.text = "Pocket Runtime transport unavailable."
+                return@setOnClickListener
+            }
+            val query = searchInput.text.toString()
+            diffText.text = "Searching imported workspace..."
+            executor.execute {
+                val reply = transport.pocketSearchFiles(wid, query)
+                runOnUiThread {
+                    diffText.text = if (reply.ok) parseStringArray(reply.filesJson).joinToString("\n")
+                    else "Blocked: ${reply.reason}"
+                }
+            }
+        }
+
+        readFileBtn.setOnClickListener {
+            val wid = controller.activeInspection?.workspaceId ?: return@setOnClickListener
+            val path = filePathInput.text.toString()
+            val transport = pocketTransport() ?: run {
+                diffText.text = "Pocket Runtime transport unavailable."
+                return@setOnClickListener
+            }
+            executor.execute {
+                val reply = transport.pocketReadFile(wid, path)
+                runOnUiThread {
+                    if (!reply.ok) {
+                        diffText.text = "Blocked: ${reply.reason}"
+                    } else {
+                        fileEditor.setText(reply.fileContent)
+                        pendingEditSha = reply.fileSha256
+                        pendingEditPath = path
+                        pendingEditText = reply.fileContent
+                        diffText.text = "Opened $path (${reply.fileSha256.take(12)})."
+                    }
+                }
+            }
+        }
+
+        previewEditBtn.setOnClickListener {
+            val wid = controller.activeInspection?.workspaceId ?: return@setOnClickListener
+            val path = filePathInput.text.toString()
+            val replacement = fileEditor.text.toString()
+            val transport = pocketTransport() ?: run {
+                diffText.text = "Pocket Runtime transport unavailable."
+                return@setOnClickListener
+            }
+            diffText.text = "Preparing a read-only diff preview..."
+            executor.execute {
+                val reply = transport.pocketPreviewEdit(wid, path, replacement)
+                runOnUiThread {
+                    if (!reply.ok) {
+                        pendingEditSha = ""
+                        diffText.text = "Blocked: ${reply.reason}"
+                    } else {
+                        pendingEditSha = reply.fileSha256
+                        pendingEditPath = path
+                        pendingEditText = replacement
+                        diffText.text = reply.diffText.ifBlank { "No file changes in this diff." }
+                    }
+                }
+            }
+        }
+
+        applyEditBtn.setOnClickListener {
+            val inspection = controller.activeInspection ?: return@setOnClickListener
+            val path = filePathInput.text.toString()
+            val replacement = fileEditor.text.toString()
+            if (pendingEditSha.isBlank() || path != pendingEditPath || replacement != pendingEditText) {
+                diffText.text = "Preview the current file contents before applying."
+                return@setOnClickListener
+            }
+            val transport = pocketTransport() ?: run {
+                diffText.text = "Pocket Runtime transport unavailable."
+                return@setOnClickListener
+            }
+            diffText.text = "Applying the explicitly approved diff..."
+            executor.execute {
+                val reply = transport.pocketApplyEdit(
+                    inspection.workspaceId, path, replacement, pendingEditSha, true,
+                )
+                runOnUiThread {
+                    pendingEditSha = ""
+                    if (!reply.ok) {
+                        diffText.text = "Blocked: ${reply.reason}"
+                    } else {
+                        approveBox.isChecked = false
+                        controller.onUserApprovalChanged(false, false)
+                        runBtn.isEnabled = false
+                        diffText.text = "Edit applied (${reply.newSha256.take(12)}). Re-inspect before running."
+                    }
+                }
+            }
+        }
+
         val syncApproval = {
             controller.onUserApprovalChanged(
                 approved = approveBox.isChecked,
@@ -134,7 +259,7 @@ class PocketRuntimeActivity : Activity() {
                 receiptText.text = "Runtime not available on this build."
                 return@setOnClickListener
             }
-            receiptText.text = "Running isolated on-device..."
+            receiptText.text = "Checking whether this phone has a real isolated runner..."
             executor.execute {
                 val approved = transport.pocketApproveRun(
                     inspection.workspaceId,
@@ -149,7 +274,7 @@ class PocketRuntimeActivity : Activity() {
                 }
                 val reply = transport.pocketRun(
                     inspection.workspaceId,
-                    "[\"python3\", \"--version\"]",
+                    "[]",
                 )
                 val runState = PocketRunUiState(
                     workspaceId = reply.workspaceId.ifBlank { inspection.workspaceId },
@@ -186,6 +311,8 @@ class PocketRuntimeActivity : Activity() {
         appendLine("Compatibility: ${s.compatibilityReason}")
         appendLine("Security Risk: ${s.securityOverallSeverity} (${s.securityFindings.size} findings)")
         appendLine("Network: ${s.networkPolicy} | Personal memory: ${s.personalMemoryAccess}")
+        appendLine("Import: GitHub source archive snapshot; Git history and branches are not included.")
+        appendLine("Phone execution: blocked until a real kernel-isolated runner is available.")
         if (s.blockReason.isNotBlank()) appendLine("Status: ${s.blockReason}")
     }
 

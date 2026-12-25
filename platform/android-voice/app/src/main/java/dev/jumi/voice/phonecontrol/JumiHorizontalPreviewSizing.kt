@@ -16,8 +16,8 @@ object JumiHorizontalPreviewSizing {
     const val MIN_SCALE = 0.65f
     const val MAX_SCALE = 1.8f
 
-    const val HORIZONTAL_COLLAPSED_WIDTH_DP = 220f
-    const val HORIZONTAL_EXPANDED_WIDTH_DP = 320f
+    const val HORIZONTAL_COLLAPSED_WIDTH_DP = 340f
+    const val HORIZONTAL_EXPANDED_WIDTH_DP = 380f
     const val VERTICAL_COLLAPSED_WIDTH_DP = 112f
     const val VERTICAL_EXPANDED_WIDTH_DP = 220f
 

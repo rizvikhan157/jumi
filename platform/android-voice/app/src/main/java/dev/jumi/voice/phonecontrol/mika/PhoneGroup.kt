@@ -30,6 +30,8 @@ internal object JumiPhoneToolIds {
     val dispatcherOps: List<String> = listOf(
         "snapshot", "find", "open_app", "tap_xy", "tap_ref",
         "type_text", "scroll", "swipe", "back", "list_apps",
+        "agent_display_status", "agent_display_create", "agent_display_launch",
+        "agent_display_release", "shell_tap", "shell_key", "shell_launch",
     )
     /** Track-2 staged helpers layered on ScreenPort (same permission gate). */
     val stagedHelperOps: List<String> = listOf(

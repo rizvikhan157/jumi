@@ -1622,6 +1622,33 @@ class ChaquopyVoiceTransport : JumiCoreBridge.VoiceTransport,
     override fun pocketStop(): JumiCoreBridge.PocketReply =
         pocketCall("pocket_stop")
 
+    override fun pocketListFiles(workspaceId: String): JumiCoreBridge.PocketReply =
+        pocketCall("pocket_list_files", workspaceId)
+
+    override fun pocketReadFile(workspaceId: String, relativePath: String): JumiCoreBridge.PocketReply =
+        pocketCall("pocket_read_file", workspaceId, relativePath)
+
+    override fun pocketSearchFiles(workspaceId: String, query: String): JumiCoreBridge.PocketReply =
+        pocketCall("pocket_search_files", workspaceId, query)
+
+    override fun pocketPreviewEdit(
+        workspaceId: String,
+        relativePath: String,
+        replacement: String,
+    ): JumiCoreBridge.PocketReply = pocketCall(
+        "pocket_preview_edit", workspaceId, relativePath, replacement,
+    )
+
+    override fun pocketApplyEdit(
+        workspaceId: String,
+        relativePath: String,
+        replacement: String,
+        expectedSha256: String,
+        userConfirmed: Boolean,
+    ): JumiCoreBridge.PocketReply = pocketCall(
+        "pocket_apply_edit", workspaceId, relativePath, replacement, expectedSha256, userConfirmed,
+    )
+
     private fun pocketCall(
         fn: String,
         vararg args: Any?,

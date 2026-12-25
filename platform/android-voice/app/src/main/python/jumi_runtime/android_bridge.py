@@ -5521,6 +5521,59 @@ def pocket_stop():
         return _hub_fail(type(exc).__name__)
 
 
+def pocket_list_files(workspace_id):
+    try:
+        files = _ensure_hub().pocket.list_files(str(workspace_id or ""))
+        return {"ok": True, "reason": "", "files_json": json.dumps(files)}
+    except Exception as exc:  # noqa: BLE001
+        return _hub_fail(type(exc).__name__)
+
+
+def pocket_read_file(workspace_id, relative_path):
+    try:
+        content, digest = _ensure_hub().pocket.read_file(
+            str(workspace_id or ""), str(relative_path or ""),
+        )
+        return {"ok": True, "reason": "", "file_content": content, "file_sha256": digest}
+    except Exception as exc:  # noqa: BLE001
+        return _hub_fail(type(exc).__name__)
+
+
+def pocket_search_files(workspace_id, query):
+    try:
+        files = _ensure_hub().pocket.search_files(
+            str(workspace_id or ""), str(query or ""),
+        )
+        return {"ok": True, "reason": "", "files_json": json.dumps(files)}
+    except Exception as exc:  # noqa: BLE001
+        return _hub_fail(type(exc).__name__)
+
+
+def pocket_preview_edit(workspace_id, relative_path, replacement):
+    try:
+        old_sha, new_sha, diff = _ensure_hub().pocket.preview_edit(
+            str(workspace_id or ""), str(relative_path or ""), str(replacement or ""),
+        )
+        return {
+            "ok": True, "reason": "", "file_sha256": old_sha,
+            "new_sha256": new_sha, "diff_text": diff,
+        }
+    except Exception as exc:  # noqa: BLE001
+        return _hub_fail(type(exc).__name__)
+
+
+def pocket_apply_edit(workspace_id, relative_path, replacement, expected_sha256, user_confirmed):
+    try:
+        digest = _ensure_hub().pocket.apply_edit(
+            str(workspace_id or ""), str(relative_path or ""), str(replacement or ""),
+            expected_sha256=str(expected_sha256 or ""),
+            user_confirmed=_bool_arg(user_confirmed),
+        )
+        return {"ok": True, "reason": "", "new_sha256": digest}
+    except Exception as exc:  # noqa: BLE001
+        return _hub_fail(type(exc).__name__)
+
+
 def copilot_status():
     try:
         from .copilot_live.live_workspace import build_live_workspace_view

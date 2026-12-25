@@ -1,5 +1,7 @@
 package dev.jumi.voice.pocketruntime
 
+import android.net.Uri
+
 /**
  * UI state & caller contract for the Jumi Pocket Runtime repo-link entry screen.
  *
@@ -57,14 +59,29 @@ class PocketRuntimeUiController {
     fun validateHttpsRepoLink(raw: String): Pair<Boolean, String> {
         val trimmed = raw.trim()
         if (trimmed.isEmpty()) return false to "Repository link must not be empty."
-        if (!trimmed.startsWith("https://")) return false to "Only https:// repository links are allowed."
-        if (trimmed.contains("@") && trimmed.substringAfter("https://").substringBefore("/").contains(":")) {
+        val uri = Uri.parse(trimmed)
+        if (!uri.scheme.equals("https", ignoreCase = true)) {
+            return false to "Only https:// GitHub repository links are allowed."
+        }
+        if (uri.userInfo != null) {
             return false to "Embedded credentials in repository URLs are not allowed."
+        }
+        if (!uri.host.equals("github.com", ignoreCase = true) || uri.port !in listOf(-1, 443)) {
+            return false to "Only the public github.com host is allowed."
+        }
+        if (uri.query != null || uri.fragment != null) {
+            return false to "Query strings and fragments are not accepted."
         }
         if (Regex("[\\s;&|`$<>]").containsMatchIn(trimmed)) {
             return false to "Repository link contains forbidden characters."
         }
-        return true to trimmed
+        val parts = uri.pathSegments
+        if (parts.size != 2 || parts.any { !Regex("^[A-Za-z0-9_.-]{1,100}$").matches(it) || it == "." || it == ".." }) {
+            return false to "Repository URL must contain exactly owner/repository."
+        }
+        val repo = parts[1].removeSuffix(".git")
+        if (repo.isBlank()) return false to "Repository name is missing."
+        return true to "https://github.com/${parts[0]}/$repo"
     }
 
     fun onInspectionLoaded(state: PocketInspectionUiState) {

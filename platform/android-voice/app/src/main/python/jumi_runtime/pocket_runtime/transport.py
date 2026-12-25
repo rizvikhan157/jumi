@@ -24,6 +24,7 @@ from typing import Callable
 from urllib.parse import urlparse
 
 _ALLOWED_SCHEMES = frozenset({"https"})
+_ALLOWED_HOSTS = frozenset({"github.com", "codeload.github.com"})
 _FORBIDDEN_CHARS = re.compile(r"[\s;&|`$<>]")
 _BLOCKED_HOSTS = frozenset({"localhost", "localhost.localdomain"})
 
@@ -39,11 +40,13 @@ def validate_https_target(url: str) -> str:
     parsed = urlparse(raw)
     if parsed.scheme.lower() not in _ALLOWED_SCHEMES:
         raise ValueError(f"Unsafe scheme '{parsed.scheme}'; only https:// is allowed.")
-    if parsed.username or parsed.password:
+    if "@" in parsed.netloc or parsed.username or parsed.password:
         raise ValueError("Embedded credentials in repository URLs are not allowed.")
     host = (parsed.hostname or "").strip().lower()
-    if not host or host in _BLOCKED_HOSTS:
+    if not host or host in _BLOCKED_HOSTS or host not in _ALLOWED_HOSTS:
         raise ValueError("Loopback or empty host is not allowed.")
+    if parsed.port not in (None, 443):
+        raise ValueError("Non-standard ports are not allowed.")
     try:
         ip = ipaddress.ip_address(host)
         if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved or ip.is_multicast:
@@ -181,3 +184,11 @@ class HttpsRepoTransport:
             _safe_extract_zip(data, target_dir, max_extracted_bytes=self.max_extracted_bytes)
         else:
             raise ValueError("Unsupported archive format; only .tar.gz/.tgz and .zip are accepted.")
+
+        # GitHub codeload archives wrap the repository in one generated top-level directory.
+        entries = list(target_dir.iterdir())
+        if len(entries) == 1 and entries[0].is_dir() and not entries[0].is_symlink():
+            wrapper = entries[0]
+            for child in list(wrapper.iterdir()):
+                child.replace(target_dir / child.name)
+            wrapper.rmdir()

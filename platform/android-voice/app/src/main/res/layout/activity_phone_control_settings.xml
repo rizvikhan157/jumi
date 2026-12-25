@@ -52,6 +52,20 @@
             android:layout_marginTop="6dp"
             android:text="Open Wireless Debugging Settings" />
 
+        <Button
+            android:id="@+id/pc_start_hidden_display_button"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:text="Start hidden display for voice session" />
+
+        <Button
+            android:id="@+id/pc_live_preview_button"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:text="Show horizontal live preview" />
+
         <EditText
             android:id="@+id/pc_rule_package_input"
             android:layout_width="match_parent"
