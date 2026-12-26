@@ -137,3 +137,16 @@ device verification or proof that every third-party app accepts a hidden
 display launch. Payment remains stop-before-pay; typed plans, permissions,
 capture consent, password blocking, and content-free audit checks remain in
 force.
+
+
+## Accessibility port binding (Jumi integration)
+
+The existing Mika `ScreenPort` interface is now session-bound to the owned
+AgentDisplay ID. On Android 11+, snapshots select AccessibilityWindowInfo only
+from that ID and public accessibility gestures and screenshots target that same display ID. A
+missing window returns `no_accessibility_window_on_target_display`; no main
+screen fallback is used. AccessibilityService requests interactive window
+retrieval. The session dispatcher stays serialized and supports up to three
+owned display surfaces; this does not prove third-party app placement or
+multi-agent parallel action execution. Devices/apps that do not expose the
+virtual display through accessibility fail closed.

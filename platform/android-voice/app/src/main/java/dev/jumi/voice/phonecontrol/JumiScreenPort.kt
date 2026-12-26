@@ -35,16 +35,16 @@ import kotlinx.coroutines.withTimeoutOrNull
  * when the service is not enabled by the user in Android Settings, or the
  * session has no typed plan, every action fails closed.
  *
- * Honest limits: this drives the phone's main display through the user's
- * enabled accessibility service. It is NOT Mika's hidden virtual-display
- * host (AgentDisplay needs the IMikaShell shell-uid helper, which Jumi
- * does not seat), and arbitrary key injection needs that same shell
- * helper, so pressKey only supports BACK/ENTER here.
+ * A null targetDisplayId uses the user's default display. A session-bound
+ * targetDisplayId reads only that display's accessibility windows and sends
+ * gestures/screenshots to that display (Android 11+). Missing windows fail
+ * closed. Arbitrary key injection still needs the confirmed shell helper.
  */
 class JumiScreenPort(
     private val service: JumiAccessibilityMonitorService,
     private val permissionsProvider: () -> PhoneControlPermissions,
     private val planApprovedProvider: () -> Boolean,
+    private val targetDisplayId: Int? = null,
 ) : ScreenPort {
 
     private val counter = AtomicLong(1)
@@ -83,12 +83,23 @@ class JumiScreenPort(
                 hasWindow = false, captureError = "permissions_revoked",
             )
         }
-        val root = try { service.rootInActiveWindow } catch (t: Throwable) { null }
+        val root = try {
+            if (targetDisplayId == null) {
+                service.rootInActiveWindow
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                service.windowsOnAllDisplays
+                    .firstOrNull { it.displayId == targetDisplayId && it.isActive }?.root
+                    ?: service.windowsOnAllDisplays
+                        .firstOrNull { it.displayId == targetDisplayId && it.isFocused }?.root
+                    ?: service.windowsOnAllDisplays
+                        .firstOrNull { it.displayId == targetDisplayId }?.root
+            } else null
+        } catch (t: Throwable) { null }
         if (root == null) {
             return ScreenSnapshot(
                 snapshotId = "jumi-${counter.getAndIncrement()}",
                 packageName = null, elements = emptyList(), width = 0, height = 0,
-                hasWindow = false, captureError = "no_active_window",
+                hasWindow = false, captureError = if (targetDisplayId == null) "no_active_window" else "no_accessibility_window_on_target_display",
             )
         }
         nodeByRef.clear()
@@ -123,12 +134,20 @@ class JumiScreenPort(
         }
         val converted = convert(root, "0", false, 0)
         val bounds = Rect().also { root.getBoundsInScreen(it) }
+        val displaySize = if (targetDisplayId != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            runCatching {
+                val point = android.graphics.Point()
+                service.getSystemService(android.hardware.display.DisplayManager::class.java)
+                    ?.getDisplay(targetDisplayId)?.getRealSize(point)
+                point
+            }.getOrNull()
+        } else null
         val snap = ScreenSnapshot(
             snapshotId = "jumi-${counter.getAndIncrement()}",
             packageName = root.packageName?.toString(),
             elements = emptyList(),
-            width = (bounds.right - bounds.left).coerceAtLeast(1),
-            height = (bounds.bottom - bounds.top).coerceAtLeast(1),
+            width = (displaySize?.x ?: (bounds.right - bounds.left)).coerceAtLeast(1),
+            height = (displaySize?.y ?: (bounds.bottom - bounds.top)).coerceAtLeast(1),
             windows = listOf(
                 UiWindowTree(
                     id = 0, type = "TYPE_ACCESSIBILITY", layer = 0, title = null,
@@ -214,7 +233,7 @@ class JumiScreenPort(
                     }
                 }
                 try {
-                    service.takeScreenshot(android.view.Display.DEFAULT_DISPLAY, service.mainExecutor, callback)
+                    service.takeScreenshot(targetDisplayId ?: android.view.Display.DEFAULT_DISPLAY, service.mainExecutor, callback)
                 } catch (t: Throwable) {
                     if (cont.isActive) cont.resume(null)
                 }
@@ -223,7 +242,12 @@ class JumiScreenPort(
     }
 
     private suspend fun dispatchStroke(path: Path, durationMs: Long): Boolean {
-        val description = GestureDescription.Builder()
+        val builder = GestureDescription.Builder()
+        if (targetDisplayId != null) {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return false
+            builder.setDisplayId(targetDisplayId)
+        }
+        val description = builder
             .addStroke(GestureDescription.StrokeDescription(path, 0L, durationMs.coerceIn(10L, 10_000L)))
             .build()
         return withTimeoutOrNull(3_000) {

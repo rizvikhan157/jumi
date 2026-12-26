@@ -2,6 +2,7 @@ package dev.jumi.voice.phonecontrol
 
 import android.accessibilityservice.AccessibilityService
 import android.os.Bundle
+import android.view.Display
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import dev.jumi.voice.JumiCoreBridge
@@ -54,6 +55,10 @@ class JumiAccessibilityMonitorService : AccessibilityService() {
         if (event == null || currentPermissions.revoked || !currentPermissions.accessibilityEnabled) {
             return
         }
+        // Hidden agent-display events must not overwrite the user's foreground context.
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R &&
+            event.displayId != Display.DEFAULT_DISPLAY
+        ) return
         val pkg = event.packageName?.toString() ?: return
         if (event.isPassword) {
             // Hard rule: never capture text or context from password screens.

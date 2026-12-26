@@ -47,6 +47,7 @@ object JumiPhoneSessions {
         @Volatile var planApproved: Boolean = false
         @Volatile var lifecycleState: SessionLifecycleState = SessionLifecycleState.IDLE
         @Volatile var port: JumiScreenPort? = null
+        @Volatile var portDisplayId: Int? = null
         @Volatile var agentDisplay: AgentDisplay? = null
         @Volatile var displayHost: ShellVirtualDisplayHost? = null
         val gate = ConfirmationGate()
@@ -116,6 +117,8 @@ object JumiPhoneSessions {
     private fun releaseAgentDisplay(s: Session) {
         runCatching { s.agentDisplay?.release() }
         s.agentDisplay = null
+        s.port = null
+        s.portDisplayId = null
         runCatching { s.displayHost?.releaseAll() }
         s.displayHost = null
     }
@@ -138,12 +141,20 @@ object JumiPhoneSessions {
     private fun session(agentId: String): Session =
         sessions.getOrPut(agentId) { Session(agentId) }
 
-    private fun portFor(s: Session, service: JumiAccessibilityMonitorService): JumiScreenPort =
-        s.port ?: JumiScreenPort(
+    private fun portFor(s: Session, service: JumiAccessibilityMonitorService): JumiScreenPort {
+        val displayId = s.agentDisplay?.displayId
+        val current = s.port
+        if (current != null && s.portDisplayId == displayId) return current
+        return JumiScreenPort(
             service = service,
             permissionsProvider = { service.currentGatePermissions() },
             planApprovedProvider = { s.planApproved },
-        ).also { s.port = it }
+            targetDisplayId = displayId,
+        ).also {
+            s.port = it
+            s.portDisplayId = displayId
+        }
+    }
 
     /**
      * Execute one phone op for [agentId]. [planReason] is the typed-plan
@@ -213,12 +224,6 @@ object JumiPhoneSessions {
                 try {
                     val port = portFor(s, service)
                     val hidden = s.agentDisplay
-                    if (hidden != null && op in setOf(
-                        "snapshot", "compact_snapshot", "find", "tap_ref",
-                        "type_text", "scroll", "swipe",
-                    )) {
-                        return@withLock false to "hidden_display_accessibility_operation_unavailable"
-                    }
                     if (op in mutatingOps) {
                         when (s.lifecycleState) {
                             SessionLifecycleState.PAUSED -> return@withLock false to "session_paused"
@@ -273,10 +278,12 @@ object JumiPhoneSessions {
                         }
                         "snapshot" -> {
                             val snap = port.snapshot()
-                            true to (snap.packageName ?: snap.captureError ?: "ok")
+                            if (snap.captureError != null) false to snap.captureError
+                            else true to (snap.packageName ?: "ok")
                         }
                         "find" -> {
                             val snap = port.snapshot()
+                            if (snap.captureError != null) return@withLock false to snap.captureError
                             val json = PhoneAutomationEngine.find(
                                 snap,
                                 PhoneAutomationEngine.Query(text = params["query"]),
@@ -304,11 +311,7 @@ object JumiPhoneSessions {
                                 if (x !in 0 until hidden.width || y !in 0 until hidden.height) {
                                     return@withLock false to "hidden_display_coordinates_out_of_bounds"
                                 }
-                                shellHelperBridge.injectTap(
-                                    hidden.displayId, x, y,
-                                    actionLabel = params["action_label"],
-                                    isPasswordField = params["is_password_field"]?.toBooleanStrictOrNull() ?: false,
-                                )
+                                resultOf(port.tapXY(x, y))
                             } else {
                                 resultOf(port.tapXY(x, y))
                             }
@@ -388,6 +391,8 @@ object JumiPhoneSessions {
                                 false to "virtual_display_create_failed"
                             } else {
                                 s.agentDisplay = display
+                                s.port = null
+                                s.portDisplayId = null
                                 true to "agent_display_created_id=${display.displayId};" +
                                     "execution_mode=confirmed_wireless_debug_shell_helper;device_proven=false"
                             }
