@@ -126,6 +126,12 @@ object WakeWordContractTest {
                 serviceCode.contains("thread(name = \"jumi-kws-capture\")"),
             )
             check(
+                "does not capture unless foreground promotion succeeds",
+                serviceCode.contains("if (!promoteToForeground())") &&
+                    serviceCode.contains("private fun promoteToForeground(): Boolean"),
+                "background microphone capture stays fail-closed if Android rejects the foreground service",
+            )
+            check(
                 "publishes a human-readable status",
                 serviceCode.contains("var lastStatus"),
             )

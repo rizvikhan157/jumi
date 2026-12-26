@@ -86,10 +86,21 @@ class JumiMicForegroundService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        // Promote to foreground before ANY other work. Android 14 kills a service
-        // that does not call startForeground() within a few seconds of
-        // startForegroundService(), and loading the KWS model can take longer.
-        promoteToForeground()
+        // Stop is always allowed to release resources, even if the OS would
+        // reject a foreground promotion while the app is backgrounded.
+        if (intent?.action == ACTION_STOP) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
+
+        // Promote to foreground before ANY mic/model work. Never capture audio
+        // if Android rejects the visible foreground-service promotion.
+        if (!promoteToForeground()) {
+            stopCapture()
+            JumiStateHolder.set(JumiState.UNAVAILABLE)
+            stopSelf()
+            return START_NOT_STICKY
+        }
 
         when (intent?.action) {
             ACTION_PAUSE -> {
@@ -127,7 +138,7 @@ class JumiMicForegroundService : Service() {
         return START_STICKY
     }
 
-    private fun promoteToForeground() {
+    private fun promoteToForeground(): Boolean {
         try {
             val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
@@ -135,10 +146,12 @@ class JumiMicForegroundService : Service() {
                 0
             }
             ServiceCompat.startForeground(this, NOTIF_ID, buildNotification(), type)
+            return true
         } catch (t: Throwable) {
             Log.e(TAG, "startForeground failed", t)
             JumiTranscriptLog.error("startForeground_failed: ${t.javaClass.simpleName}")
             lastStatus = "Could not start the microphone service: ${t.javaClass.simpleName}"
+            return false
         }
     }
 
