@@ -9,16 +9,19 @@ def _read(name: str) -> str:
     return (PC / name).read_text(encoding="utf-8")
 
 
-def test_sessions_plan_approved_scoped_inside_mutex():
+def test_sessions_plan_approved_scoped_inside_agent_queue_turn():
     src = _read("JumiPhoneSessions.kt")
-    lock_idx = src.index("deviceMutex.withLock")
+    # Parallel hidden screens: the global device mutex is gone; the typed-plan
+    # flag is scoped to the agent's own FIFO queue turn instead.
+    assert "deviceMutex" not in src
+    lock_idx = src.index("s.queue.enqueue(")
     set_idx = src.index("s.planApproved = planReason.isNotBlank()")
-    try_idx = src.index("try {", set_idx)
+    try_idx = src.index("return try {", set_idx)
     finally_idx = src.index("finally {", try_idx)
     reset_idx = src.index("s.planApproved = false", finally_idx)
     assert lock_idx < set_idx < try_idx < finally_idx < reset_idx
     gate_idx = src.index("s.gate.declare(")
-    assert lock_idx < gate_idx < finally_idx
+    assert set_idx < gate_idx < finally_idx
 
 
 def test_sessions_status_uses_horizontal_orientation():

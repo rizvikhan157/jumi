@@ -77,6 +77,23 @@ class PhoneControlBridgeClient(
         )
     }
 
+    /**
+     * One hidden-screen command that drives 1..4 agents on their own queues.
+     * Revocation fails closed here and again on every agent step; the payload
+     * shape is validated by [JumiPhoneCommandCodec] before any agent starts.
+     */
+    fun submitParallelCommand(parameters: Map<String, String>): Pair<Boolean, String> {
+        if (permissions.revoked) return false to "permissions_revoked"
+        return dispatchToPython(
+            BridgeCommandPayload(
+                action = "phone_parallel_command",
+                targetPackage = "*",
+                reason = "Owner-dispatched parallel hidden-screen command",
+                parameters = parameters,
+            ),
+        )
+    }
+
     fun setDistractionRule(rule: DistractionRuleUiState): Pair<Boolean, String> {
         if (permissions.revoked) return false to "permissions_revoked"
         rules[rule.packageName] = rule

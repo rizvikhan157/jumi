@@ -19,6 +19,13 @@ import kotlinx.coroutines.flow.asStateFlow
  * - Enforces [JumiPhoneControlPolicy.isPaymentActionLabel] stop-before-pay and
  *   blocks password fields even when a shell helper is attached.
  * - [revokeAll] immediately disconnects the helper and releases all displays.
+ *
+ * Parallel hidden screens (2026-12-26): binder round trips are no longer
+ * serialized behind one bridge-wide monitor. Only the ownership bookkeeping
+ * (which display ids this bridge owns, and create slots) is locked, and each
+ * display id carries its own turnstile. Two agents' tap/key/launch calls on
+ * different displays therefore reach the helper at the same time; calls for
+ * the same display stay ordered.
  */
 interface JumiShellHelperTransport {
     fun isConnected(): Boolean
@@ -47,9 +54,25 @@ class JumiShellHelperBridge(
     private val _state = MutableStateFlow<HelperBridgeState>(HelperBridgeState.Disconnected)
     val state: StateFlow<HelperBridgeState> = _state.asStateFlow()
 
-    private val activeDisplayIds = mutableSetOf<Int>()
+    private val ownershipLock = Any()
+    private val activeDisplayIds = linkedSetOf<Int>()
+    private val displayLocks = HashMap<Int, Any>()
+    private var pendingCreates = 0
+    private var epoch = 0
 
-    @Synchronized
+    private fun displayLock(displayId: Int): Any = synchronized(ownershipLock) {
+        displayLocks.getOrPut(displayId) { Any() }
+    }
+
+    private fun applyCheckFailure(reason: String, missing: List<JumiRequiredAccess>): Pair<Boolean, String> {
+        _state.value = if (reason == "permissions_revoked") {
+            HelperBridgeState.Revoked
+        } else {
+            HelperBridgeState.NeedsAccess(missing, reason)
+        }
+        return false to reason
+    }
+
     fun attach(
         helper: JumiShellHelperTransport,
         pairedConfirmed: Boolean = false,
@@ -57,19 +80,12 @@ class JumiShellHelperBridge(
         val base = accessStateProvider()
         val effective = if (pairedConfirmed) base.copy(wirelessDebuggingPaired = true) else base
         val check = JumiAccessOnboardingGate.checkHiddenScreenReady(effective)
-        if (!check.ready) {
-            _state.value = if (check.reason == "permissions_revoked") {
-                HelperBridgeState.Revoked
-            } else {
-                HelperBridgeState.NeedsAccess(check.missing, check.reason)
-            }
-            return false to check.reason
-        }
+        if (!check.ready) return applyCheckFailure(check.reason, check.missing)
         if (!helper.isConnected()) {
             _state.value = HelperBridgeState.Disconnected
             return false to "shell_helper_not_connected"
         }
-        transport = helper
+        synchronized(ownershipLock) { transport = helper }
         _state.value = HelperBridgeState.Ready
         return true to "shell_helper_connected"
     }
@@ -80,12 +96,8 @@ class JumiShellHelperBridge(
     ): Pair<JumiShellHelperTransport?, String> {
         val check = JumiAccessOnboardingGate.checkHiddenScreenReady(accessStateProvider())
         if (!check.ready) {
-            _state.value = if (check.reason == "permissions_revoked") {
-                HelperBridgeState.Revoked
-            } else {
-                HelperBridgeState.NeedsAccess(check.missing, check.reason)
-            }
-            return null to check.reason
+            val failure = applyCheckFailure(check.reason, check.missing)
+            return null to failure.second
         }
         if (isPasswordField) return null to "password_field_blocked"
         if (JumiPhoneControlPolicy.isPaymentActionLabel(actionLabel)) {
@@ -100,35 +112,63 @@ class JumiShellHelperBridge(
         return t to "allowed"
     }
 
-    @Synchronized
     override fun createDisplay(surface: Surface, width: Int, height: Int, dpi: Int): Pair<Int, String> {
         val (t, reason) = requireReady()
         if (t == null) return -1 to reason
-        if (activeDisplayIds.size >= MAX_ACTIVE_DISPLAYS) return -1 to "shell_display_limit_reached"
-        val id = t.createDisplay(surface, width, height, dpi)
-        if (id >= 0) {
-            activeDisplayIds.add(id)
-            return id to "shell_display_created"
+        val reservedEpoch = synchronized(ownershipLock) {
+            if (activeDisplayIds.size + pendingCreates >= MAX_ACTIVE_DISPLAYS) {
+                return -1 to "shell_display_limit_reached"
+            }
+            pendingCreates += 1
+            epoch
         }
-        return -1 to "shell_display_create_failed"
+        val id = try {
+            t.createDisplay(surface, width, height, dpi)
+        } catch (e: Throwable) {
+            synchronized(ownershipLock) { pendingCreates -= 1 }
+            return -1 to "shell_display_create_failed"
+        }
+        val accepted = synchronized(ownershipLock) {
+            pendingCreates -= 1
+            if (reservedEpoch != epoch) {
+                false
+            } else if (id >= 0 && id !in activeDisplayIds && activeDisplayIds.size < MAX_ACTIVE_DISPLAYS) {
+                activeDisplayIds.add(id)
+                true
+            } else {
+                false
+            }
+        }
+        if (id < 0) return -1 to "shell_display_create_failed"
+        if (!accepted) {
+            runCatching { t.releaseDisplay(id) }
+            return -1 to "shell_display_limit_reached"
+        }
+        return id to "shell_display_created"
     }
 
-    @Synchronized
-    override fun resizeDisplay(displayId: Int, surface: Surface, width: Int, height: Int, dpi: Int): Pair<Boolean, String> {
+    override fun resizeDisplay(
+        displayId: Int,
+        surface: Surface,
+        width: Int,
+        height: Int,
+        dpi: Int,
+    ): Pair<Boolean, String> {
         val (t, reason) = requireReady()
         if (t == null) return false to reason
-        if (displayId !in activeDisplayIds) return false to "shell_display_not_owned"
+        if (!ownsDisplay(displayId)) return false to "shell_display_not_owned"
         if (width !in 1..4096 || height !in 1..4096 || dpi !in 72..1000 || !surface.isValid) {
             return false to "invalid_display_dimensions_or_surface"
         }
-        return if (t.resizeDisplay(displayId, surface, width, height, dpi)) true to "ok"
-        else false to "shell_display_resize_failed"
+        val resized = synchronized(displayLock(displayId)) {
+            t.resizeDisplay(displayId, surface, width, height, dpi)
+        }
+        return if (resized) true to "ok" else false to "shell_display_resize_failed"
     }
 
-    @Synchronized
-    fun ownsDisplay(displayId: Int): Boolean = displayId in activeDisplayIds
+    fun ownsDisplay(displayId: Int): Boolean =
+        synchronized(ownershipLock) { displayId in activeDisplayIds }
 
-    @Synchronized
     fun injectTap(
         displayId: Int,
         x: Int,
@@ -138,12 +178,11 @@ class JumiShellHelperBridge(
     ): Pair<Boolean, String> {
         val (t, reason) = requireReady(actionLabel = actionLabel, isPasswordField = isPasswordField)
         if (t == null) return false to reason
-        if (displayId !in activeDisplayIds) return false to "shell_display_not_owned"
-        return if (t.injectTap(displayId, x, y)) true to "ok"
-        else false to "shell_inject_tap_failed"
+        if (!ownsDisplay(displayId)) return false to "shell_display_not_owned"
+        val ok = synchronized(displayLock(displayId)) { t.injectTap(displayId, x, y) }
+        return if (ok) true to "ok" else false to "shell_inject_tap_failed"
     }
 
-    @Synchronized
     fun injectKey(
         displayId: Int,
         keyCode: Int,
@@ -152,40 +191,45 @@ class JumiShellHelperBridge(
     ): Pair<Boolean, String> {
         val (t, reason) = requireReady(actionLabel = actionLabel, isPasswordField = isPasswordField)
         if (t == null) return false to reason
-        if (displayId !in activeDisplayIds) return false to "shell_display_not_owned"
-        return if (t.injectKey(displayId, keyCode)) true to "ok"
-        else false to "shell_inject_key_failed"
+        if (!ownsDisplay(displayId)) return false to "shell_display_not_owned"
+        val ok = synchronized(displayLock(displayId)) { t.injectKey(displayId, keyCode) }
+        return if (ok) true to "ok" else false to "shell_inject_key_failed"
     }
 
-    @Synchronized
     override fun launchOnDisplay(packageName: String, displayId: Int): Pair<Boolean, String> {
         if (packageName.isBlank()) return false to "missing_package"
         val (t, reason) = requireReady()
         if (t == null) return false to reason
-        if (displayId !in activeDisplayIds) return false to "shell_display_not_owned"
-        return if (t.launchOnDisplay(packageName, displayId)) true to "launch_dispatched"
-        else false to "shell_launch_failed"
+        if (!ownsDisplay(displayId)) return false to "shell_display_not_owned"
+        val ok = synchronized(displayLock(displayId)) { t.launchOnDisplay(packageName, displayId) }
+        return if (ok) true to "launch_dispatched" else false to "shell_launch_failed"
     }
 
-    @Synchronized
     override fun releaseDisplay(displayId: Int) {
-        activeDisplayIds.remove(displayId)
-        runCatching { transport?.releaseDisplay(displayId) }
-    }
-
-    @Synchronized
-    fun revokeAll() {
-        val t = transport
-        transport = null
-        activeDisplayIds.toList().forEach { id ->
-            runCatching { t?.releaseDisplay(id) }
+        val t = synchronized(ownershipLock) {
+            activeDisplayIds.remove(displayId)
+            transport
         }
-        activeDisplayIds.clear()
-        runCatching { t?.disconnect() }
-        _state.value = HelperBridgeState.Revoked
+        synchronized(displayLock(displayId)) { runCatching { t?.releaseDisplay(displayId) } }
     }
 
-    private companion object {
-        const val MAX_ACTIVE_DISPLAYS = 3
+    fun revokeAll() {
+        val (t, owned) = synchronized(ownershipLock) {
+            val active = activeDisplayIds.toList()
+            activeDisplayIds.clear()
+            epoch += 1
+            val current = transport
+            transport = null
+            current to active
+        }
+        _state.value = HelperBridgeState.Revoked
+        owned.forEach { id ->
+            synchronized(displayLock(id)) { runCatching { t?.releaseDisplay(id) } }
+        }
+        runCatching { t?.disconnect() }
+    }
+
+    companion object {
+        const val MAX_ACTIVE_DISPLAYS = 4
     }
 }

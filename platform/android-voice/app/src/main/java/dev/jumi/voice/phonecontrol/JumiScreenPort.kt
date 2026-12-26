@@ -39,15 +39,26 @@ import kotlinx.coroutines.withTimeoutOrNull
  * targetDisplayId reads only that display's accessibility windows and sends
  * gestures/screenshots to that display (Android 11+). Missing windows fail
  * closed. Arbitrary key injection still needs the confirmed shell helper.
+ *
+ * One port instance belongs to exactly one agent session. Its snapshot ids
+ * carry the session tag and its node refs, last snapshot and counters are
+ * instance-local, so parallel agents can never resolve each other's refs.
  */
 class JumiScreenPort(
     private val service: JumiAccessibilityMonitorService,
     private val permissionsProvider: () -> PhoneControlPermissions,
     private val planApprovedProvider: () -> Boolean,
     private val targetDisplayId: Int? = null,
+    sessionTag: String = "main",
 ) : ScreenPort {
 
+    private val tag: String = sessionTag
+        .filter { it.isLetterOrDigit() || it == '_' || it == '-' }
+        .take(24)
+        .ifEmpty { "main" }
     private val counter = AtomicLong(1)
+
+    private fun nextSnapshotId(): String = "jumi-$tag-${counter.getAndIncrement()}"
     private val nodeByRef: MutableMap<String, AccessibilityNodeInfo> =
         Collections.synchronizedMap(LinkedHashMap())
     @Volatile private var lastSnapshot: ScreenSnapshot? = null
@@ -78,7 +89,7 @@ class JumiScreenPort(
             nodeByRef.clear()
             lastSnapshot = null
             return ScreenSnapshot(
-                snapshotId = "jumi-${counter.getAndIncrement()}",
+                snapshotId = nextSnapshotId(),
                 packageName = null, elements = emptyList(), width = 0, height = 0,
                 hasWindow = false, captureError = "permissions_revoked",
             )
@@ -95,7 +106,7 @@ class JumiScreenPort(
         } catch (t: Throwable) { null }
         if (root == null) {
             return ScreenSnapshot(
-                snapshotId = "jumi-${counter.getAndIncrement()}",
+                snapshotId = nextSnapshotId(),
                 packageName = null, elements = emptyList(), width = 0, height = 0,
                 hasWindow = false, captureError = if (targetDisplayId == null) "no_active_window" else "no_accessibility_window_on_target_display",
             )
@@ -143,7 +154,7 @@ class JumiScreenPort(
             }.getOrNull()
         } else null
         val snap = ScreenSnapshot(
-            snapshotId = "jumi-${counter.getAndIncrement()}",
+            snapshotId = nextSnapshotId(),
             packageName = root.packageName?.toString(),
             elements = emptyList(),
             width = (displaySize?.x ?: (bounds.right - bounds.left)).coerceAtLeast(1),

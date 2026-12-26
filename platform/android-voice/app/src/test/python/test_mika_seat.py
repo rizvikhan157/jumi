@@ -357,7 +357,7 @@ def test_track1_agent_display_hosts():
         assert op in sessions, op
     assert "virtual_display_needs_capture_consent" in sessions
     assert "confirmed_wireless_debug_shell_helper" in sessions
-    assert "max_hidden_displays=3" in sessions
+    assert "max_hidden_displays=$MAX_HIDDEN_DISPLAYS" in sessions
     screen_port = _read("platform/android-voice/app/src/main/java/dev/jumi/voice/phonecontrol/JumiScreenPort.kt")
     assert "windowsOnAllDisplays" in screen_port
     assert "setDisplayId(targetDisplayId)" in screen_port
@@ -370,7 +370,7 @@ def test_track1_agent_display_hosts():
     assert "host.launchOnDisplay(pkg, hidden.displayId)" in sessions
     assert "resultOf(port.tapXY(x, y))" in sessions
     bridge = _read("platform/android-voice/app/src/main/java/dev/jumi/voice/phonecontrol/JumiShellHelperBridge.kt")
-    assert "MAX_ACTIVE_DISPLAYS = 3" in bridge
+    assert "MAX_ACTIVE_DISPLAYS = 4" in bridge
     assert "shell_display_not_owned" in bridge
     helper_main = _read("platform/android-voice/app/src/main/java/dev/jumi/voice/phonecontrol/shell/JumiShellHelperMain.kt")
     assert "createTargetPackageContext(targetPackage)" in helper_main

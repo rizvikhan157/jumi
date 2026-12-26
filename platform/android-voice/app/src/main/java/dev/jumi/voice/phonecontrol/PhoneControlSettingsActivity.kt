@@ -89,6 +89,15 @@ class PhoneControlSettingsActivity : Activity() {
                 val op = payload.parameters["op"] ?: ""
                 JumiPhoneSessions.execute(agentId, op, payload.parameters, payload.reason)
             }
+            "phone_parallel_command" -> {
+                // 2026-12-26 hidden-screen parallel: one command drives 1..4
+                // agents that each own their queue, tape, ScreenPort binding
+                // and (optionally) hidden display. No user-created agent is
+                // involved; a malformed payload is rejected before any agent
+                // starts, and the outcome is a codes-only summary.
+                val outcome = JumiPhoneSessions.dispatchCommandParams(payload.parameters)
+                outcome.ok to outcome.summary()
+            }
             else -> false to "accessibility_action_requires_service_gate"
         }
     }
@@ -173,7 +182,7 @@ class PhoneControlSettingsActivity : Activity() {
                 } else started
                 runOnUiThread {
                     statusText.text = if (created.first) {
-                        "Hidden display created for the voice session. The phone tool dispatcher remains serial."
+                        "Hidden display created for the voice session. Hidden-screen agents run in parallel on per-agent queues."
                     } else {
                         "Hidden display blocked: ${created.second}"
                     }

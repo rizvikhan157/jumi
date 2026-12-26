@@ -208,10 +208,11 @@ def test_kotlin_hidden_screen_and_wireless_debugging_route_contracts():
         '"session_paused"',
         '"session_cancelled"',
         '"session_stopped"',
-        '"postcondition_mismatch"',
-        "execution_mode=serial_device_mutex",
+        '\"postcondition_mismatch\"',
+        "execution_mode=$EXECUTION_MODE",
     ):
         assert token in sessions, token
+    assert "deviceMutex" not in sessions
 
     screen_port = (PC / "JumiScreenPort.kt").read_text()
     assert "suspend fun compactSnapshot(" in screen_port

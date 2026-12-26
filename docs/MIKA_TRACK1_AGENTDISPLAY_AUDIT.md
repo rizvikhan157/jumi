@@ -92,18 +92,17 @@ paired only after the provider accepts a live helper Binder whose identity
 reports uid 2000. The helper resolves a real package `Context` before it
 starts and exits if that resolution fails; it never creates a display service
 with a null context. There is no root or Shizuku path. The Jumi bridge owns
-at most three active display ids and rejects launch, resize, tap, or key calls
+at most four active display ids and rejects launch, resize, tap, or key calls
 for ids it did not create. Revocation releases all owned displays and drops
 the Binder.
 
 The seated Mika frame pipeline now receives those shell-created display
 surfaces. Its `agent_display_launch` and shell input operations target the
-agent's owned display. Main-screen `JumiScreenPort` operations still use the
-single accessibility service and remain serialized by `deviceMutex`; the
-hidden display host can hold up to three distinct session displays, but
-dispatcher actions are not parallelized. App launch is reported as dispatched,
-not as a verified task placement or completed user action. No Pixel/device
-proof is claimed.
+agent's owned display. Each agent session binds its own `JumiScreenPort` to
+its own AgentDisplay id; there is no device-wide dispatcher lock (see the
+parallel section below). App launch is reported as dispatched, not as a
+verified task placement or completed user action. No Pixel/device proof is
+claimed.
 
 ## Remaining platform limits
 
@@ -129,10 +128,10 @@ proof is claimed.
    differs from Mika's, though the seated frame pipeline still uprights
    frames by the reported rotation.
 
-Up to three per-agent virtual-display surfaces can be hosted concurrently
+Up to four per-agent virtual-display surfaces can be hosted concurrently
 after the explicit Wireless Debugging shell-helper handoff, subject to
-Android device policy and display-resource limits. Their actions are
-serialized by the current dispatcher. This is code-level support, not
+Android device policy and display-resource limits, and their per-agent
+queues run in parallel (bounded by four). This is code-level support, not
 device verification or proof that every third-party app accepts a hidden
 display launch. Payment remains stop-before-pay; typed plans, permissions,
 capture consent, password blocking, and content-free audit checks remain in
@@ -146,7 +145,35 @@ AgentDisplay ID. On Android 11+, snapshots select AccessibilityWindowInfo only
 from that ID and public accessibility gestures and screenshots target that same display ID. A
 missing window returns `no_accessibility_window_on_target_display`; no main
 screen fallback is used. AccessibilityService requests interactive window
-retrieval. The session dispatcher stays serialized and supports up to three
-owned display surfaces; this does not prove third-party app placement or
-multi-agent parallel action execution. Devices/apps that do not expose the
-virtual display through accessibility fail closed.
+retrieval. Each session's snapshot ids carry its own agent tag and its node
+refs are instance-local, so parallel agents cannot resolve each other's refs.
+Devices/apps that do not expose the virtual display through accessibility
+fail closed.
+
+## Parallel hidden screens (2026-12-26)
+
+`JumiPhoneSessions` no longer holds a device-wide `deviceMutex`. Every agent
+id owns a `JumiAgentQueue` (per-agent FIFO turnstile, bounded depth, own
+metadata-only tape) and shares only a four-permit semaphore, so 1..4 agents
+run at the same time and an agent never races itself. `dispatchCommand`
+accepts the tasks one command asks for (2, 3 or 4 agents); each agent starts
+its own session and, when requested, creates its own hidden `AgentDisplay`
+behind the unchanged gate (revoked -> missing typed plan -> missing capture
+consent). No user-created agent exists. `phone_parallel_command` is the
+strict flat-map entry (`command_id`, `agent_count`, `agent_<i>_*`,
+`agent_<i>_step_<j>_op`, `agent_<i>_step_<j>_param_<name>`); unknown keys,
+more than four agents, duplicate agent ids and out-of-range values are
+rejected before any agent starts, and a command over its wall-clock budget
+reports `agent_task_timeout`.
+
+Isolation: each agent has its own AgentDisplay, its own display id, its own
+ScreenPort binding (tagged snapshot ids, instance-local refs/last snapshot),
+its own `ConfirmationGate`, its own queue and its own tape (`sessionTape`).
+Cross-agent display ids are refused (`session_display_mismatch`), queue
+overflow fails closed (`agent_queue_full`), and the helper bridge now locks
+only ownership bookkeeping plus one turnstile per display id instead of
+synchronizing every binder call, so distinct agents' helper calls proceed
+in parallel. `execution_mode=parallel_per_agent_queue` is reported on every
+session op. This remains code-level support: no Pixel/device proof is
+claimed, and third-party app placement on a hidden display is still
+unverified dispatch.
