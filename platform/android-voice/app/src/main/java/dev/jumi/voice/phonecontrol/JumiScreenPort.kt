@@ -87,12 +87,10 @@ class JumiScreenPort(
             if (targetDisplayId == null) {
                 service.rootInActiveWindow
             } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                service.windowsOnAllDisplays
-                    .firstOrNull { it.displayId == targetDisplayId && it.isActive }?.root
-                    ?: service.windowsOnAllDisplays
-                        .firstOrNull { it.displayId == targetDisplayId && it.isFocused }?.root
-                    ?: service.windowsOnAllDisplays
-                        .firstOrNull { it.displayId == targetDisplayId }?.root
+                val displayWindows = service.windowsOnAllDisplays.get(targetDisplayId)
+                displayWindows?.firstOrNull { it.isActive }?.root
+                    ?: displayWindows?.firstOrNull { it.isFocused }?.root
+                    ?: displayWindows?.firstOrNull()?.root
             } else null
         } catch (t: Throwable) { null }
         if (root == null) {
@@ -137,8 +135,10 @@ class JumiScreenPort(
         val displaySize = if (targetDisplayId != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             runCatching {
                 val point = android.graphics.Point()
-                service.getSystemService(android.hardware.display.DisplayManager::class.java)
-                    ?.getDisplay(targetDisplayId)?.getRealSize(point)
+                targetDisplayId?.let { id ->
+                    service.getSystemService(android.hardware.display.DisplayManager::class.java)
+                        ?.getDisplay(id)?.getRealSize(point)
+                }
                 point
             }.getOrNull()
         } else null
